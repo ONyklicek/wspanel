@@ -79,10 +79,10 @@ host_gb=$(df -g "$ROOT" 2>/dev/null | awk 'NR==2 {print $4}')
 RUN=$(date -u +%Y%m%dT%H%M%SZ)
 ARTIFACTS=$ROOT/var/mirror-e2e/$RUN
 mkdir -p "$ARTIFACTS"
-printf 'mirror e2e %s: %s\n' "$RUN" "$(dim "${CORE[*]} ${SELECTED[*]}")"
+printf 'mirror e2e %s: %s\n' "$RUN" "$(dim "${CORE[*]} ${SELECTED[*]:-}")"
 
 # Another version of the same agent, for the version scenario.
-if [[ " ${SELECTED[*]} " == *" version "* ]]; then
+if [[ " ${SELECTED[*]:-} " == *" version "* ]]; then
 	(cd "$ROOT/agent" && CGO_ENABLED=0 GOOS=linux GOARCH=$ARCH go build -trimpath \
 		-ldflags "-s -w -X wspanel/agent/internal/ops.Version=e2e-other-$RUN" -o "$OTHER_AGENT" ./cmd/panel-agent) ||
 		die "building the second agent (GOFLAGS is honoured, e.g. -overlay)"
@@ -115,7 +115,7 @@ begin_scenario replication "$(describe replication)"
 scenario_replication
 end_scenario
 
-for s in "${SELECTED[@]}"; do
+for s in ${SELECTED[@]+"${SELECTED[@]}"}; do
 	begin_scenario "$s" "$(describe "$s")"
 	baseline
 	"scenario_${s//-/_}"

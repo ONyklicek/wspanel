@@ -105,6 +105,11 @@ scenario_replication() {
 	expect "the MariaDB replica is read-only" "$(on "$S" mariadb -N -e 'SELECT @@read_only')" 1
 	expect "PostgreSQL is a hot standby" "$(on "$S" runuser -u postgres -- psql -tAq -c 'SELECT pg_is_in_recovery()')" t
 	eventually 30 "Valkey replicates" valkey_is "$S" kv greeting before
+	# The key browser on the standby: it reads the replica, which keeps it read-only.
+	contains "key browser on the standby reads the replica" "$(agent "$S" kv.exec '{"domain":"shop.firma.local","line":"GET greeting"}')" before
+	contains "a write from the standby's console is refused by the replica" "$(agent "$S" kv.exec '{"domain":"shop.firma.local","line":"SET browser x"}')" READONLY
+	contains "a key edit on the standby is refused" "$(agent_out "$S" kv.edit '{"domain":"shop.firma.local","id":"Z3JlZXRpbmc=","action":"delete"}')" "serving server"
+	contains "the primary's browser sees the same key" "$(agent "$P" kv.scan '{"domain":"shop.firma.local","match":"greeting"}')" '"key":"greeting"'
 
 	# Files: a change and a delete follow on the next cycle.
 	docker exec "$P" bash -c "echo v2 | runuser -u web_shop_firma_local -- tee /srv/sites/shop.firma.local/current/public/v.txt" >/dev/null

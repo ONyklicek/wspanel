@@ -38,6 +38,7 @@ class AuditTable extends Component
         'service.status', 'fw.list', 'sys.log', 'config.validate', 'sys.services', 'sys.versions', 'job.status',
         'mail.certs', 'site.traffic', 'sys.settings', 'sys.disk_usage', 'sys.disks', 'sys.network', 'sys.processes',
         'pkg.list', 'pkg.search', 'pkg.preview', 'games.catalog', 'game.list', 'game.status', 'game.logs', 'game.backups',
+        'kv.info', 'kv.scan', 'kv.key', 'kv.slowlog',
     ];
 
     /** @param  array<string, mixed>  $params */

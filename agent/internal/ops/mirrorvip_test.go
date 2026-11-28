@@ -47,7 +47,8 @@ func TestStandbyRefusesNewSites(t *testing.T) {
 	}
 	reg := Registry()
 	for _, op := range []string{"site.create", "site.delete", "site.enable", "db.create", "db.drop", "db.password", "db.restore",
-		"mail.mailbox.set", "mail.mailbox.delete", "dns.record_set", "dns.zone_delete", "client.delete", "deploy.run", "server.backup", "cron.remove"} {
+		"mail.mailbox.set", "mail.mailbox.delete", "dns.record_set", "dns.zone_delete", "client.delete", "deploy.run", "server.backup", "cron.remove",
+		"kv.edit", "kv.bulk", "kv.import", "kv.migrate"} {
 		o, ok := reg[op]
 		if !ok {
 			t.Fatalf("no op %s", op)
@@ -57,7 +58,8 @@ func TestStandbyRefusesNewSites(t *testing.T) {
 		}
 	}
 	// The node itself stays manageable, and reading works.
-	for _, op := range []string{"sys.upgrade", "mirror.settings", "mail.certs", "mail.install", "dns.install", "db.list", "site.health", "game.create"} {
+	for _, op := range []string{"sys.upgrade", "mirror.settings", "mail.certs", "mail.install", "dns.install", "db.list", "site.health", "game.create",
+		"kv.scan", "kv.key", "kv.info", "kv.exec", "kv.export", "kv.analyze"} {
 		o, ok := reg[op]
 		if !ok {
 			t.Fatalf("no op %s", op)

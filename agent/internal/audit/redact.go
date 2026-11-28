@@ -12,14 +12,15 @@ import (
 // whole env file (passwords, keys) and anything named like a secret.
 var sensitive = map[string]map[string]bool{
 	"env.set":                    {"content": true},
-	"site.tls":                   {"key": true, "cert": true},               // private key; the chain is just bulky
-	"site.files":                 {"content": true},                         // edited files (.env, configs) may hold secrets
-	"env.vars_set":               {"secrets": true},                         // Prostředí's secrets
-	"game.files":                 {"content": true},                         // a game's configs (server.properties holds RCON's password)
-	"game.factorio_set_settings": {"secrets": true},                         // the factorio.com token, the game password
-	"game.set_options":           {"secrets": true},                         // a native game's secret settings (a server token, the game password)
-	"offsite.set":                {"secret_key": true, "signing_key": true}, // storage credentials, backup signing key
-	"mail.mailbox.password":      {"current_password": true},                // the mailbox's own, proving the change
+	"site.tls":                   {"key": true, "cert": true},                  // private key; the chain is just bulky
+	"site.files":                 {"content": true},                            // edited files (.env, configs) may hold secrets
+	"env.vars_set":               {"secrets": true},                            // Prostředí's secrets
+	"game.files":                 {"content": true},                            // a game's configs (server.properties holds RCON's password)
+	"game.factorio_set_settings": {"secrets": true},                            // the factorio.com token, the game password
+	"game.set_options":           {"secrets": true},                            // a native game's secret settings (a server token, the game password)
+	"offsite.set":                {"secret_key": true, "signing_key": true},    // storage credentials, backup signing key
+	"mail.mailbox.password":      {"current_password": true},                   // the mailbox's own, proving the change
+	"kv.edit":                    {"value": true, "old": true, "fields": true}, // the app's data (sessions, tokens)
 	"*":                          {"password": true, "secret": true, "token": true, "key": true, "private_key": true},
 }
 

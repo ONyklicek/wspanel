@@ -54,6 +54,29 @@ final class AgentMessages
         return $m;
     }
 
+    /** Why the Valkey console does not run a command (kv.exec), in Czech; else as it came. */
+    private static function kvRefusal(string $command, string $why): string
+    {
+        $cs = match (true) {
+            $why === 'holds the connection' => 'drží spojení otevřené, v konzoli nejde',
+            str_starts_with($why, 'blocking: use ') => 'blokující příkaz, použijte '.substr($why, 14),
+            $why === 'blocking' => 'blokující příkaz, v konzoli nejde',
+            $why === 'replication belongs to the mirror' => 'replikaci řídí zrcadlo',
+            $why === 'not available', $why === 'not a cluster' => 'v konzoli není k dispozici',
+            $why === 'choose the database above the console' => 'databázi vyberte nad konzolí',
+            $why === 'the panel signs in itself' => 'panel se přihlašuje sám',
+            $why === 'not needed' => 'není potřeba',
+            str_starts_with($why, 'each line runs on its own') => 'každý řádek běží samostatně (víc příkazů najednou: EVAL)',
+            $why === 'blocks the server: use BGSAVE' => 'zablokuje server, použijte BGSAVE',
+            str_starts_with($why, "the server's settings belong to the panel") => 'nastavení serveru patří panelu (Nastavení webu → Valkey), CONFIG GET jde',
+            str_starts_with($why, 'modules come with the server') => 'moduly patří k serveru (Redis 8)',
+            $why === 'restart it from the panel' => 'restartujte ho z panelu',
+            default => null,
+        };
+
+        return $cs === null ? $command.': '.$why : $command.': '.$cs.'.';
+    }
+
     /** @return array<string, string|callable(array<int, string>): string> */
     private static function rules(): array
     {
@@ -179,6 +202,44 @@ final class AgentMessages
 
             '/^(horizon|pulsework) needs the site\'s Valkey.*$/' => 'Worker $1 potřebuje Valkey webu.',
             '/^worker (\S+) keeps its data in Valkey; remove it first$/' => 'Worker $1 má data ve Valkey: nejdřív ho odeberte, pak Valkey vypněte.',
+
+            // The key browser (kv.*)
+            '/^key not found.*$/' => 'Klíč neexistuje (možná mezitím vypršel nebo byl smazán).',
+            '/^the (key|value) changed meanwhile.*$/' => 'Klíč se mezitím změnil: načtěte ho znovu a zkuste to znovu.',
+            '/^the list changed meanwhile.*$/' => 'Seznam se mezitím změnil (fronta se hýbe): načtěte ho znovu a zkuste to znovu.',
+            '/^a key of that name exists already$/' => 'Klíč s tímto názvem už existuje.',
+            "/^this server is the mirror's standby.*$/" => 'Tento server je záložní uzel zrcadla: jeho kopie je jen pro čtení. Změny dělejte na primáru.',
+            '/^site (\S+) has no Valkey.*$/' => 'Web $1 nemá zapnutý Valkey (Nastavení webu → Valkey).',
+            '/^(Valkey|Redis 8|Redis) of (\S+) is not running.*$/' => '$1 webu $2 neběží.',
+            "/^the site's (Valkey|Redis 8|Redis) has no password file.*$/" => '$1 webu nemá soubor s heslem: uložte znovu jeho nastavení.',
+            // Migration and import (kv.migrate, kv.import)
+            "/^host: that is this site's own server$/" => 'To je vlastní server tohoto webu: zvolte jiný zdroj.',
+            '/^host: a local or private address, which only the administrator may use$/' => 'Místní nebo privátní adresu (tento server, vnitřní síť) smí použít jen administrátor.',
+            '/^host: a host name or an IP address$/' => 'Zadejte název serveru nebo IP adresu.',
+            '/^from: another site than this one$/' => 'Zdrojem musí být jiný web než tento.',
+            '/^cannot reach (\S+): (.+)$/' => 'Server $1 není dostupný ($2).',
+            '/^TLS with (\S+): (.+)$/' => 'Šifrované spojení se serverem $1 selhalo: $2',
+            '/^(\S+) does not answer as a Redis or Valkey server: (.+)$/' => 'Na $1 neodpovídá Redis ani Valkey ($2).',
+            '/^(\S+:\d+): (?:WRONGPASS|ERR invalid password|ERR AUTH).*$/' => 'Server $1 odmítl přihlášení: špatné jméno nebo heslo.',
+            '/^(\S+:\d+): NOAUTH.*$/' => 'Server $1 vyžaduje heslo.',
+            '/^the snapshot cannot be read: (.+)$/s' => 'Snímek RDB nejde načíst: $1.',
+            '/^no Valkey or Redis server is installed to read the snapshot$/' => 'Na serveru není nainstalovaný Valkey ani Redis, který by snímek načetl.',
+            '/^the file is an RDB snapshot: import it as one$/' => 'Soubor je snímek RDB.',
+            '/^the file is not an RDB snapshot$/' => 'Soubor není snímek RDB.',
+            '/^the file is not a readable gzip: (.+)$/' => 'Soubor gzip nejde rozbalit: $1',
+            '/^a JSON document \(ReJSON-RL\): this server has no JSON module$/' => 'Dokument JSON: tento server nemá modul JSON (umí to Redis 8 webu).',
+            '/^export format (\d+): newer than this panel$/' => 'Export je z novější verze panelu (formát $1): nejdřív panel aktualizujte.',
+            '/^the reply is larger than (\d+) MB.*$/' => 'Odpověď je větší než $1 MB: zeptejte se na méně (SCAN, GETRANGE, LRANGE s rozsahem).',
+            '/^unbalanced quotes$/' => 'Neuzavřené uvozovky.',
+            '/^a closing quote must be followed by a space$/' => 'Za uzavírací uvozovkou musí být mezera.',
+            '/^empty command$/' => 'Zadejte příkaz.',
+            '/^value: not valid JSON$/' => 'Hodnota není platný JSON.',
+            '/^score: a number$/' => 'Skóre musí být číslo.',
+            '/^(ACL|CLIENT \S+|XREAD|XREADGROUP)(?: … BLOCK)?: .*$/' => fn ($m) => match (true) {
+                $m[1] === 'ACL' => 'ACL: uživatele serveru spravuje panel (ACL WHOAMI a ACL CAT jdou).',
+                str_starts_with($m[1], 'CLIENT') => $m[1].': v konzoli nejde.',
+                default => $m[1].' s BLOCK: blokující příkazy v konzoli nejdou.',
+            },
 
             '/^the disk did not connect: (.+)$/s' => fn ($m) => 'Disk se nepřipojil: '.self::mountError($m[1]),
             '/^disk (\S+) already exists$/' => 'Disk $1 už existuje, zvolte jiný název složky.',
@@ -337,6 +398,8 @@ final class AgentMessages
             '/(Client\.Timeout|deadline exceeded|i\/o timeout)/' => fn () => 'Vypršel časový limit, web neodpověděl včas.',
             '/no such host/' => fn () => 'Doménu se nepodařilo přeložit (DNS).',
             '/^HTTP (\d{3})$/' => 'Web vrátil HTTP $1.',
+            // Last: the console's refusals ("MONITOR: holds the connection"), anything else as it came.
+            '/^([A-Z]+): (.+)$/' => fn ($m) => self::kvRefusal($m[1], $m[2]),
         ];
     }
 

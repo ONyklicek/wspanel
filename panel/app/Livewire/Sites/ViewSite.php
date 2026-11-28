@@ -12,6 +12,7 @@ use App\Actions\Sites\ManageXhprof;
 use App\Enums\Framework;
 use App\Enums\SshAccess;
 use App\Livewire\Concerns\WatchesAgentTasks;
+use App\Livewire\Sites\Concerns\OffersActiveTabs;
 use App\Models\Database;
 use App\Models\Deployment;
 use App\Models\MailDomain;
@@ -35,6 +36,7 @@ use NyonCode\WirePanels\Resources\Pages\ViewPage;
  */
 class ViewSite extends ViewPage
 {
+    use OffersActiveTabs;
     use WatchesAgentTasks;
 
     protected function agentTaskSubject(): ?Model
@@ -135,7 +137,10 @@ class ViewSite extends ViewPage
                         ->url(DatabaseResource::url('view', $d)))->all()),
                 TextEntry::make('valkey')->label(__('Valkey / Redis'))
                     ->state(fn () => $this->valkeyState($site))
-                    ->actions($site->valkey !== null ? [SiteActions::valkeyFlush()->size('sm'), SiteActions::valkeyRestart()->size('sm')] : []),
+                    ->actions($site->valkey !== null ? [
+                        Action::make('valkeyBrowse')->label(__('Klíče'))->icon('outline:key')->color('gray')->size('sm')->url(SiteResource::url('valkey', $site)),
+                        SiteActions::valkeyFlush()->size('sm'), SiteActions::valkeyRestart()->size('sm'),
+                    ] : []),
                 TextEntry::make('staging')->label(__('Staging'))
                     ->visible(fn () => $site->staging_of !== null || Site::query()->where('staging_of', $site->id)->exists())
                     ->state(fn () => $site->staging_of !== null

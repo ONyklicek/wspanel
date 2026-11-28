@@ -767,6 +767,33 @@ contains "status counts keys" "$(php "$(site shop.localhost) echo json_encode(ap
 php "$(site shop.localhost) app(App\\Actions\\Sites\\ManageValkey::class)->flush(\$s);" >/dev/null
 expect "flush empties it" "$(REDISCLI_AUTH=$vpass valkey-cli -h 127.0.0.1 -p "$vport" DBSIZE)" "0"
 expect "maxmemory from the panel" "$(REDISCLI_AUTH=$vpass valkey-cli -h 127.0.0.1 -p "$vport" CONFIG GET maxmemory | tail -1)" "33554432"
+
+# The key browser (Web → Valkey): the agent's own client, as the panel uses it.
+kv="$(site shop.localhost) \$kv = app(App\\Actions\\Sites\\BrowseKeyValue::class);"
+kvwait='$t = App\Support\AgentTasks::wait($t, 60); echo $t->status, " ", json_encode($t->output, JSON_UNESCAPED_SLASHES);'
+REDISCLI_AUTH=$vpass valkey-cli -h 127.0.0.1 -p "$vport" HSET e2e:user:1 name Alice mail a@e2e.local >/dev/null
+REDISCLI_AUTH=$vpass valkey-cli -h 127.0.0.1 -p "$vport" -n 1 RPUSH e2e:queue a b c >/dev/null
+contains "browser: SCAN finds keys by pattern with their type" "$(php "$kv echo json_encode(\$kv->scan(\$s, 0, 'e2e:*', null));")" '"type":"hash"'
+contains "browser: a hash's fields" "$(php "$kv echo json_encode(\$kv->key(\$s, 0, base64_encode('e2e:user:1')));")" '"value":"Alice"'
+php "$kv \$kv->edit(\$s, 1, base64_encode('e2e:queue'), 'lrem', ['index' => 1, 'old' => 'b', 'has_old' => true]);" >/dev/null
+expect "browser: a list element removed by its index" "$(REDISCLI_AUTH=$vpass valkey-cli -h 127.0.0.1 -p "$vport" -n 1 LRANGE e2e:queue 0 -1 | tr '\n' ' ')" "a c "
+expect "console: runs in the database chosen" "$(php "$kv echo \$kv->exec(\$s, 1, 'LLEN e2e:queue')['output'];")" "(integer) 2"
+contains "console: server administration is refused" "$(php "$kv try { \$kv->exec(\$s, 0, 'CONFIG SET dir /tmp'); } catch (Throwable \$e) { echo \$e->getMessage(); }")" "nastavení serveru patří panelu"
+contains "analysis in the background: memory by namespace" "$(php "$kv \$t = \$kv->analyze(\$s); $kvwait")" '"prefix":"e2e:*"'
+out=$(php "$kv \$t = \$kv->export(\$s, -1, null, null, 'json'); $kvwait")
+contains "export in the background" "$out" '"keys":2'
+exported=$(sed -n 's#.*"path":"/valkey-export/\([^"]*\)".*#\1#p' <<<"$out")
+expect "the export is the site user's file in its home" "$(stat -c %U "/srv/sites/shop.localhost/valkey-export/$exported" 2>&1)" "web_shop_localhost"
+contains "bulk delete in the background" "$(php "$kv \$t = \$kv->bulk(\$s, 0, 'e2e:*', null, 'delete'); $kvwait")" '"changed":1'
+cp "/srv/sites/shop.localhost/valkey-export/$exported" /tmp/e2e-kv.jsonl && chown panel /tmp/e2e-kv.jsonl
+REDISCLI_AUTH=$vpass valkey-cli -h 127.0.0.1 -p "$vport" FLUSHALL >/dev/null
+contains "import of the export in the background" "$(php "$kv \$t = \$kv->import(\$s, '/tmp/e2e-kv.jsonl', -1, 'replace'); $kvwait")" '"keys":2'
+expect "import: each key back in its database" "$(REDISCLI_AUTH=$vpass valkey-cli -h 127.0.0.1 -p "$vport" HGET e2e:user:1 mail)/$(REDISCLI_AUTH=$vpass valkey-cli -h 127.0.0.1 -p "$vport" -n 1 LLEN e2e:queue)" "a@e2e.local/2"
+rm -f /tmp/e2e-kv.jsonl
+out=$(php "$kv \$t = \$kv->export(\$s, -1, null, null, 'rdb'); $kvwait")
+rdb=$(sed -n 's#.*"path":"/valkey-export/\([^"]*\.rdb\)".*#\1#p' <<<"$out")
+expect "RDB export: the server's own snapshot, the site user's file" "$(head -c 5 "/srv/sites/shop.localhost/valkey-export/$rdb" 2>&1)/$(stat -c %U "/srv/sites/shop.localhost/valkey-export/$rdb" 2>&1)" "REDIS/web_shop_localhost"
+REDISCLI_AUTH=$vpass valkey-cli -h 127.0.0.1 -p "$vport" FLUSHALL >/dev/null
 if [[ -d /srv/sites/laravel.localhost/current/vendor/laravel ]]; then # demo app (make dev-demo)
 	php "$(site laravel.localhost) app(App\\Actions\\Sites\\ManageValkey::class)->set(\$s, ['enabled' => true, 'maxmemory_mb' => 32]);" >/dev/null
 	sleep 1
@@ -775,6 +802,58 @@ if [[ -d /srv/sites/laravel.localhost/current/vendor/laravel ]]; then # demo app
 fi
 contains "Valkey stays while Horizon keeps its data there" "$(php "$(site shop.localhost) try { app(App\\Actions\\Sites\\ManageValkey::class)->set(\$s, ['enabled' => false]); echo 'OFF'; } catch (Throwable \$e) { echo \$e->getMessage(); }")" "horizon má data ve Valkey"
 check "and keeps running" systemctl is-active --quiet wspanel-web_shop_localhost-valkey.service
+
+# ----------------------------------------------------------------------------
+section "Redis 8 per site (key browser)"
+if ! php 'echo app(App\Actions\Server\ManageKeyValue::class)->installed("redis") ? "yes" : "no";' | grep -q yes; then
+	php '$t = App\Support\AgentTasks::wait(app(App\Actions\Server\ManageKeyValue::class)->install("redis"), 900); echo $t->status;' >/dev/null
+fi
+php 'if ($s = App\Models\Site::where("domain","rd.localhost")->first()) app(App\Actions\Sites\DeleteSite::class)->handle($s);
+$s = app(App\Actions\Sites\CreateSite::class)->handle(["domain" => "rd.localhost", "mode" => "classic", "framework" => "php", "php_version" => "8.4"]);
+app(App\Actions\Sites\ManageValkey::class)->set($s, ["enabled" => true, "server" => "redis", "maxmemory_mb" => 32]);' >/dev/null
+rd="$(site rd.localhost) \$kv = app(App\\Actions\\Sites\\BrowseKeyValue::class);"
+for _ in $(seq 1 20); do php "$rd echo \$kv->exec(\$s, 0, 'PING')['output'];" | grep -q PONG && break; sleep 0.5; done
+contains "the site runs Redis 8 with its modules" "$(php "$rd echo json_encode(\$kv->info(\$s)['info']['server']);")" '"redis_version":"8.'
+expect "console: JSON quoted as in valkey-cli" "$(php "$rd echo \$kv->exec(\$s, 0, 'JSON.SET doc \$ \\'{\"theme\":\"dark\",\"n\":1}\\'')['output'];")" "OK"
+php "$rd \$kv->exec(\$s, 0, 'TS.CREATE temps'); \$kv->exec(\$s, 0, 'SET plain v');" >/dev/null
+contains "browser: a JSON document is its own type" "$(php "$rd echo json_encode(\$kv->key(\$s, 0, base64_encode('doc')));")" '"type":"ReJSON-RL"'
+php "$rd \$d = \$kv->key(\$s, 0, base64_encode('doc')); \$kv->edit(\$s, 0, base64_encode('doc'), 'json_set', ['value' => '{\"theme\":\"light\"}', 'expect' => \$d['sum']]);" >/dev/null
+contains "browser: a JSON document edited" "$(php "$rd echo \$kv->exec(\$s, 0, 'JSON.GET doc')['output'];")" 'light'
+contains "a stale JSON edit is refused" "$(php "$rd try { \$kv->edit(\$s, 0, base64_encode('doc'), 'json_set', ['value' => '{}', 'expect' => 'stale']); echo 'SAVED'; } catch (Throwable \$e) { echo \$e->getMessage(); }")" "mezitím změnil"
+php "$rd \$kv->edit(\$s, 0, base64_encode('new-doc'), 'create', ['type' => 'ReJSON-RL', 'value' => '[1,2,3]']);" >/dev/null
+expect "browser: a new JSON document" "$(php "$rd echo \$kv->exec(\$s, 0, 'JSON.GET new-doc')['output'];")" '"[1,2,3]"'
+contains "a module type is shown, edited in the console" "$(php "$rd echo json_encode(\$kv->key(\$s, 0, base64_encode('temps')));")" '"unsupported":true'
+out=$(php "$rd \$t = \$kv->export(\$s, -1, null, null, 'json'); $kvwait")
+contains "export: JSON documents in, the TimeSeries skipped and said so" "$out" '"skipped_types":{"TSDB-TYPE":1}'
+rdexp=$(sed -n 's#.*"path":"/valkey-export/\([^"]*\)".*#\1#p' <<<"$out")
+cp "/srv/sites/rd.localhost/valkey-export/$rdexp" /tmp/e2e-rd.jsonl && chown panel /tmp/e2e-rd.jsonl
+php "$rd \$kv->exec(\$s, 0, 'FLUSHALL');" >/dev/null
+contains "import into Redis 8" "$(php "$rd \$t = \$kv->import(\$s, '/tmp/e2e-rd.jsonl', -1, 'replace'); $kvwait")" '"keys":3'
+expect "import: the JSON documents are back" "$(php "$rd echo \$kv->exec(\$s, 0, 'JSON.GET doc \$.theme')['output'], ' ', \$kv->exec(\$s, 0, 'JSON.GET new-doc')['output'];")" '"[\"light\"]" "[1,2,3]"'
+rm -f /tmp/e2e-rd.jsonl
+out=$(php "$rd \$t = \$kv->export(\$s, -1, null, null, 'rdb'); $kvwait")
+rdb=$(sed -n 's#.*"path":"/valkey-export/\([^"]*\.rdb\)".*#\1#p' <<<"$out")
+expect "RDB export from Redis 8" "$(head -c 5 "/srv/sites/rd.localhost/valkey-export/$rdb" 2>&1)" "REDIS"
+# Migration: between sites, from another server, a snapshot of another version
+REDISCLI_AUTH=$vpass valkey-cli -h 127.0.0.1 -p "$vport" -n 2 HSET e2e:mig name from-valkey >/dev/null
+contains "migration: Valkey site into the Redis 8 site" "$(php "$rd \$t = \$kv->migrate(\$s, ['from' => 'shop.localhost'], -1, 'e2e:*', 'replace'); $kvwait")" '"keys":1'
+expect "migration: the key in its database" "$(php "$rd echo \$kv->exec(\$s, 2, 'HGET e2e:mig name')['output'];")" '"from-valkey"'
+valkey-server --port 6391 --bind 127.0.0.1 --save "" --appendonly no --dir /tmp --requirepass e2e-old --daemonize yes >/dev/null
+sleep 0.5
+REDISCLI_AUTH=e2e-old valkey-cli -p 6391 RPUSH e2e:old:queue a b c >/dev/null
+contains "migration from another server: a wrong password said in Czech" "$(php "$rd \$t = App\\Support\\AgentTasks::wait(\$kv->migrate(\$s, ['host' => '127.0.0.1', 'port' => 6391, 'password' => 'bad'], -1, null, 'replace'), 60); echo \$t->status, ' ', \$t->error;")" "failed Server 127.0.0.1:6391 odmítl přihlášení"
+contains "migration from another server" "$(php "$rd \$t = \$kv->migrate(\$s, ['host' => '127.0.0.1', 'port' => 6391, 'password' => 'e2e-old'], -1, null, 'skip'); $kvwait")" '"keys":1'
+REDISCLI_AUTH=e2e-old valkey-cli -p 6391 SHUTDOWN NOSAVE >/dev/null 2>&1 || true
+install -o web_shop_localhost -g web_shop_localhost -m 600 "/srv/sites/rd.localhost/valkey-export/$rdb" /srv/sites/shop.localhost/valkey-export/e2e-from-redis8.rdb
+out=$(php "$(site shop.localhost) \$kv = app(App\\Actions\\Sites\\BrowseKeyValue::class); \$t = \$kv->importFromHome(\$s, 'e2e-from-redis8.rdb', 5, 'replace'); $kvwait")
+contains "a Redis 8 snapshot into a Valkey site (read by Redis 8, copied key by key)" "$out" '"format":"rdb"'
+contains "its JSON documents named: Valkey has no JSON module" "$out" 'no JSON module'
+expect "the snapshot's plain key in the chosen database" "$(REDISCLI_AUTH=$vpass valkey-cli -h 127.0.0.1 -p "$vport" -n 5 GET plain)" "v"
+check "no throwaway server or folder left" bash -c '! pgrep -f "[v]alkey-server.*--port 0|[r]edis-server.*--port 0" && ! ls -d /srv/sites/shop.localhost/valkey-export/.import-* 2>/dev/null'
+REDISCLI_AUTH=$vpass valkey-cli -h 127.0.0.1 -p "$vport" FLUSHALL >/dev/null
+rm -f /srv/sites/shop.localhost/valkey-export/e2e-from-redis8.rdb
+php "$(site rd.localhost) app(App\\Actions\\Sites\\DeleteSite::class)->handle(\$s);" >/dev/null
+check "the Redis site is gone with its server" bash -c '! systemctl is-active --quiet wspanel-web_rd_localhost-valkey.service'
 
 # ----------------------------------------------------------------------------
 section "Web server rules"

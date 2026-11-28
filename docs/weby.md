@@ -659,6 +659,88 @@ s Redisem): **Nastavení → Výkon a ladění → Valkey**.
   vyprázdnit nebo restartovat.
 - U klientů omezuje paměť balíček (**Valkey na web**, 0 = nepovoleno).
 
+### Prohlížeč klíčů (záložka Valkey)
+
+Záložka **Valkey** webu (je vidět jen u webu se zapnutým Valkey; z přehledu webu vede tlačítko **Klíče**) ukazuje, co je uvnitř. Panel se k serveru webu
+připojuje sám, přes agenta a jeho port; žádný další program ani webová
+aplikace na serveru neběží a klient vidí jen Valkey svých webů.
+
+- **Klíče**: hledání podle vzoru (`user:*`, `?`, `[ab]`; název bez hvězdičky
+  najde přímo ten klíč) a typu, po stránkách (`SCAN`, server se nezablokuje),
+  v kterékoli z 16 databází (Laravel má cache v db 1). Jmenné prostory (část
+  před `:`) jdou rozkliknout. U klíče je typ, expirace, paměť a kódování
+  a jeho hodnota podle typu:
+  - string se zobrazí jako text, JSON nebo hex,
+  - hash, list, set, sorted set a stream po stránkách, u streamu i skupiny
+    konzumentů,
+  - JSON dokument Redisu 8.
+
+  Vše jde upravovat: hodnotu, pole, prvky, skóre, záznamy streamu, expiraci,
+  název, a klíč smazat nebo založit nový. Úprava se odmítne, když se hodnota
+  mezitím změnila (u front se prvky posouvají). Binární hodnoty (komprimované,
+  serializované) jen ukáže, upravit je jde v konzoli. Serializovaná data PHP
+  panel z bezpečnostních důvodů nerozbaluje.
+- **Přehled**: paměť proti limitu, operace za sekundu a úspěšnost cache
+  s grafy (každých 5 s, co je stránka otevřená), klienti, fragmentace,
+  ukládání na disk, klíče po databázích a nejčastější příkazy.
+- **Analýza paměti** (na pozadí): největší klíče, paměť podle typu
+  a jmenných prostorů, kolik klíčů nemá expiraci.
+- **Pomalé dotazy**: `SLOWLOG`, nejnovější nahoře, jde vyprázdnit.
+- **Konzole**: příkazy jako ve `valkey-cli` (stejné uvozovky, výstup
+  i historie šipkami, Tab doplní příkaz a pod řádkem se ukáže jeho syntaxe).
+  Každý řádek běží samostatně (víc příkazů najednou: `EVAL`). Nejdou příkazy
+  správy serveru (`CONFIG SET`, `MODULE`, `ACL`, replikace, `SHUTDOWN`),
+  blokující (`BLPOP`, `XREAD … BLOCK`) a odběrové (`MONITOR`, `SUBSCRIBE`).
+  Na to jsou nastavení webu a aplikace sama.
+- **Hromadná akce** (na pozadí): smazat klíče podle vzoru a typu, nastavit
+  jim expiraci nebo ji zrušit.
+- **Export a import** (na pozadí). Export se uloží do `valkey-export/`
+  v domově webu, stáhnout ho jde ze záložky nebo přes SFTP:
+  - **JSON Lines** (pro migraci): vybrané klíče (databáze, vzor, typ)
+    s typy, hodnotami i expiracemi. Načte se do Valkey i Redisu jakékoli
+    verze. Standardně komprimovaný gzipem (`.jsonl.gz`, asi desetkrát menší).
+    Velké klíče jsou po částech, takže export ani import nedrží celou
+    hodnotu v paměti. Skupiny konzumentů streamů se přenesou bez
+    nepotvrzených zpráv.
+  - **RDB**: přesný snímek celého serveru, jako záloha.
+
+  Import pozná druh souboru sám:
+  - export z panelu (i komprimovaný);
+  - snímek `dump.rdb` z jiného serveru, Valkey i Redis jakékoli verze;
+  - soubor příkazů, jeden na řádek (jako pro `valkey-cli`, `SELECT` v něm
+    platí).
+
+  Soubor jde nahrát (do 512 MB) nebo vybrat ze složky `valkey-export/`,
+  kam se větší soubory nahrávají přes SFTP. Existující klíče import přepíše,
+  nebo ponechá. Expirace platí k původnímu okamžiku, takže klíč, který
+  cestou vypršel, se nezapíše.
+
+  Snímek RDB načte dočasný server spuštěný pod uživatelem webu, jen na
+  socketu ve složce webu, a klíče z něj přejdou po jednom. Snímek z novější
+  verze, než kterou web běží (třeba Redis 8 do webu s Valkey), načte druhý
+  nainstalovaný server. Typ, který cílový server nezná (dokument JSON ve
+  Valkey), import vynechá a pojmenuje.
+- **Migrace** (na pozadí) přenese klíče přímo, bez souboru:
+  - z jiného webu na tomto serveru;
+  - z jiného serveru: starý hosting, spravovaný Redis. Zadává se adresa,
+    port, případně uživatel ACL, heslo a TLS (i s vlastním podpisem).
+    Zdroj se jen čte.
+
+  Klíče jdou do databáze se stejným číslem. Z jiného serveru s WSPanelem
+  se přenáší exportem a importem, protože jeho Valkey poslouchá jen lokálně.
+
+  Export, import i migrace běží po dávkách: milion klíčů trvá kolem deseti
+  sekund, 500 000 klíčů mezi weby asi 12 s. Když cílový server během zápisu
+  narazí na svůj limit paměti a klíče vyhazuje, výsledek to řekne i s počtem.
+  Pak zvyšte limit v nastavení webu a přenos zopakujte.
+
+  Konzole odmítne odpověď větší než 32 MB (třeba `KEYS *` nad milionem
+  klíčů): na to je `SCAN` nebo export.
+
+Na záložním uzlu zrcadla prohlížeč čte repliku, která je jen pro čtení:
+prohlížet a dotazovat se jde, úpravy, hromadné akce, import a migrace jen na primáru. Konzole i úpravy jdou do auditu agenta, hodnoty z úprav v něm jsou
+skryté.
+
 ## Aplikace jedním klikem
 
 **Weby → Nová aplikace** založí web, jeho databázi a aplikaci:

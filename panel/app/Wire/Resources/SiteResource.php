@@ -14,6 +14,7 @@ use App\Livewire\Sites\SiteDeploy;
 use App\Livewire\Sites\SiteDns;
 use App\Livewire\Sites\SiteEnvironment;
 use App\Livewire\Sites\SiteFiles;
+use App\Livewire\Sites\SiteKeyValue;
 use App\Livewire\Sites\SiteMail;
 use App\Livewire\Sites\SiteSettings;
 use App\Livewire\Sites\SiteTrafficPage;
@@ -82,6 +83,7 @@ final class SiteResource implements DescribesResource, GloballySearchable, Provi
             'mail' => RoutePage::make(SiteMail::class)->uri('{record}/mail')->label(__('Pošta'))->icon('outline:envelope')->sort(45),
             'dns' => RoutePage::make(SiteDns::class)->uri('{record}/dns')->label('DNS')->icon('outline:server')->sort(47),
             'console' => RoutePage::make(SiteConsole::class)->uri('{record}/console')->label(__('Konzole'))->icon('outline:command-line')->sort(27),
+            'valkey' => RoutePage::make(SiteKeyValue::class)->uri('{record}/valkey')->label(__('Valkey'))->icon('outline:cube-transparent')->sort(35),
             'environment' => RoutePage::make(SiteEnvironment::class)->uri('{record}/environment')->label(__('Prostředí'))->icon('outline:variable')->sort(25),
             'traffic' => RoutePage::make(SiteTrafficPage::class)->uri('{record}/traffic')->label(__('Návštěvnost'))->icon('outline:chart-bar-square')->sort(50),
             'settings' => RoutePage::make(SiteSettings::class)->uri('{record}/settings')->label(__('Nastavení'))->icon('outline:cog-6-tooth')->sort(90),

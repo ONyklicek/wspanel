@@ -26,6 +26,8 @@ var standbyServicePrefixes = []string{"site.", "db.", "mail.", "dns.", "client."
 var standbyWriteOps = map[string]bool{
 	"db.restore": true, "db.copy": true, "db.backup": true, "site.restore": true, "site.backup": true,
 	"site.import": true, "deploy.run": true, "server.backup": true,
+	// The key browser's changes (its reads and console run anywhere: the replica refuses a write itself).
+	"kv.edit": true, "kv.bulk": true, "kv.import": true, "kv.migrate": true,
 }
 
 // standbyNodeOps: in those prefixes, what belongs to the node itself (its

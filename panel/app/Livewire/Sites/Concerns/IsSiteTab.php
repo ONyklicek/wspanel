@@ -14,6 +14,7 @@ use NyonCode\WireCore\Core\Resources\Navigation\NavigationItem;
  */
 trait IsSiteTab
 {
+    use OffersActiveTabs;
     use WatchesAgentTasks;
 
     protected function agentTaskSubject(): ?Model

@@ -88,16 +88,37 @@ class ManageFiles
     /** Moves a local (uploaded) file to the agent and into the site. */
     public function upload(Site|GameServer $site, string $localPath, string $path, bool $replace = false): void
     {
+        $name = $this->handOver($localPath);
+        try {
+            $this->call($site, ['action' => 'upload', 'path' => $path, 'upload' => $name, 'replace' => $replace]);
+        } finally {
+            $this->takeBack($name); // the agent removes it; this covers a refusal before it got there
+        }
+    }
+
+    /**
+     * Puts a local file where the agent takes uploads from; its name there
+     * (the agent removes it when done, or within the hour).
+     *
+     * @throws RuntimeException
+     */
+    public function handOver(string $localPath): string
+    {
         $name = 'up-'.bin2hex(random_bytes(16));
         $target = $this->artifactDir().'/'.$name;
         if (! @copy($localPath, $target)) {
             throw new RuntimeException(__('Soubor se nepodařilo předat agentovi.'));
         }
         @chmod($target, 0600);
-        try {
-            $this->call($site, ['action' => 'upload', 'path' => $path, 'upload' => $name, 'replace' => $replace]);
-        } finally {
-            @unlink($target); // the agent removes it; this covers a refusal before it got there
+
+        return $name;
+    }
+
+    /** Removes a handed-over file the agent did not take. */
+    public function takeBack(string $name): void
+    {
+        if (preg_match('/^up-[0-9a-f]{32}$/', $name)) {
+            @unlink($this->artifactDir().'/'.$name);
         }
     }
 
