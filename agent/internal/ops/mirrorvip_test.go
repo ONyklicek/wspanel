@@ -2,9 +2,11 @@ package ops
 
 import (
 	"context"
+	"errors"
 	"net"
 	"strings"
 	"testing"
+	"time"
 
 	"wspanel/agent/internal/executor"
 )
@@ -185,4 +187,40 @@ func callStrings(d *executor.DryRun) []string {
 		out = append(out, c.String())
 	}
 	return out
+}
+
+// ARP is not authenticated: an answer with the other node's MAC for the
+// floating IP makes the primary step down only when the other node confirms
+// the takeover over the mirror channel.
+func TestFloatingIPConflictNeedsThePeersWord(t *testing.T) {
+	vip := &mirrorVIP{Address: "192.168.222.10", Prefix: 24, Interface: "wsptest0"}
+	const peerMAC = "00:15:5d:0a:0b:0c"
+	st := &mirrorState{Role: rolePrimary, NodeID: "n1", Epoch: 3, VIP: vip, Peer: &mirrorPeer{NodeID: "n2", Address: "192.168.222.6"}}
+	confirm, mac := vipConfirmPeer, vipPeerMAC
+	claimed, checked := vipClaimedAt, vipCheckedAt
+	t.Cleanup(func() { vipConfirmPeer, vipPeerMAC, vipClaimedAt, vipCheckedAt = confirm, mac, claimed, checked })
+	vipPeerMAC = func(*mirrorState) string { return peerMAC }
+
+	for _, c := range []struct {
+		name string
+		them *helloInfo
+		err  error
+		down bool
+	}{
+		{"peer still a standby of this epoch (spoofed ARP)", &helloInfo{NodeID: "n2", Role: roleStandby, Epoch: 3}, nil, false},
+		{"peer unreachable", nil, errors.New("timeout"), false},
+		{"another node answers the channel", &helloInfo{NodeID: "x9", Role: rolePrimary, Epoch: 9}, nil, false},
+		{"peer is primary with a newer epoch", &helloInfo{NodeID: "n2", Role: rolePrimary, Epoch: 4}, nil, true},
+		{"peer is promoting", &helloInfo{NodeID: "n2", Role: roleStandby, Epoch: 3, Action: "promoting"}, nil, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			env, _ := testEnv(t)
+			vipFakes(t, peerMAC)
+			vipConfirmPeer = func(context.Context, *Env) (*helloInfo, error) { return c.them, c.err }
+			vipClaimedAt, vipCheckedAt = time.Now().Add(-time.Hour), time.Time{}
+			if got := vipHoldConflict(context.Background(), env, st, vip); got != c.down {
+				t.Fatalf("stepped down %v, want %v", got, c.down)
+			}
+		})
+	}
 }

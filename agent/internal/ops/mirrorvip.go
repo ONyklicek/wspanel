@@ -48,8 +48,12 @@ func (v *mirrorVIP) cidr() string { return v.Address + "/" + strconv.Itoa(v.Pref
 
 // arpProber and arpAnnouncer: raw ARP (arp_linux.go); tests replace them.
 var (
-	arpProbe    = arpProbeRaw
-	arpAnnounce = arpAnnounceRaw
+	arpProbe = arpProbeRaw
+	// vipConfirmPeer: the authenticated hello a conflict is checked with
+	// (nil = helloPeer; a variable of its own would be an init cycle).
+	vipConfirmPeer func(context.Context, *Env) (*helloInfo, error)
+	vipPeerMAC     = peerHostAnswers
+	arpAnnounce    = arpAnnounceRaw
 )
 
 // vipIface: the interface whose IPv4 network holds ip, and that network's prefix.
@@ -238,11 +242,15 @@ func reconcileVIP(ctx context.Context, env *Env) {
 }
 
 // vipHoldConflict: another machine answers ARP for the address this node
-// holds (RFC 5227's ongoing conflict detection, every half minute). When it
-// is the other node and this node's claim is the older one, the other node
-// took over (a promotion this node did not hear of: a partition): this node
-// steps down. A newer claim, or a stranger, keeps it and announces again.
-// True when this node stepped down.
+// holds (RFC 5227's ongoing conflict detection, every half minute). ARP is
+// not authenticated (any station in the LAN can answer with the other
+// node's MAC), so it never decides on its own: when the answer is the other
+// node's and this node's claim is the older one, the other node is asked
+// over the mirror channel (mutual TLS). Only a peer that confirms it took
+// over (primary with a newer epoch, or promoting) makes this node step down
+// (settleEpoch fences it). Anything else (the peer still a standby of this
+// epoch, the channel down, a stranger, a newer claim) keeps the address and
+// announces it again. True when this node stepped down.
 func vipHoldConflict(ctx context.Context, env *Env, st *mirrorState, v *mirrorVIP) bool {
 	if time.Since(vipCheckedAt) < vipConflictScan {
 		return false
@@ -252,19 +260,33 @@ func vipHoldConflict(ctx context.Context, env *Env, st *mirrorState, v *mirrorVI
 	if err != nil || mac == "" {
 		return false
 	}
-	peerMAC := peerHostAnswers(st)
+	peerMAC := vipPeerMAC(st)
 	older := !vipClaimedAt.IsZero() && time.Since(vipClaimedAt) > vipFreshClaim
-	if peerMAC != "" && strings.EqualFold(peerMAC, mac) && older {
-		mirrorRuntime.event("danger", "plovoucí IP %s drží i druhý server (%s): převzal provoz, tento server se odstavuje", v.Address, mac)
-		mirrorRuntime.layer("vip", errors.New("adresu drží i druhý server ("+mac+")"), "odstavení", nil)
-		go func() { _ = fenceLocal(context.WithoutCancel(ctx), env, "replaced") }()
-		return true
+	peerAnswers := peerMAC != "" && strings.EqualFold(peerMAC, mac)
+	confirm := ""
+	if peerAnswers && older {
+		// helloPeer settles the epoch: a peer that took over fences this
+		// node there.
+		hello := vipConfirmPeer
+		if hello == nil {
+			hello = helloPeer
+		}
+		them, herr := hello(ctx, env)
+		if herr == nil && st.Peer != nil && them.NodeID == st.Peer.NodeID && peerTookOver(st, *them) {
+			mirrorRuntime.event("danger", "plovoucí IP %s drží i druhý server (%s) a potvrdil převzetí (epocha %d): tento server se odstavuje", v.Address, mac, them.Epoch)
+			mirrorRuntime.layer("vip", errors.New("adresu drží i druhý server ("+mac+")"), "odstavení", nil)
+			return true
+		}
+		confirm = ", druhý server převzetí nepotvrdil (možné podvržené ARP)"
+		if herr != nil {
+			confirm = ", druhý server se nedá ověřit (" + herr.Error() + ")"
+		}
 	}
 	who := "jiný stroj"
-	if peerMAC != "" && strings.EqualFold(peerMAC, mac) {
+	if peerAnswers {
 		who = "i druhý server"
 	}
-	mirrorRuntime.event("danger", "plovoucí IP %s drží %s (%s): konflikt adres, tento server ji znovu oznamuje", v.Address, who, mac)
+	mirrorRuntime.event("danger", "plovoucí IP %s drží %s (%s)%s: konflikt adres, tento server ji znovu oznamuje", v.Address, who, mac, confirm)
 	mirrorRuntime.layer("vip", errors.New("konflikt: adresu drží "+who+" ("+mac+")"), "", nil)
 	if servesVIP(env, v) {
 		vipAnnouncedAt = time.Now()

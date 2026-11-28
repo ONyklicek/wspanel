@@ -468,6 +468,18 @@ func orDash(s string) string {
 	return s
 }
 
+// peerTookOver: the other node's hello (authenticated) says it replaced this
+// one: a primary with a newer epoch (an equal epoch: the higher node ID), or
+// a newer epoch / a promotion under way (the epoch is saved first, so this
+// node steps down now, not when that promotion ends).
+func peerTookOver(st *mirrorState, them helloInfo) bool {
+	newer := them.Epoch > st.Epoch || (them.Epoch == st.Epoch && them.NodeID > st.NodeID)
+	if them.Role == rolePrimary && newer {
+		return true
+	}
+	return them.Epoch > st.Epoch || them.Action == "promoting"
+}
+
 // settleEpoch: a primary that hears of a newer primary stops being one.
 func settleEpoch(env *Env, them helloInfo) {
 	if them.NodeID == "" {
@@ -477,17 +489,12 @@ func settleEpoch(env *Env, them helloInfo) {
 	if st.Peer == nil || them.NodeID != st.Peer.NodeID {
 		return
 	}
-	newer := them.Epoch > st.Epoch || (them.Epoch == st.Epoch && them.NodeID > st.NodeID)
-	if them.Role == rolePrimary && st.Role == rolePrimary && newer {
-		mirrorRuntime.event("danger", "druhý server je primár s novější epochou (%d): tento server se odstavuje", them.Epoch)
-		go func() { _ = fenceLocal(context.Background(), env, "replaced") }()
-		return
-	}
-	// A newer epoch from a node that is not primary yet: it is being
-	// promoted (the epoch is saved first). This node steps down now, not
-	// when that promotion ends.
-	if st.Role == rolePrimary && (them.Epoch > st.Epoch || them.Action == "promoting") {
-		mirrorRuntime.event("danger", "druhý server přebírá provoz (epocha %d): tento server se odstavuje", them.Epoch)
+	if st.Role == rolePrimary && peerTookOver(st, them) {
+		if them.Role == rolePrimary {
+			mirrorRuntime.event("danger", "druhý server je primár s novější epochou (%d): tento server se odstavuje", them.Epoch)
+		} else {
+			mirrorRuntime.event("danger", "druhý server přebírá provoz (epocha %d): tento server se odstavuje", them.Epoch)
+		}
 		go func() { _ = fenceLocal(context.Background(), env, "replaced") }()
 		return
 	}

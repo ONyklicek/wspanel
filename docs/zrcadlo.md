@@ -68,6 +68,11 @@ který obsluhuje weby.
 - Odstavený server a zrcadlo ji uvolní hned. Po restartu ji server nemá: vezme
   si ji, jen když je aktivní, a primár, kterému zrcadlo ještě nepotvrdilo, že
   je zrcadlem, jen když na ni v LAN nikdo jiný neodpovídá.
+- Za provozu server každou půlminutu kontroluje, zda na adresu neodpovídá
+  někdo jiný. ARP není ověřené (podvrhnout ho může kdokoli v LAN), proto se
+  server kvůli němu sám neodstaví: zeptá se druhého serveru přes spojení
+  zrcadla (vzájemné TLS) a odstaví se, jen když ten potvrdí, že provoz
+  převzal. Jinak hlásí konflikt adres a adresu znovu oznámí.
 - Nastavení: na **obou** serverech Zrcadlo → **Plovoucí IP**, stejná adresa.
   Panel ji před uložením ověří (ARP): když ji drží jiné zařízení, odmítne ji.
   Vyberte adresu mimo rozsah DHCP.
