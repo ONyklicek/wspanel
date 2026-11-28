@@ -111,6 +111,9 @@ type restoreOpts struct {
 	skipPaths      []string // files of this node (its installer's choices)
 	skipUnder      []string // folders of this node (its certificate authority)
 	skipAccountsOf []string // engines whose accounts came with replication
+	// skip: files left out (a promotion: the other node's sites left out of
+	// the mirror), and the units among them are not enabled.
+	skip func(path string) bool
 }
 
 func restoreServerStateWith(ctx context.Context, env *Env, path string, recoveryKey []byte, opt restoreOpts) (serverManifest, RestoreReport, error) {
@@ -133,7 +136,7 @@ func restoreServerStateWith(ctx context.Context, env *Env, path string, recovery
 	extra := map[string]string{}
 	err = openServerArchive(path, recoveryKey, func(tr *tar.Reader, hdr *tar.Header) (bool, error) {
 		if target, ok := configPath(hdr.Name); ok {
-			if slices.Contains(opt.skipPaths, target) {
+			if slices.Contains(opt.skipPaths, target) || (opt.skip != nil && opt.skip(target)) {
 				return false, nil
 			}
 			for _, d := range opt.skipUnder {
@@ -229,6 +232,9 @@ func restoreServerStateWith(ctx context.Context, env *Env, path string, recovery
 	}
 	_, _ = env.Exec.Run(ctx, "systemctl", "daemon-reload")
 	for _, u := range man.Enabled {
+		if opt.skip != nil && opt.skip(filepath.Join(env.Cfg.SystemdDir, u)) {
+			continue
+		}
 		if _, err := env.Exec.Run(ctx, "systemctl", "enable", u); err != nil {
 			rep.problem("unit %s: %v", u, err)
 		}

@@ -6,6 +6,7 @@ use App\Actions\Clients\ManageClients;
 use App\Actions\Databases\ManageDatabases;
 use App\Actions\Databases\ManageDatabaseServers;
 use App\Actions\Server\ManageKeyValue;
+use App\Actions\Server\ManageMirror;
 use App\Actions\Sites\ChangeRuntime;
 use App\Actions\Sites\CheckSiteHealth;
 use App\Actions\Sites\ControlSite;
@@ -13,6 +14,7 @@ use App\Actions\Sites\DeleteSite;
 use App\Actions\Sites\ImportSite;
 use App\Actions\Sites\ManageEdge;
 use App\Actions\Sites\ManagePhpSettings;
+use App\Actions\Sites\ManageSiteMirror;
 use App\Actions\Sites\ManageSiteMounts;
 use App\Actions\Sites\ManageSsh;
 use App\Actions\Sites\ManageStaging;
@@ -438,7 +440,9 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
             ->icon('outline:trash')
             ->color('danger')
             ->modalHeading(fn (Site $record) => "Smazat web {$record->domain}?")
-            ->modalDescription(__('Odebere procesy, konfiguraci proxy a systémového uživatele. Soubory se přesunou do koše na serveru (/srv/sites/.trash), databáze zůstanou.'))
+            ->modalDescription(fn (Site $record) => $record->runsElsewhere()
+                ? __('Web je mimo zrcadlo a jeho soubory i databáze jsou jen na serveru :node. Tady zmizí jen jeho záznam. Smažte ho, jen když se ten server už nevrátí; jinak ho smažte až tam.', ['node' => app(ManageMirror::class)->nodeName($record->mirror_node)])
+                : __('Odebere procesy, konfiguraci proxy a systémového uživatele. Soubory se přesunou do koše na serveru (/srv/sites/.trash), databáze zůstanou.'))
             ->modalIcon('outline:trash', 'danger')
             ->form(fn (Site $record) => [
                 TextInput::make('confirm')
@@ -983,8 +987,32 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
             self::edge(), self::tls(), self::ssh(), self::credentials(),
             self::setVersion(), self::switchMode(), self::pythonApp(), self::phpSettings(), self::webRules(),
             self::valkey(), self::xhprof(), self::mountAdd(), self::mountRemove(), self::mountRemount(), self::staging(), self::import(),
-            self::assignClient(), self::disable(), self::enable(), self::delete(),
+            self::assignClient(), self::mirror(), self::disable(), self::enable(), self::delete(),
         ];
+    }
+
+    /**
+     * Copied to the mirror, or left out of it (kept on this server only).
+     * Offered on a mirror's serving primary, to the administrator.
+     */
+    public static function mirror(): Action
+    {
+        return Action::make('mirror')
+            ->label(__('Zrcadlo'))
+            ->icon('outline:server-stack')
+            ->visible(fn (Site $record) => Gate::allows('admin') && $record->isOperational() && app(ManageSiteMirror::class)->available())
+            ->modalHeading(fn (Site $record) => __('Zrcadlo pro :domain', ['domain' => $record->domain]))
+            ->modalDescription(__('Web mimo zrcadlo patří tomuto serveru: jeho soubory ani databáze se na zrcadlo nekopírují. Když provoz převezme druhý server, je tento web nedostupný, dokud weby neobsluhuje zase tento server. Data zůstanou tady. Pošta a DNS se kopírují dál.'))
+            ->fillFormUsing(fn (Site $record) => ['mirrored' => ! $record->leftOutOfMirror()])
+            ->form([
+                Toggle::make('mirrored')->label(__('Kopírovat na zrcadlo'))
+                    ->helperText(fn (Site $record) => app(ManageSiteMirror::class)->refusal($record)
+                        ?? __('Vrácení do zrcadla znovu naplní repliku MariaDB na zrcadle (krátce, bez výpadku primáru).')),
+            ])
+            ->action(fn (Site $record, array $data) => self::attempt(__('Nastavení zrcadla se nepovedlo'), function () use ($record, $data) {
+                app(ManageSiteMirror::class)->set($record, (bool) $data['mirrored']);
+                Toast::success($data['mirrored'] ? __(':domain se kopíruje na zrcadlo', ['domain' => $record->domain]) : __(':domain je mimo zrcadlo', ['domain' => $record->domain]));
+            }));
     }
 
     public static function settingsLink(): Action

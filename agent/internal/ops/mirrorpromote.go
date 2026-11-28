@@ -60,6 +60,9 @@ func mirrorPromote(ctx context.Context, env *Env, raw json.RawMessage) (any, err
 		// AllowVersionMismatch: promote although the primary runs another
 		// version (its state may be newer than this code understands).
 		AllowVersionMismatch bool `json:"allow_version_mismatch"`
+		// AllowUnseeded: promote although a replica is being seeded (its
+		// data are incomplete).
+		AllowUnseeded bool `json:"allow_unseeded"`
 	}
 	if err := decode(raw, &p); err != nil {
 		return nil, err
@@ -80,6 +83,9 @@ func mirrorPromote(ctx context.Context, env *Env, raw json.RawMessage) (any, err
 	if _, err := helloPeer(ctx, env); err == nil {
 		return promotePlanned(ctx, env, "ručně, primár předal provoz")
 	}
+	if e := unseededReplicas(env); len(e) > 0 && !p.AllowUnseeded {
+		return nil, protocol.Conflict("the replica of " + strings.Join(e, ", ") + " is being seeded from the primary and does not hold all its data: wait for the seed, or confirm the promotion despite it (allow_unseeded)")
+	}
 	return promoteLocal(ctx, env, "ručně: primár neodpovídá", false)
 }
 
@@ -94,6 +100,11 @@ func orNone(s string) string {
 // with it (databases, files, state) and takes over.
 func promotePlanned(ctx context.Context, env *Env, reason string) (any, error) {
 	st := currentMirror(env)
+	// The primary would be read-only while a replica that cannot catch up
+	// waits for minutes.
+	if e := unseededReplicas(env); len(e) > 0 {
+		return nil, protocol.Conflict("the standby's replica of " + strings.Join(e, ", ") + " is being seeded from the primary: switch over once the seed is done")
+	}
 	// The hello reports the switchover from here on: the primary must not
 	// take this node for a mere standby while it catches up.
 	mirrorRuntime.mu.Lock()
@@ -206,13 +217,27 @@ func promoteLocal(ctx context.Context, env *Env, reason string, auto bool) (*Res
 	nodeLocal := filepath.Join(panelShared, "mirror-node-local.json")
 	_ = os.Remove(nodeLocal)
 	exported := artisanOK(ctx, env, rep, "panel:mirror-node-local", "export", nodeLocal)
+	// The primary's sites left out of the mirror are parked here, nothing
+	// of them is set up (mirrorlocal.go).
+	// (Mid-promotion nothing returns early: an unreadable list is reported,
+	// the restore below then fails on the same archive.)
+	snapSites, err := snapshotSites(env)
+	if err != nil {
+		rep.problem("the primary's sites left out of the mirror: %v", err)
+	}
+	foreign := foreignInSnapshot(env, snapSites, rep)
+	skipForeign := foreignFile(env.Cfg, foreign)
 	man, srep, err := restoreServerStateWith(ctx, env, snap, key, restoreOpts{
 		skipPaths:      []string{installFlags},
 		skipAccountsOf: []string{"mariadb", "postgresql"}, // they came with replication
 		// The node's own certificate authority (--local-certs): the
-		// certificates its clients trust stay valid.
-		skipUnder: []string{filepath.Join(env.Cfg.ProxyStorage, "pki", "authorities", "local")},
+		// certificates its clients trust stay valid. Parked sites are
+		// written below.
+		skipUnder: []string{filepath.Join(env.Cfg.ProxyStorage, "pki", "authorities", "local"), parkedDir(env.Cfg)},
+		skip:      skipForeign,
 	})
+	settleParked(env, foreign, rep)
+	man.Enabled = slices.DeleteFunc(man.Enabled, func(u string) bool { return skipForeign(filepath.Join(env.Cfg.SystemdDir, u)) })
 	rep.Restored = append(rep.Restored, srep.Restored...)
 	rep.Problems = append(rep.Problems, srep.Problems...)
 	restoreErr := err
@@ -245,16 +270,27 @@ func promoteLocal(ctx context.Context, env *Env, reason string, auto bool) (*Res
 	fctx, cancel = context.WithTimeout(ctx, 5*time.Second)
 	_ = peerCall(fctx, env, "fence", map[string]any{"epoch": epoch, "reason": "replaced"}, nil)
 	cancel()
-	// Only with the primary's state applied: its list of sites is the truth.
+	// Only with the primary's state applied: its list of sites is the truth,
+	// with this node's own sites left out of the mirror (they never left)
+	// and without the primary's (parked here).
 	var keep map[string]bool
+	ownDomains, ownUnits := ownLocalServing(env)
 	if restoreErr == nil {
-		pruneStaleSites(env, man.Sites, rep)
+		current := slices.DeleteFunc(slices.Clone(man.Sites), func(d string) bool {
+			return slices.ContainsFunc(foreign, func(st siteState) bool { return st.Domain == d })
+		})
+		current = append(current, ownDomains...)
+		pruneStaleSites(env, current, rep)
 		keep = map[string]bool{}
-		for _, d := range man.Sites {
+		for _, d := range current {
 			keep[d] = true
 		}
 	}
-	startServing(ctx, env, man.Enabled, keep, rep)
+	if len(ownDomains) > 0 {
+		rep.ok("%d sites of this server left out of the mirror serve again", len(ownDomains))
+	}
+	startServing(ctx, env, append(man.Enabled, ownUnits...), keep, rep)
+	_ = os.Remove(ownUnitsFile(env))
 	// The floating IP right when the sites serve: the LAN follows in a second.
 	reconcileVIP(ctx, env)
 	dropStaleKVData(ctx, env)
@@ -840,6 +876,9 @@ func mirrorRejoin(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 		return nil, err
 	}
 	// The sites' processes stay off on a standby, also after a reboot.
+	// Those of its own sites left out of the mirror are enabled again when
+	// it serves (a switchover back).
+	saveOwnLocalUnits(env)
 	for _, u := range enabledUnits(env) {
 		if !strings.HasPrefix(u, "wspanel-mirror-") && u != "wspanel-site-guard.service" {
 			_, _ = env.Exec.Run(ctx, "systemctl", "disable", "--now", u)

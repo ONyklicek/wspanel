@@ -80,7 +80,8 @@ func allocatePort(env *Env) (int, error) {
 		return 0, err
 	}
 	used := map[int]bool{}
-	for _, st := range allSiteStates(env.Cfg) {
+	// Parked sites too: their ports are theirs when they come back.
+	for _, st := range knownSiteStates(env.Cfg) {
 		used[st.Port] = true
 		used[st.ReverbPort] = true
 		used[st.SSRPort] = true

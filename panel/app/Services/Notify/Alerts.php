@@ -41,7 +41,7 @@ class Alerts
             foreach (Service::query()->with('site')->where('active_state', 'failed')->get() as $s) {
                 $add('service:'.$s->unit, $s->site?->client_id, 'danger', __('Služba neběží: ').$s->label(), $s->unit);
             }
-            foreach (Site::acrossClients()->where('status', SiteStatus::Active)->where('enabled', true)->where('health_ok', false)->get() as $site) {
+            foreach (Site::acrossClients()->where('status', SiteStatus::Active)->where('enabled', true)->where('health_ok', false)->servedHere()->get() as $site) {
                 $add('site-down:'.$site->domain, $site->client_id, 'danger', __(':domain neodpovídá', ['domain' => $site->domain]), trim('HTTP '.($site->health_status ?? '—').' '.($site->health_error ?? '')));
             }
             foreach (Site::acrossClients()->where('status', SiteStatus::Failed)->get() as $site) {

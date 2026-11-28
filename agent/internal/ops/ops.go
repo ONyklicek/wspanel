@@ -63,6 +63,7 @@ func Registry() map[string]Op {
 		{"server.backups", false, serverBackups},
 		{"site.create", true, siteCreate},
 		{"site.delete", true, siteDelete},
+		{"site.mirror", true, siteMirrorSet},
 		{"site.switch_mode", true, siteSwitchMode},
 		{"site.set_version", true, siteSetVersion},
 		{"site.health", false, siteHealth},

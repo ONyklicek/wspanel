@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Actions\Server\ManageMirror;
 use App\Enums\Framework;
 use App\Enums\SiteMode;
 use App\Enums\SiteStatus;
@@ -9,6 +10,7 @@ use App\Enums\SshAccess;
 use App\Models\Concerns\OwnedByClient;
 use App\Support\AgentMessages;
 use App\Support\CurrentClient;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -42,7 +44,7 @@ class Site extends Model
         'domain', 'mode', 'framework', 'php_version', 'node_version', 'python_version', 'python_app', 'port', 'ssh_access', 'ssh_keys', 'ssh_password', 'mail_mode', 'tls_mode',
         'system_user', 'home', 'doc_root', 'status', 'enabled', 'last_error',
         'health_ok', 'health_status', 'health_error', 'health_checked_at',
-        'webhook_id', 'webhook_secret', 'webhook_enabled', 'webhook_via_site', 'deploy_trigger', 'deploy_requested_at', 'deploy_requested_ref', 'deploy_polled_ref', 'deploy_polled_at', 'deploy_poll_error', 'php_settings', 'edge_settings', 'ci_id', 'ci_token_hash', 'valkey', 'web_rules', 'xhprof', 'staging_of',
+        'webhook_id', 'webhook_secret', 'webhook_enabled', 'webhook_via_site', 'deploy_trigger', 'deploy_requested_at', 'deploy_requested_ref', 'deploy_polled_ref', 'deploy_polled_at', 'deploy_poll_error', 'php_settings', 'edge_settings', 'ci_id', 'ci_token_hash', 'valkey', 'web_rules', 'xhprof', 'staging_of', 'mirror_node',
         'github_connection_id', 'github_repo', 'github_hook_id', 'github_key_id', 'github_environment', 'github_linked_at', 'env_secrets',
     ];
 
@@ -142,10 +144,38 @@ class Site extends Model
         return (int) (config('panel.sites_https_port') ?: (parse_url((string) config('app.url'), PHP_URL_PORT) ?: 443));
     }
 
+    /**
+     * Left out of the mirror and belonging to the other node: it runs only
+     * there, so on this one it is a record (and a parked state) only.
+     */
+    public function runsElsewhere(): bool
+    {
+        return $this->mirror_node !== null && $this->mirror_node !== app(ManageMirror::class)->nodeId();
+    }
+
+    /** Left out of the mirror (on whichever node). */
+    public function leftOutOfMirror(): bool
+    {
+        return $this->mirror_node !== null;
+    }
+
+    /**
+     * The sites this node runs: all but those of the other node left out of
+     * the mirror.
+     *
+     * @param  Builder<Site>  $query
+     */
+    public function scopeServedHere(Builder $query): void
+    {
+        $node = app(ManageMirror::class)->nodeId();
+        $query->where(fn (Builder $q) => $node === null ? $q->whereNull('mirror_node') : $q->whereNull('mirror_node')->orWhere('mirror_node', $node));
+    }
+
     /** Operator-facing state: switched off beats everything else. */
     public function stateLabel(): string
     {
         return match (true) {
+            $this->runsElsewhere() => __('Na druhém serveru'),
             $this->status !== SiteStatus::Active => $this->status->getLabel(),
             ! $this->enabled => __('Vypnutý'),
             $this->health_checked_at !== null && ! $this->health_ok => __('Neodpovídá'),
@@ -154,7 +184,7 @@ class Site extends Model
     }
 
     /** Badge colour per state label. */
-    public const STATE_COLORS = ['Běží' => 'success', 'Vypnutý' => 'gray', 'Zakládá se' => 'warning', 'Neodpovídá' => 'danger', 'Chyba' => 'danger'];
+    public const STATE_COLORS = ['Na druhém serveru' => 'warning', 'Běží' => 'success', 'Vypnutý' => 'gray', 'Zakládá se' => 'warning', 'Neodpovídá' => 'danger', 'Chyba' => 'danger'];
 
     public function stateColor(): string
     {
@@ -167,9 +197,10 @@ class Site extends Model
         return array_combine(array_map(fn ($k) => __($k), array_keys(self::STATE_COLORS)), self::STATE_COLORS);
     }
 
+    /** Active, and run by this node (not the other node's, left out of the mirror). */
     public function isOperational(): bool
     {
-        return $this->status === SiteStatus::Active;
+        return $this->status === SiteStatus::Active && ! $this->runsElsewhere();
     }
 
     /** SFTP/SSH login of the site user on this server. */

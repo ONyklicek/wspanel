@@ -3,8 +3,10 @@
 namespace App\Livewire\Sites;
 
 use App\Actions\Dns\ManageSiteDns;
+use App\Actions\Server\ManageMirror;
 use App\Actions\Sites\ManageDeploys;
 use App\Actions\Sites\ManagePhpSettings;
+use App\Actions\Sites\ManageSiteMirror;
 use App\Actions\Sites\ManageValkey;
 use App\Actions\Sites\ManageXhprof;
 use App\Enums\Framework;
@@ -90,6 +92,10 @@ class ViewSite extends ViewPage
                         default => 'HTTP '.($site->health_status ?? '—').__(' · ověřeno ').$site->health_checked_at->diffForHumans()
                             .($site->health_error ? ' · '.$site->health_error : ''),
                     }),
+                TextEntry::make('mirror')->label(__('Zrcadlo'))
+                    ->visible(fn () => app(ManageMirror::class)->nodeId() !== null || $site->leftOutOfMirror())
+                    ->state(fn () => app(ManageSiteMirror::class)->describe($site))
+                    ->columnSpanFull(),
                 TextEntry::make('runtime')->label(__('Běží na'))->state(fn () => $site->runtimeLabel()
                     .($site->mode->isApp() && $site->port ? " · 127.0.0.1:{$site->port}" : '')),
                 TextEntry::make('framework')->label(__('Typ aplikace'))->state(fn () => $site->framework->getLabel())->badge()->color('gray'),

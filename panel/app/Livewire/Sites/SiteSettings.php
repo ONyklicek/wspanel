@@ -2,7 +2,9 @@
 
 namespace App\Livewire\Sites;
 
+use App\Actions\Server\ManageMirror;
 use App\Actions\Sites\ManagePhpSettings;
+use App\Actions\Sites\ManageSiteMirror;
 use App\Actions\Sites\ManageSiteMounts;
 use App\Actions\Sites\ManageXhprof;
 use App\Enums\SiteMode;
@@ -179,6 +181,12 @@ class SiteSettings extends ViewPage
                 ->headerActions(self::present([$this->open('assignClient', __('Změnit vlastníka'), $site)]))
                 ->schema([
                     TextEntry::make('client')->hiddenLabel()->state(fn () => $site->client?->name ?? __('správce')),
+                ]),
+            Section::make('mirror')->label(__('Zrcadlo'))->icon('outline:server-stack')
+                ->visible(fn () => app(ManageMirror::class)->nodeId() !== null)
+                ->headerActions(self::present([$this->open('mirror', __('Změnit'), $site)]))
+                ->schema([
+                    TextEntry::make('mirror')->hiddenLabel()->state(fn () => app(ManageSiteMirror::class)->describe($site)),
                 ]),
             Section::make('danger')->label(__('Nebezpečná zóna'))->icon('outline:exclamation-triangle')
                 ->headerActions(self::present([

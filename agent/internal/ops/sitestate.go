@@ -79,6 +79,11 @@ type siteState struct {
 	// StaticAccess: the version of the web tier's grant the site's files
 	// carry (staticAccessVersion); an older one is brought up at start.
 	StaticAccess int `json:"static_access,omitempty"`
+	// Node: the site is left out of the mirror and belongs to that node (its
+	// mirror id); empty = copied to the mirror (mirrorlocal.go). NodeDBs: its
+	// databases (shared MariaDB), kept out of replication.
+	Node    string  `json:"node,omitempty"`
+	NodeDBs []dbRef `json:"node_databases,omitempty"`
 }
 
 type xhprofConfig struct {
@@ -130,6 +135,9 @@ func loadSite(env *Env, domain string) (siteState, siteLayout, error) {
 		return siteState{}, siteLayout{}, err
 	}
 	var st siteState
+	if p := parkedSite(env.Cfg, domain); p != nil && !fsx.Exists(siteStatePath(env.Cfg, domain)) {
+		return *p, siteLayout{}, errParked(p)
+	}
 	if b, err := os.ReadFile(siteStatePath(env.Cfg, domain)); err == nil {
 		if err := json.Unmarshal(b, &st); err != nil {
 			return st, siteLayout{}, err

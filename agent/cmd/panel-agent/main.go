@@ -48,6 +48,7 @@ func main() {
 	importKey := flag.Bool("import-recovery-key", false, "replace the recovery key with another server's, read from stdin, and exit; root only")
 	mirrorPipe := flag.Bool("mirror-pipe", false, "internal: rsync's transport to the mirror's primary (rsync -e)")
 	mirrorPromote := flag.Bool("mirror-promote", false, "promote this standby to the mirror's primary now (when its panel is not reachable) and exit; root only")
+	mirrorForce := flag.Bool("mirror-force", false, "with -mirror-promote: also when the primary runs another version or a replica is still being seeded (incomplete data)")
 	mirrorStatus := flag.Bool("mirror-status", false, "print the mirror's state as JSON and exit")
 	mirrorBootGate := flag.Bool("mirror-boot-gate", false, "internal: the edge's ExecStartPre at a boot: a mirror's primary keeps its sites off until the agent hears from the standby")
 	tuneDB := flag.Bool("tune-db", false, "size the shared database servers' memory for this server's RAM, print the units to restart, and exit (install.sh)")
@@ -71,7 +72,7 @@ func main() {
 		return
 	}
 	if *mirrorPromote || *mirrorStatus {
-		if err := runMirrorCLI(*cfgPath, *mirrorPromote); err != nil {
+		if err := runMirrorCLI(*cfgPath, *mirrorPromote, *mirrorForce); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
@@ -533,7 +534,7 @@ func runRecoveryKey(cfgPath string, importing bool) error {
 
 // runMirrorCLI: the mirror from root's shell, for when no panel answers.
 // Promoting goes through the running agent (it owns the mirror's loop).
-func runMirrorCLI(cfgPath string, promote bool) error {
+func runMirrorCLI(cfgPath string, promote, force bool) error {
 	cfg, err := config.Load(cfgPath)
 	if err != nil {
 		return err
@@ -581,7 +582,11 @@ func runMirrorCLI(cfgPath string, promote bool) error {
 		return nil
 	}
 	id, _ := st["node_id"].(string)
-	out, err := call("mirror.promote", map[string]any{"confirm": id})
+	params := map[string]any{"confirm": id}
+	if force {
+		params["allow_version_mismatch"], params["allow_unseeded"] = true, true
+	}
+	out, err := call("mirror.promote", params)
 	if err != nil {
 		return err
 	}

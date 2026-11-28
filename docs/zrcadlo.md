@@ -25,8 +25,39 @@ Při převzetí si každý server nechá svou doménu panelu (`APP_URL`, volby
 instalace, Caddyfile panelu) a svou certifikační autoritu (`--local-certs`):
 převezme jen data a nastavení webů.
 
-Celé zrcadlo je „všechno, nebo nic“: kopírují se všechny weby, pošta
-a databáze. Co nemá mít vysokou dostupnost, patří na samostatný server.
+Kopírují se všechny weby, pošta a databáze. Výjimkou jsou herní servery
+(vždy) a weby, které vyřadíte ze zrcadla (viz níže).
+
+### Web mimo zrcadlo
+
+Web, který vysokou dostupnost nepotřebuje (zkušební web, interní nástroj),
+vyřadíte v **Nastavení webu → Zrcadlo** na obsluhujícím primáru: vypnete
+„Kopírovat na zrcadlo“. Web potom **patří tomuto serveru**:
+
+- Jeho soubory se na zrcadlo nekopírují a dosavadní kopie se tam smaže.
+  Když je jeho server zrovna zrcadlem, kopírování jeho soubory nesmaže.
+- Jeho databáze MariaDB se nereplikují (`replicate_wild_ignore_table` na
+  replice) a nejsou ani ve výpisu, kterým se replika plní. Jeho server je tak
+  zachová i při opětovném připojení. Kopie na zrcadle se smaže.
+- **Při převzetí** ho druhý server zaparkuje: v panelu je („Na druhém
+  serveru“), ale nemá na edge blok, pool PHP-FPM ani jednotky a jeho operace
+  agent odmítne. Web je do návratu **nedostupný**. Jeho doména a porty zůstanou
+  obsazené, takže stejný web nejde založit znovu.
+- **Po přepnutí zpět** (plánovaně, nebo po výpadku, připojení zpět
+  a plánovaném přepnutí) jeho server znovu obsluhuje s tím, co měl: stav,
+  soubory, databáze i jednotky.
+- Pošta a DNS jeho domény se kopírují dál (jsou společné pro server).
+
+Omezení: web mimo zrcadlo může mít jen databáze ve **sdílené MariaDB**, případně
+SQLite v souborech. PostgreSQL se replikuje fyzicky po celém serveru a MongoDB
+a vyhrazené DB servery se kopírují celé, proto je panel odmítne. Jeho databázi
+nejde sdílet s webem, který se kopíruje.
+
+Vrácení do zrcadla (zapnete „Kopírovat na zrcadlo“) zkopíruje soubory při
+další synchronizaci a repliku MariaDB na zrcadle naplní znovu (primár běží
+dál). Přehled webů mimo zrcadlo je na stránce Server → Zrcadlo. Když se server,
+kterému web patří, už nevrátí, smažte web v panelu druhého serveru: zmizí jen
+jeho záznam.
 
 ### Herní servery patří svému serveru
 
@@ -318,14 +349,15 @@ a chyby kopií posílá zrcadlo.
 | **Zrcadlo je odříznuté** (nevidí primár ani svědka) | Nikdy se samo nepovýší | Běží dál |
 | **Primár je odříznutý** (nevidí zrcadlo ani svědka) | Po plné době se povýší | Po polovině doby se **sám odstaví**: uvolní plovoucí IP, weby z edge, zastaví poštu, databáze jen pro čtení. Když se spojení vrátí a zrcadlo nepřevzalo provoz, sám se vrátí |
 | **Servery se nevidí, ale oba vidí svědka** (firewall, vadná VLAN, zaseknutý agent i web primáru) | Neodpovídá-li primár, ale jeho stroj v LAN odpovídá na ARP, **automaticky se nepovýší**: hlásí to a převzetí je na správci (Povýšit na primár) | Běží dál |
-| **Dvě zařízení drží plovoucí IP** | Server, který adresu převzal naposledy, si ji nechá a znovu ji oznámí | Starší držitel, který na adrese uvidí druhý server, se odstaví. Cizí zařízení na adrese se jen hlásí |
+| **Dvě zařízení drží plovoucí IP** | Server, který adresu převzal naposledy, si ji nechá a znovu ji oznámí | Starší držitel, který na adrese uvidí druhý server, se zeptá přes spojení zrcadla (vzájemné TLS) a odstaví se, jen když druhý server převzetí potvrdí. Samotnému ARP nevěří (podvrhnout ho může kdokoli v LAN): jinak konflikt hlásí a adresu znovu oznámí |
 | **Servery mají jinou verzi WSPanelu** | Automaticky se nepovýší, ruční povýšení chce potvrzení | – |
+| **Replika se právě plní** (po přepnutí zpět, připojení zpět, vrácení webu do zrcadla) | Nemá všechna data, proto se automaticky nepovýší a plánované přepnutí odmítne. Ruční povýšení chce potvrzení („i s neúplnou replikou“, v příkazové řádce `-mirror-force`) | – |
 | **Plánované přepnutí nedoběhne** (dohánění selže, agent zrcadla se restartuje) | – | Po 2 minutách, kdy zrcadlo nepřebírá provoz, **sám znovu obsluhuje** weby |
 | **Starý primár naběhne** po povýšení zrcadla | – | Brána po startu ho drží odstavený (viz níže), od zrcadla se dozví novější epochu a zůstane odstavený. Pak **Připojit zpět jako zrcadlo** |
 | **Primár se restartuje** (pád, údržba), zrcadlo provoz nepřevzalo | – | Po startu neobsluhuje, dokud zrcadlo nepotvrdí, že je zrcadlem (obvykle do sekundy). Pak obsluhuje jako dřív |
 | **Výpadek proudu u obou**, vrátí se jen primár | – | Po startu čeká po dobu přepnutí. Když zrcadlo mlčí, svědek odpovídá a plovoucí IP nikdo nedrží, začne obsluhovat |
 | **Údržba primáru** | – | **Plánované přepnutí**: primár přestane přijímat zápisy, zrcadlo ho dožene a převezme provoz **bez ztráty dat**, primár se stane zrcadlem |
-| **Panel zrcadla nejde otevřít** | `sudo panel-agent -mirror-status`, `sudo panel-agent -mirror-promote` | – |
+| **Panel zrcadla nejde otevřít** | `sudo panel-agent -mirror-status`, `sudo panel-agent -mirror-promote` (s `-mirror-force` i přes jinou verzi nebo neúplnou repliku) | – |
 
 **Epocha** je čítač zvyšovaný s každým povýšením. Zrcadlo ji uloží hned na
 začátku povýšení a primár, který o novější epoše uslyší (i od zrcadla, které

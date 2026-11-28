@@ -42,7 +42,7 @@ class SyncCertificatesAndTasks
     public function tasks(?Site $only = null): void
     {
         CurrentClient::unrestricted(function () use ($only) {
-            $sites = $only ? collect([$only]) : Site::query()->where('status', SiteStatus::Active)->get();
+            $sites = $only ? collect([$only]) : Site::query()->where('status', SiteStatus::Active)->servedHere()->get();
             foreach ($sites as $site) {
                 try {
                     $list = $this->agent->call('cron.list', ['domain' => $site->domain]);

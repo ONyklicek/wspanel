@@ -40,7 +40,7 @@ Certifikáty vydává interní CA Caddy. Prohlížeč jednou zobrazí varování
 vyzkouší zrcadlo na tomto stroji: dva servery s Debianem 13 nainstalované
 `provision/install.sh` (každý s vlastní doménou panelu) a třetí stroj, který
 hraje Windows DNS (sshd se stejným protokolem jako `wspanel-dns.ps1`), svědka
-a klienta v LAN. Celá sada má 28 scénářů (`--list`) a trvá asi hodinu,
+a klienta v LAN. Celá sada má 30 scénářů (`--list`) a trvá asi hodinu,
 instalace z toho 15 minut.
 
 - **Scénáře:** párování, kopie všech vrstev, pojistka na zrcadle, plovoucí IP,
@@ -48,8 +48,9 @@ instalace z toho 15 minut.
   výpadek zrcadla, kolísající síť, restart agenta a stroje, přepnutí a výpadek
   pod zátěží, převzetí a návrat, odstavený server po restartu, výpadek proudu,
   odříznutý primár, návrat uprostřed povýšení, nedokončené přepnutí, pět
-  přepnutí za sebou, zápis jako root na zrcadle, smazaný web, herní servery,
-  jiná verze, zrušení zrcadla.
+  přepnutí za sebou, zápis jako root na zrcadle, jeden web na více doménách
+  (Laravel), smazaný web, herní servery, web mimo zrcadlo (přepnutí, výpadek,
+  připojení zpět, návrat do zrcadla), jiná verze, zrušení zrcadla.
 - **Každý scénář** začíná z ověřeného výchozího stavu (primár obsluhuje, drží
   plovoucí IP, jeho databáze přijímají zápisy, zrcadlo je synchronizované).
 - **Monitor** po celou dobu zhruba každou sekundu zapisuje role, držitele

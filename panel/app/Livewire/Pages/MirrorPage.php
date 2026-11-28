@@ -131,6 +131,23 @@ class MirrorPage extends Page
         return $out;
     }
 
+    /**
+     * Sites left out of the mirror this node knows of: where each runs.
+     *
+     * @return list<array{domain: string, node: string, here: bool, databases: string}>
+     */
+    public function nodeSites(): array
+    {
+        $mirror = app(ManageMirror::class);
+
+        return collect((array) ($this->state['node_sites'] ?? []))->map(fn (array $s) => [
+            'domain' => (string) ($s['domain'] ?? ''),
+            'node' => $mirror->nodeName($s['node'] ?? null),
+            'here' => (bool) ($s['here'] ?? false),
+            'databases' => collect($s['databases'] ?? [])->pluck('name')->join(', '),
+        ])->values()->all();
+    }
+
     /** @return list<array{at: string, level: string, message: string}> */
     public function events(): array
     {
@@ -238,10 +255,13 @@ class MirrorPage extends Page
                     Toggle::make('allow_version_mismatch')->label(__('Povýšit i přes jinou verzi WSPanelu'))
                         ->helperText(__('Primár má jinou verzi (:peer, tento server :own). Stav novější verze nemusí starší kód správně převzít: nejdřív raději sjednoťte verze.', ['peer' => (string) ($this->runtime()['peer']['version'] ?? '?'), 'own' => (string) ($this->state['version'] ?? '?')]))
                         ->visible(fn () => $this->versionsDiffer()),
+                    Toggle::make('allow_unseeded')->label(__('Povýšit i s neúplnou replikou'))
+                        ->helperText(__('Replika :engines se právě plní z primáru a nemá všechna data: weby by po povýšení běžely s neúplnými databázemi. Raději počkejte, až se naplní.', ['engines' => implode(', ', (array) ($this->state['unseeded'] ?? []))]))
+                        ->visible(fn () => ($this->state['unseeded'] ?? []) !== []),
                 ])
                 ->action(function (array $data) use ($m, $id) {
                     try {
-                        $m()->promote($id, (bool) ($data['allow_version_mismatch'] ?? false));
+                        $m()->promote($id, (bool) ($data['allow_version_mismatch'] ?? false), (bool) ($data['allow_unseeded'] ?? false));
                     } catch (AgentException $e) {
                         Toast::error(__('Povýšení nejde'), $e->getMessage());
                     }

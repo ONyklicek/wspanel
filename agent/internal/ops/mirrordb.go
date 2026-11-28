@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"wspanel/agent/internal/fsx"
+	"wspanel/agent/internal/validate"
 )
 
 // Replication of the shared database servers. Either node may be the
@@ -204,9 +205,10 @@ func postgresAsSource(ctx context.Context, env *Env, st *mirrorState) error {
 // the replica), or one database (MongoDB, a dedicated server's).
 func peerDump(ctx context.Context, env *Env, conn net.Conn, raw json.RawMessage) {
 	var p struct {
-		Kind   string `json:"kind"` // mariadb-seed | database
-		Engine string `json:"engine"`
-		Name   string `json:"name"`
+		Kind    string   `json:"kind"` // mariadb-seed | database
+		Engine  string   `json:"engine"`
+		Name    string   `json:"name"`
+		Exclude []string `json:"exclude"` // mariadb-seed: databases the standby keeps out
 	}
 	if err := json.Unmarshal(raw, &p); err != nil {
 		peerReply(conn, nil, err)
@@ -222,11 +224,30 @@ func peerDump(ctx context.Context, env *Env, conn net.Conn, raw json.RawMessage)
 			peerReply(conn, nil, errors.New("MariaDB is not installed"))
 			return
 		}
-		peerReply(conn, map[string]any{}, nil)
-		gz := gzip.NewWriter(conn)
-		_, err := env.Exec.RunIO(ctx, nil, gz, "mariadb-dump", "--all-databases", "--single-transaction", "--gtid", "--master-data=1",
+		// Databases of sites left out of the mirror (this node's, the
+		// standby's) are not in the seed.
+		exclude := siteNodeDBNames(knownSiteStates(env.Cfg))
+		for _, d := range p.Exclude {
+			if validate.DBName("exclude", d) == nil && !slices.Contains(exclude, d) {
+				exclude = append(exclude, d)
+			}
+		}
+		dbs, err := (mariadb{}).sql(ctx, env, "SHOW DATABASES")
+		if err != nil {
+			peerReply(conn, nil, err)
+			return
+		}
+		args := []string{"--single-transaction", "--gtid", "--master-data=1",
 			"--routines", "--events", "--triggers", "--flush-privileges", "--hex-blob",
-			"--ignore-table=mysql.gtid_slave_pos", "--ignore-table=mysql.innodb_index_stats", "--ignore-table=mysql.innodb_table_stats")
+			"--ignore-table=mysql.gtid_slave_pos", "--ignore-table=mysql.innodb_index_stats", "--ignore-table=mysql.innodb_table_stats", "--databases"}
+		for _, d := range strings.Fields(dbs) {
+			if !slices.Contains([]string{"information_schema", "performance_schema", "sys"}, d) && !slices.Contains(exclude, d) {
+				args = append(args, d)
+			}
+		}
+		peerReply(conn, map[string]any{"excluded": exclude}, nil)
+		gz := gzip.NewWriter(conn)
+		_, err = env.Exec.RunIO(ctx, nil, gz, "mariadb-dump", args...)
 		if err == nil {
 			err = gz.Close()
 		}
@@ -259,9 +280,12 @@ func seededMark(env *Env, engine string) string { return mirrorFile(env, "seeded
 
 // ensureReplication: the standby's replicas of the shared servers, seeded
 // when they are not yet.
-func ensureReplication(ctx context.Context, env *Env, st *mirrorState, peer *helloInfo) {
+// ignore: MariaDB databases kept out of replication (sites left out of the
+// mirror, mirrorlocal.go).
+// primaryDBs: the primary's MariaDB databases (from its state).
+func ensureReplication(ctx context.Context, env *Env, st *mirrorState, peer *helloInfo, ignore, primaryDBs []string) {
 	if slices.Contains(env.Cfg.DBEngines, "mariadb") && slices.Contains(peer.DBEngines, "mariadb") {
-		lag, detail, err := mariadbReplica(ctx, env, st)
+		lag, detail, err := mariadbReplica(ctx, env, st, ignore, primaryDBs)
 		mirrorRuntime.layer("mariadb", err, detail, lag)
 	}
 	if slices.Contains(env.Cfg.DBEngines, "postgresql") && slices.Contains(peer.DBEngines, "postgresql") {
@@ -322,7 +346,7 @@ func errantGTIDs(row string) string {
 	return strings.Join(own, ",")
 }
 
-func mariadbReplica(ctx context.Context, env *Env, st *mirrorState) (*float64, string, error) {
+func mariadbReplica(ctx context.Context, env *Env, st *mirrorState, ignore, primaryDBs []string) (*float64, string, error) {
 	if err := stillStandby(env); err != nil {
 		return nil, "", err
 	}
@@ -332,6 +356,29 @@ func mariadbReplica(ctx context.Context, env *Env, st *mirrorState) (*float64, s
 	rs, err := mariadbSlaveStatus(ctx, env)
 	if err != nil {
 		return nil, "", err
+	}
+	// Databases of sites left out of the mirror: kept out of replication.
+	// One that is copied again needs a new seed (the replica lacks it); the
+	// copy of one left out now goes, unless it is this node's own.
+	added, removed, err := ensureReplicaFilter(ctx, env, ignore, rs["Master_Host"] != "")
+	if err != nil {
+		return nil, "", fmt.Errorf("the replication filter: %w", err)
+	}
+	// (Only one the primary still has: a database dropped with its site
+	// needs nothing.)
+	removed = slices.DeleteFunc(removed, func(d string) bool { return !slices.Contains(primaryDBs, d) })
+	if len(removed) > 0 && fsx.Exists(seededMark(env, "mariadb")) {
+		mirrorRuntime.event("info", "MariaDB: databáze %s se znovu kopírují na zrcadlo: replika se znovu naplní z primáru", strings.Join(removed, ", "))
+		_ = os.Remove(seededMark(env, "mariadb"))
+	}
+	own := ownNodeDBNames(env)
+	for _, d := range added {
+		if slices.Contains(own, d) {
+			continue
+		}
+		if _, err := (mariadb{}).sql(ctx, env, "SET SESSION sql_log_bin = 0; DROP DATABASE IF EXISTS `"+d+"`;"); err == nil {
+			mirrorRuntime.event("info", "MariaDB: databáze %s patří webu mimo zrcadlo: už se nekopíruje, kopie na zrcadle smazána", d)
+		}
 	}
 	// A write made on the replica itself (a root session: MariaDB's
 	// read_only does not bind it, and it has no super_read_only) is a
@@ -346,7 +393,7 @@ func mariadbReplica(ctx context.Context, env *Env, st *mirrorState) (*float64, s
 	}
 	if !fsx.Exists(seededMark(env, "mariadb")) || rs["Master_Host"] == "" {
 		mirrorRuntime.event("info", "MariaDB: plnění repliky z primáru")
-		if err := seedMariaDB(ctx, env, st); err != nil {
+		if err := seedMariaDB(ctx, env, st, ignore); err != nil {
 			return nil, "", fmt.Errorf("seeding the replica: %w", err)
 		}
 		if rs, err = mariadbSlaveStatus(ctx, env); err != nil {
@@ -371,7 +418,7 @@ func mariadbReplica(ctx context.Context, env *Env, st *mirrorState) (*float64, s
 
 // seedMariaDB: the replica becomes a copy of the source at a GTID position
 // and replicates from there. What this node had is dumped aside first.
-func seedMariaDB(ctx context.Context, env *Env, st *mirrorState) error {
+func seedMariaDB(ctx context.Context, env *Env, st *mirrorState, ignore []string) error {
 	if err := stillStandby(env); err != nil {
 		return err
 	}
@@ -386,15 +433,36 @@ func seedMariaDB(ctx context.Context, env *Env, st *mirrorState) error {
 	if _, err := m.sql(ctx, env, "STOP SLAVE; RESET SLAVE ALL; RESET MASTER;"); err != nil {
 		return err
 	}
+	// The databases kept out of replication, before it starts again.
+	if _, _, err := ensureReplicaFilter(ctx, env, ignore, false); err != nil {
+		return fmt.Errorf("the replication filter: %w", err)
+	}
+	// The dump leaves out the databases of sites left out of the mirror:
+	// this node's own stay as they are (a primary that cannot leave them
+	// out would overwrite them: refused).
+	own := ownNodeDBNames(env)
+	var ans struct {
+		Excluded []string `json:"excluded"`
+	}
+	r, closer, err := peerStream(ctx, env, "dump", map[string]any{"kind": "mariadb-seed", "exclude": ignore}, &ans)
+	if err != nil {
+		return err
+	}
+	defer closer.Close()
+	for _, d := range own {
+		if !slices.Contains(ans.Excluded, d) {
+			return fmt.Errorf("the primary does not leave out %s (a database of this node's site left out of the mirror): upgrade the primary first", d)
+		}
+	}
 	// Its databases go (the dump creates the source's; the system schema is
-	// replaced table by table, never dropped).
+	// replaced table by table, never dropped), except this node's own.
 	list, err := m.sql(ctx, env, "SHOW DATABASES")
 	if err != nil {
 		return err
 	}
 	var drop strings.Builder
 	for _, d := range strings.Fields(list) {
-		if !slices.Contains([]string{"mysql", "information_schema", "performance_schema", "sys"}, d) {
+		if !slices.Contains([]string{"mysql", "information_schema", "performance_schema", "sys"}, d) && !slices.Contains(own, d) {
 			fmt.Fprintf(&drop, "DROP DATABASE `%s`;", strings.ReplaceAll(d, "`", "``"))
 		}
 	}
@@ -403,11 +471,6 @@ func seedMariaDB(ctx context.Context, env *Env, st *mirrorState) error {
 			return err
 		}
 	}
-	r, closer, err := peerStream(ctx, env, "dump", map[string]any{"kind": "mariadb-seed"}, nil)
-	if err != nil {
-		return err
-	}
-	defer closer.Close()
 	gz, err := gzip.NewReader(r)
 	if err != nil {
 		return err
@@ -690,4 +753,82 @@ func stopReplication(ctx context.Context, env *Env) {
 	for _, e := range []string{"mariadb", "postgresql"} {
 		_ = os.Remove(seededMark(env, e))
 	}
+}
+
+// ---------------------------------------------------------------- filter
+
+const mariadbFilterCf = "71-wspanel-mirror-filter.cnf"
+
+// mariadbIgnorePatterns: replicate_wild_ignore_table patterns of whole
+// databases ("_" escaped: a wildcard otherwise). A "%" table pattern also
+// applies to CREATE/DROP DATABASE.
+func mariadbIgnorePatterns(names []string) []string {
+	out := make([]string, 0, len(names))
+	for _, n := range names {
+		out = append(out, grantPattern(n)+".%")
+	}
+	slices.Sort(out)
+	return out
+}
+
+func mariadbFilterConfig(names []string) []byte {
+	var b strings.Builder
+	b.WriteString("# Managed by WSPanel agent (mirror): databases of sites left out of the mirror. Do not edit.\n[mariadbd]\n")
+	for _, p := range mariadbIgnorePatterns(names) {
+		fmt.Fprintf(&b, "replicate_wild_ignore_table = %s\n", p)
+	}
+	return []byte(b.String())
+}
+
+// ensureReplicaFilter: the replica ignores exactly these databases (set at
+// once, and in the configuration for a restart; no restart). added/removed:
+// the databases whose filter changed.
+func ensureReplicaFilter(ctx context.Context, env *Env, names []string, running bool) (added, removed []string, err error) {
+	if _, err := writeFileIfChanged(env, filepath.Join(env.Cfg.MariaDBConfDir, mariadbFilterCf), mariadbFilterConfig(names), 0o644, fsx.Root); err != nil {
+		return nil, nil, err
+	}
+	out, err := (mariadb{}).sql(ctx, env, "SELECT @@replicate_wild_ignore_table")
+	if err != nil {
+		return nil, nil, err
+	}
+	var cur []string
+	for _, p := range strings.Split(strings.TrimSpace(out), ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			cur = append(cur, p)
+		}
+	}
+	slices.Sort(cur)
+	want := mariadbIgnorePatterns(names)
+	if slices.Equal(cur, want) {
+		return nil, nil, nil
+	}
+	for _, n := range names {
+		if !slices.Contains(cur, grantPattern(n)+".%") {
+			added = append(added, n)
+		}
+	}
+	for _, p := range cur {
+		if !slices.Contains(want, p) {
+			removed = append(removed, strings.ReplaceAll(strings.TrimSuffix(p, ".%"), `\_`, "_"))
+		}
+	}
+	q := "SET GLOBAL replicate_wild_ignore_table = '" + sqlQuote(strings.Join(want, ",")) + "';"
+	if running {
+		q = "STOP SLAVE; " + q + " START SLAVE;"
+	}
+	if _, err := (mariadb{}).sql(ctx, env, q); err != nil {
+		return nil, nil, err
+	}
+	return added, removed, nil
+}
+
+// ownNodeDBNames: this node's databases of its sites left out of the mirror.
+func ownNodeDBNames(env *Env) []string {
+	var own []siteState
+	for _, st := range knownSiteStates(env.Cfg) {
+		if localOwned(env, st) {
+			own = append(own, st)
+		}
+	}
+	return siteNodeDBNames(own)
 }

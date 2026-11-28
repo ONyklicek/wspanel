@@ -15,7 +15,7 @@ SCENARIOS=(
 	wrong-role guard floating-ip windns settings source-guard
 	partition witness-down standby-down flapping agent-restart reboot
 	switchover-under-load failover-under-load failover-and-back fenced-reboot power-cut isolation promotion-race
-	switchover-incomplete switchover-cycles root-write-on-standby site-domains deleted-site game-servers version unpair
+	switchover-incomplete switchover-cycles root-write-on-standby site-domains deleted-site game-servers site-local version unpair
 )
 
 describe() {
@@ -47,6 +47,7 @@ describe() {
 	switchover-incomplete) echo "a switchover the standby never completes: the primary serves again" ;;
 	deleted-site) echo "a site deleted on the other node does not come back" ;;
 	game-servers) echo "game servers stay on their node across switchovers" ;;
+	site-local) echo "a site left out of the mirror: not copied, parked on the other node, back with its data (switchover, failover, rejoin)" ;;
 	version) echo "another WSPanel version blocks the automatic takeover" ;;
 	unpair) echo "leaving the mirror: replication stops, the floating IP goes" ;;
 	esac
@@ -676,6 +677,103 @@ chmod 0600 /var/lib/panel-agent/games/$2.json"
 	docker exec "$1" sqlite3 /srv/panel/shared/database.sqlite "INSERT OR REPLACE INTO game_servers (id, name, game, flavor, version, port, memory_mb, cpu_percent, status, created_at, updated_at) VALUES ($2, '$3', 'minecraft', 'paper', '1.21.10', $4, 512, 0, 'active', datetime('now'), datetime('now'))"
 }
 game_rows() { docker exec "$1" sqlite3 /srv/panel/shared/database.sqlite "SELECT id || ':' || name FROM game_servers ORDER BY id" | paste -sd, -; }
+
+scenario_site_local() {
+	local L=loc.firma.local U=web_loc_firma_local o pid
+	agent "$P" site.create "{\"domain\":\"$L\",\"framework\":\"laravel\",\"php_version\":\"8.4\"}" >/dev/null && ok "the site $L" || bad "site.create $L"
+	agent "$P" db.create "{\"engine\":\"mariadb\",\"name\":\"locdb\",\"domain\":\"$L\"}" >/dev/null && ok "its MariaDB database" || bad "db.create locdb"
+	loc_sql "$P" "CREATE TABLE t (v VARCHAR(40)); INSERT INTO t VALUES ('first');"
+	docker exec "$P" bash -c "echo local-on-primary | runuser -u $U -- tee /srv/sites/$L/current/public/index.html" >/dev/null
+	eventually 120 "[$P] $L is served" local_served
+	wait_synced "$S"
+	check "copied to the standby while it is in the mirror" docker exec "$S" test -d "/srv/sites/$L"
+	check "its database too" db_exists "$S" locdb
+
+	o=$(agent_out "$P" site.mirror "{\"domain\":\"$L\",\"mirrored\":false,\"databases\":[{\"engine\":\"postgresql\",\"name\":\"shoppg\"}]}")
+	contains "a PostgreSQL database keeps it in the mirror (refused)" "$o" "MariaDB databases"
+	o=$(agent_out "$S" site.mirror "{\"domain\":\"$L\",\"mirrored\":false,\"databases\":[]}")
+	contains "the standby refuses to change it" "$o" "standby"
+	pid=$(mget "$P" .node_id)
+	o=$(agent_out "$P" site.mirror "{\"domain\":\"$L\",\"mirrored\":false,\"databases\":[{\"engine\":\"mariadb\",\"name\":\"locdb\"}]}")
+	contains "left out of the mirror, belongs to $P" "$o" "\"node\":\"$pid\""
+	wait_synced "$S"
+	eventually 60 "the standby's copy of its files went" absent "$S" "/srv/sites/$L"
+	eventually 60 "and of its database" not_db_exists "$S" locdb
+	contains "the replica ignores its database" "$(on "$S" mariadb -N -e 'SELECT @@replicate_wild_ignore_table')" "locdb.%"
+	loc_sql "$P" "INSERT INTO t VALUES ('while-left-out');"
+	write_row "$P" "shared-while-left-out"
+	eventually 60 "the other sites' data still replicate" has_row "$S" shared-while-left-out
+	never 15 "its database does not come back on the standby" db_exists "$S" locdb
+	check "replication runs" layer_ok "$S" mariadb
+	expect "the standby knows nothing of it (no state, no files)" "$(mget "$S" '[.node_sites[] | select(.domain == "loc.firma.local")] | length')" 0
+	expect "the primary lists it as its own" "$(mget "$P" '.node_sites[] | select(.domain == "loc.firma.local") | .here')" true
+
+	# A switchover: the other node parks it, its own keeps everything.
+	contains "switch over to the standby" "$(agent "$P" mirror.switchover)" '"switched":true'
+	expect "the standby serves" "$(role "$S")" primary
+	check "the new primary parks it" docker exec "$S" test -f "/var/lib/panel-agent/sites-elsewhere/$L.json"
+	check "without a state of its own" absent "$S" "/var/lib/panel-agent/sites/$L.json"
+	check "without an edge block" absent "$S" "/etc/panel-proxy/sites/$L.caddy"
+	check "without a pool" docker exec "$S" bash -c "! ls /etc/php/*/fpm/pool.d/$U.conf 2>/dev/null | grep -q ."
+	check "the other sites are served" served_at "$VIP"
+	never 15 "it is not served on the other node" local_served
+	o=$(agent_out "$S" site.health "{\"domain\":\"$L\"}")
+	contains "its operations are refused there" "$o" "runs only on the other server"
+	expect "listed there as the other node's" "$(mget "$S" '.node_sites[] | select(.domain == "loc.firma.local") | .here')" false
+	o=$(agent_out "$S" site.create "{\"domain\":\"$L\",\"framework\":\"php\",\"php_version\":\"8.4\"}")
+	contains "its domain stays taken there" "$o" "exists on the other server"
+	wait_synced "$P"
+	check "its own node keeps its files (a standby now)" docker exec "$P" grep -q local-on-primary "/srv/sites/$L/current/public/index.html"
+	expect "and its database" "$(loc_sql "$P" "SELECT COUNT(*) FROM t")" 2
+	check "the other node's data reach it" has_row "$P" shared-while-left-out
+
+	contains "switch back" "$(agent "$S" mirror.switchover)" '"switched":true'
+	expect "its node serves again" "$(role "$P")" primary
+	eventually 120 "[$P] it is served again, with its files" local_served
+	check "its parked copy over here went" absent "$P" "/var/lib/panel-agent/sites-elsewhere/$L.json"
+	check "its application writes its database" app_write_loc "$P" back-home
+	expect "with everything it had" "$(loc_sql "$P" "SELECT COUNT(*) FROM t")" 3
+
+	# A failover and a rejoin: the old primary's database is seeded again
+	# from the new one, its own site's database stays.
+	wait_synced "$S" # a replica being seeded is never promoted (unseededReplicas)
+	docker stop "$P" >/dev/null && ok "its node goes down"
+	eventually $((FAILOVER * 3 + 60)) "the standby promotes itself" is_role "$S" primary
+	check "and parks it" docker exec "$S" test -f "/var/lib/panel-agent/sites-elsewhere/$L.json"
+	write_row "$S" "on-new-primary"
+	docker start "$P" >/dev/null
+	eventually 240 "the old primary steps down" is_role "$P" fenced
+	contains "it rejoins as the standby" "$(agent "$P" mirror.rejoin)" '"role":"standby"'
+	wait_synced "$P"
+	eventually 60 "the new primary's write reached it" has_row "$P" on-new-primary
+	expect "its own site's database survived the seed" "$(loc_sql "$P" "SELECT COUNT(*) FROM t")" 3
+	check "and its files" docker exec "$P" grep -q local-on-primary "/srv/sites/$L/current/public/index.html"
+	contains "switch back" "$(agent "$S" mirror.switchover)" '"switched":true'
+	eventually 120 "[$P] served again after the failover" local_served
+	check "its application writes" app_write_loc "$P" after-failover
+
+	# Back into the mirror: copied again (the replica is seeded again).
+	o=$(agent_out "$P" site.mirror "{\"domain\":\"$L\",\"mirrored\":true}")
+	contains "back into the mirror" "$o" "\"node\":\"\""
+	wait_synced "$S"
+	eventually 300 "its database is on the standby again" db_exists "$S" locdb
+	wait_synced "$S"
+	expect "with every row" "$(loc_sql "$S" "SELECT COUNT(*) FROM t")" 4
+	check "and its files" docker exec "$S" grep -q local-on-primary "/srv/sites/$L/current/public/index.html"
+	expect "the replica ignores nothing" "$(on "$S" mariadb -N -e 'SELECT @@replicate_wild_ignore_table')" ""
+
+	agent "$P" site.delete "{\"domain\":\"$L\",\"confirm\":\"$L\"}" >/dev/null
+	agent "$P" db.drop '{"engine":"mariadb","name":"locdb","confirm":"locdb"}' >/dev/null
+	wait_synced "$S"
+}
+loc_sql() { docker exec "$1" mariadb -N locdb -e "$2"; }
+db_exists() { [[ $(docker exec "$1" mariadb -N -e "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = '$2'") == 1 ]]; }
+not_db_exists() { ! db_exists "$@"; }
+local_served() { docker exec "$D" curl -sk --max-time 5 --resolve "loc.firma.local:443:$VIP" https://loc.firma.local/index.html | grep -q local-on-primary; }
+app_write_loc() { # app_write_loc NODE TEXT: as the site's own database account
+	docker exec "$1" bash -c "envv() { sed -n \"s/^\$1=\\\"\\{0,1\\}\\([^\\\"]*\\)\\\"\\{0,1\\}\$/\\1/p\" /srv/sites/loc.firma.local/shared/.env; }
+		mariadb -h \"\$(envv DB_HOST)\" -P \"\$(envv DB_PORT)\" -u \"\$(envv DB_USERNAME)\" -p\"\$(envv DB_PASSWORD)\" locdb -e \"INSERT INTO t VALUES ('$2')\""
+}
 
 scenario_version() {
 	[[ -x $OTHER_AGENT ]] || {

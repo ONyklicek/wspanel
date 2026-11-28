@@ -41,7 +41,7 @@ class CheckSiteHealth
 
     public function all(): int
     {
-        $sites = Site::query()->where('status', SiteStatus::Active)->get();
+        $sites = Site::query()->where('status', SiteStatus::Active)->servedHere()->get();
         $sites->each(fn (Site $s) => $this->handle($s));
 
         return $sites->count();

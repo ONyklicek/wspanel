@@ -26,7 +26,7 @@ class DeployPoller
     public function all(): int
     {
         $started = 0;
-        $sites = Site::query()->where('webhook_enabled', true)->whereIn('deploy_trigger', array_keys(self::TRIGGERS))->get();
+        $sites = Site::query()->where('webhook_enabled', true)->whereIn('deploy_trigger', array_keys(self::TRIGGERS))->servedHere()->get();
         foreach ($sites as $site) {
             if ($this->poll($site) !== null) {
                 $started++;

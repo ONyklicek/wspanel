@@ -102,7 +102,7 @@ func siteEdge(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 
 	// Domains: valid, not the site's own, not the panel's, not another site's.
 	taken := map[string]string{}
-	for _, other := range allSiteStates(env.Cfg) {
+	for _, other := range knownSiteStates(env.Cfg) {
 		if other.Domain == st.Domain {
 			continue
 		}

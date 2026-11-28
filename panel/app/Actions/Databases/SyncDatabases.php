@@ -5,6 +5,7 @@ namespace App\Actions\Databases;
 use App\Enums\DatabaseEngine;
 use App\Models\Backup;
 use App\Models\Database;
+use App\Models\Site;
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
 use App\Services\Agent\SystemInfo;
@@ -13,7 +14,8 @@ use Illuminate\Support\Carbon;
 
 /**
  * Mirrors the databases that really exist (with sizes) and their backups.
- * Databases created outside the panel show up unlinked; dropped ones disappear.
+ * Databases created outside the panel show up unlinked; dropped ones disappear
+ * (not those of the other server's sites left out of the mirror).
  */
 class SyncDatabases
 {
@@ -37,7 +39,11 @@ class SyncDatabases
                     $this->syncBackups($record);
                     $count++;
                 }
-                Database::query()->where('engine', $engine->value)->whereNotIn('id', $seen)->delete();
+                // Databases of the other server's sites left out of the
+                // mirror are not here (they stay with their site).
+                $elsewhere = Site::acrossClients()->whereNotNull('mirror_node')->get()->filter(fn (Site $s) => $s->runsElsewhere())->modelKeys();
+                Database::query()->where('engine', $engine->value)->whereNotIn('id', $seen)
+                    ->where(fn ($q) => $q->whereNull('site_id')->orWhereNotIn('site_id', $elsewhere))->delete();
             }
 
             return $count;

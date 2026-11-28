@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"wspanel/agent/internal/fsx"
 )
 
 // The mirror's own loop in the agent: the listener, the health of the
@@ -302,6 +304,17 @@ func standbyTick(ctx context.Context, env *Env, st *mirrorState, logf func(strin
 			mirrorRuntime.event("danger", "automatické přepnutí neproběhne: %s", v)
 			return false
 		}
+		// A replica being seeded (after a switchover back, a rejoin, a
+		// database put back into the mirror) holds part of the data or none:
+		// a primary made of it would serve empty sites.
+		if e := unseededReplicas(env); len(e) > 0 {
+			if !unseededLogged {
+				unseededLogged = true
+				mirrorRuntime.event("danger", "automatické přepnutí neproběhne: replika %s se právě plní z primáru a nemá všechna data. Převzít provoz lze ručně s potvrzením, data databází ale budou neúplná.", strings.Join(e, ", "))
+			}
+			return false
+		}
+		unseededLogged = false
 		go func() {
 			logf("mirror: the primary has been down for %s, promoting this node", down.Round(time.Second))
 			if _, err := promoteLocal(context.WithoutCancel(ctx), env, "automatické přepnutí: primár neodpovídal "+down.Round(time.Second).String(), true); err != nil {
@@ -625,4 +638,26 @@ func icmpChecksum(b []byte) uint16 {
 		sum = sum&0xffff + sum>>16
 	}
 	return ^uint16(sum)
+}
+
+var unseededLogged bool
+
+// unseededReplicas: the shared database servers both nodes run whose
+// replica here is not (yet) a complete copy (its seed is pending or under
+// way). Empty when the other node's engines are unknown.
+func unseededReplicas(env *Env) []string {
+	m := mirrorRuntime
+	m.mu.Lock()
+	var peer []string
+	if m.Peer != nil {
+		peer = slices.Clone(m.Peer.DBEngines)
+	}
+	m.mu.Unlock()
+	var out []string
+	for _, e := range []string{"mariadb", "postgresql"} {
+		if slices.Contains(env.Cfg.DBEngines, e) && slices.Contains(peer, e) && !fsx.Exists(seededMark(env, e)) {
+			out = append(out, e)
+		}
+	}
+	return out
 }

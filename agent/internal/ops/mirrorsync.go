@@ -114,10 +114,17 @@ func snapshotFiles(env *Env, match func(string) bool) (map[string][]byte, error)
 }
 
 // snapshotSites: the primary's sites, from its state.
+// Those it keeps parked (sites of this node left out of the mirror) too.
 func snapshotSites(env *Env) ([]siteState, error) {
 	dir := filepath.Join(env.Cfg.StateDir, "sites") + "/"
+	parked := parkedDir(env.Cfg) + "/"
 	files, err := snapshotFiles(env, func(p string) bool {
-		return strings.HasPrefix(p, dir) && strings.HasSuffix(p, ".json") && !strings.Contains(strings.TrimPrefix(p, dir), "/")
+		for _, d := range []string{dir, parked} {
+			if strings.HasPrefix(p, d) && strings.HasSuffix(p, ".json") && !strings.Contains(strings.TrimPrefix(p, d), "/") {
+				return true
+			}
+		}
+		return false
 	})
 	if err != nil {
 		return nil, err
@@ -234,10 +241,22 @@ func syncCycle(ctx context.Context, env *Env) error {
 	}
 	prepareStandby(ctx, env, peer)
 
-	// 3. Files and mail.
-	sitesErr := sourceLooksWhole(ctx, env, "sites/", env.Cfg.SitesRoot, man.Sites)
+	// 3. Files and mail. Sites left out of the mirror are not copied
+	// (mirrorlocal.go).
+	primarySites, snapErr := snapshotSites(env)
+	if snapErr == nil {
+		pruneParkedOnStandby(env, primarySites)
+	}
+	sitesErr := snapErr
+	var copied []string
+	for _, st := range mirroredOnly(primarySites) {
+		copied = append(copied, st.Domain)
+	}
 	if sitesErr == nil {
-		sitesErr = rsyncFrom(ctx, env, "sites/", env.Cfg.SitesRoot+"/", siteSyncExcludes)
+		sitesErr = sourceLooksWhole(ctx, env, "sites/", env.Cfg.SitesRoot, copied)
+	}
+	if sitesErr == nil {
+		sitesErr = rsyncFrom(ctx, env, "sites/", env.Cfg.SitesRoot+"/", siteSyncFilters(env, primarySites))
 	}
 	mirrorRuntime.layer("sites", sitesErr, fmt.Sprintf("%d sites", len(man.Sites)), nil)
 	var mailErr error
@@ -264,7 +283,13 @@ func syncCycle(ctx context.Context, env *Env) error {
 		return err
 	}
 	tunnelsForEngines(ctx, env, peer)
-	ensureReplication(ctx, env, st, peer)
+	var primaryDBs []string
+	for _, d := range man.Databases {
+		if d.Engine == "mariadb" {
+			primaryDBs = append(primaryDBs, d.Name)
+		}
+	}
+	ensureReplication(ctx, env, st, peer, siteNodeDBNames(append(slices.Clone(primarySites), ownLocalStates(env)...)), primaryDBs)
 	if time.Since(lastDumps) >= mirrorDumpEvery {
 		lastDumps = time.Now()
 		dumpOthers(ctx, env, man)
@@ -274,10 +299,10 @@ func syncCycle(ctx context.Context, env *Env) error {
 	if err := stillStandby(env); err != nil {
 		return err
 	}
-	if sites, err := snapshotSites(env); err == nil {
-		syncKVReplicas(ctx, env, sites)
+	if snapErr == nil {
+		syncKVReplicas(ctx, env, mirroredOnly(primarySites))
 	} else {
-		mirrorRuntime.layer("kv", err, "", nil)
+		mirrorRuntime.layer("kv", snapErr, "", nil)
 	}
 	return nil
 }
@@ -295,15 +320,14 @@ func errOrProblems(err error, rep RestoreReport) error {
 // rsyncFrom pulls a module of the primary into dst. Owners map by name
 // (the accounts exist here first), ACLs and hard links stay; deleted on the
 // primary = deleted here.
-func rsyncFrom(ctx context.Context, env *Env, module, dst string, exclude []string) error {
+// filters: rsync options (--exclude=, --filter=), in order.
+func rsyncFrom(ctx context.Context, env *Env, module, dst string, filters []string) error {
 	if err := env.FS.MkdirAll(dst, 0o751, fsx.Root); err != nil {
 		return err
 	}
 	args := []string{"-aHA", "--delete", "--delete-delay", "--partial", "--timeout=300",
 		"-e", env.Cfg.AgentBinary + " -mirror-pipe"}
-	for _, e := range exclude {
-		args = append(args, "--exclude="+e)
-	}
+	args = append(args, filters...)
 	if b := rejoinBackupDir(env); b != "" {
 		// The first cycle after an old primary rejoins: what it alone had
 		// goes aside, not away.

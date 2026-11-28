@@ -29,7 +29,7 @@ class SiteTraffic
     public function collectAll(): int
     {
         $n = 0;
-        foreach (CurrentClient::unrestricted(fn () => Site::acrossClients()->where('status', SiteStatus::Active)->get()) as $site) {
+        foreach (CurrentClient::unrestricted(fn () => Site::acrossClients()->where('status', SiteStatus::Active)->servedHere()->get()) as $site) {
             try {
                 $this->collect($site);
                 $n++;

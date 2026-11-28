@@ -94,7 +94,7 @@ class ManageXhprof
     public function expire(): int
     {
         $done = 0;
-        foreach (Site::acrossClients()->whereNotNull('xhprof')->get() as $site) {
+        foreach (Site::acrossClients()->whereNotNull('xhprof')->servedHere()->get() as $site) {
             $until = $site->xhprof['until'] ?? null;
             if ($until === null) {
                 $site->update(['xhprof' => $site->xhprof + ['until' => now()->addHours(self::DEFAULT_HOURS)->toIso8601String()]]);

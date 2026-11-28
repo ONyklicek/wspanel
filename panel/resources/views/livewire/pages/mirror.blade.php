@@ -135,6 +135,22 @@
             </x-wire::section>
         @endif
 
+        @if ($this->nodeSites() !== [])
+            <x-wire::section :heading="__('Weby mimo zrcadlo')" :description="__('Nekopírují se: běží jen na svém serveru, a jen když ten obsluhuje weby. Nastavení webu → Zrcadlo.')">
+                <ul class="divide-y divide-gray-100 text-sm dark:divide-white/5">
+                    @foreach ($this->nodeSites() as $s)
+                        <li class="flex flex-wrap items-start justify-between gap-2 py-2" wire:key="node-site-{{ $s['domain'] }}">
+                            <span class="flex items-center gap-2">
+                                <x-wire::badge size="xs" :color="$s['here'] ? 'success' : 'warning'">{{ $s['here'] ? __('tento server') : __('jen na :node', ['node' => $s['node']]) }}</x-wire::badge>
+                                <span class="font-medium">{{ $s['domain'] }}</span>
+                            </span>
+                            <span class="text-right text-xs text-gray-500">{{ $s['databases'] !== '' ? __('databáze: :list', ['list' => $s['databases']]) : __('bez databáze MariaDB') }}</span>
+                        </li>
+                    @endforeach
+                </ul>
+            </x-wire::section>
+        @endif
+
         @if ($this->role() === '')
             <x-wire::section :heading="__('Jak zrcadlo funguje')">
                 <div class="space-y-2 text-sm text-gray-600 dark:text-gray-300">

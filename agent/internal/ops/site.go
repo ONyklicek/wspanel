@@ -359,6 +359,9 @@ func siteCreate(ctx context.Context, env *Env, raw json.RawMessage) (_ any, err 
 	if err != nil {
 		return nil, err
 	}
+	if parkedSite(env.Cfg, p.Domain) != nil {
+		return nil, protocol.Conflict("site " + p.Domain + " exists on the other server of the mirror (left out of the mirror)")
+	}
 	for _, path := range []string{l.Home, l.EdgeFile, l.WebFile, l.AppUnitFile, l.InstanceConfig, siteStatePath(env.Cfg, p.Domain)} {
 		if fsx.Exists(path) {
 			return nil, protocol.Conflict(fmt.Sprintf("site %s already exists (%s)", p.Domain, path))
@@ -686,6 +689,15 @@ func siteDelete(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	l, err := layout(env.Cfg, siteState{Domain: p.Domain})
 	if err != nil {
 		return nil, err
+	}
+	// A site parked here (its node is gone for good): only its state goes.
+	if !fsx.Exists(siteStatePath(env.Cfg, p.Domain)) {
+		if parked, err := deleteParked(env, p.Domain); parked {
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{"domain": p.Domain, "deleted": true, "parked": true}, nil
+		}
 	}
 	if !fsx.Exists(l.Home) && !fsx.Exists(l.EdgeFile) && !fsx.Exists(siteStatePath(env.Cfg, p.Domain)) {
 		return nil, protocol.NotFound("site " + p.Domain + " does not exist")

@@ -421,11 +421,19 @@ func dbCreate(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 	}
 	var site *siteLayout
 	if p.Domain != "" {
-		_, l, err := loadSite(env, p.Domain)
+		st, l, err := loadSite(env, p.Domain)
 		if err != nil {
 			return nil, err
 		}
 		site = &l
+		if st.Node != "" {
+			if p.Instance != 0 {
+				return nil, protocol.Invalid("instance: a site left out of the mirror uses the shared MariaDB")
+			}
+			if err := checkNodeDBs(ctx, env, p.Domain, []dbRef{{Engine: p.Engine, Name: p.Name}}); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if taken, err := dbNameTaken(ctx, env, p.Engine, p.Name, shared); err != nil {
 		return nil, err
@@ -474,6 +482,10 @@ func dbCreate(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 			_ = saveDBInstance(env, *inst)
 		}
 		return nil, fmt.Errorf("writing credentials to %s failed, database removed again: %w", p.Domain, err)
+	}
+	// A site left out of the mirror keeps the database out of replication.
+	if err := noteSiteDB(env, p.Domain, dbRef{Engine: p.Engine, Name: p.Name}, true); err != nil {
+		return nil, fmt.Errorf("database created, but the site's list of databases kept out of the mirror was not saved (leave it out again): %w", err)
 	}
 	out["env_file"] = envFilePath(*site)
 	return out, nil
@@ -543,5 +555,6 @@ func dbDrop(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 			return nil, err
 		}
 	}
+	forgetSiteDB(env, dbRef{Engine: p.Engine, Name: p.Name})
 	return map[string]any{"engine": p.Engine, "name": p.Name, "dropped": true, "backups_kept": true}, nil
 }

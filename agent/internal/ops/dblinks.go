@@ -132,6 +132,15 @@ func dbLinkCreate(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 	if err != nil {
 		return nil, err
 	}
+	// A database of a site left out of the mirror is not on the other node:
+	// a site copied there would lose it.
+	if site != nil {
+		for _, st := range allSiteStates(env.Cfg) {
+			if st.Node != "" && st.Domain != p.Domain && slices.Contains(st.NodeDBs, dbRef{Engine: p.Engine, Name: p.Name}) {
+				return nil, protocol.Conflict(p.Name + " belongs to " + st.Domain + ", which is left out of the mirror: it is not on the other server")
+			}
+		}
+	}
 	m := mariadb{}
 	if !env.Cfg.DryRun {
 		list, err := m.list(ctx, env)

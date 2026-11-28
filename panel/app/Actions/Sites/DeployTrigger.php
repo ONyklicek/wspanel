@@ -42,7 +42,7 @@ class DeployTrigger
         DB::table('webhook_replays')->where('created_at', '<', now()->subDays(90))->delete();
 
         $started = 0;
-        foreach (Site::query()->whereNotNull('deploy_requested_at')->where('webhook_enabled', true)->get() as $site) {
+        foreach (Site::query()->whereNotNull('deploy_requested_at')->where('webhook_enabled', true)->servedHere()->get() as $site) {
             try {
                 if ($this->request($site, ref: $site->deploy_requested_ref) === 'deployed') {
                     $started++;

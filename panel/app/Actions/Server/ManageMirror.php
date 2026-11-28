@@ -3,6 +3,7 @@
 namespace App\Actions\Server;
 
 use App\Models\AgentTask;
+use App\Models\Site;
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
 use App\Support\AgentTasks;
@@ -86,6 +87,27 @@ class ManageMirror
         return (string) ($this->cached()['role'] ?? '');
     }
 
+    /** This node's id in the mirror (null outside one, or when unknown). */
+    public function nodeId(): ?string
+    {
+        $state = $this->cached();
+
+        return ($state['role'] ?? '') !== '' && ($state['node_id'] ?? '') !== '' ? (string) $state['node_id'] : null;
+    }
+
+    /** The name of a mirror node: this server, the other one, or its id. */
+    public function nodeName(?string $nodeId): string
+    {
+        $state = $this->cached();
+
+        return match ($nodeId) {
+            null, '' => '',
+            $state['node_id'] ?? null => __('tento server'),
+            $state['peer']['node_id'] ?? null => (string) ($state['peer']['name'] ?? '') ?: __('druhý server'),
+            default => __('jiný server (:id)', ['id' => $nodeId]),
+        };
+    }
+
     /**
      * Sites, databases and mail are created where they are served: on a
      * mirror's standby (or a fenced node) the agent refuses them anyway, and
@@ -139,9 +161,11 @@ class ManageMirror
     }
 
     /** @throws AgentException */
-    public function promote(string $nodeId, bool $allowVersionMismatch = false): AgentTask
+    public function promote(string $nodeId, bool $allowVersionMismatch = false, bool $allowUnseeded = false): AgentTask
     {
-        $job = $this->agent->call('mirror.promote', ['confirm' => $nodeId] + ($allowVersionMismatch ? ['allow_version_mismatch' => true] : []));
+        $job = $this->agent->call('mirror.promote', ['confirm' => $nodeId]
+            + ($allowVersionMismatch ? ['allow_version_mismatch' => true] : [])
+            + ($allowUnseeded ? ['allow_unseeded' => true] : []));
 
         return AgentTasks::start($job, 'mirror.promote', [
             'title' => __('Povýšení na primár'),
@@ -177,7 +201,12 @@ class ManageMirror
     /** @throws AgentException */
     public function unpair(string $nodeId): array
     {
-        return $this->forget($this->agent->call('mirror.unpair', ['confirm' => $nodeId]));
+        $out = $this->forget($this->agent->call('mirror.unpair', ['confirm' => $nodeId]));
+        // Outside a mirror this node's sites are no longer left out of one
+        // (the agent did the same); the other node's stay listed.
+        Site::query()->where('mirror_node', $nodeId)->update(['mirror_node' => null]);
+
+        return $out;
     }
 
     /** @throws AgentException */

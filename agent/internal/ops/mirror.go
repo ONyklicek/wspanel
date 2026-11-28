@@ -536,6 +536,12 @@ func mirrorStatusOp(_ context.Context, env *Env, raw json.RawMessage) (any, erro
 		extra = st.WinDNS.Extra
 	}
 	out["dns_hosts"] = servedHosts(env, extra)
+	out["node_sites"] = nodeSites(env)
+	unseeded := []string{}
+	if st.Role == roleStandby {
+		unseeded = append(unseeded, unseededReplicas(env)...)
+	}
+	out["unseeded"] = unseeded
 	return out, nil
 }
 
@@ -574,7 +580,16 @@ func mirrorUnpair(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 	if st.Pairing != nil {
 		_ = mirrorFirewall(ctx, env, st.Pairing.PeerAddr, st.Port, false)
 	}
-	for _, f := range []string{"mirror.json", "ca.crt", "ca.key", "node.crt", "node.key", "peer-recovery.key", "snapshot.wspbak", "status.json"} {
+	// Outside a mirror no site is left out of one: this node's own become
+	// ordinary sites (a new pairing gives the node a new id); the other
+	// node's parked here stay listed until deleted.
+	for _, s := range allSiteStates(env.Cfg) {
+		if s.Node != "" {
+			s.Node, s.NodeDBs = "", nil
+			_ = saveSiteState(env, s)
+		}
+	}
+	for _, f := range []string{"mirror.json", "ca.crt", "ca.key", "node.crt", "node.key", "peer-recovery.key", "snapshot.wspbak", "status.json", "own-site-units.json"} {
 		_ = os.Remove(mirrorFile(env, f))
 	}
 	mirrorWake()
