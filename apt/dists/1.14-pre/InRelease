@@ -4,35 +4,35 @@ Hash: SHA512
 Architectures: amd64 arm64
 Codename: 1.14-pre
 Components: main
-Date: Sun, 29 Nov 2026 11:08:50 +0000
+Date: Sun, 29 Nov 2026 11:29:03 +0000
 Description: WSPanel, channel 1.14-pre
 Label: WSPanel
 Origin: WSPanel
 Suite: 1.14-pre
 MD5Sum:
  f9e3963878446ca17bc18e768d1df590             6634 main/binary-amd64/Packages
- 11a96ded1067ddb8fe1968726fc8492c             2179 main/binary-amd64/Packages.gz
+ 84d137f8f94e30792db6b09689ab26af             2179 main/binary-amd64/Packages.gz
  b6d681553543e80dd4c5d50f2c40073a             6634 main/binary-arm64/Packages
- c0dabf72dde665a11fccdacb2a8f7e9a             2178 main/binary-arm64/Packages.gz
+ a3c57818303709a250c18f346cbf0d94             2178 main/binary-arm64/Packages.gz
 SHA1:
  31e917ec34e0988f2d231cd7dba234923db259d9             6634 main/binary-amd64/Packages
- dfd696537976beee84ebbc6b9e9f89d3dc486596             2179 main/binary-amd64/Packages.gz
+ 40730480a4d24abf1d2460fa3b5fc37bbe0947e0             2179 main/binary-amd64/Packages.gz
  c9de8d2ff5b120e3303d43b4cfe24d482c1f5bd8             6634 main/binary-arm64/Packages
- c3cd914f7516afb8ac18f8ea235abbe3fc4a52a6             2178 main/binary-arm64/Packages.gz
+ cd1bc05a336d12f0ba50b2a97cc5ee153857acb2             2178 main/binary-arm64/Packages.gz
 SHA256:
  8a227db71a7a363c19b8b11cab5d444d426621d80dac101ba449df5f1f8ff931             6634 main/binary-amd64/Packages
- 8f83c9c193f3246d2b3ada9e3c649e10a13abcd9cd06a608497686340e99b773             2179 main/binary-amd64/Packages.gz
+ 1b680e19611b9a6e5b143168311633b5397e05d8654ce2b812dc1eb2b8920c3b             2179 main/binary-amd64/Packages.gz
  9cd04b6262b9bee020b1c1cf8d5ee35a1d581c27d7304d31536c7362c82f0c59             6634 main/binary-arm64/Packages
- 1c8630ecab636f36cd118cd98a2e845f3650b152d581d06debafa97f390de7a5             2178 main/binary-arm64/Packages.gz
+ e4606eef287064cfdb35411b87924ca7dbcf20d36e127b305853ea4589eee3f9             2178 main/binary-arm64/Packages.gz
 SHA512:
  d07aeff81370fbaf05c1b695866cfc62abc4f1f50fa86134dbfb0e4f2dbeff6b78aea079300d927750ce5316ad5b14b52720d1d0733c410fe486431c61be140f             6634 main/binary-amd64/Packages
- 1b0c869076f7bb07a58de5aca4dc6a720bab6ab6d06f6f4ba20672fc37d29900ea67e23e0f5dd64094f77e35cc9f204ba48706ec2638aef185580273959ed6d9             2179 main/binary-amd64/Packages.gz
+ 55ccf3500f971754c89873606b7bf09df597e340779410b4c74aa95ed6a140328d06ae5d6084dce183130ba77d14bd9fe7ec255aa9a76af6583e767f85a4cea1             2179 main/binary-amd64/Packages.gz
  64f474a651435318c0464c06b750ea18eaf44338c5766b609b27e7f47f4b0b3ff3420a7705d6995b741899224d71b3f6fa16c06fc7aefea372916fbf6bf5dd9c             6634 main/binary-arm64/Packages
- da522570777d44ac108d8a2ad452ec1f68dd3a81c8b8e1950caa205f40d57d4ac65b6ce573c931798cf09170ec65093e4eac5e2dcbfa0a05f44b6f13d8231e1e             2178 main/binary-arm64/Packages.gz
+ 12d7c13f6bf1e57766dca66585be42990e5b3b06ca12761952d29e312a4bb3cbce02220ccd58fce8b8344b52bd240f0b9e38e5748d0680131e842f03e3fe9e46             2178 main/binary-arm64/Packages.gz
 -----BEGIN PGP SIGNATURE-----
 
-iHUEARYKAB0WIQRRUlZS68RmaWxHnp3uztGaBhAfHwUCawwHwgAKCRDuztGaBhAf
-H9XHAQC5S0L89D+ma4tGKZSWMLmVXPLBSUELiU96Ah+hgALWKwEAlatUp/5ItuBA
-HYw/Exzzr8LsYAPq/BO9rD7k4ytXDw8=
-=AHpr
+iHUEARYKAB0WIQRRUlZS68RmaWxHnp3uztGaBhAfHwUCawwMfwAKCRDuztGaBhAf
+H6VrAQD2oM5UQrtEbiPxE0JorvtM+Dey4zzTRzgMJJQXkIiCXQD+NGosZAlEuYa6
+SR0+Xqxwwxxgbpphpcm9W9RPDLY9xgk=
+=VJcg
 -----END PGP SIGNATURE-----
