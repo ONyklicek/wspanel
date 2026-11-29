@@ -192,7 +192,9 @@ class PhpPage extends Page
             ->icon('outline:arrows-right-left')
             ->color('gray')
             ->size('sm')
-            ->disabled($sites === [] || $targets === [])
+            // Hidden, not disabled: a record-less button renders and runs a
+            // disabled action all the same (only hiding is enforced).
+            ->visible($sites !== [] && $targets !== [])
             ->modalHeading(__('PHP :version: převést weby', ['version' => $version]))
             ->modalDescription(__('Každý web dostane nový PHP-FPM pool na zvolené verzi; starý zmizí, až nový odpovídá. Rozšíření, která web potřebuje, musí mít i cílová verze. Weby: :sites', ['sites' => implode(', ', $sites)]))
             ->form([Select::make('to')->label(__('Na verzi'))->required()->rules([Options::rule()])
@@ -214,12 +216,7 @@ class PhpPage extends Page
             ->icon('outline:trash')
             ->color('danger')
             ->size('sm')
-            ->disabled(($v['default'] ?? false) || $sites !== [])
-            ->tooltip(match (true) {
-                $v['default'] ?? false => __('Výchozí PHP panelu a nových webů zůstává.'),
-                $sites !== [] => __('Nejdřív převeďte weby na jinou verzi.'),
-                default => null,
-            })
+            ->visible(! ($v['default'] ?? false) && $sites === [])
             ->modalHeading(__('Odebrat PHP :version?', ['version' => $version]))
             ->modalDescription(__('Odinstaluje PHP-FPM :version se všemi rozšířeními a nastavením. Žádný web ho nepoužívá.', ['version' => $version]))
             ->requiresConfirmation()

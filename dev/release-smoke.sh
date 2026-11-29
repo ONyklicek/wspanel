@@ -372,6 +372,55 @@ fi
 code=$(on 'curl -sk -o /dev/null -w "%{http_code}" --resolve app.localhost:443:127.0.0.1 https://app.localhost/')
 [[ $code == 200 ]] || fail "the site answered $code after the upgrade"
 
+# Runtime versions from the panel, as an administrator does them: a PHP newer
+# than the pin lets through (sury publishes it; the pin moves for it and back),
+# the site moved onto it and back, the version removed; a Node LTS added, an
+# old one removed; the end-of-life data from endoflife.date. composer and the
+# edge must survive all of it.
+log "Runtimes: a newer PHP past the pin, a site moved there and back, removed; Node added and removed; end-of-life data"
+if on "apt-cache show php$newer-fpm >/dev/null 2>&1"; then
+  [[ "$(tinker 'echo implode(",", app(App\Actions\Server\ManagePhp::class)->status()["new"] ?? []);')" == *"$newer"* ]] \
+    || fail "PHP $newer is published but not offered as new"
+  out=$(tinker '$t = App\Support\AgentTasks::wait(app(App\Actions\Server\ManagePhp::class)->install("'"$newer"'"), 900); echo $t->status, " ", $t->error;')
+  [[ $out == done* ]] || fail "installing PHP $newer from the panel: $out"
+  on "grep -q 'no PHP newer than $newer ' /etc/apt/preferences.d/wspanel-php" || fail "the pin did not move to $newer: $(on 'head -3 /etc/apt/preferences.d/wspanel-php')"
+  on "systemctl is-active --quiet php$newer-fpm" || fail "php$newer-fpm does not run"
+  on '! dpkg -s apache2 >/dev/null 2>&1' || fail "installing PHP $newer brought Apache"
+  for to in "$newer" 8.4; do
+    out=$(tinker '$s = App\Models\Site::where("domain", "app.localhost")->first(); app(App\Actions\Sites\ChangeRuntime::class)->setVersion($s, "'"$to"'"); echo $s->fresh()->php_version;')
+    [[ $out == "$to" ]] || fail "app.localhost to PHP $to: $out"
+    code=$(on 'curl -sk -o /dev/null -w "%{http_code}" --resolve app.localhost:443:127.0.0.1 https://app.localhost/')
+    [[ $code == 200 ]] || fail "app.localhost answered $code on PHP $to"
+  done
+  out=$(tinker '$t = App\Support\AgentTasks::wait(app(App\Actions\Server\ManagePhp::class)->remove("'"$newer"'"), 600); echo $t->status, " ", $t->error;')
+  [[ $out == done* ]] || fail "removing PHP $newer: $out"
+  on "! dpkg -l 'php$newer-*' 2>/dev/null | grep -q '^ii'" || fail "PHP $newer packages stay: $(on "dpkg -l 'php$newer-*' | grep '^ii'")"
+  on "grep -q 'no PHP newer than $ceiling ' /etc/apt/preferences.d/wspanel-php" || fail "the pin did not go back to $ceiling"
+  on 'command -v composer >/dev/null && dpkg -s php-cli >/dev/null 2>&1' || fail "removing PHP $newer took composer or php-cli along"
+else
+  log "  (sury publishes no PHP $newer yet: the newer-PHP part is skipped)"
+fi
+nodes=$(tinker 'echo implode(",", array_keys(app(App\Services\Agent\SystemInfo::class)->nodeVersionOptions()));')
+add=$(tinker 'echo App\Actions\Server\ManageNode::installable(explode(",", "'"$nodes"'"))[0] ?? "";')
+if [[ -n $add ]]; then
+  out=$(tinker '$t = App\Support\AgentTasks::wait(app(App\Actions\Server\ManageNode::class)->install("'"$add"'"), 600); echo $t->status, " ", $t->error;')
+  [[ $out == done* ]] || fail "adding Node $add: $out"
+  on "runuser -u nobody -- sh -c 'ls -d /opt/fnm/node-versions/v$add.*/installation/bin/node >/dev/null && /opt/fnm/node-versions/v$add.*/installation/bin/node --version'" >/dev/null \
+    || fail "Node $add is not runnable by other users"
+  on "grep -q '^--node=.*$add' /etc/wspanel/install.flags" || fail "the installer's --node= does not keep Node $add: $(on 'grep ^--node= /etc/wspanel/install.flags')"
+  old=$(tinker 'echo App\Actions\Server\ManageNode::removable(array_values(array_map("strval", array_keys(app(App\Services\Agent\SystemInfo::class)->nodeVersionOptions()))))[0] ?? "";')
+  if [[ -n $old ]]; then
+    out=$(tinker 'Illuminate\Support\Facades\Cache::forget("agent.sys.versions"); $t = App\Support\AgentTasks::wait(app(App\Actions\Server\ManageNode::class)->remove("'"$old"'"), 300); echo $t->status, " ", $t->error;')
+    [[ $out == done* ]] || fail "removing Node $old: $out"
+    on "! ls -d /opt/fnm/node-versions/v$old.* >/dev/null 2>&1" || fail "Node $old stays"
+  fi
+fi
+out=$(tinker '$r = App\Support\RuntimeLifecycle::check(); echo ($r["error"] ?? "ok"), " | ", App\Support\RuntimeLifecycle::eol("php", "8.4")?->toDateString() ?? "-";')
+[[ $out == "ok | 20"* ]] || fail "end-of-life data from endoflife.date: $out"
+tinker 'App\Support\RuntimeLifecycle::forgetInstalled(); echo count(App\Support\RuntimeLifecycle::notices());' | grep -qE '^[0-9]+$' || fail "the runtime notices do not build"
+code=$(on 'curl -sk -o /dev/null -w "%{http_code}" --resolve panel.localhost:443:127.0.0.1 https://panel.localhost/login')
+[[ $code == 200 ]] || fail "the panel answered $code after the runtime changes"
+
 # Back from an upgrade: the same bundle as a newer version, then
 # wspanel-rollback. The version, the accounts and the sites as before.
 if [[ $MODE == bundle ]]; then

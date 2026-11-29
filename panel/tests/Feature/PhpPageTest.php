@@ -121,8 +121,11 @@ class PhpPageTest extends TestCase
         Site::create(['domain' => 'a.example.com', 'mode' => 'classic', 'framework' => 'php', 'php_version' => '8.3', 'status' => 'active']);
         $this->agent->shouldNotReceive('call')->with('php.remove', Mockery::any());
         $page = Livewire::test(PhpPage::class);
-        $this->assertTrue($page->instance()->removeVersionAction('8.3')->isDisabled(), 'a version a site runs on');
-        $this->assertTrue($page->instance()->removeVersionAction('8.4')->isDisabled(), 'the panel\'s own PHP');
+        $this->assertTrue($page->instance()->removeVersionAction('8.3')->isHidden(), 'a version a site runs on');
+        $this->assertTrue($page->instance()->removeVersionAction('8.4')->isHidden(), 'the panel\'s own PHP');
+        $this->assertTrue($page->instance()->moveSitesAction('8.4')->isHidden(), 'no site to move');
+        // Hidden is enforced: mounting it opens nothing and runs nothing.
+        $this->pageAction($page, 'removeVersion_8_4')->assertSet('mountedActions', []);
     }
 
     public function test_a_version_is_removed(): void

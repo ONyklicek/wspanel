@@ -275,6 +275,7 @@ class RuntimeModesTest extends TestCase
         $page = Livewire::test(ModulesPage::class)->assertSee('podpora končí '.now()->addDays(10)->format('j. n. Y'));
         $this->assertSame(['26'], ManageNode::installable(['22', '24']));
         $this->assertSame(['22'], ManageNode::removable(['22', '24']));
+        $this->assertSame(['22', '24'], ManageNode::removable(['26', '24', '22']), 'any order: the newest stays');
         $page->call('mountAction', 'installNode')->assertSet('mountedActions.0.data.version', '26')->call('callMountedAction')->assertHasNoErrors();
         Livewire::test(ModulesPage::class)->call('mountAction', 'removeNode')->set('mountedActions.0.data.version', '22')->call('callMountedAction')->assertHasNoErrors();
     }

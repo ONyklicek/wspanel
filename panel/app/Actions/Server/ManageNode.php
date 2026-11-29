@@ -43,14 +43,14 @@ class ManageNode
      * Majors that can go: not the newest (the shells' and the panel's), and
      * none a site runs on.
      *
-     * @param  list<string>  $installed  ascending
+     * @param  list<string>  $installed  in any order
      * @return list<string>
      */
     public static function removable(array $installed): array
     {
         $used = Site::acrossClients()->whereNotNull('node_version')->distinct()->pluck('node_version')->all();
 
-        return collect($installed)->slice(0, -1)->diff($used)->values()->all();
+        return collect($installed)->map(fn ($v) => (string) $v)->sort(SORT_NATURAL)->slice(0, -1)->diff($used)->values()->all();
     }
 
     /** @throws AgentException */
