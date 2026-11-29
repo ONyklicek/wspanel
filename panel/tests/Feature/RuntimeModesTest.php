@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Server\ManageNode;
 use App\Actions\Services\SyncServices;
 use App\Enums\SiteMode;
 use App\Livewire\Pages\ModulesPage;
@@ -9,10 +10,12 @@ use App\Livewire\Sites\CreateSitePage as CreateSite;
 use App\Livewire\Sites\ListSites;
 use App\Models\AgentTask;
 use App\Models\Service;
+use App\Models\Setting;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
+use App\Support\RuntimeLifecycle;
 use App\Wire\Sites\SiteActions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -254,6 +257,33 @@ class RuntimeModesTest extends TestCase
             ->assertSee('Instalace Pythonu 3.14')
             ->call('pollBackgroundJobs')
             ->assertRedirect();
+    }
+
+    public function test_a_node_lts_is_added_and_an_unused_one_removed_from_the_modules_page(): void
+    {
+        Setting::put(RuntimeLifecycle::SETTING, ['products' => ['node' => [
+            '27' => ['eol' => '2027-06-01', 'latest' => null, 'lts' => false, 'maintained' => true],
+            '26' => ['eol' => '2029-04-30', 'latest' => null, 'lts' => true, 'maintained' => true],
+            '24' => ['eol' => '2028-04-30', 'latest' => null, 'lts' => true, 'maintained' => true],
+            '22' => ['eol' => now()->addDays(10)->toDateString(), 'latest' => null, 'lts' => true, 'maintained' => true],
+        ]]]);
+        $this->agent->shouldReceive('call')->once()->with('node.install', ['version' => '26'])->andReturn(['job_id' => 'n1']);
+        $this->agent->shouldReceive('call')->once()->with('node.remove', ['version' => '22'])->andReturn(['job_id' => 'n2']);
+        $this->agent->shouldReceive('call')->with('job.status', Mockery::any())->andReturn(['status' => 'done', 'output' => []]);
+
+        // 27 is not LTS; 24 is the newest installed, so only 22 can go.
+        $page = Livewire::test(ModulesPage::class)->assertSee('podpora končí '.now()->addDays(10)->format('j. n. Y'));
+        $this->assertSame(['26'], ManageNode::installable(['22', '24']));
+        $this->assertSame(['22'], ManageNode::removable(['22', '24']));
+        $page->call('mountAction', 'installNode')->assertSet('mountedActions.0.data.version', '26')->call('callMountedAction')->assertHasNoErrors();
+        Livewire::test(ModulesPage::class)->call('mountAction', 'removeNode')->set('mountedActions.0.data.version', '22')->call('callMountedAction')->assertHasNoErrors();
+    }
+
+    public function test_a_node_version_a_site_chose_is_not_offered_for_removal(): void
+    {
+        Site::create(['domain' => 'ssr.example.com', 'mode' => 'node', 'framework' => 'node', 'node_version' => '22', 'status' => 'active']);
+
+        $this->assertSame([], ManageNode::removable(['22', '24']));
     }
 
     public function test_python_is_upgraded_to_its_newest_patch_from_the_modules_page(): void

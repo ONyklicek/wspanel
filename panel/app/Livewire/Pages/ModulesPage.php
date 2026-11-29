@@ -5,6 +5,7 @@ namespace App\Livewire\Pages;
 use App\Actions\Dns\ManageDnsServer;
 use App\Actions\Mail\ManageMailHosting;
 use App\Actions\Server\ManageKeyValue;
+use App\Actions\Server\ManageNode;
 use App\Actions\Server\ManagePython;
 use App\Actions\Server\ModuleMemory;
 use App\Actions\Sites\ManageXhprof;
@@ -23,6 +24,7 @@ use App\Models\Setting;
 use App\Services\Agent\AgentException;
 use App\Services\Agent\SystemInfo;
 use App\Support\Features;
+use App\Support\RuntimeLifecycle;
 use App\Support\Toast;
 use App\Wire\Actions\Action;
 use NyonCode\WireForms\Components\Radio;
@@ -85,6 +87,26 @@ class ModulesPage extends Page
     public function pythonVersions(): array
     {
         return array_values(array_keys(app(SystemInfo::class)->pythonVersionOptions()));
+    }
+
+    /** @return list<string> installed Node majors, oldest first */
+    public function nodeVersions(): array
+    {
+        return collect(array_keys(app(SystemInfo::class)->nodeVersionOptions()))->map(fn ($v) => (string) $v)->sort(SORT_NATURAL)->values()->all();
+    }
+
+    /**
+     * A runtime version with its support: "Node 22 (podpora do 30. 4. 2027)".
+     */
+    public function supportLabel(string $kind, string $version, string $name): string
+    {
+        $eol = RuntimeLifecycle::eol($kind, $version);
+
+        return match (RuntimeLifecycle::state($kind, $version)) {
+            'eol' => $name.' ('.__('bez podpory od :date', ['date' => $eol?->format('j. n. Y')]).')',
+            'soon' => $name.' ('.__('podpora končí').' '.$eol?->format('j. n. Y').')',
+            default => $name,
+        };
     }
 
     /** @return list<string> installed Python versions with the exact build, newest first ("Python 3.13.18") */
@@ -160,7 +182,7 @@ class ModulesPage extends Page
 
     protected function backgroundJobKeys(): array
     {
-        return ['mail-install', 'python', 'xhprof', 'dns', 'kv'];
+        return ['mail-install', 'python', 'node', 'xhprof', 'dns', 'kv'];
     }
 
     /**
@@ -243,6 +265,37 @@ class ModulesPage extends Page
                     }
                     $this->loadBackgroundJobs();
                 }),
+            Action::make('installNode')->busyWhile(['node'])
+                ->label(__('Přidat verzi Node.js'))
+                ->icon('outline:plus')
+                ->visible(fn () => ManageNode::installable($this->nodeVersions()) !== [])
+                ->modalDescription(__('Stáhne nejnovější vydání zvolené řady LTS přes fnm do /opt/fnm. Weby ji pak zvolí v Nastavení → Běh a PHP → Verze.'))
+                ->form(fn () => [
+                    Select::make('version')->label(__('Verze'))->required()
+                        ->options(collect(ManageNode::installable($this->nodeVersions()))->mapWithKeys(fn ($v) => [$v => $this->supportLabel('node', $v, "Node.js {$v}")])->all())
+                        ->default(ManageNode::installable($this->nodeVersions())[0] ?? null)
+                        ->rules([fn () => 'in:'.implode(',', ManageNode::installable($this->nodeVersions()))]),
+                ])
+                ->action(function (array $data) {
+                    try {
+                        app(ManageNode::class)->install((string) $data['version']);
+                    } catch (AgentException $e) {
+                        Toast::error(__('Instalace selhala'), $e->getMessage());
+                    }
+                    $this->loadBackgroundJobs();
+                }),
+            Action::make('removeNode')->busyWhile(['node'])
+                ->label(__('Odebrat verzi Node.js'))
+                ->icon('outline:trash')
+                ->color('gray')
+                ->visible(fn () => ManageNode::removable($this->nodeVersions()) !== [])
+                ->modalDescription(__('Smaže zvolenou verzi Node.js. Nabízí jen verze, které žádný web nepoužívá; nejnovější zůstává (používají ji shelly webů a sestavení panelu).'))
+                ->form(fn () => [
+                    Select::make('version')->label(__('Verze'))->required()
+                        ->options(collect(ManageNode::removable($this->nodeVersions()))->mapWithKeys(fn ($v) => [$v => $this->supportLabel('node', $v, "Node.js {$v}")])->all())
+                        ->rules([fn () => 'in:'.implode(',', ManageNode::removable($this->nodeVersions()))]),
+                ])
+                ->action(fn (array $data) => $this->runModuleTask(fn () => app(ManageNode::class)->remove((string) $data['version']), __('Odebrání nejde'))),
             Action::make('upgradePython')->busyWhile(['python.*'])
                 ->label(__('Aktualizovat Python'))
                 ->icon('outline:arrow-path')

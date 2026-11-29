@@ -47,9 +47,26 @@
         <x-slot:footer>{{ __('Při instalaci:') }} <span class="font-mono">install.sh --db=mariadb,postgres</span></x-slot:footer>
     </x-panel.card>
 
+    <x-panel.card :actions="[$this->moduleAction('installNode'), $this->moduleAction('removeNode')]" :heading="__('Node.js')" :description="__('Weby v režimu Node, server Inertia SSR u Laravelu a node/npm v shellu webů. Každá řada LTS má svou verzi; web si zvolí, na které běží.')">
+        <x-slot:status><x-wire::badge :color="($this->nodeVersions() !== []) ? 'success' : 'gray'">{{ ($this->nodeVersions() !== []) ? collect($this->nodeVersions())->map(fn ($v) => 'Node '.$v)->implode(', ') : __('nenainstalováno') }}</x-wire::badge></x-slot:status>
+        <ul class="space-y-1 text-sm text-gray-600 dark:text-gray-300">
+            @foreach (array_reverse($this->nodeVersions()) as $v)
+                <li>{{ $this->supportLabel('node', $v, 'Node.js '.$v) }}</li>
+            @endforeach
+        </ul>
+        <x-slot:footer>{{ __('Při instalaci:') }} <span class="font-mono">install.sh --node=22,24</span></x-slot:footer>
+    </x-panel.card>
+
     <x-panel.card :actions="[$this->moduleAction('upgradePython'), $this->moduleAction('installPython'), $this->moduleAction('removePython')]" :heading="__('Python (Django, Flask, FastAPI)')" :description="__('Weby v Pythonu pod gunicornem nebo uvicornem, každý release s vlastním virtualenv, deploy bez výpadku; úlohy na pozadí přes worker Celery.')">
         <x-slot:status><x-wire::badge :color="($this->pythonVersions() !== []) ? 'success' : 'gray'">{{ ($this->pythonVersions() !== []) ? implode(', ', $this->pythonLabels()) : __('nenainstalováno') }}</x-wire::badge></x-slot:status>
         <p class="text-sm text-gray-600 dark:text-gray-300">{{ __('Python a uv se na server dostanou až tímto krokem. Opravná vydání nainstaluje Aktualizovat Python.') }}</p>
+        @if ($this->pythonVersions() !== [])
+            <ul class="mt-2 space-y-1 text-sm text-gray-600 dark:text-gray-300">
+                @foreach ($this->pythonVersions() as $i => $v)
+                    <li>{{ $this->supportLabel('python', $v, $this->pythonLabels()[$i]) }}</li>
+                @endforeach
+            </ul>
+        @endif
         <x-slot:footer>{{ __('Při instalaci:') }} <span class="font-mono">install.sh --python=3.13</span></x-slot:footer>
     </x-panel.card>
 

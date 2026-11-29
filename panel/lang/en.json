@@ -3759,5 +3759,17 @@
     "K dispozici je PHP :version": "PHP :version is available",
     "konec podpory": "end of support",
     "bez podpory": "unsupported",
-    "do": "until"
+    "do": "until",
+    "Přidat verzi Node.js": "Add a Node.js version",
+    "Stáhne nejnovější vydání zvolené řady LTS přes fnm do /opt/fnm. Weby ji pak zvolí v Nastavení → Běh a PHP → Verze.": "Downloads the newest release of the chosen LTS line with fnm into /opt/fnm. Sites then choose it in Settings → Runtime and PHP → Version.",
+    "Smaže zvolenou verzi Node.js. Nabízí jen verze, které žádný web nepoužívá; nejnovější zůstává (používají ji shelly webů a sestavení panelu).": "Deletes the chosen Node.js version. Only versions no site uses are offered; the newest stays (the sites' shells and the panel's build use it).",
+    "Odebrání nejde": "Cannot remove",
+    "Node.js :version nainstalován": "Node.js :version installed",
+    "Odebrání Node.js :version": "Removing Node.js :version",
+    "Node.js :version odebrán": "Node.js :version removed",
+    "Weby v režimu Node, server Inertia SSR u Laravelu a node/npm v shellu webů. Každá řada LTS má svou verzi; web si zvolí, na které běží.": "Sites in Node mode, Laravel's Inertia SSR server and node/npm in the sites' shells. Each LTS line has its own version; a site chooses which one it runs on.",
+    "bez podpory od :date": "unsupported since :date",
+    "Odebrat verzi Node.js": "Remove a Node.js version",
+    "Instalace Node.js :version": "Installing Node.js :version",
+    "Node.js": "Node.js"
 }

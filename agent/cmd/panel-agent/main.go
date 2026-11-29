@@ -399,6 +399,7 @@ func binaries(cfg config.Config) map[string]string {
 		"ip":                 "/usr/sbin/ip",       // -j addr/route show; addr add/del of the mirror's floating IP only
 		"ufw":                cfg.UFWBinary,
 		"frankenphp":         cfg.FrankenPHPBin,
+		"fnm":                "/usr/local/bin/fnm", // install of a Node major (--fnm-dir /opt/fnm install <major>)
 	}
 	// Every version the panel can install, so a version added at runtime
 	// (php.install) is usable without restarting the agent.
