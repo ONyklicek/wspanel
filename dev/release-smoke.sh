@@ -382,6 +382,55 @@ if [[ $MODE == bundle ]]; then
   [[ $code == 200 ]] || fail "the site answered $code after the rollback"
 fi
 
+# The same through apt: these packages as a newer version in the repository,
+# wspanel-update to it past a dpkg run killed half-way (what an upgrade cut
+# off leaves: every apt-get after it stops at "dpkg was interrupted"), then
+# wspanel-rollback, which runs the kit kept from the wspanel package (no bin/)
+# and installs the older packages again. Packages, panel, accounts and sites
+# as before, and dpkg left with nothing half-done.
+if [[ $MODE == apt ]]; then
+  log "Upgrade through apt past an interrupted dpkg, then wspanel-rollback"
+  debv=$(on "dpkg-query -W -f='\${Version}' wspanel")
+  v=${debv/\~/-}
+  if [[ $debv == *"~"* ]]; then next="$debv.next"; else next="${debv%.*}.$((${debv##*.} + 1))"; fi
+  on "set -e; rm -rf /root/next && mkdir /root/next && cd /root/next
+      for d in /root/debs/wspanel_*_all.deb /root/debs/wspanel-agent_*.deb; do
+        p=\$(dpkg-deb -f \"\$d\" Package); dpkg-deb -R \"\$d\" \"\$p\"
+        sed -i -E 's/^Version: .*/Version: $next/; s/wspanel-agent \\(= [^)]*\\)/wspanel-agent (= $next)/' \"\$p/DEBIAN/control\"
+        if [[ -f \$p/usr/share/wspanel/VERSION ]]; then echo '${next/\~/-}' > \"\$p/usr/share/wspanel/VERSION\"; fi
+        dpkg-deb -b \"\$p\" \"/root/next/\${p}_next.deb\" >/dev/null
+      done
+      GNUPGHOME=/root/gnupg /root/tools/provision/apt-repo.sh /srv/apt-test/apt /root/test-key.asc /root/next/*_next.deb >/dev/null" \
+    || fail "building $next into the repository"
+  # A package whose postinst is killed: dpkg half-configured, its journal left.
+  on 'set -e; mkdir -p /root/slow/DEBIAN
+      printf "Package: smoke-slow\nVersion: 1\nArchitecture: all\nMaintainer: smoke <smoke@test>\nDescription: smoke\n" > /root/slow/DEBIAN/control
+      printf "#!/bin/sh\n[ -e /root/slow-fast ] || sleep 60\n" > /root/slow/DEBIAN/postinst && chmod 755 /root/slow/DEBIAN/postinst
+      dpkg-deb -b /root/slow /root/smoke-slow.deb >/dev/null
+      (dpkg -i /root/smoke-slow.deb >/dev/null 2>&1 &); sleep 5
+      for d in /proc/[0-9]*; do
+        [[ ${d#/proc/} == "$$" ]] && continue
+        case "$(tr "\0" " " < "$d/cmdline" 2>/dev/null)" in "dpkg -i "*|"/bin/sh /var/lib/dpkg/info/smoke-slow."*|"sleep 60"*) kill -9 "${d#/proc/}" 2>/dev/null || true ;; esac
+      done
+      sleep 1; touch /root/slow-fast'
+  on 'apt-get install -y -q --no-install-recommends htop 2>&1 | grep -q "dpkg was interrupted"' || fail "the test did not leave dpkg interrupted"
+  on "WSPANEL_APT_URI=http://127.0.0.1:8099/apt wspanel-update $([[ $channel == pre ]] && echo --pre) --yes > /root/upgrade-next.log 2>&1" \
+    || { on 'tail -40 /root/upgrade-next.log' >&2 || true; fail "wspanel-update to $next past an interrupted dpkg failed"; }
+  [[ "$(on "dpkg-query -W -f='\${Version}' wspanel")" == "$next" ]] || fail "apt did not upgrade to $next"
+  [[ "$(on 'sed -n "s/^PANEL_VERSION=//p" /srv/panel/shared/.env')" == "${next/\~/-}" ]] || fail "the panel is not on $next"
+  on 'dpkg -r smoke-slow >/dev/null'
+  on 'wspanel-rollback --yes > /root/rollback.log 2>&1' || { on 'tail -40 /root/rollback.log' >&2 || true; fail "wspanel-rollback failed (see /root/rollback.log)"; }
+  for p in wspanel wspanel-agent; do
+    [[ "$(on "dpkg-query -W -f='\${Version}' $p")" == "$debv" ]] || fail "after the rollback $p is not $debv"
+  done
+  [[ "$(on 'sed -n "s/^PANEL_VERSION=//p" /srv/panel/shared/.env')" == "$v" ]] || fail "after the rollback the panel is not on $v"
+  on '[[ -z "$(dpkg --audit)" && -z "$(ls -A /var/lib/dpkg/updates)" ]]' || fail "dpkg is left half-done after the rollback: $(on 'dpkg --audit')"
+  [[ "$(tinker 'echo App\Models\User::count();')" == 1 ]] || fail "the rollback changed the accounts"
+  [[ "$(on 'systemctl --failed --no-legend | wc -l')" == 0 ]] || fail "failed units after the rollback"
+  code=$(on 'curl -sk -o /dev/null -w "%{http_code}" --resolve app.localhost:443:127.0.0.1 https://app.localhost/')
+  [[ $code == 200 ]] || fail "the site answered $code after the rollback"
+fi
+
 # Disaster recovery: a database with a row and a backup of the site, the
 # server backup, then a new server restored from them (wspanel-restore).
 if [[ $MODE == bundle ]]; then
