@@ -40,7 +40,7 @@ func sysUpdates(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	if p.Refresh {
 		uctx, cancel := context.WithTimeout(ctx, 10*time.Minute) // slow mirrors: past the executor's 2 minutes
 		defer cancel()
-		if _, err := env.Exec.RunIO(uctx, nil, nil, "apt-get", "update", "-q"); err != nil {
+		if err := aptUpdate(uctx, env); err != nil {
 			return nil, err
 		}
 	}

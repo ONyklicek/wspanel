@@ -41,7 +41,7 @@ func engineInstall(ctx context.Context, env *Env, raw json.RawMessage) (any, err
 	for _, v := range env.Cfg.PHPVersions {
 		pkgs = append(pkgs, "php"+v+"-"+ext)
 	}
-	if _, err := env.Exec.RunIO(ctx, nil, nil, "apt-get", "update", "-q"); err != nil {
+	if err := aptUpdate(ctx, env); err != nil {
 		return nil, err
 	}
 	if _, err := env.Exec.RunIO(ctx, nil, nil, "apt-get", append([]string{"install", "-y", "-q", "--no-install-recommends"}, pkgs...)...); err != nil {

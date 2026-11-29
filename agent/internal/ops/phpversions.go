@@ -235,7 +235,7 @@ func phpInstall(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 			_ = writePHPPin(env)
 		}
 	}
-	if _, err := env.Exec.RunIO(ctx, nil, nil, "apt-get", "update", "-q"); err != nil {
+	if err := aptUpdate(ctx, env); err != nil {
 		restorePin()
 		return nil, err
 	}
