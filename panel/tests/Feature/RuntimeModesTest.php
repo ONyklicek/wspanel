@@ -277,6 +277,8 @@ class RuntimeModesTest extends TestCase
         $this->assertSame(['22'], ManageNode::removable(['22', '24']));
         $this->assertSame(['22', '24'], ManageNode::removable(['26', '24', '22']), 'any order: the newest stays');
         $page->call('mountAction', 'installNode')->assertSet('mountedActions.0.data.version', '26')->call('callMountedAction')->assertHasNoErrors();
+        // The button waits while the install runs: the job ends first.
+        $page->call('pollBackgroundJobs');
         Livewire::test(ModulesPage::class)->call('mountAction', 'removeNode')->set('mountedActions.0.data.version', '22')->call('callMountedAction')->assertHasNoErrors();
     }
 

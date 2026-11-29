@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
 use App\Support\AgentTasks;
+use App\Support\RunningTasks;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -144,6 +145,9 @@ class SiteBackupsTest extends TestCase
 
         $this->agent->shouldReceive('call')->once()->with('offsite.fetch', ['domain' => 'app.example.com', 'file' => $remoteOnly])->andReturn(['job_id' => 'j3']);
         $this->tableAction($b, $remoteOnly, 'fetch')->assertNotified('Spuštěno na pozadí');
+        // The button waits while the first fetch runs: it ends before the second.
+        AgentTask::query()->update(['status' => AgentTask::DONE]);
+        RunningTasks::forget();
 
         $this->agent->shouldReceive('call')->once()->with('offsite.fetch', ['domain' => 'app.example.com', 'file' => $remoteOnly, 'unverified' => true])->andReturn(['job_id' => 'j4']);
         $this->tableAction($b, $remoteOnly, 'fetch', ['unverified' => true])->assertNotified('Spuštěno na pozadí');

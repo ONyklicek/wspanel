@@ -28,6 +28,7 @@ class AgentTask extends Model
     protected static function booted(): void
     {
         static::saved(fn () => RunningTasks::forget());
+        static::deleted(fn () => RunningTasks::forget());
     }
 
     protected function casts(): array

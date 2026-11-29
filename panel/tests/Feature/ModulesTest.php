@@ -15,6 +15,7 @@ use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
 use App\Support\AgentMessages;
 use App\Support\Features;
+use App\Support\RunningTasks;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Livewire\Livewire;
@@ -134,6 +135,7 @@ class ModulesTest extends TestCase
         $agent = $this->agent(['dns_local' => true]);
         $agent->shouldReceive('call')->once()->with('dns.uninstall')->andReturn(['job_id' => 'd2']);
         AgentTask::query()->delete();
+        RunningTasks::forget(); // a mass delete saves no model
         $this->pageAction(Livewire::test(ModulesPage::class), 'uninstallDns');
         $this->assertDatabaseHas('agent_tasks', ['op' => 'dns.uninstall', 'job_id' => 'd2']);
     }

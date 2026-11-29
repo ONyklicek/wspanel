@@ -2983,7 +2983,7 @@
         },
         {
             "name": "nyoncode/wire-admin",
-            "version": "2.10.11",
+            "version": "2.10.12",
             "source": {
                 "type": "git",
                 "url": "https://github.com/NyonCode/wire-admin.git",
@@ -3054,16 +3054,16 @@
         },
         {
             "name": "nyoncode/wire-core",
-            "version": "2.10.11",
+            "version": "2.10.12",
             "source": {
                 "type": "git",
                 "url": "https://github.com/NyonCode/wire-core.git",
-                "reference": "4364f9bada399401c53349e9acce9e0fe9188602"
+                "reference": "a95b6692d1a9d60fdd519252af01a086a03ee93e"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/NyonCode/wire-core/zipball/4364f9bada399401c53349e9acce9e0fe9188602",
-                "reference": "4364f9bada399401c53349e9acce9e0fe9188602",
+                "url": "https://api.github.com/repos/NyonCode/wire-core/zipball/a95b6692d1a9d60fdd519252af01a086a03ee93e",
+                "reference": "a95b6692d1a9d60fdd519252af01a086a03ee93e",
                 "shasum": ""
             },
             "require": {
@@ -3123,20 +3123,20 @@
                 "issues": "https://github.com/ONyklicek/WireStack/issues",
                 "source": "https://github.com/NyonCode/wire-core"
             },
-            "time": "2026-11-29T09:39:13+00:00"
+            "time": "2026-11-29T17:36:56+00:00"
         },
         {
             "name": "nyoncode/wire-forms",
-            "version": "2.10.11",
+            "version": "2.10.12",
             "source": {
                 "type": "git",
                 "url": "https://github.com/NyonCode/wire-forms.git",
-                "reference": "4d8d228a216aa0b6ae864b002142e6a429efe0f4"
+                "reference": "6d3911a257f78ad86c08fcf4b8047728512501c9"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/NyonCode/wire-forms/zipball/4d8d228a216aa0b6ae864b002142e6a429efe0f4",
-                "reference": "4d8d228a216aa0b6ae864b002142e6a429efe0f4",
+                "url": "https://api.github.com/repos/NyonCode/wire-forms/zipball/6d3911a257f78ad86c08fcf4b8047728512501c9",
+                "reference": "6d3911a257f78ad86c08fcf4b8047728512501c9",
                 "shasum": ""
             },
             "require": {
@@ -3192,11 +3192,11 @@
                 "issues": "https://github.com/ONyklicek/WireStack/issues",
                 "source": "https://github.com/NyonCode/wire-forms"
             },
-            "time": "2026-11-28T23:23:46+00:00"
+            "time": "2026-11-29T17:36:55+00:00"
         },
         {
             "name": "nyoncode/wire-module-auth",
-            "version": "2.10.11",
+            "version": "2.10.12",
             "source": {
                 "type": "git",
                 "url": "https://github.com/NyonCode/wire-module-auth.git",
@@ -3270,7 +3270,7 @@
         },
         {
             "name": "nyoncode/wire-module-notifications",
-            "version": "2.10.11",
+            "version": "2.10.12",
             "source": {
                 "type": "git",
                 "url": "https://github.com/NyonCode/wire-module-notifications.git",
@@ -3342,7 +3342,7 @@
         },
         {
             "name": "nyoncode/wire-module-users",
-            "version": "2.10.11",
+            "version": "2.10.12",
             "source": {
                 "type": "git",
                 "url": "https://github.com/NyonCode/wire-module-users.git",
@@ -3423,7 +3423,7 @@
         },
         {
             "name": "nyoncode/wire-panels",
-            "version": "2.10.11",
+            "version": "2.10.12",
             "source": {
                 "type": "git",
                 "url": "https://github.com/NyonCode/wire-panels.git",
@@ -3495,7 +3495,7 @@
         },
         {
             "name": "nyoncode/wire-sortable",
-            "version": "2.10.11",
+            "version": "2.10.12",
             "source": {
                 "type": "git",
                 "url": "https://github.com/NyonCode/wire-sortable.git",
@@ -3566,7 +3566,7 @@
         },
         {
             "name": "nyoncode/wire-suite",
-            "version": "2.10.11",
+            "version": "2.10.12",
             "source": {
                 "type": "git",
                 "url": "https://github.com/NyonCode/wire-suite.git",
@@ -3650,16 +3650,16 @@
         },
         {
             "name": "nyoncode/wire-table",
-            "version": "2.10.11",
+            "version": "2.10.12",
             "source": {
                 "type": "git",
                 "url": "https://github.com/NyonCode/wire-table.git",
-                "reference": "0d4d92074469db1c648d7bb2d5b0189fc9afae3a"
+                "reference": "da539b7a68549086dcadcf2244cbd4189cd80c18"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/NyonCode/wire-table/zipball/0d4d92074469db1c648d7bb2d5b0189fc9afae3a",
-                "reference": "0d4d92074469db1c648d7bb2d5b0189fc9afae3a",
+                "url": "https://api.github.com/repos/NyonCode/wire-table/zipball/da539b7a68549086dcadcf2244cbd4189cd80c18",
+                "reference": "da539b7a68549086dcadcf2244cbd4189cd80c18",
                 "shasum": ""
             },
             "require": {
@@ -3724,7 +3724,7 @@
                 "issues": "https://github.com/ONyklicek/WireStack/issues",
                 "source": "https://github.com/NyonCode/wire-table"
             },
-            "time": "2026-11-28T23:23:44+00:00"
+            "time": "2026-11-29T17:36:54+00:00"
         },
         {
             "name": "paragonie/constant_time_encoding",
@@ -9591,7 +9591,7 @@
         },
         {
             "name": "nyoncode/wire-boost",
-            "version": "2.10.11",
+            "version": "2.10.12",
             "source": {
                 "type": "git",
                 "url": "https://github.com/NyonCode/wire-boost.git",

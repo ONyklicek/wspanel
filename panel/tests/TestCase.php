@@ -4,6 +4,7 @@ namespace Tests;
 
 use App\Actions\System\ManagePublicAddress;
 use App\Enums\Game;
+use App\Support\RunningTasks;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Cache;
 use Livewire\Features\SupportTesting\Testable;
@@ -15,6 +16,8 @@ abstract class TestCase extends BaseTestCase
         parent::setUp();
         // The games the packages make are remembered per process: each test anew.
         Game::flush();
+        // So are the running tasks a button waits on (RunningTasks): each test anew.
+        RunningTasks::forget();
         // The address the internet sees is not asked from a test (one that cares forgets this and fakes it).
         Cache::put(ManagePublicAddress::DETECTED, ['ipv4' => '', 'ipv6' => ''], 600);
 
