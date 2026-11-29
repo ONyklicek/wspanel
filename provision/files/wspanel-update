@@ -26,6 +26,9 @@ done
 [[ -f $SRC ]] || { echo "$SRC is missing: install WSPanel's apt repository first (see the README)" >&2; exit 1; }
 
 sed -i -E "s/^Suites: .*/Suites: $channel/" "$SRC"
+# A package run cut off half-way stops apt-get with "dpkg was interrupted".
+recover=/usr/share/wspanel/provision/files/dpkg-recover
+if [[ -f $recover ]]; then bash "$recover"; fi
 apt-get update -q
 # Waits for another apt (unattended upgrades, an update started by hand)
 # instead of failing on its lock.

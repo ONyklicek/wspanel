@@ -317,6 +317,9 @@ apt_update() {
 
 # ---------------------------------------------------------------- base packages
 log "Base packages"
+# A previous run cut off inside dpkg (an upgrade killed half-way) would stop
+# every apt-get below with "dpkg was interrupted".
+bash "$HERE/files/dpkg-recover"
 apt_update
 apt-get install -y -q --no-install-recommends \
   ca-certificates curl gnupg openssl acl sqlite3 unzip git rsync composer ufw nftables \

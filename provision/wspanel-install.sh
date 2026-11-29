@@ -32,6 +32,13 @@ ARCH="$(dpkg --print-architecture 2>/dev/null || echo amd64)"
 # The agent of this bundle; installed through apt (wspanel-install), the
 # wspanel-agent package's.
 AGENT="${WSPANEL_AGENT_BIN:-$HERE/bin/panel-agent-linux-$ARCH}"
+# A kit kept from an apt install (wspanel-rollback runs it) has no bin/: the
+# wspanel package leaves the agent to wspanel-agent. Run as wspanel-install
+# would run it, with that package's agent.
+if [[ -z "${WSPANEL_AGENT_BIN:-}" && ! -x "$AGENT" && "$(cat "$HERE/KIT_METHOD" 2>/dev/null)" == apt ]]; then
+  export WSPANEL_AGENT_BIN=/usr/sbin/panel-agent WSPANEL_VIA_APT=1
+  AGENT=$WSPANEL_AGENT_BIN
+fi
 TITLE="WSPanel $(cat "$HERE/VERSION" 2>/dev/null || echo dev)"
 
 die() { printf '\033[1;31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
@@ -164,6 +171,7 @@ rollback() {
   fi
   if [[ $method == apt ]]; then
     debver="${from/-/\~}"
+    bash "$HERE/provision/files/dpkg-recover"
     apt-get update -q || true
     apt-get install -y -q -o DPkg::Lock::Timeout=900 --allow-downgrades "wspanel=$debver" "wspanel-agent=$debver" \
       || die "apt cannot install $debver any more; install $from again (get.sh with WSPANEL_VERSION=$from)"
