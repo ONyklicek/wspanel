@@ -110,11 +110,11 @@ func kvMigrate(ctx context.Context, env *Env, raw json.RawMessage) (any, error) 
 		Password string `json:"password"` //
 		// AllowLocal: a loopback, private or link-local address (this server's
 		// other services, the LAN); the panel allows it only to the administrator.
-		AllowLocal bool `json:"allow_local"`
-		DB       int    `json:"db"`       // -1: every database, each key into the same one
-		Match    string `json:"match"`
-		Type     string `json:"type"`
-		Mode     string `json:"mode"` // replace (default) or skip existing keys
+		AllowLocal bool   `json:"allow_local"`
+		DB         int    `json:"db"` // -1: every database, each key into the same one
+		Match      string `json:"match"`
+		Type       string `json:"type"`
+		Mode       string `json:"mode"` // replace (default) or skip existing keys
 	}
 	if err := decode(raw, &p); err != nil {
 		return nil, err
@@ -215,12 +215,40 @@ func kvResolveRemote(ctx context.Context, env *Env, st siteState, host string, p
 	if ip.IsLoopback() && strings.HasSuffix(kvAddr(env, st), ":"+strconv.Itoa(port)) {
 		return nil, protocol.Invalid("host: that is this site's own server")
 	}
-	local := ip.IsLoopback() || ip.IsUnspecified() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
-		ip.IsLinkLocalMulticast() || ip.IsInterfaceLocalMulticast() || ip.IsMulticast()
-	if local && !allowLocal {
+	if !allowLocal && !kvPublicIP(ip) {
 		return nil, protocol.Forbidden("host: a local or private address, which only the administrator may use")
 	}
 	return ip, nil
+}
+
+// kvSpecialNets: address ranges that are not another server on the
+// internet (shared NAT, benchmarking, documentation, reserved, NAT64, 6to4
+// and Teredo, which carry an IPv4 address of any kind inside).
+var kvSpecialNets = func() []*net.IPNet {
+	var nets []*net.IPNet
+	for _, cidr := range []string{"0.0.0.0/8", "100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24", "198.18.0.0/15", "198.51.100.0/24",
+		"203.0.113.0/24", "240.0.0.0/4", "64:ff9b::/96", "64:ff9b:1::/48", "2001::/32", "2001:db8::/32", "2002::/16", "100::/64"} {
+		_, n, _ := net.ParseCIDR(cidr)
+		nets = append(nets, n)
+	}
+	return nets
+}()
+
+// kvPublicIP: a global unicast address outside every special range (an
+// IPv4-mapped IPv6 address judged as the IPv4 it is).
+func kvPublicIP(ip net.IP) bool {
+	if v4 := ip.To4(); v4 != nil {
+		ip = v4
+	}
+	if !ip.IsGlobalUnicast() || ip.IsPrivate() {
+		return false
+	}
+	for _, n := range kvSpecialNets {
+		if n.Contains(ip) {
+			return false
+		}
+	}
+	return true
 }
 
 // kvDialRemote connects to another server and signs in.

@@ -861,3 +861,31 @@ func TestKVImportRDBSnapshot(t *testing.T) {
 		t.Fatalf("unreadable: %v", err)
 	}
 }
+
+// A server announcing an absurd length (another server, in a migration)
+// is refused, not trusted with arithmetic that could wrap around.
+func TestRespRefusesHugeLengths(t *testing.T) {
+	for _, reply := range []string{"$9223372036854775807\r\n", "*9223372036854775807\r\n", "*4611686018427387904\r\n", "$33554431\r\n"} {
+		a, b := net.Pipe()
+		go func() { _, _ = b.Write([]byte(reply)); b.Close() }()
+		budget := respMaxReply
+		if _, err := newRespConn(a).read(&budget, 0); err != errReplyTooLarge {
+			t.Errorf("%q: %v", reply, err)
+		}
+		a.Close()
+	}
+}
+
+func TestKVPublicIP(t *testing.T) {
+	for ip, want := range map[string]bool{
+		"203.0.114.7": true, "8.8.8.8": true, "2a00:1450:4001::1": true,
+		"127.0.0.1": false, "10.1.2.3": false, "172.16.0.1": false, "192.168.0.1": false, "169.254.169.254": false,
+		"100.64.0.1": false, "0.1.2.3": false, "198.18.0.1": false, "240.0.0.1": false, "255.255.255.255": false,
+		"::1": false, "fe80::1": false, "fd00::1": false, "::ffff:127.0.0.1": false, "::ffff:10.0.0.1": false,
+		"64:ff9b::a00:1": false, "2002:a00:1::1": false, "2001:db8::1": false, "224.0.0.1": false,
+	} {
+		if got := kvPublicIP(net.ParseIP(ip)); got != want {
+			t.Errorf("%s: %v, want %v", ip, got, want)
+		}
+	}
+}

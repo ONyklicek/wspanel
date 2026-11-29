@@ -165,9 +165,12 @@ func (rc *respConn) read(budget *int, depth int) (respValue, error) {
 		if n < 0 {
 			return respValue{Kind: '$', Nil: true}, nil
 		}
-		if *budget -= n + 2; *budget < 0 {
+		// Compared before any arithmetic: a server (another one, in a
+		// migration) may announce any length, and n+2 must not overflow.
+		if n > *budget-2 {
 			return respValue{}, errReplyTooLarge
 		}
+		*budget -= n + 2
 		buf := make([]byte, n+2)
 		if _, err := io.ReadFull(rc.r, buf); err != nil {
 			return respValue{}, err
@@ -183,9 +186,10 @@ func (rc *respConn) read(budget *int, depth int) (respValue, error) {
 		}
 		// Each element costs its place in memory, even an empty one: a million
 		// short keys are a million respValues, far more than their bytes.
-		if *budget -= n * respValueSize; *budget < 0 {
+		if n > *budget/respValueSize {
 			return respValue{}, errReplyTooLarge
 		}
+		*budget -= n * respValueSize
 		arr := make([]respValue, 0, min(n, 1024))
 		for i := 0; i < n; i++ {
 			v, err := rc.read(budget, depth+1)

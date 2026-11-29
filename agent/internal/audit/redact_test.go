@@ -52,3 +52,16 @@ func TestGameSecretsAreRedacted(t *testing.T) {
 		}
 	}
 }
+
+func TestKVConsoleKeepsOnlyTheCommand(t *testing.T) {
+	out := string(Redact("kv.exec", json.RawMessage(`{"domain":"a.cz","db":0,"line":"SET api:token s3cr3t-value"}`)))
+	if strings.Contains(out, "s3cr3t") || strings.Contains(out, "api:token") || !strings.Contains(out, `"line":"SET <redacted 22 bytes sha256:`) {
+		t.Fatalf("console line: %s", out)
+	}
+	if out := string(Redact("kv.exec", json.RawMessage(`{"line":"PING"}`))); out != `{"line":"PING"}` {
+		t.Fatalf("a command without arguments stays: %s", out)
+	}
+	if out := string(Redact("kv.edit", json.RawMessage(`{"op":"srem","field":"tok-123"}`))); strings.Contains(out, "tok-123") {
+		t.Fatalf("a member is the app's data: %s", out)
+	}
+}

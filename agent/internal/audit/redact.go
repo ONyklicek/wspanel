@@ -6,21 +6,22 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 // sensitive lists params that must never reach the audit log in clear: the
 // whole env file (passwords, keys) and anything named like a secret.
 var sensitive = map[string]map[string]bool{
 	"env.set":                    {"content": true},
-	"site.tls":                   {"key": true, "cert": true},                  // private key; the chain is just bulky
-	"site.files":                 {"content": true},                            // edited files (.env, configs) may hold secrets
-	"env.vars_set":               {"secrets": true},                            // Prostředí's secrets
-	"game.files":                 {"content": true},                            // a game's configs (server.properties holds RCON's password)
-	"game.factorio_set_settings": {"secrets": true},                            // the factorio.com token, the game password
-	"game.set_options":           {"secrets": true},                            // a native game's secret settings (a server token, the game password)
-	"offsite.set":                {"secret_key": true, "signing_key": true},    // storage credentials, backup signing key
-	"mail.mailbox.password":      {"current_password": true},                   // the mailbox's own, proving the change
-	"kv.edit":                    {"value": true, "old": true, "fields": true}, // the app's data (sessions, tokens)
+	"site.tls":                   {"key": true, "cert": true},                                 // private key; the chain is just bulky
+	"site.files":                 {"content": true},                                           // edited files (.env, configs) may hold secrets
+	"env.vars_set":               {"secrets": true},                                           // Prostředí's secrets
+	"game.files":                 {"content": true},                                           // a game's configs (server.properties holds RCON's password)
+	"game.factorio_set_settings": {"secrets": true},                                           // the factorio.com token, the game password
+	"game.set_options":           {"secrets": true},                                           // a native game's secret settings (a server token, the game password)
+	"offsite.set":                {"secret_key": true, "signing_key": true},                   // storage credentials, backup signing key
+	"mail.mailbox.password":      {"current_password": true},                                  // the mailbox's own, proving the change
+	"kv.edit":                    {"value": true, "old": true, "fields": true, "field": true}, // the app's data (sessions, tokens, members)
 	"*":                          {"password": true, "secret": true, "token": true, "key": true, "private_key": true},
 }
 
@@ -35,6 +36,15 @@ func Redact(op string, params json.RawMessage) json.RawMessage {
 		return json.RawMessage(`"<unparsable params>"`)
 	}
 	changed := false
+	// A console line: the command stays (what was done), its arguments are
+	// the app's data and may hold a token.
+	if line, ok := m["line"].(string); ok && op == "kv.exec" {
+		if name, args, found := strings.Cut(strings.TrimSpace(line), " "); found && strings.TrimSpace(args) != "" {
+			sum := sha256.Sum256([]byte(args))
+			m["line"] = fmt.Sprintf("%s <redacted %d bytes sha256:%s>", name, len(args), hex.EncodeToString(sum[:])[:12])
+			changed = true
+		}
+	}
 	for k, v := range m {
 		if sensitive[op][k] || sensitive["*"][k] {
 			s := fmt.Sprint(v)

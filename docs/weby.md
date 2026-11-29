@@ -738,8 +738,8 @@ aplikace na serveru neběží a klient vidí jen Valkey svých webů.
   klíčů): na to je `SCAN` nebo export.
 
 Na záložním uzlu zrcadla prohlížeč čte repliku, která je jen pro čtení:
-prohlížet a dotazovat se jde, úpravy, hromadné akce, import a migrace jen na primáru. Konzole i úpravy jdou do auditu agenta, hodnoty z úprav v něm jsou
-skryté.
+prohlížet a dotazovat se jde, úpravy, hromadné akce, import a migrace jen na primáru. Konzole i úpravy jdou do auditu agenta; hodnoty z úprav a argumenty
+příkazů konzole v něm jsou skryté (zůstane jen název příkazu).
 
 ## Aplikace jedním klikem
 
