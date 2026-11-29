@@ -465,3 +465,44 @@ func TestPlaceholderDir(t *testing.T) {
 		t.Error("a link or a missing path is not")
 	}
 }
+
+// A file the repository keeps in storage/ (a logo in storage/app/public) went
+// with the release's folder when shared/storage replaced it.
+func TestDeployLaravelSeedsSharedStorageFromTheRepository(t *testing.T) {
+	env := deployEnv(t, "laravel")
+	dr := env.Exec.(*executor.DryRun)
+	dr.Responder = fakeRepo([]string{"composer.json", "artisan", "storage/app/public/logo/image.png"}, "")
+	before := len(dr.Calls())
+	if _, err := call(t, env, deployRun, map[string]string{"domain": "app.example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	shared := filepath.Join(env.Cfg.SitesRoot, "app.example.com", "shared", "storage")
+	var copied, linked int
+	for i, c := range dr.Calls()[before:] {
+		j := strings.Join(c.Args, " ")
+		if c.Name == "setpriv" && strings.Contains(j, "/usr/bin/cp -R --update=none -- ") && strings.HasSuffix(j, "/storage/. "+shared+"/") {
+			copied = i + 1
+		}
+		if c.Name == "setpriv" && strings.Contains(j, "/usr/bin/ln -s -- "+shared+" ") {
+			linked = i + 1
+		}
+	}
+	if copied == 0 || linked == 0 || copied > linked {
+		t.Fatalf("copied at %d, linked at %d: storage/ must be copied into shared/ (never overwriting) before the link", copied, linked)
+	}
+}
+
+func TestDeployLaravelWithoutStorageInTheRepositoryCopiesNothing(t *testing.T) {
+	env := deployEnv(t, "laravel")
+	dr := env.Exec.(*executor.DryRun)
+	dr.Responder = fakeRepo([]string{"composer.json", "artisan"}, "")
+	before := len(dr.Calls())
+	if _, err := call(t, env, deployRun, map[string]string{"domain": "app.example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range dr.Calls()[before:] {
+		if strings.Contains(strings.Join(c.Args, " "), "/usr/bin/cp -R --update=none") {
+			t.Fatalf("copied a storage/ the repository does not have: %s", c)
+		}
+	}
+}

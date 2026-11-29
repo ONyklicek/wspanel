@@ -617,12 +617,32 @@ func (d *deployment) linkShared(ctx context.Context) error {
 		links = append(links, [2]string{filepath.Join(shared, "var", "log"), "var/log"})
 	}
 	for _, lk := range links {
+		if lk[1] == "storage" {
+			d.seedSharedStorage(ctx, lk[0])
+		}
 		d.logf("%s -> %s\n", lk[1], lk[0])
 		if err := link(lk[0], lk[1]); err != nil {
 			return fmt.Errorf("linking %s failed: %w", lk[1], err)
 		}
 	}
 	return nil
+}
+
+// seedSharedStorage copies what the repository keeps in storage/ (a logo in
+// storage/app/public, a seeded file) into shared/storage before the link
+// replaces the release's folder, which would otherwise drop it unseen. Only
+// what shared/ does not have yet: an upload, or a file changed on the server,
+// is never overwritten (cp --update=none). A failure is logged, not fatal:
+// the site deploys as before.
+func (d *deployment) seedSharedStorage(ctx context.Context, shared string) {
+	src := filepath.Join(d.dir(), "storage")
+	if fi, err := os.Lstat(src); err != nil || !fi.IsDir() {
+		return
+	}
+	d.logf("storage/ from the repository -> %s (files it does not have yet)\n", shared)
+	if err := asUser(ctx, d.env, d.l.User, "/usr/bin/cp", "-R", "--update=none", "--", src+"/.", shared+"/"); err != nil {
+		d.logf("copying storage/ from the repository: %v\n", err)
+	}
 }
 
 func (d *deployment) build(ctx context.Context) error {
