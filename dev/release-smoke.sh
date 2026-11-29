@@ -104,6 +104,9 @@ for unit in panel-agent panel-proxy panel-static panel-web panel-scheduler panel
   on "systemctl is-active --quiet $unit" || fail "$unit is not running"
 done
 [[ "$(on 'systemctl --failed --no-legend | wc -l')" == 0 ]] || fail "failed units"
+# Port 80 is the edge's: apt never brings Apache (sury's php8.x metapackages
+# would take libapache2-mod-php first, and apache2 starts on port 80).
+on '! apt-get install -s -q apache2 >/dev/null 2>&1' || fail "apt would install apache2, which takes port 80 from the edge"
 
 if [[ $MODE == apt ]] || tar -tzf "$BUNDLE" | grep -q '/bin/wspanel-agent_.*\.deb$'; then
   log "The agent as a package, apt set up"

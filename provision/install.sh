@@ -320,6 +320,24 @@ log "Base packages"
 # A previous run cut off inside dpkg (an upgrade killed half-way) would stop
 # every apt-get below with "dpkg was interrupted".
 bash "$HERE/files/dpkg-recover"
+# Apache never comes: the edge (panel-proxy) owns ports 80 and 443. sury's
+# php8.x metapackages depend on "libapache2-mod-php8.x | php8.x-fpm | ..."
+# and apt takes the first, so a server update that brought PHP 8.6 installed
+# apache2, which started at once on port 80 and took every site down. With
+# the pin apt takes another alternative; the mask keeps an Apache that came
+# before (or some other way) from starting.
+cat > /etc/apt/preferences.d/wspanel-no-apache <<'PIN'
+# Managed by WSPanel (install.sh): the edge proxy owns ports 80 and 443.
+Package: apache2 apache2-bin libapache2-mod-php*
+Pin: release *
+Pin-Priority: -1
+PIN
+if systemctl list-unit-files apache2.service >/dev/null 2>&1 \
+  && [[ "$(systemctl is-enabled apache2.service 2>/dev/null)" != masked ]]; then
+  systemctl disable --now apache2.service >/dev/null 2>&1 || true
+  systemctl mask apache2.service >/dev/null 2>&1 || true
+  log "Apache was installed (it takes port 80 from the edge): stopped and masked"
+fi
 apt_update
 apt-get install -y -q --no-install-recommends \
   ca-certificates curl gnupg openssl acl sqlite3 unzip git rsync composer ufw nftables \
