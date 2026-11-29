@@ -1,0 +1,241 @@
+---
+description: How WSPanel is secured, and how to restrict panel access, block countries, manage the firewall and fail2ban, require two-factor sign-in, update the system and read the audit.
+---
+
+# Security
+
+WSPanel is built so that a compromised site, or even a compromised panel,
+does not mean a compromised server or compromised neighbouring sites. This
+page explains how it achieves that and describes the tools you use to
+control security yourself.
+
+The security tools are in the **Security** menu and are for administrators
+only.
+
+## The security model in brief
+
+**The panel has no root rights.** The web interface runs as an unprivileged
+user. Everything that needs system administrator rights (creating a site,
+restarting a service, issuing a certificate) is done for it by the
+**agent**: a small service that knows only a fixed list of operations. It
+checks every request, rejects unknown parameters and never runs commands
+through a shell. Even an attacker in control of the panel cannot make the
+agent do anything outside that list.
+
+**Changes are checked and rolled back.** Before loading any new
+configuration (PHP, the web server), the agent checks it. If the check
+fails, it undoes the steps taken and the site keeps running as before.
+
+**Every operation is recorded.** What the agent did on the server is in
+the [audit](#audit).
+
+**Hard limits for apps.** The sites' apps and workers may use at most 60 %
+of the server's memory together (the system slows them down from 50 %) and
+a limited number of processes. One broken site cannot exhaust the server.
+When memory runs short, they go before the web server and the databases.
+
+## Site isolation
+
+Every site is kept apart from the others:
+
+- **Its own system user** `web_<domain>` and its own folder, which other
+  sites cannot see into.
+- **PHP** may only reach its own site's folder, has its own temporary files
+  and sessions, and has no functions for running commands.
+- **Workers, Node and Python apps and deploy steps** run in an isolated
+  environment: they may write only to their own site, cannot gain higher
+  rights and cannot see the panel's configuration.
+- **The web server does not serve other people's files.** A link (symlink)
+  to another site's file is not served, so a site cannot use one to read,
+  say, another site's configuration. PHP files and hidden files (starting
+  with a dot) are never served as static files.
+- **SSH and SFTP** allow no tunnels or port forwarding, only the panel
+  manages keys, and fail2ban watches for password guessing. See
+  [Files, SSH and SFTP](/en/sites/files).
+- **Databases** each have their own user with rights to that database only.
+  Temporary access through phpMyAdmin or Adminer lasts 30 minutes and
+  covers one database. Even restoring a database from a backup runs with
+  rights to that site's database only.
+- **Mail:** a site may send only as its own domain.
+
+### App ports
+
+The sites' own servers (Node and Python apps, Reverb, a site's Valkey)
+listen only inside the server. Only the front proxy, the agent and the
+site's own user may connect to them. Another site's shell therefore cannot
+get round a site's password, IP restrictions or maintenance mode.
+
+Node and Reverb get ports below 1024, which only a service with explicit
+permission can take. A restarting app thus cannot lose its port to another
+site. The agent checks at start-up that the system really enforces these
+rules; if it does not, it refuses to start Node and Reverb sites.
+
+## Panel access from chosen addresses only {#panel-access}
+
+The sites can stay public while the panel is reachable only from your
+office or VPN.
+
+1. Open **Security → Firewall → Panel access**.
+2. In **Allowed addresses and networks**, enter addresses or networks, for
+   example `203.0.113.7` or `10.8.0.0/24`. Empty means from anywhere.
+3. Decide whether to keep **Webhooks and the CI API reachable from anywhere
+   (deploys from GitHub keep working)**.
+4. Save.
+
+To every other address the panel answers as a page that does not exist
+(404). The sites are not affected. The restriction also covers Mailpit,
+phpMyAdmin and Adminer, because they run under the panel's domain.
+
+- The panel refuses to save a list that does not include the address you
+  are using it from.
+- From the server itself (`127.0.0.1`) the panel is always reachable.
+- With webhooks off, GitHub cannot start a deploy itself. Use automatic
+  deploys by watching the repository, which need no connection from
+  outside; see [Connecting GitHub](/en/deploy/github).
+- A panel GitHub cannot reach can receive webhooks through a site's
+  domain: GitHub then calls a single signed address of the site, and
+  nothing else of the panel is reachable through the sites' domains.
+
+You can set the same thing at install time with
+`--panel-allow=10.8.0.0/24,203.0.113.7`.
+
+::: warning
+If you lock yourself out of the panel (your address changed), open it
+through an SSH tunnel:
+
+```sh
+ssh -L 8443:127.0.0.1:443 root@<server>
+```
+
+and in the browser go to `https://<panel domain>:8443`. Fix the address
+list there. Running the installer again with `--panel-allow=any` also
+removes the restriction.
+:::
+
+## Country blocking
+
+**Security → Firewall → Country blocking** drops new connections from the
+addresses of chosen countries. The address lists are refreshed every week.
+
+1. In **Blocked countries**, choose the countries.
+2. In **What to block**, choose:
+   - **Server administration only (SSH, a panel on its own port)**: sites
+     and mail stay reachable from anywhere,
+   - **The whole server, sites and mail included**.
+3. Save.
+
+Your address at the moment of saving and the addresses in **Panel access**
+are never blocked. The rules survive a server restart.
+
+::: info
+"Server administration only" does not protect a panel that shares port 443
+with the sites; that is what **Panel access** is for. Recognising a country
+from an IP address is not perfect and a VPN gets round it. Treat it as a
+sieve against mass attacks, not as a lock.
+:::
+
+## Firewall
+
+**Security → Firewall** shows the firewall (UFW) rules and status.
+
+1. Choose **Add rule**.
+2. Enter the **Port**, the **Protocol** and **From (IP or network)**; empty
+   means from anywhere.
+3. Choose **Allow** or **Deny** and save.
+
+The SSH, 80 and 443 ports cannot be denied or deleted from the panel, so
+you cannot cut off the sites or yourself. The panel opens the mail and DNS
+ports itself when you install those modules. **Check status** reads the
+current rules from the server.
+
+Databases are not reachable from the internet by default. How to open them
+to chosen addresses only, with encryption, is described in
+[Servers and remote access](/en/databases/remote-access).
+
+## Fail2ban
+
+Fail2ban blocks an address that keeps failing to sign in to SSH, mail or
+the databases.
+
+**Security → Fail2ban** shows the addresses that are **Blocked now** and
+what fail2ban watches. Release an address blocked by mistake (your own,
+after a few wrong passwords, for example) with **Unblock**.
+
+## Two-factor sign-in
+
+Two-factor sign-in protects an account even when the password leaks: on
+top of the password it asks for a code from a phone app.
+
+**Turning it on for your own account:** in your profile (the account menu
+at the top right), choose **Turn on two-factor sign-in**, add the account
+to an authenticator app on your phone and keep the backup codes in case you
+lose the phone.
+
+**Requiring it from others:**
+
+1. Open **Server → Modules → Two-factor sign-in**.
+2. In **Require**, choose **Nobody**, **Clients** or **Everyone
+   (administrators too)**.
+3. Save.
+
+A user who does not have two-factor sign-in gets only to their profile
+after signing in, to set it up.
+
+::: tip
+Turn on two-factor sign-in right after installation. It is the first item
+of the checklist on the **Overview**.
+:::
+
+## System updates and restarts {#updates}
+
+**Security → Updates** shows the system packages to update (security
+updates separately) and whether the server is waiting for a restart
+because of a new kernel or libraries.
+
+- **Install security updates** installs only security updates, **Install
+  all** installs everything. You can also tick single packages and update
+  them on their own.
+- **Automatic security updates** install them by themselves every day.
+- Updates do not overwrite configuration files the panel changed.
+
+**Restarting the server:**
+
+1. Choose **Restart server**.
+2. Pick **In a minute**, or **At a set time (e.g. at night)**.
+
+The page shows a scheduled restart with a **Cancel restart** button.
+**Automatic restart** restarts the server by itself at the set time, but
+only when the automatic updates brought something that takes effect only
+after a restart.
+
+The same page also shows a new WSPanel version; see
+[Updating the panel](/en/installation/updates). Packages you want to keep
+at their current version are managed in
+[Server → Packages](/en/server/system#packages).
+
+::: warning
+A server restart briefly takes down every site, mail and the databases.
+Schedule it for the time with the least traffic.
+:::
+
+## Audit {#audit}
+
+**Security → Audit** shows the last 500 operations the panel asked the
+agent to carry out: which operation, when, with which parameters and with
+what result. Sensitive values (`.env` contents, passwords, keys, tokens)
+are never written to the audit.
+
+The full log is on the server in `/var/log/panel-agent/audit.log`. It is
+archived monthly (or at 100 MB) and 24 older files are kept.
+
+::: info
+Work done over SSH bypasses the panel and is therefore not in the audit.
+That is why the panel shows on a site that SSH is turned on.
+:::
+
+## Related
+
+- [System, packages and modules](/en/server/system)
+- [Files, SSH and SFTP](/en/sites/files)
+- [Servers and remote access](/en/databases/remote-access)
+- [Updating the panel](/en/installation/updates)

@@ -1,0 +1,81 @@
+# The documentation site (docs-site/, VitePress) on GitHub Pages: the root of
+# the gh-pages branch, beside the apt repository (apt/) and the game catalogue
+# (games/), which this workflow never touches.
+name: Documentation
+
+on:
+  push:
+    branches: [main]
+    paths: ["docs-site/**", ".github/workflows/docs.yml"]
+  pull_request:
+    paths: ["docs-site/**", ".github/workflows/docs.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # "last updated" on every page comes from git history
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: docs-site/package-lock.json
+      - name: Build
+        working-directory: docs-site
+        run: |
+          npm ci
+          npm run build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-site
+          path: docs-site/.vitepress/dist
+          retention-days: 3
+
+  publish:
+    name: Publish
+    needs: build
+    permissions:
+      contents: write # the gh-pages branch
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    # The same group as the apt workflow: both push to gh-pages.
+    concurrency:
+      group: apt-repository
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: docs-site
+          path: dist
+      - name: The gh-pages branch
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin gh-pages >/dev/null; then
+            git fetch --depth 1 origin gh-pages
+            git worktree add site origin/gh-pages
+            git -C site switch -c gh-pages
+          else
+            git worktree add --detach site
+            git -C site switch --orphan gh-pages
+          fi
+      - name: Publish
+        run: |
+          # Replace the site, keep what other workflows publish there.
+          rsync -a --delete --exclude=/.git --exclude=/apt/ --exclude=/games/ dist/ site/
+          touch site/.nojekyll
+          git -C site add -A
+          if git -C site diff --cached --quiet; then
+            echo "documentation unchanged"
+            exit 0
+          fi
+          git -C site commit -q -m "docs: ${GITHUB_SHA::12}"
+          git -C site push origin gh-pages

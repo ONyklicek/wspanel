@@ -23,10 +23,14 @@ agent/      Go agent: jediná komponenta s rootem, whitelist operací přes Unix
 panel/      Laravel 13 + WireStack (Livewire 4), běží jako neprivilegovaný uživatel `panel`, stav v SQLite
 provision/  install.sh pro Debian 13 + systemd unity, Caddyfile, konfigurace
 dev/        Debian 13 kontejner se systemd (náhrada VM na Macu), e2e test, demo
-docs/       dokumentace
+docs/       dokumentace (zobrazuje ji panel)
+docs-site/  uživatelská příručka CZ/EN (VitePress, GitHub Pages)
 ```
 
 ## Dokumentace
+
+Uživatelská příručka v češtině a angličtině: **[onyklicek.github.io/wspanel](https://onyklicek.github.io/wspanel/)**
+(zdroj v `docs-site/`, VitePress). Dokumentace v `docs/` se zobrazuje přímo v panelu.
 
 - [Přehled](docs/README.md)
 - [Instalace](docs/instalace.md)
@@ -507,7 +511,7 @@ Vydání verze: [docs/vyvoj.md](docs/vyvoj.md#vydání-verze).
 
 | Režim | Backend | Verze | Cesta požadavku |
 |---|---|---|---|
-| Classic | PHP-FPM pool pod uživatelem webu | 8.2–8.4 (FPM balíčky) | edge → `panel-web` → FPM socket |
+| Classic | PHP-FPM pool pod uživatelem webu | 8.1–8.5 (FPM balíčky) | edge → `panel-web` → FPM socket |
 | Worker | vlastní FrankenPHP instance pod uživatelem webu (Laravel Octane, Symfony 7.4+) | PHP zabudované ve FrankenPHP | edge → `/run/wspanel-sites/<user>/http.sock` |
 | Node SSR | Node proces (Nuxt, Next.js, `server.js`) | major verze z fnm (`/opt/fnm`) | edge → `127.0.0.1:<port>` (port přiděluje agent) |
 | Python | gunicorn / uvicorn z `.venv` releasu (Django, Flask, FastAPI, `app.py`) | CPython přes uv (`/opt/uv/python`), doinstaluje se v Modulech | edge → `127.0.0.1:<port>` (port přiděluje agent) |

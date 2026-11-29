@@ -1,0 +1,297 @@
+---
+description: The WSPanel mirror – two servers as a pair, a full copy of sites, email and databases, automatic failover with a floating IP, and what survives an outage.
+---
+
+# Mirror
+
+The mirror pairs two WSPanel servers for high availability. The **primary**
+serves the sites; the **mirror** (standby) holds a full copy of it and takes
+over when the primary fails – by itself, or when you tell it to. A planned
+switchover loses no data, for example for maintenance.
+
+Both servers are ordinary Debian 13 machines, physical or virtual (on Windows
+in a [Hyper-V](/en/installation/hyper-v) virtual machine). They must be on
+the same network and able to reach each other. You manage the mirror in
+**Server → Mirror**.
+
+Step-by-step setup: [Guide: setting up a mirror](/en/high-availability/mirror-setup).
+
+## Each server has its own panel
+
+As with virtualisation platforms, management is split into two layers:
+
+| Layer | What belongs here | Where you manage it |
+|---|---|---|
+| **Server management** | updates, modules, services, network, the mirror itself, game servers | in each server's own panel, on its own domain (such as `srv1.corp.example` and `srv2.corp.example`); always reachable, also on the mirror |
+| **Service management** | sites, databases, email, DNS zones, clients, deployment, cron, workers | only on the server currently serving the sites |
+
+The mirror holds a copy that every sync overwrites. That is why, on the mirror
+(and on a fenced server), the panel refuses **every change** to sites,
+databases, email, DNS zones, clients, deployment, cron and workers, including
+their backups. Deleting a database on the replica would break replication, and
+a site switched on would run its scheduler and queues alongside the primary.
+The mirror's panel shows administrators a banner linking to the active
+server's panel.
+
+On takeover, each server keeps its own panel domain and its own certificate
+authority. It takes over only the data and configuration of the sites.
+
+## What is copied
+
+All sites, email and databases are copied. The exceptions are game servers
+(always) and sites you leave out of the mirror.
+
+| Layer | How | Freshness |
+|---|---|---|
+| State and configuration (panel, sites, certificates, DKIM, accounts) | an encrypted archive, like a server backup | every minute and straight after a change on the primary |
+| Site users and groups | with the same UIDs and GIDs | every minute |
+| Site files | rsync (`tmp/` folders without content, no Valkey data) | every minute and straight after a deployment |
+| Email (mailboxes) | rsync | every minute |
+| MariaDB | GTID replication, the mirror is read-only | continuous (seconds) |
+| PostgreSQL | streaming replication (hot standby) | continuous |
+| MongoDB, dedicated database servers | dumps of individual databases | every 5 minutes |
+| Each site's Valkey / Redis | a replica under the site's user | continuous |
+
+The mirror connects to the primary over a single encrypted, mutually
+authenticated connection (TLS, port 7443), which the primary opens only to
+the mirror's address. Software the primary uses (database engines, PHP and
+Python versions, Valkey, Redis, mail hosting) is installed on the mirror
+automatically.
+
+**Protection against a fault on the primary.** If more than half of what the
+mirror already holds is missing from the primary's site or mail folder (an
+unmounted disk, data deleted by mistake), that layer is not synced and the
+mirror deletes nothing. The layer reports an error until the data is back.
+
+**The `tmp/` folder** of each site is copied empty, with the right owner and
+permissions, so it is ready straight after a takeover. Uploads in progress
+and sessions are not copied.
+
+::: details Writing to the MariaDB replica on the mirror
+MariaDB cannot fully lock a replica, so root (an administrator, a cron script)
+can still write to a database on the mirror. Such a transaction would stop
+replication. The mirror detects it, reports it and seeds the replica again
+from the primary. The previous content is saved first to
+`/var/backups/wspanel/mirror/mariadb-before-seed-….sql.gz`.
+:::
+
+## Sites left out of the mirror
+
+A site that does not need high availability (a test site, an internal tool)
+can be left out of the mirror:
+
+1. On the serving primary, open the site and choose the **Mirror** action.
+2. Turn off **Copy to the mirror** and save.
+
+The site then **belongs to this server**:
+
+- Its files and databases are not copied to the mirror, and the existing copy
+  there is deleted.
+- **On takeover**, the other server only parks it: the site is visible in the
+  panel ("On the other server") but does not run. It is **unavailable** until
+  its server serves again. Its domain and ports stay taken, so the same site
+  cannot be created again.
+- **After switching back**, its own server serves it again with everything it
+  had.
+- Email and DNS for its domain are still copied, because they are shared by
+  the whole server.
+
+Limitation: a site left out of the mirror may only have databases in the
+**shared MariaDB**, or SQLite. PostgreSQL is replicated for the whole server
+at once, and MongoDB and dedicated database servers are copied whole, so the
+panel refuses them for such a site. Its database cannot be shared with a site
+that is copied.
+
+Putting the site back (turn on **Copy to the mirror**) copies its files at the
+next sync and seeds the MariaDB replica on the mirror again; the primary keeps
+running meanwhile. The overview is on **Server → Mirror** under **Sites left
+out of the mirror**.
+
+::: tip
+If the server the site belongs to never comes back, delete the site in the
+other server's panel. Only its record disappears.
+:::
+
+## Game servers stay on their server
+
+[Game servers](/en/games/overview) are **never copied and never
+overwritten**. Each server has its own, manages them in its own panel, and
+runs them even as the mirror or while fenced.
+
+- On takeover, a server keeps its own game servers; the other server's game
+  servers do not appear in its panel.
+- Players connect to the server's own address, not the floating IP, so a game
+  does not move when the sites switch over.
+- Off-server backups of games are stored separately for each server in
+  a mirror, so they never mix.
+
+## Mail server
+
+When the mirror also holds [email with mailboxes](/en/mail/mailboxes), both
+servers must have **the same mail server name** (the
+`--mail-host=mail.example.com` option at installation), and that name must
+point to the floating IP. Otherwise, after a takeover, the mail server's name
+and certificate would no longer match the MX record and the mail clients'
+settings. Any difference shows in the **Both servers' settings** section of
+the Mirror page.
+
+## Failover in the LAN: the floating IP
+
+When both servers are on the same network, the simplest option is a
+**floating IP**: one free address in the LAN (such as `192.0.2.30`) that is
+always held by the server currently serving the sites.
+
+- DNS (Windows DNS, PowerDNS, a `hosts` file) and the router's port forwarding
+  point **permanently at the floating IP**. Nothing is rewritten on a
+  switchover, Active Directory is not touched and there is no waiting for TTL.
+- WSPanel itself decides who holds the address – there is no separate tool
+  such as keepalived or VRRP that could disagree with it. The address is added
+  to the network interface as a second address and announced on the network
+  (gratuitous ARP). Switches and clients move over within one or two seconds.
+  In Hyper-V there is no need to enable MAC spoofing.
+- A fenced server and the mirror release the address at once. After a
+  restart, a server takes it only when it is active.
+- While running, the server checks every half minute whether anyone else
+  answers for the address. Such answers can be spoofed on the network, so the
+  server does not fence itself because of them: it asks the other server over
+  the encrypted mirror connection and fences itself only if the other server
+  confirms it has taken over. Otherwise it reports an address conflict and
+  announces the address again.
+- The servers' own addresses (such as `192.0.2.10` and `192.0.2.20`) stay.
+  The mirror connects through them, and each server's panel runs on them.
+
+Set the floating IP the same way on **both** servers: **Mirror → Floating
+IP**. Before saving, the panel checks that no other device holds the address.
+Choose an address outside the DHCP range.
+
+Where the servers are not on the same network, failover switches DNS instead:
+[Windows DNS](/en/high-availability/windows-dns), Cloudflare, or your own
+scripts (hooks).
+
+## Access from the internet
+
+| Situation | Solution |
+|---|---|
+| **Each server has its own public IP** | Fill in **Public IPv4 (for Cloudflare)** in both servers' mirror settings. The active server then rewrites, every minute, the A records of its sites in **Cloudflare** zones that point to the other server. Proxying and TTL stay as they are. |
+| **One public IP behind a router, with a floating IP** | Forward ports 80 and 443 to the floating IP once. Nothing changes on a switchover. |
+| **One public IP behind a router, without a floating IP** | The port forwarding has to change on a switchover. That is what **hooks** are for, see below. |
+
+**Hooks** are root's executable files in
+`/etc/wspanel/mirror/hooks/promote.d/`. They run after a server is promoted
+to primary, with the arguments:
+
+```sh
+promote <node id> <LAN IP> <public IP>
+```
+
+Typically they call the router's API (for example MikroTik or OPNsense) to
+forward the ports to the new primary.
+
+## Scenarios
+
+| What happens | Mirror | Primary |
+|---|---|---|
+| **The primary fails** (machine, network, power) | After the set time, if a witness answers, it promotes itself: databases accept writes, it starts the sites, takes the floating IP, switches DNS and runs the hooks | – |
+| **Only the primary's panel fails**, the sites run | Does not fail over (the primary's sites answer), reports a connection error | The sites keep running |
+| **The mirror is cut off** (sees neither the primary nor a witness) | Never promotes itself | Keeps running |
+| **The primary is cut off** (sees neither the mirror nor a witness) | Promotes itself after the full time | After half the time it **fences itself**: releases the floating IP, stops serving sites and email, switches databases to read-only. If the connection returns and the mirror has not taken over, it comes back by itself |
+| **The servers cannot see each other, but both see a witness** (firewall, faulty VLAN) | If the primary's machine still answers on the network, it **does not promote itself**: it reports this and leaves the decision to the administrator (**Promote to primary**) | Keeps running |
+| **Two devices hold the floating IP** | The server that took the address last keeps it | The older holder asks the other server and fences itself only if the other confirms the takeover |
+| **The servers run different WSPanel versions** | Does not promote itself; manual promotion asks for confirmation | – |
+| **The replica is being seeded** (after switching back, rejoining, putting a site back into the mirror) | It does not have all the data: no automatic promotion, and a planned switchover is refused. Manual promotion asks for confirmation | – |
+| **A planned switchover does not complete** | – | After 2 minutes in which the mirror does not take over, it **serves the sites again** by itself |
+| **The old primary comes back** after the mirror was promoted | – | Stays fenced (it learns of the newer promotion). Then use **Rejoin as the mirror** |
+| **The primary restarts**, the mirror has not taken over | – | After start it does not serve until the mirror confirms it is still the mirror (usually within a second) |
+| **Power fails for both**, only the primary comes back | – | After start it waits for the failover time. If the mirror is silent, a witness answers and nobody holds the floating IP, it starts serving |
+| **Maintenance of the primary** | – | **Planned switchover**: the primary stops accepting writes, the mirror catches up and takes over **without data loss**, and the primary becomes the mirror |
+
+::: details How two primaries are prevented
+The **epoch** is a counter raised with every promotion. The mirror stores it
+at the very start of a promotion, and a primary that hears of a newer epoch
+fences itself. Just before the new primary starts serving, it repeats the
+fencing to the old primary once more. Two primaries therefore never run at
+the same time, even if the old one returns in the middle of a promotion.
+
+**The start gate.** A primary that is starting (machine restart, crash, power
+failure) does not know whether the mirror took over in the meantime. So after
+start it does not serve at first: the sites do not run and the databases are
+read-only (the panel shows **This server is fenced**, waiting after its start for the mirror to confirm). It starts serving once:
+
+- the mirror answers as a mirror without a newer epoch (an ordinary restart,
+  within a second), or
+- the mirror is silent for the whole failover time, a witness answers and
+  nobody holds the floating IP (a power failure for both).
+
+Restarting just the panel's service (for example during an update) does not
+go through the gate. A serving primary also checks every 5 seconds that its
+MariaDB and PostgreSQL accept writes, and otherwise switches them back to
+writable and reports it.
+:::
+
+### Coming back after an outage
+
+**Rejoin as the mirror** turns a fenced server into the mirror of the new
+primary. What only it had (writes after the connection was lost) is saved
+first to `/var/backups/wspanel/mirror/rejoin-…`: its state including the
+panel's database, MariaDB dumps, and the files and email the first sync will
+overwrite. PostgreSQL data stays next to the database cluster as
+`….before-rejoin-<time>`. After that you can switch back with a planned
+switchover.
+
+**Deleted sites do not come back:** on promotion, the configuration of sites
+the primary deleted in the meantime is moved to
+`/var/backups/wspanel/mirror/stale-sites-…`. Those sites' files stay in
+place.
+
+### When the mirror's panel does not open
+
+On the mirror, from the command line:
+
+```sh
+sudo panel-agent -mirror-status     # mirror status
+sudo panel-agent -mirror-promote    # promote to primary
+```
+
+With `-mirror-force` it promotes even with a different WSPanel version or an
+incomplete replica.
+
+## What does not survive an outage
+
+- On an **unplanned** outage, whatever the primary wrote but had not yet
+  passed on is lost: for MariaDB and PostgreSQL usually a fraction of
+  a second, for files and email at most the sync interval (60 s), for MongoDB
+  and dedicated database servers up to 5 minutes.
+- Email waiting in the primary's outgoing queue is not on the mirror. Sending
+  servers will try to deliver it again.
+- A **planned switchover** loses nothing.
+
+::: warning
+The mirror does not replace backups. Data you delete on the primary is
+deleted on the mirror as well. Server backups and
+[off-server backups](/en/server/offsite-backups) keep running on the active
+server.
+:::
+
+## Limitations
+
+- Both servers must run **the same WSPanel version**. The panel warns about
+  a difference and automatic failover does not happen until it is resolved.
+  Update the mirror first, then the primary.
+- **Automatic failover**, its time and the floating IP must be the same on
+  both servers. Differences show in **Both servers' settings**.
+- PostgreSQL must have the same major version on both servers (17 on
+  Debian 13).
+- **Cloudflare:** the active server rewrites only the A records of its own
+  sites' domains and of **More names that follow the active server**. The
+  other server's panel and other names on its address stay.
+- The floating IP is IPv4 only and only within one network (L2) shared by
+  both servers. Otherwise failover goes through DNS (Windows DNS, Cloudflare)
+  and hooks. Clients that keep a record longer than its TTL reach the new
+  primary later.
+
+## Related
+
+- [Guide: setting up a mirror](/en/high-availability/mirror-setup)
+- [Windows DNS](/en/high-availability/windows-dns)
+- [Windows and Hyper-V](/en/installation/hyper-v)
+- [Off-server backups](/en/server/offsite-backups)

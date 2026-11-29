@@ -1,0 +1,34 @@
+/* WSPanel brand: the teal of the panel's logo (#0e7490, Tailwind cyan-700). */
+:root {
+  --vp-c-brand-1: #0e7490;
+  --vp-c-brand-2: #0891b2;
+  --vp-c-brand-3: #0e7490;
+  --vp-c-brand-soft: rgba(14, 116, 144, 0.14);
+
+  --vp-home-hero-name-color: transparent;
+  --vp-home-hero-name-background: linear-gradient(120deg, #0e7490 20%, #22d3ee);
+  --vp-home-hero-image-background-image: linear-gradient(-45deg, rgba(14, 116, 144, 0.35) 50%, rgba(34, 211, 238, 0.35) 50%);
+  --vp-home-hero-image-filter: blur(56px);
+}
+
+.dark {
+  --vp-c-brand-1: #22d3ee;
+  --vp-c-brand-2: #67e8f9;
+  --vp-c-brand-3: #0891b2;
+  --vp-c-brand-soft: rgba(34, 211, 238, 0.16);
+}
+
+/* Menu paths written as "Server → Moduly" read as UI, not as prose. */
+.vp-doc kbd {
+  font-size: 0.85em;
+}
+
+/* Screenshots get a frame so they do not melt into the page. */
+.vp-doc img {
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+}
+.VPHero .image-src,
+.VPNavBarTitle img {
+  border: 0;
+}

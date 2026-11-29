@@ -1,0 +1,138 @@
+---
+description: Which notifications WSPanel sends, how to set up e-mail, Slack, Discord, Telegram or ntfy, watching the server from outside with Healthchecks.io, and sending through an external SMTP server.
+---
+
+# Notifications
+
+The panel tells you when a site stops answering, a certificate expires, a
+service goes down or the disk fills up. Messages arrive by e-mail, in Slack,
+Discord or Telegram, or on your phone through ntfy.
+
+Every panel user sets up their own channels in **Account → Notifications**.
+A client gets messages about their own sites; an administrator about the
+whole server.
+
+## What arrives
+
+| Event | When it arrives |
+|---|---|
+| **New problem** | a site does not answer, a site is in an error state, a certificate has expired, is missing or expires soon, a service has gone down, the last run of a scheduled job (a backup, for example) failed |
+| **Problem resolved** | a problem that was reported has gone away |
+| **Deploys** | a deploy finished or failed (optional) |
+
+Administrators also get messages about the server as a whole:
+
+- the disk is 90 % full or more,
+- memory is 95 % used or more,
+- overload (load above twice the number of cores),
+- mail waiting in the queue for over an hour (10 messages or more),
+- the panel agent does not answer,
+- a new WSPanel version is out (a single message).
+
+The panel checks the state every minute. It reports a problem once it lasts
+for two checks in a row, so a short one-off outage does not trigger a
+message. Messages arrive only when the state changes, not repeatedly.
+
+## Adding a channel
+
+1. Open **Account → Notifications** and choose **Add channel**.
+2. In **Where**, pick the kind of channel and fill in the details from the
+   table below.
+3. In **Send**, tick the events you want (the default is **New problem**
+   and **Problem resolved**).
+4. Save and press **Try**. A test message arrives on the channel and shows
+   what notifications will look like.
+
+| Channel | What to enter |
+|---|---|
+| **E-mail** | the recipient's address. The server's mail sends the messages as `wspanel@<mail server>`, or an [external SMTP server](#external-smtp) does. |
+| **Slack** | an Incoming Webhook (`https://hooks.slack.com/services/…`) |
+| **Discord** | the channel's webhook (`https://discord.com/api/webhooks/…`) |
+| **Telegram** | the **Bot token** from @BotFather and the **Chat ID** |
+| **ntfy** | a topic on ntfy.sh; you subscribe to it in the ntfy app (Android, iOS). For a reserved topic, an access token too. |
+
+You can have several channels, for example e-mail for everything and
+Telegram for new problems only. Each channel shows when it last sent a
+message, and the **Last error** if delivery failed.
+
+::: info
+Webhooks may point only to the addresses of these services: the panel never
+sends a request to an arbitrary address. The Telegram bot token is stored
+encrypted.
+:::
+
+## Watching the server from outside
+
+When the whole server goes down (a provider outage, a full disk, a hung
+system), the panel cannot report it itself.
+[Healthchecks.io](https://healthchecks.io) notices it instead; a free
+account is enough.
+
+1. On healthchecks.io, create a check: *Period* 5 minutes, *Grace* 10
+   minutes, for example. Set where Healthchecks.io should send alerts
+   (e-mail, SMS, Slack…).
+2. Copy its *Ping URL* (`https://hc-ping.com/…`).
+3. In the panel, open **Account → Notifications → Watching the server from
+   outside** (administrators only) and paste the URL into **The check's
+   ping URL**.
+
+The panel then sends a signal every five minutes saying it is running. On
+a serious problem (a service down, a site unreachable, an expired
+certificate) it sends a failure report with the list of problems instead.
+When the signals stop, Healthchecks.io alerts you. The state of the last
+signal is shown on the **Notifications** page.
+
+The panel sends signals only to `hc-ping.com`, nowhere else.
+
+::: tip
+Set up watching from outside for every server in production. It is the only
+way to learn about an outage in which the panel is down too.
+:::
+
+## Sending through an external SMTP server {#external-smtp}
+
+By default, the panel's own e-mails (e-mail notifications, password
+resets) go out through this server's mail. When the server cannot deliver
+mail to the outside world, because the provider blocks port 25 or the
+reverse record (PTR) is missing, send them through an external SMTP server
+instead (Gmail, Microsoft 365, SendGrid, Mailgun, Amazon SES, Seznam…).
+
+1. Open **Account → Notifications → Sending e-mail** (administrators only).
+2. Turn on **Send through an external SMTP server**.
+3. Fill in:
+
+   | Field | What to enter |
+   |---|---|
+   | **Server**, **Port** | the SMTP server's address and port |
+   | **Encryption** | STARTTLS (usually port 587), SSL/TLS (usually port 465), or none (trusted network only) |
+   | **User**, **Password** | the SMTP sign-in details |
+   | **Sender (address)**, **Sender (name)** | an address the SMTP server allows you to send as |
+
+4. Save. A test e-mail goes to your address. Send another at any time with
+   **Test e-mail**.
+
+The password is stored encrypted and is never shown again. If you later
+save the settings with the password left empty, the stored one is kept.
+
+The setting applies to the whole panel. Mail sent by the sites keeps going
+its own way; see [Sending from sites](/en/mail/sending).
+
+## Troubleshooting
+
+**The test message did not arrive**
+- Look at the channel's **Last error**. Most often the webhook has a typo,
+  or it was deleted in Slack or Discord.
+- In Telegram, you must message the bot yourself first, otherwise it may
+  not message you; check the Chat ID too.
+
+**E-mail notifications do not arrive, other channels do**
+- The server probably cannot deliver mail to the outside world. Look in
+  **Mail → Sending from sites → Mail log** and, if needed, set up an
+  [external SMTP server](#external-smtp).
+
+## Related
+
+- [Load and logs](/en/server/monitoring)
+- [Sending from sites](/en/mail/sending)
+- [Deliverability and spam](/en/mail/deliverability)
+- [Security](/en/server/security)
