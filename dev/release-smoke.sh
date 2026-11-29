@@ -107,8 +107,10 @@ done
 # Port 80 is the edge's: apt never brings Apache (sury's php8.x metapackages
 # would take libapache2-mod-php first, and apache2 starts on port 80).
 on '! apt-get install -s -q apache2 >/dev/null 2>&1' || fail "apt would install apache2, which takes port 80 from the edge"
-# Nor a PHP newer than the panel's newest (the installer's PHP_NEWEST).
-newer=$(sed -n 's/^PHP_NEWEST=8\.//p' "$HERE/../provision/install.sh"); newer="8.$((newer + 1))"
+# Nor a PHP newer than the newest set up (the pin the agent writes names it).
+ceiling=$(on "sed -n 's/^# Managed by WSPanel: no PHP newer than \([0-9.]*\) .*/\1/p' /etc/apt/preferences.d/wspanel-php")
+[[ $ceiling =~ ^8\.[0-9]+$ ]] || fail "no PHP pin (/etc/apt/preferences.d/wspanel-php)"
+newer="8.$(( ${ceiling#8.} + 1 ))"
 on "! apt-get install -s -q php$newer-cli >/dev/null 2>&1" || fail "apt would install PHP $newer, newer than the panel sets up"
 
 if [[ $MODE == apt ]] || tar -tzf "$BUNDLE" | grep -q '/bin/wspanel-agent_.*\.deb$'; then

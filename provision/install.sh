@@ -264,10 +264,6 @@ IFS=',' read -r -a PHP_LIST <<< "$PHP_VERSIONS"
 for v in "${PHP_LIST[@]}"; do
   [[ "$v" =~ ^8\.[2-5]$ ]] || die "unsupported PHP version: $v"
 done
-# The newest PHP the panel sets up (the agent's InstallablePHP ends with it;
-# a test keeps the two together). apt never brings a newer one: see the pin
-# under "Base packages".
-PHP_NEWEST=8.5
 [[ " ${PHP_LIST[*]} " == *" $PANEL_PHP "* ]] || PHP_LIST+=("$PANEL_PHP")
 
 # An upgrade keeps what was added from the panel since (Databáze → Servery →
@@ -280,8 +276,10 @@ existing_list() {
 for e in $(existing_list db_engines); do
   [[ "$e" =~ ^(mariadb|postgresql|mongodb)$ && " ${DB_ENGINES[*]} " != *" $e "* ]] && DB_ENGINES+=("$e")
 done
+# Any minor: a newer PHP the administrator added from the panel (Server → PHP)
+# stays, and the apt pin below lets it through.
 for v in $(existing_list php_versions); do
-  [[ "$v" =~ ^8\.[2-5]$ && " ${PHP_LIST[*]} " != *" $v "* ]] && PHP_LIST+=("$v")
+  [[ "$v" =~ ^[89]\.[0-9]{1,2}$ && " ${PHP_LIST[*]} " != *" $v "* ]] && PHP_LIST+=("$v")
 done
 
 NODE_LIST=()
@@ -342,22 +340,13 @@ if systemctl list-unit-files apache2.service >/dev/null 2>&1 \
   systemctl mask apache2.service >/dev/null 2>&1 || true
   log "Apache was installed (it takes port 80 from the edge): stopped and masked"
 fi
-# Nor a PHP newer than the panel's newest. sury moves its unversioned
-# metapackages (php-cli, php-intl, ...: composer and Roundcube depend on them)
-# to each new PHP as it comes out, and an ordinary server update then installed
-# PHP 8.6, which the panel does not set up (no pool, no settings, Debian's
-# composer does not survive it), and with it Apache (above). Versions above
-# the newest are never installed, and the metapackages are Debian's (they
-# name Debian's PHP, 8.4, which sury builds as well); sury's php-common stays,
-# its php8.x packages need it. A version the panel learns later comes with
-# the installer that knows it, which writes this file again.
-{
-  echo "# Managed by WSPanel (install.sh): no PHP newer than $PHP_NEWEST."
-  newer="" n=$(( ${PHP_NEWEST#*.} + 1 ))
-  while (( n <= 9 )); do newer+=" php8.$n*"; n=$(( n + 1 )); done
-  printf 'Package:%s php9*\nPin: release *\nPin-Priority: -1\n\n' "$newer"
-  printf 'Package: php php-cli php-fpm php-cgi php-intl php-mbstring php-xml php-curl php-zip php-gd php-sqlite3 php-mysql php-pgsql php-readline php-bcmath\nPin: origin packages.sury.org\nPin-Priority: 100\n'
-} > /etc/apt/preferences.d/wspanel-php
+# Nor a PHP newer than the newest the panel sets up, or than one added from
+# the panel since. sury moves its unversioned metapackages (php-cli, php-intl:
+# composer and Roundcube depend on them) to each new PHP, and an ordinary
+# server update installed PHP 8.6, which the panel had not set up, and with it
+# Apache. The agent writes the pin (/etc/apt/preferences.d/wspanel-php), the
+# same one php.install raises for a newer version; see agent/internal/ops/phppin.go.
+"$AGENT_BIN" -php-pin "${PHP_LIST[@]}" >/dev/null
 apt_update
 apt-get install -y -q --no-install-recommends \
   ca-certificates curl gnupg openssl acl sqlite3 unzip git rsync composer ufw nftables \

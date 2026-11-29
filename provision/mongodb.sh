@@ -51,7 +51,7 @@ fi
 
 pkgs=(mongodb-org)
 for v in "$@"; do
-  [[ "$v" =~ ^8\.[2-5]$ ]] || { echo "invalid PHP version: $v" >&2; exit 1; }
+  [[ "$v" =~ ^[89]\.[0-9]{1,2}$ ]] || { echo "invalid PHP version: $v" >&2; exit 1; }
   pkgs+=("php$v-mongodb")
 done
 for attempt in 1 2 3; do

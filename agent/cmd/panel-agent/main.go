@@ -51,6 +51,7 @@ func main() {
 	mirrorForce := flag.Bool("mirror-force", false, "with -mirror-promote: also when the primary runs another version or a replica is still being seeded (incomplete data)")
 	mirrorStatus := flag.Bool("mirror-status", false, "print the mirror's state as JSON and exit")
 	mirrorBootGate := flag.Bool("mirror-boot-gate", false, "internal: the edge's ExecStartPre at a boot: a mirror's primary keeps its sites off until the agent hears from the standby")
+	phpPin := flag.Bool("php-pin", false, "write the apt pin that keeps PHP newer than the newest set up (the agent's, or one of the versions given as arguments) off the server, print that version, and exit (install.sh)")
 	tuneDB := flag.Bool("tune-db", false, "size the shared database servers' memory for this server's RAM, print the units to restart, and exit (install.sh)")
 	flag.Parse()
 	if *mirrorPipe {
@@ -77,6 +78,15 @@ func main() {
 			os.Exit(1)
 		}
 		return
+	}
+	if *phpPin {
+		ceiling, err := ops.WritePHPPin(config.Defaults().PHPPin, flag.Args()...)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Println(ceiling)
+		os.Exit(0)
 	}
 	if *tuneDB {
 		cfg, err := config.Load(*cfgPath)
@@ -392,8 +402,16 @@ func binaries(cfg config.Config) map[string]string {
 	}
 	// Every version the panel can install, so a version added at runtime
 	// (php.install) is usable without restarting the agent.
+	// Newer ones sury publishes later too (php.install offers them): every
+	// minor of PHP 8 and 9.
 	for _, v := range append(append([]string{}, cfg.PHPVersions...), ops.InstallablePHP...) {
 		b["php-fpm"+v] = config.ForVersion(cfg.FPMBinary, v)
+	}
+	for major, last := range map[int]int{8: 19, 9: 9} {
+		for minor := 0; minor <= last; minor++ {
+			v := fmt.Sprintf("%d.%d", major, minor)
+			b["php-fpm"+v] = config.ForVersion(cfg.FPMBinary, v)
+		}
 	}
 	return b
 }

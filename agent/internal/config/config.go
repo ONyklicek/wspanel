@@ -113,6 +113,7 @@ type Config struct {
 	ProxyStorage string `json:"proxy_storage"`  // Caddy data dir of the edge (certificates)
 	AccessLogDir string `json:"access_log_dir"` // the edge's per-site JSON access logs (traffic stats)
 	AutoUpgrades string `json:"auto_upgrades"`  // apt's periodic config (automatic security updates)
+	PHPPin       string `json:"php_pin"`        // apt preferences: no PHP newer than the newest set up (see ops.WritePHPPin)
 	HostsFile    string `json:"hosts_file"`     // /etc/hosts (the server's own name on 127.0.1.1)
 	Fstab        string `json:"fstab"`          // /etc/fstab (the panel's swap file)
 	SwapFile     string `json:"swap_file"`      // the swap file the panel manages
@@ -278,6 +279,7 @@ func Defaults() Config {
 		ProxyStorage:      "/var/lib/panel-proxy/caddy",
 		AccessLogDir:      "/var/log/panel-proxy/access",
 		AutoUpgrades:      "/etc/apt/apt.conf.d/20auto-upgrades",
+		PHPPin:            "/etc/apt/preferences.d/wspanel-php",
 		HostsFile:         "/etc/hosts",
 		Fstab:             "/etc/fstab",
 		SwapFile:          "/swapfile",

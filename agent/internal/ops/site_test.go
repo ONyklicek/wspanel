@@ -52,6 +52,7 @@ func testEnv(t *testing.T) (*Env, *executor.DryRun) {
 	cfg.ProxyStorage = filepath.Join(root, "var/lib/panel-proxy/caddy")
 	cfg.PostfixSASL = filepath.Join(root, "etc/postfix/sasl_passwd")
 	cfg.AutoUpgrades = filepath.Join(root, "etc/apt/apt.conf.d/20auto-upgrades")
+	cfg.PHPPin = filepath.Join(root, "etc/apt/preferences.d/wspanel-php")
 	cfg.HostsFile = filepath.Join(root, "etc/hosts")
 	cfg.Fstab = filepath.Join(root, "etc/fstab")
 	cfg.SwapFile = filepath.Join(root, "swapfile")

@@ -105,10 +105,15 @@ func phpStatus(ctx context.Context, env *Env, raw json.RawMessage) (any, error) 
 		versions = append(versions, phpVersionInfo{Version: v, Installed: err == nil || env.Cfg.DryRun, Default: v == env.Cfg.DefaultPHPVer,
 			Extensions: nonNil(installed), Available: nonNil(available)})
 	}
-	var installable []string
-	for _, v := range InstallablePHP {
+	// What can be added: the versions the agent knows and newer ones sury
+	// publishes since ("new": set up the same way, not yet tested with the panel).
+	var installable, newer []string
+	for _, v := range phpOffered(ctx, env) {
 		if !slices.Contains(env.Cfg.PHPVersions, v) {
 			installable = append(installable, v)
+			if phpIsNew(v) {
+				newer = append(newer, v)
+			}
 		}
 	}
 	franken := map[string]any{}
@@ -134,7 +139,7 @@ func phpStatus(ctx context.Context, env *Env, raw json.RawMessage) (any, error) 
 		sort.Strings(mods)
 		franken["extensions"] = slices.Compact(mods)
 	}
-	return map[string]any{"versions": versions, "installable": nonNil(installable), "frankenphp": franken}, nil
+	return map[string]any{"versions": versions, "installable": nonNil(installable), "new": nonNil(newer), "frankenphp": franken}, nil
 }
 
 func nonNil(s []string) []string {
@@ -210,17 +215,32 @@ func phpInstall(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	if err := decode(raw, &p); err != nil {
 		return nil, err
 	}
-	if err := validate.OneOf("version", p.Version, InstallablePHP); err != nil {
+	if err := validate.OneOf("version", p.Version, phpOffered(ctx, env)); err != nil {
 		return nil, err
 	}
 	if slices.Contains(env.Cfg.PHPVersions, p.Version) {
 		return map[string]any{"version": p.Version, "changed": false}, nil
 	}
 	pkgs := phpInstallPackages(p.Version, env.Cfg.DBEngines)
+	// A version above the pin's ceiling: the pin lets this one through first
+	// (and goes back when apt fails, so nothing newer follows by itself).
+	raised := phpCompare(p.Version, phpCeiling(env.Cfg.PHPVersions...)) > 0
+	if raised && !env.Cfg.DryRun {
+		if err := writePHPPin(env, p.Version); err != nil {
+			return nil, err
+		}
+	}
+	restorePin := func() {
+		if raised && !env.Cfg.DryRun {
+			_ = writePHPPin(env)
+		}
+	}
 	if _, err := env.Exec.RunIO(ctx, nil, nil, "apt-get", "update", "-q"); err != nil {
+		restorePin()
 		return nil, err
 	}
 	if _, err := env.Exec.RunIO(ctx, nil, nil, "apt-get", append([]string{"install", "-y", "-q", "--no-install-recommends"}, pkgs...)...); err != nil {
+		restorePin()
 		return nil, err
 	}
 	// The same php.ini additions and idle pool as the versions install.sh set up.
