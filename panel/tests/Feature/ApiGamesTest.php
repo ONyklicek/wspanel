@@ -14,7 +14,7 @@ use Mockery;
 use Mockery\MockInterface;
 use Tests\TestCase;
 
-/** REST API v1: game servers and game packages (docs/api.md). */
+/** REST API v1: game servers and game packages (docs-site/reference/api.md). */
 class ApiGamesTest extends TestCase
 {
     use RefreshDatabase;

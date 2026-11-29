@@ -101,7 +101,7 @@ components:
         installed: { type: string, description: the installed version, empty when not installed (catalog entries) }
     GamePackageManifest:
       type: object
-      description: "A game package manifest; full reference in docs/herni-balicky.md. Exactly one of game and extends."
+      description: "A game package manifest; full reference in the handbook, https://onyklicek.github.io/wspanel/en/games/packages. Exactly one of game and extends."
       required: [id, name, version, flavors]
       additionalProperties: false
       properties:

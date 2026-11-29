@@ -12,7 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * REST API v1: game servers and game packages (docs/api.md,
+ * REST API v1: game servers and game packages (docs-site/reference/api.md,
  * docs/openapi.yaml). Games follow the installed packages; packages are the
  * administrators' (with the game servers module on), servers everybody's
  * own (a client sees and reaches only theirs).

@@ -116,7 +116,7 @@ class GamePackagesPage extends Page
     {
         return [
             Action::make('guide')->label(__('Jak přidat hru'))->icon('outline:book-open')->color('gray')
-                ->url(HelpPage::url(parameters: ['doc' => 'herni-balicky'])),
+                ->url(HelpPage::url(parameters: ['doc' => 'games/packages'])),
             Action::make('upload')->label(__('Nahrát vlastní balíček'))->icon('outline:arrow-up-tray')
                 ->modalDescription(__('Manifest herního balíčku (JSON): přidá hru, nebo rozšíří existující o varianty. Nic se z něj nespouští; agent ho celý zkontroluje a uloží do /etc/wspanel/games.d. Postup s příkladem a všechna pole: Nápověda → Herní balíčky.'))
                 ->modalWidth('3xl')

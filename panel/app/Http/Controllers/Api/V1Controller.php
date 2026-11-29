@@ -13,7 +13,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * REST API v1 (docs/api.md, docs/openapi.yaml). Runs as the token's user:
+ * REST API v1 (docs-site/reference/api.md, docs/openapi.yaml). Runs as the token's user:
  * the owner scopes decide what exists for the caller, so another client's
  * site is a 404 like a missing one.
  */

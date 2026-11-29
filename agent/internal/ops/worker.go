@@ -121,7 +121,7 @@ func workerUnitData(env *Env, l siteLayout, typ string, spec workerSpec) unitDat
 			Description: "WSPanel Inertia SSR for " + l.Domain,
 			User:        l.User, Home: l.Home,
 			ExecStart: node + " " + args,
-			// The bundle reads its port from INERTIA_SSR_PORT (see docs/weby.md).
+			// The bundle reads its port from INERTIA_SSR_PORT (see docs-site/sites/frameworks.md, Inertia SSR).
 			Environment: []string{"NODE_ENV=production", "INERTIA_SSR_PORT=" + strconv.Itoa(l.SSRPort), "PATH=" + filepath.Dir(node) + ":/usr/bin:/bin"},
 			Extra:       portUnitExtra(l.SSRPort),
 			StopTimeout: spec.StopTimeout,

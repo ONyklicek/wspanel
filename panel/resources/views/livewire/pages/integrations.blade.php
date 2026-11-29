@@ -124,7 +124,7 @@
             @endforeach
         </ul>
         <p class="mt-4 text-xs text-gray-500 dark:text-gray-400">
-            <a href="{{ \App\Livewire\Pages\HelpPage::url(parameters: ['doc' => 'github']) }}" class="font-medium text-primary-600 hover:underline dark:text-primary-400" @wireNavigate(\App\Livewire\Pages\HelpPage::url(parameters: ['doc' => 'github']))>{{ __('Jak propojení funguje') }} →</a>
+            <a href="{{ \App\Livewire\Pages\HelpPage::url(parameters: ['doc' => 'deploy/github']) }}" class="font-medium text-primary-600 hover:underline dark:text-primary-400" @wireNavigate(\App\Livewire\Pages\HelpPage::url(parameters: ['doc' => 'deploy/github']))>{{ __('Jak propojení funguje') }} →</a>
         </p>
     </section>
 </div>

@@ -1,0 +1,36 @@
+[
+  {
+    "base": "developers",
+    "cs": "Pro vývojáře",
+    "en": "For developers",
+    "pages": [
+      { "path": "overview", "cs": "Architektura", "en": "Architecture" },
+      { "path": "security-model", "cs": "Bezpečnostní model", "en": "Security model" },
+      { "path": "environment", "cs": "Vývojové prostředí", "en": "Development environment" },
+      { "path": "conventions", "cs": "Konvence a příspěvky", "en": "Conventions and contributing" }
+    ]
+  },
+  {
+    "base": "developers",
+    "cs": "Komponenty",
+    "en": "Components",
+    "pages": [
+      { "path": "agent", "cs": "Agent (Go)", "en": "Agent (Go)" },
+      { "path": "agent-operations", "cs": "Operace agenta", "en": "Agent operations" },
+      { "path": "panel", "cs": "Panel (Laravel)", "en": "Panel (Laravel)" },
+      { "path": "mirror-internals", "cs": "Zrcadlo uvnitř", "en": "Mirror internals" },
+      { "path": "game-engines", "cs": "Herní enginy", "en": "Game engines" }
+    ]
+  },
+  {
+    "base": "developers",
+    "cs": "Build a vydání",
+    "en": "Build and release",
+    "pages": [
+      { "path": "provisioning", "cs": "Instalátor a rozložení serveru", "en": "Installer and server layout" },
+      { "path": "testing", "cs": "Testování", "en": "Testing" },
+      { "path": "releases", "cs": "CI a vydání verze", "en": "CI and releases" },
+      { "path": "documentation", "cs": "Psaní dokumentace", "en": "Writing documentation" }
+    ]
+  }
+]

@@ -41,7 +41,7 @@ you find where.
 | **Account → Integrations** | the GitHub connection, connected accounts and organisations |
 | **Account → API and CLI** | API tokens for scripts and the `wspanel` command |
 | **Account → Notifications** | channels (e-mail, Slack, Discord, Telegram, ntfy) and the events you want to hear about |
-| **Help → Documentation** | the documentation inside the panel |
+| **Help → Documentation** | this handbook inside the panel, in the panel's language; works without internet access |
 
 Some items appear only once you switch the matching module on:
 **Clients** with the clients module, **Game servers** with game servers,
@@ -63,8 +63,8 @@ The choice is saved with the account and applies on every computer. A new
 user gets the server's default language, which is Czech.
 
 ::: info
-The documentation under **Help** is in Czech for now. The English version
-is this website.
+**Help → Documentation** shows this handbook in the language you have set in
+the panel. The **Online handbook** button opens the same page on the website.
 :::
 
 ## Administrator and client

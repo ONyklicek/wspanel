@@ -2,8 +2,8 @@
 
 Vlastní hostingový panel pro jeden server (Debian 13). Produkce běží nativně
 přes systemd, bez Dockeru. Na Windows jako virtuální stroj Hyper-V
-([Hyper-V](docs/hyper-v.md)). Dva servery mohou tvořit
-[zrcadlo](docs/zrcadlo.md), které při výpadku převezme provoz.
+([Hyper-V](https://onyklicek.github.io/wspanel/installation/hyper-v)). Dva servery mohou tvořit
+[zrcadlo](https://onyklicek.github.io/wspanel/high-availability/mirror), které při výpadku převezme provoz.
 
 **Umí:**
 - klienty s balíčky a limity (každý vidí jen své weby, databáze a DNS),
@@ -23,29 +23,38 @@ agent/      Go agent: jediná komponenta s rootem, whitelist operací přes Unix
 panel/      Laravel 13 + WireStack (Livewire 4), běží jako neprivilegovaný uživatel `panel`, stav v SQLite
 provision/  install.sh pro Debian 13 + systemd unity, Caddyfile, konfigurace
 dev/        Debian 13 kontejner se systemd (náhrada VM na Macu), e2e test, demo
-docs/       dokumentace (zobrazuje ji panel)
-docs-site/  uživatelská příručka CZ/EN (VitePress, GitHub Pages)
+docs/       OpenAPI (specifikace REST API)
+docs-site/  dokumentace CZ/EN (VitePress, GitHub Pages): příručka (ukazuje ji i panel) a část pro vývojáře
 ```
 
 ## Dokumentace
 
-Uživatelská příručka v češtině a angličtině: **[onyklicek.github.io/wspanel](https://onyklicek.github.io/wspanel/)**
-(zdroj v `docs-site/`, VitePress). Dokumentace v `docs/` se zobrazuje přímo v panelu.
+Uživatelská příručka v češtině a angličtině: **<https://onyklicek.github.io/wspanel/>** (zdroj
+v `docs-site/`, VitePress). Stejné stránky ukazuje panel v **Dokumentaci**,
+v jazyce uživatele.
 
-- [Přehled](docs/README.md)
-- [Instalace](docs/instalace.md)
-- [Klienti a balíčky](docs/klienti.md)
-- [Herní servery](docs/herni-servery.md)
-- [Weby](docs/weby.md)
-- [Deploy](docs/deploy.md)
-- [Databáze](docs/databaze.md)
-- [SSH a SFTP](docs/ssh-sftp.md)
-- [Pošta](docs/posta.md)
-- [DNS](docs/dns.md)
-- [Vytížení serveru](docs/vytizeni.md)
-- [Bezpečnost](docs/bezpecnost.md)
-- [Vývoj a testování](docs/vyvoj.md)
-- [Řešení problémů](docs/reseni-problemu.md)
+- [Rychlý start](https://onyklicek.github.io/wspanel/guide/quick-start)
+- [Instalace](https://onyklicek.github.io/wspanel/installation/install)
+- [Weby](https://onyklicek.github.io/wspanel/sites/create)
+- [Deploy](https://onyklicek.github.io/wspanel/deploy/overview)
+- [Databáze](https://onyklicek.github.io/wspanel/databases/overview)
+- [Pošta](https://onyklicek.github.io/wspanel/mail/overview)
+- [DNS](https://onyklicek.github.io/wspanel/network/dns)
+- [Klienti a balíčky](https://onyklicek.github.io/wspanel/clients/overview)
+- [Herní servery](https://onyklicek.github.io/wspanel/games/overview)
+- [Zrcadlo (vysoká dostupnost)](https://onyklicek.github.io/wspanel/high-availability/mirror)
+- [Bezpečnost](https://onyklicek.github.io/wspanel/server/security)
+- [REST API](https://onyklicek.github.io/wspanel/reference/api)
+- [Řešení problémů](https://onyklicek.github.io/wspanel/reference/troubleshooting)
+
+Pro vývojáře: **<https://onyklicek.github.io/wspanel/developers/overview>**
+(zdroj v `docs-site/developers/`, jak přispět: [CONTRIBUTING.md](CONTRIBUTING.md)).
+
+- [Architektura](https://onyklicek.github.io/wspanel/developers/overview) a [bezpečnostní model](https://onyklicek.github.io/wspanel/developers/security-model)
+- [Vývojové prostředí](https://onyklicek.github.io/wspanel/developers/environment)
+- [Agent](https://onyklicek.github.io/wspanel/developers/agent), [operace agenta](https://onyklicek.github.io/wspanel/developers/agent-operations), [panel](https://onyklicek.github.io/wspanel/developers/panel)
+- [Testování](https://onyklicek.github.io/wspanel/developers/testing), [CI a vydání verze](https://onyklicek.github.io/wspanel/developers/releases)
+- [OpenAPI](docs/openapi.yaml)
 
 ## Instalace
 
@@ -258,7 +267,7 @@ curl -fsSL https://github.com/ONyklicek/wspanel/releases/latest/download/get.sh 
 ```
 
 Heslo správce se vygeneruje a vypíše na konci. Všechny volby jsou v
-[docs/instalace.md](docs/instalace.md#volby-installsh).
+[příručce → Instalace bez otázek](https://onyklicek.github.io/wspanel/installation/install#instalace-bez-otazek).
 
 ### Ruční instalace z vydání
 
@@ -305,7 +314,7 @@ Panel je během aktualizace pár minut nedostupný, weby jen na několik sekund
 (restart proxy a PHP).
 
 **Server po havárii** se obnoví na novém serveru ze zálohy serveru (vzniká
-každou noc, viz [Záloha serveru a obnova](docs/weby.md#záloha-serveru-a-obnova-po-havárii)):
+každou noc, viz [Obnova serveru po havárii](https://onyklicek.github.io/wspanel/server/offsite-backups#obnova-serveru-po-havarii)):
 `… get.sh | sudo bash -s -- --restore=<záloha serveru>`.
 
 **Když se aktualizace nepovede** (nebo nová verze nesedí), vrátí server na
@@ -503,7 +512,7 @@ make agent-build
 
 Instalace ze zdrojáků nemá číslo verze: nehlásí nové verze a agent není balíček.
 Vývoj na Macu: `make dev-up dev-provision dev-demo`, pak https://panel.localhost:8443.
-Vydání verze: [docs/vyvoj.md](docs/vyvoj.md#vydání-verze).
+Vydání verze: [CI a vydání verze](https://onyklicek.github.io/wspanel/developers/releases).
 
 ## Technické detaily
 

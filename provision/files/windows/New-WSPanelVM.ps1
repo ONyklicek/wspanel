@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  A Hyper-V virtual machine for WSPanel: the best way on Windows (docs/hyper-v.md).
+  A Hyper-V virtual machine for WSPanel: the best way on Windows (https://onyklicek.github.io/wspanel/en/installation/hyper-v).
 
 .DESCRIPTION
   Run once in an elevated PowerShell on the Windows host:
@@ -26,7 +26,7 @@
     curl -fsSL https://github.com/onyklicek/wspanel/releases/latest/download/get.sh | sudo bash
 
   As the mirror's standby: Server → Zrcadlo → Připojit jako zrcadlo
-  (docs/zrcadlo.md), the VM's own LAN address on both sides.
+  (https://onyklicek.github.io/wspanel/en/high-availability/mirror), the VM's own LAN address on both sides.
 #>
 param(
     [string] $Name = 'WSPanel',
@@ -67,7 +67,7 @@ if (-not $Path) { $Path = (Get-VMHost).VirtualMachinePath }
 # A growing disk that fills the volume of the AD database stops AD.
 $ntds = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\NTDS\Parameters' -ErrorAction SilentlyContinue).'DSA Database file'
 if ($ntds -and ([IO.Path]::GetPathRoot($ntds) -eq [IO.Path]::GetPathRoot($Path))) {
-    Write-Warning "The VM's disk would grow on the volume of the AD database ($ntds): when it fills up, AD stops. Prefer -Path on another volume (docs/hyper-v.md)."
+    Write-Warning "The VM's disk would grow on the volume of the AD database ($ntds): when it fills up, AD stops. Prefer -Path on another volume (https://onyklicek.github.io/wspanel/en/installation/hyper-v)."
 }
 
 Step "External switch '$SwitchName'"
@@ -81,7 +81,7 @@ if (-not (Get-VMSwitch -Name $SwitchName -ErrorAction SilentlyContinue)) {
         New-VMSwitch -Name $SwitchName -NetAdapterName $NetAdapter -AllowManagementOS $false | Out-Null
     } else {
         Write-Host "The network of this machine drops for a few seconds while '$NetAdapter' becomes the switch's." -ForegroundColor Yellow
-        Write-Host 'On a domain controller check it afterwards (docs/hyper-v.md: ipconfig /all, ipconfig /registerdns, dcdiag /test:dns).' -ForegroundColor Yellow
+        Write-Host 'On a domain controller check it afterwards (https://onyklicek.github.io/wspanel/en/installation/hyper-v: ipconfig /all, ipconfig /registerdns, dcdiag /test:dns).' -ForegroundColor Yellow
         New-VMSwitch -Name $SwitchName -NetAdapterName $NetAdapter -AllowManagementOS $true | Out-Null
     }
 }

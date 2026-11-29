@@ -6,7 +6,7 @@
 #   wspanel/install          the installer (questions, or --yes with flags)
 #   wspanel/provision/       install.sh, mail-hosting.sh, xhprof.sh, files/
 #   wspanel/panel/           the panel's source (built on the server)
-#   wspanel/docs/            documentation (shown in the panel too)
+#   wspanel/docs/            the handbook (docs-site/: pages, toc, pictures), shown in the panel
 #   wspanel/bin/             panel-agent and the wspanel CLI for <arch>
 set -euo pipefail
 VERSION=${1:?version}
@@ -46,7 +46,12 @@ rm -f "$B/provision/bundle.sh" "$B/provision/build-deb.sh" "$B/provision/build-i
   "$B/provision/build-keyring-deb.sh" "$B/provision/deb-common.sh" "$B/provision/apt-repo.sh"
 install -m 0755 "$ROOT/provision/wspanel-install.sh" "$B/install"
 rm -f "$B/provision/wspanel-install.sh"
-rsync -a "$ROOT/docs/" "$B/docs/"
+# The handbook the panel shows: its Markdown pages (both languages), the table
+# of contents and the pictures; not the site's build tooling.
+rsync -a --prune-empty-dirs --exclude=/node_modules/ --exclude=/.vitepress/cache/ --exclude=/.vitepress/dist/ --exclude=/developers/ --exclude=/en/developers/ \
+  --include='*/' --include='*.md' --include='/.vitepress/toc.json' --include='/public/img/*' --exclude='*' \
+  "$ROOT/docs-site/" "$B/docs/"
+rm -f "$B/docs/CONTRIBUTING.md" "$B/docs/index.md" "$B/docs/en/index.md"
 install -m 0644 "$ROOT/LICENSE" "$B/LICENSE"
 # The panel's source: what composer/npm build on the server, without local state.
 # Patterns anchored to the panel's root: an unanchored "vendor" also dropped

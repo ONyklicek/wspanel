@@ -41,7 +41,7 @@ co kde najdete.
 | **Účet → Integrace** | propojení s GitHubem, připojené účty a organizace |
 | **Účet → API a CLI** | API tokeny pro skripty a příkaz `wspanel` |
 | **Účet → Notifikace** | kanály (e-mail, Slack, Discord, Telegram, ntfy) a události, o kterých chcete vědět |
-| **Nápověda → Dokumentace** | dokumentace přímo v panelu |
+| **Nápověda → Dokumentace** | tato příručka přímo v panelu, v jazyce panelu; funguje i bez internetu |
 
 Některé položky se objeví, až zapnete příslušný modul: **Klienti** až
 s modulem klientů, **Herní servery** s herními servery, schránky
@@ -63,8 +63,9 @@ Volba se uloží k účtu a platí na každém počítači. Nový uživatel dost
 výchozí jazyk serveru, kterým je čeština.
 
 ::: info Poznámka
-Dokumentace v menu **Nápověda** je zatím jen česky. Anglická verze je na
-tomto webu.
+**Nápověda → Dokumentace** ukazuje tuto příručku v jazyce, který máte
+v panelu nastavený. Tlačítko **Online příručka** otevře stejnou stránku na
+webu.
 :::
 
 ## Správce a klient

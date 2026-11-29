@@ -3,15 +3,16 @@
 namespace App\Livewire\Pages;
 
 use App\Livewire\Concerns\TranslatesPageText;
+use App\Support\Handbook;
+use App\Wire\Actions\Action;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\HtmlString;
-use Illuminate\Support\Str;
-use League\CommonMark\Extension\HeadingPermalink\HeadingPermalinkExtension;
 use Livewire\Attributes\Url;
 use NyonCode\WirePanels\Pages\Page;
 
 /**
- * The documentation (docs/*.md) inside the panel.
+ * The handbook (docs-site/) inside the panel, in the viewer's language; the
+ * same pages as the public site, which the header action opens.
  */
 class HelpPage extends Page
 {
@@ -29,81 +30,54 @@ class HelpPage extends Page
 
     protected static int $navigationSort = 10;
 
-    /** Pages in reading order: slug => title. */
-    public const PAGES = [
-        'README' => 'Přehled',
-        'instalace' => 'Instalace',
-        'hyper-v' => 'Hyper-V (Windows)',
-        'zrcadlo' => 'Zrcadlo (vysoká dostupnost)',
-        'windows-dns' => 'Windows DNS pro zrcadlo',
-        'klienti' => 'Klienti a balíčky',
-        'weby' => 'Weby',
-        'herni-servery' => 'Herní servery',
-        'herni-balicky' => 'Herní balíčky',
-        'deploy' => 'Deploy',
-        'github' => 'GitHub',
-        'nasazeni-projektu' => 'Nasazení existujícího projektu',
-        'databaze' => 'Databáze',
-        'ssh-sftp' => 'SSH a SFTP',
-        'posta' => 'Pošta',
-        'notifikace' => 'Notifikace',
-        'api' => 'API a CLI',
-        'dns' => 'DNS',
-        'vytizeni' => 'Vytížení serveru',
-        'bezpecnost' => 'Bezpečnost',
-        'reseni-problemu' => 'Řešení problémů',
-        'vyvoj' => 'Vývoj a testování',
-    ];
-
+    /** A handbook path (sites/create), or a former page's name (weby). */
     #[Url]
-    public string $doc = 'README';
+    public string $doc = Handbook::DEFAULT;
+
+    /** The page shown: the one asked for when the handbook has it, else the first. */
+    public function page(): string
+    {
+        return Handbook::resolve($this->doc);
+    }
 
     public function getTitle(): ?string
     {
-        return __(self::PAGES[$this->doc] ?? 'Nápověda');
+        return Handbook::pages()[$this->page()] ?? __('Dokumentace');
     }
 
-    public static function docsPath(): string
+    /** The same page on the public site, in the viewer's language. */
+    public function handbookUrl(): string
     {
-        // Installed panel: docs are copied into resources/docs; in the repo they sit next to panel/.
-        return is_dir(resource_path('docs')) ? resource_path('docs') : base_path('../docs');
+        $base = rtrim((string) config('panel.handbook_url'), '/').'/';
+
+        return $base.(Handbook::lang() === 'en' ? 'en/' : '').$this->page();
+    }
+
+    protected function headerActions(): array
+    {
+        return [
+            Action::make('handbook')
+                ->label(__('Online příručka'))
+                ->icon('outline:arrow-top-right-on-square')
+                ->color('gray')
+                ->url($this->handbookUrl(), true),
+        ];
     }
 
     public function renderedDoc(): Htmlable
     {
-        $slug = array_key_exists($this->doc, self::PAGES) ? $this->doc : 'README';
-        $file = self::docsPath()."/{$slug}.md";
-        if (! is_file($file)) {
-            return new HtmlString(__('<p>Dokumentace není nainstalovaná.</p>'));
-        }
+        $html = Handbook::render(
+            $this->page(),
+            fn (string $path) => self::url(parameters: ['doc' => $path]),
+            fn (string $file) => route('help.image', ['file' => $file]),
+        );
 
-        $html = Str::markdown((string) file_get_contents($file), [
-            'html_input' => 'escape',
-            'allow_unsafe_links' => false,
-            'heading_permalink' => ['symbol' => '#', 'insert' => 'after', 'id_prefix' => '', 'fragment_prefix' => '', 'apply_id_to_heading' => true],
-        ], [new HeadingPermalinkExtension]);
-
-        // Links between documents: "deploy.md#x" -> ?doc=deploy#x
-        $html = preg_replace_callback('/href="([a-z0-9-]+|README)\.md(#[^"]*)?"/i', function (array $m) {
-            return array_key_exists($m[1], self::PAGES)
-                ? 'href="'.e(self::url(parameters: ['doc' => $m[1]])).($m[2] ?? '').'"'
-                : $m[0];
-        }, $html);
-
-        // Pictures next to the documents: "img/x.png" -> the help image route.
-        $html = preg_replace_callback('/src="img\/([a-z0-9-]+\.(?:png|jpg|webp))"/i', fn (array $m) => 'src="'.e(route('help.image', ['file' => $m[1]])).'" loading="lazy"', $html);
-
-        return new HtmlString($html);
+        return new HtmlString($html ?? '<p>'.e(__('Dokumentace není nainstalovaná.')).'</p>');
     }
 
-    /** A picture of the documentation (docs/img), by a plain file name only. */
+    /** A picture of the handbook, by a plain file name only. */
     public static function imagePath(string $file): ?string
     {
-        if (! preg_match('/^[a-z0-9-]+\.(png|jpg|webp)$/i', $file)) {
-            return null;
-        }
-        $path = self::docsPath().'/img/'.$file;
-
-        return is_file($path) ? $path : null;
+        return Handbook::imagePath($file);
     }
 }

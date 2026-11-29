@@ -39,4 +39,8 @@ return [
 
     // Mailpit web UI path on the panel domain (behind the panel login).
     'mailpit_path' => '/mailpit/',
+
+    // The online handbook (docs-site/, Czech at the root, English under en/).
+    // Documentation in the panel links each page to its counterpart there.
+    'handbook_url' => env('PANEL_HANDBOOK_URL', 'https://onyklicek.github.io/wspanel/'),
 ];

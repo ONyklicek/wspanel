@@ -168,9 +168,9 @@ fi
 [[ "$KV" == valkey || "$KV" == redis || "$KV" == both ]] || die "--kv must be valkey, redis or both"
 # WSL is not a supported server: its kernel does not enforce the sites' port
 # rules and it shares the host's network with Windows. On Windows WSPanel runs
-# in a Linux VM (Hyper-V, docs/hyper-v.md).
+# in a Linux VM (Hyper-V, https://onyklicek.github.io/wspanel/en/installation/hyper-v).
 if grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; then
-  die "WSL is not supported: install WSPanel in a Linux virtual machine (Hyper-V, docs/hyper-v.md)"
+  die "WSL is not supported: install WSPanel in a Linux virtual machine (Hyper-V: https://onyklicek.github.io/wspanel/en/installation/hyper-v)"
 fi
 [[ "$PANEL_PORT" =~ ^[0-9]+$ && $PANEL_PORT -ge 1 && $PANEL_PORT -le 65535 ]] || die "invalid --panel-port"
 # A download that fails once (a mirror or FrankenPHP's repository answering
@@ -939,9 +939,16 @@ if [[ -n "$PANEL_SOURCE" ]]; then
   set_panel_env MAIL_FROM_ADDRESS "\"wspanel@$MAIL_NAME\""
   set_panel_env MAIL_FROM_NAME "\"WSPanel\""
   [[ -f /srv/panel/shared/database.sqlite ]] || install -m 0600 -o panel -g panel /dev/null /srv/panel/shared/database.sqlite
-  # Documentation shown in the panel (Nápověda).
+  # The handbook shown in the panel (Dokumentace): the bundle's docs/, or
+  # docs-site/ of a source checkout (its pages, toc and pictures only).
   # The panel user's, like the rest of the release (it removes old releases).
-  if [[ -d "$HERE/../docs" ]]; then rsync -a --delete --chown=panel:panel "$HERE/../docs/" "$release/resources/docs/"; fi
+  if [[ -f "$HERE/../docs-site/.vitepress/toc.json" ]]; then
+    rsync -a --delete --prune-empty-dirs --chown=panel:panel --exclude=/node_modules/ --exclude=/.vitepress/cache/ --exclude=/.vitepress/dist/ --exclude=/developers/ --exclude=/en/developers/ \
+      --include='*/' --include='*.md' --include='/.vitepress/toc.json' --include='/public/img/*' --exclude='*' \
+      "$HERE/../docs-site/" "$release/resources/docs/"
+  elif [[ -f "$HERE/../docs/.vitepress/toc.json" ]]; then
+    rsync -a --delete --chown=panel:panel "$HERE/../docs/" "$release/resources/docs/"
+  fi
   ln -sfn /srv/panel/shared/.env "$release/.env"
   rm -rf "$release/storage" && ln -sfn /srv/panel/shared/storage "$release/storage"
   chown -h panel:panel "$release/.env" "$release/storage"

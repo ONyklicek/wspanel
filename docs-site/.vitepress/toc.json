@@ -1,0 +1,341 @@
+[
+  {
+    "base": "guide",
+    "cs": "Začínáme",
+    "en": "Getting started",
+    "pages": [
+      {
+        "path": "introduction",
+        "cs": "Co je WSPanel",
+        "en": "What is WSPanel"
+      },
+      {
+        "path": "quick-start",
+        "cs": "Rychlý start",
+        "en": "Quick start"
+      },
+      {
+        "path": "concepts",
+        "cs": "Základní pojmy",
+        "en": "Core concepts"
+      },
+      {
+        "path": "panel-tour",
+        "cs": "Orientace v panelu",
+        "en": "Finding your way around"
+      }
+    ]
+  },
+  {
+    "base": "installation",
+    "cs": "Instalace",
+    "en": "Installation",
+    "pages": [
+      {
+        "path": "requirements",
+        "cs": "Požadavky",
+        "en": "Requirements"
+      },
+      {
+        "path": "install",
+        "cs": "Instalace",
+        "en": "Installing"
+      },
+      {
+        "path": "hyper-v",
+        "cs": "Windows a Hyper-V",
+        "en": "Windows and Hyper-V"
+      },
+      {
+        "path": "first-steps",
+        "cs": "Po instalaci",
+        "en": "After installation"
+      },
+      {
+        "path": "updates",
+        "cs": "Aktualizace panelu",
+        "en": "Updating the panel"
+      }
+    ]
+  },
+  {
+    "base": "sites",
+    "cs": "Weby",
+    "en": "Sites",
+    "pages": [
+      {
+        "path": "create",
+        "cs": "Založení webu",
+        "en": "Creating a site"
+      },
+      {
+        "path": "domains-ssl",
+        "cs": "Domény a HTTPS",
+        "en": "Domains and HTTPS"
+      },
+      {
+        "path": "php",
+        "cs": "PHP",
+        "en": "PHP"
+      },
+      {
+        "path": "frameworks",
+        "cs": "Laravel, Symfony a WordPress",
+        "en": "Laravel, Symfony and WordPress"
+      },
+      {
+        "path": "node-python",
+        "cs": "Node.js a Python",
+        "en": "Node.js and Python"
+      },
+      {
+        "path": "workers",
+        "cs": "Procesy a workery",
+        "en": "Processes and workers"
+      },
+      {
+        "path": "environment",
+        "cs": "Proměnné prostředí",
+        "en": "Environment variables"
+      },
+      {
+        "path": "files",
+        "cs": "Soubory, SSH a SFTP",
+        "en": "Files, SSH and SFTP"
+      },
+      {
+        "path": "backups",
+        "cs": "Zálohy a obnova",
+        "en": "Backups and restore"
+      },
+      {
+        "path": "valkey",
+        "cs": "Valkey a Redis",
+        "en": "Valkey and Redis"
+      },
+      {
+        "path": "staging",
+        "cs": "Staging",
+        "en": "Staging"
+      },
+      {
+        "path": "migration",
+        "cs": "Přesun z jiného hostingu",
+        "en": "Moving from another host"
+      },
+      {
+        "path": "tools",
+        "cs": "Další nástroje webu",
+        "en": "More site tools"
+      }
+    ]
+  },
+  {
+    "base": "deploy",
+    "cs": "Deploy",
+    "en": "Deployment",
+    "pages": [
+      {
+        "path": "overview",
+        "cs": "Jak deploy funguje",
+        "en": "How deployment works"
+      },
+      {
+        "path": "git",
+        "cs": "Deploy z Gitu",
+        "en": "Deploying from Git"
+      },
+      {
+        "path": "github",
+        "cs": "Napojení na GitHub",
+        "en": "Connecting GitHub"
+      },
+      {
+        "path": "ci",
+        "cs": "Releasy a GitHub Actions",
+        "en": "Releases and GitHub Actions"
+      },
+      {
+        "path": "existing-project",
+        "cs": "Převod existujícího projektu",
+        "en": "Bringing an existing project"
+      }
+    ]
+  },
+  {
+    "base": "databases",
+    "cs": "Databáze",
+    "en": "Databases",
+    "pages": [
+      {
+        "path": "overview",
+        "cs": "Databáze",
+        "en": "Databases"
+      },
+      {
+        "path": "remote-access",
+        "cs": "Servery a vzdálený přístup",
+        "en": "Servers and remote access"
+      },
+      {
+        "path": "mongodb",
+        "cs": "MongoDB a vyhrazené servery",
+        "en": "MongoDB and dedicated servers"
+      }
+    ]
+  },
+  {
+    "base": "mail",
+    "cs": "Pošta",
+    "en": "Email",
+    "pages": [
+      {
+        "path": "overview",
+        "cs": "Přehled pošty",
+        "en": "Email overview"
+      },
+      {
+        "path": "sending",
+        "cs": "Odesílání z webů",
+        "en": "Sending from sites"
+      },
+      {
+        "path": "mailboxes",
+        "cs": "Schránky a webmail",
+        "en": "Mailboxes and webmail"
+      },
+      {
+        "path": "deliverability",
+        "cs": "Doručitelnost a antispam",
+        "en": "Deliverability and spam"
+      }
+    ]
+  },
+  {
+    "base": "network",
+    "cs": "Síť",
+    "en": "Network",
+    "pages": [
+      {
+        "path": "dns",
+        "cs": "DNS",
+        "en": "DNS"
+      },
+      {
+        "path": "certificates",
+        "cs": "Certifikáty",
+        "en": "Certificates"
+      }
+    ]
+  },
+  {
+    "base": "clients",
+    "cs": "Hosting pro klienty",
+    "en": "Hosting for clients",
+    "pages": [
+      {
+        "path": "overview",
+        "cs": "Klienti a balíčky",
+        "en": "Clients and packages"
+      }
+    ]
+  },
+  {
+    "base": "games",
+    "cs": "Herní servery",
+    "en": "Game servers",
+    "pages": [
+      {
+        "path": "overview",
+        "cs": "Herní servery",
+        "en": "Game servers"
+      },
+      {
+        "path": "packages",
+        "cs": "Herní balíčky",
+        "en": "Game packages"
+      }
+    ]
+  },
+  {
+    "base": "server",
+    "cs": "Server",
+    "en": "Server",
+    "pages": [
+      {
+        "path": "monitoring",
+        "cs": "Vytížení a logy",
+        "en": "Load and logs"
+      },
+      {
+        "path": "notifications",
+        "cs": "Notifikace",
+        "en": "Notifications"
+      },
+      {
+        "path": "security",
+        "cs": "Bezpečnost",
+        "en": "Security"
+      },
+      {
+        "path": "system",
+        "cs": "Systém, balíčky a moduly",
+        "en": "System, packages and modules"
+      },
+      {
+        "path": "offsite-backups",
+        "cs": "Zálohy mimo server",
+        "en": "Off-site backups"
+      }
+    ]
+  },
+  {
+    "base": "high-availability",
+    "cs": "Vysoká dostupnost",
+    "en": "High availability",
+    "pages": [
+      {
+        "path": "mirror",
+        "cs": "Zrcadlo",
+        "en": "Mirror"
+      },
+      {
+        "path": "mirror-setup",
+        "cs": "Návod: nastavení zrcadla",
+        "en": "Guide: setting up a mirror"
+      },
+      {
+        "path": "windows-dns",
+        "cs": "Windows DNS",
+        "en": "Windows DNS"
+      }
+    ]
+  },
+  {
+    "base": "reference",
+    "cs": "Reference",
+    "en": "Reference",
+    "pages": [
+      {
+        "path": "api",
+        "cs": "REST API",
+        "en": "REST API"
+      },
+      {
+        "path": "cli",
+        "cs": "Příkaz wspanel",
+        "en": "The wspanel command"
+      },
+      {
+        "path": "troubleshooting",
+        "cs": "Řešení problémů",
+        "en": "Troubleshooting"
+      },
+      {
+        "path": "faq",
+        "cs": "Časté dotazy",
+        "en": "FAQ"
+      }
+    ]
+  }
+]

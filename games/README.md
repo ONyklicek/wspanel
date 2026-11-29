@@ -11,4 +11,4 @@ Manifesty herních balíčků WSPanelu.
 
 Jak přidat hru nebo variantu krok za krokem, formát manifestu, pravidla,
 katalog, REST API, příkazová řádka a postup pro nový engine:
-[docs/herni-balicky.md](../docs/herni-balicky.md).
+[příručce → Herní balíčky](https://onyklicek.github.io/wspanel/games/packages).
