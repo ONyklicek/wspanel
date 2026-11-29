@@ -55,8 +55,13 @@ func TestGameSecretsAreRedacted(t *testing.T) {
 
 func TestKVConsoleKeepsOnlyTheCommand(t *testing.T) {
 	out := string(Redact("kv.exec", json.RawMessage(`{"domain":"a.cz","db":0,"line":"SET api:token s3cr3t-value"}`)))
-	if strings.Contains(out, "s3cr3t") || strings.Contains(out, "api:token") || !strings.Contains(out, `"line":"SET <redacted 22 bytes sha256:`) {
+	if strings.Contains(out, "s3cr3t") || strings.Contains(out, "api:token") || !strings.Contains(out, `"line":"SET <redacted 23 bytes sha256:`) {
 		t.Fatalf("console line: %s", out)
+	}
+	for _, line := range []string{`SET\tapi:token\ts3cr3t`, `SET\napi:token s3cr3t`, `\"SET\" api:token s3cr3t`, `SET'api:token' s3cr3t`} {
+		if out := string(Redact("kv.exec", json.RawMessage(`{"line":"`+line+`"}`))); strings.Contains(out, "s3cr3t") || strings.Contains(out, "api:token") {
+			t.Fatalf("any separator: %s", out)
+		}
 	}
 	if out := string(Redact("kv.exec", json.RawMessage(`{"line":"PING"}`))); out != `{"line":"PING"}` {
 		t.Fatalf("a command without arguments stays: %s", out)

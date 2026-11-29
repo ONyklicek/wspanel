@@ -39,7 +39,15 @@ func Redact(op string, params json.RawMessage) json.RawMessage {
 	// A console line: the command stays (what was done), its arguments are
 	// the app's data and may hold a token.
 	if line, ok := m["line"].(string); ok && op == "kv.exec" {
-		if name, args, found := strings.Cut(strings.TrimSpace(line), " "); found && strings.TrimSpace(args) != "" {
+		// The name is only the leading run of letters, digits and dots, so
+		// a tab, a quote or any other separator the console's tokenizer
+		// accepts cannot carry an argument into the log.
+		trimmed := strings.TrimSpace(line)
+		end := strings.IndexFunc(trimmed, func(r rune) bool {
+			return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '_' || r == '-')
+		})
+		if end >= 0 {
+			name, args := trimmed[:end], trimmed[end:]
 			sum := sha256.Sum256([]byte(args))
 			m["line"] = fmt.Sprintf("%s <redacted %d bytes sha256:%s>", name, len(args), hex.EncodeToString(sum[:])[:12])
 			changed = true
