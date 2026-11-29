@@ -9,6 +9,7 @@ use App\Services\Notify\Alerts;
 use App\Services\Notify\Notifier;
 use App\Support\CurrentClient;
 use App\Support\PanelRelease;
+use App\Support\RuntimeLifecycle;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -50,8 +51,28 @@ class SendAlerts extends Command
 
         $this->deploys($notifier);
         $this->release($notifier);
+        $this->runtimes($notifier);
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Runtime versions near or past their end of life, and a newer PHP:
+     * announced to the administrators once each (a state of months is not a
+     * problem to repeat; the overview keeps showing it).
+     */
+    private function runtimes(Notifier $notifier): void
+    {
+        $notices = collect(RuntimeLifecycle::notices())->keyBy('key');
+        $announced = (array) Setting::get('alerts.runtimes_announced', []);
+        foreach ($notices as $key => $n) {
+            if (! in_array($key, $announced, true)) {
+                $notifier->broadcast('problems', null, ($n['level'] === 'info' ? '' : __('Upozornění: ')).$n['title'], $n['detail']);
+            }
+        }
+        // Only what is still true: a version back near its date after a
+        // reinstall is news again.
+        Setting::put('alerts.runtimes_announced', $notices->keys()->values()->all());
     }
 
     /** A newer WSPanel, announced to the administrators once per version. */

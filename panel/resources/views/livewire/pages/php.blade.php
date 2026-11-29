@@ -22,13 +22,27 @@
                         @unless ($v['installed'])
                             <x-wire::badge color="danger">{{ __('chybí') }}</x-wire::badge>
                         @endunless
+                        @php($support = $this->support($v['version']))
+                        @if ($support['state'] === 'eol')
+                            <x-wire::badge color="danger" title="{{ __('konec podpory') }} {{ $support['eol'] }}">{{ __('bez podpory') }}</x-wire::badge>
+                        @elseif ($support['state'] === 'soon')
+                            <x-wire::badge color="warning">{{ __('podpora končí') }} {{ $support['eol'] }}</x-wire::badge>
+                        @endif
                     </h3>
-                    <div class="flex gap-2">
+                    <div class="flex flex-wrap gap-2">
                         <x-wire-actions::button :action="$this->addExtensionAction($v['version'])" />
                         <x-wire-actions::button :action="$this->removeExtensionAction($v['version'])" />
+                        <x-wire-actions::button :action="$this->moveSitesAction($v['version'])" />
+                        <x-wire-actions::button :action="$this->removeVersionAction($v['version'])" />
                     </div>
                 </div>
                 <div class="flex-1 space-y-4 px-4 py-4 text-sm sm:px-6">
+                    @if ($support['eol'])
+                        <div>
+                            <p class="text-xs font-medium uppercase tracking-wide text-gray-500">{{ __('Bezpečnostní podpora') }}</p>
+                            <p class="mt-1">{{ $support['state'] === 'eol' ? __('skončila') : __('do') }} {{ $support['eol'] }}</p>
+                        </div>
+                    @endif
                     <div>
                         <p class="text-xs font-medium uppercase tracking-wide text-gray-500">{{ __('Weby (') }}{{ count($sites) }})</p>
                         <p class="mt-1">{{ $sites === [] ? __('žádný web tuto verzi nepoužívá') : implode(', ', $sites) }}</p>

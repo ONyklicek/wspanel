@@ -6,6 +6,7 @@ use App\Services\Notify\Heartbeat;
 use App\Support\AgentTasks;
 use App\Support\Features;
 use App\Support\PanelRelease;
+use App\Support\RuntimeLifecycle;
 use Illuminate\Support\Facades\Schedule;
 
 // The DB mirrors of services and firewall rules are refreshed from the agent;
@@ -41,4 +42,10 @@ Schedule::call(fn () => app(ManageGeoblock::class)->refresh())->name('geoblock-r
 // not every installation asks GitHub in the same minute.
 Schedule::call(fn () => PanelRelease::check())->name('release-check')
     ->dailyAt(sprintf('%02d:%02d', crc32((string) config('app.key')) % 24, intdiv(crc32((string) config('app.url')), 7) % 60))
+    ->when(fn () => PanelRelease::checkable())->withoutOverlapping();
+
+// Until when the runtimes on the server are supported, and which newer one is
+// out (endoflife.date): daily, half a day from the release check.
+Schedule::call(fn () => RuntimeLifecycle::check())->name('runtimes-check')
+    ->dailyAt(sprintf('%02d:%02d', (crc32((string) config('app.key')) + 12) % 24, intdiv(crc32((string) config('app.url')), 7) % 60))
     ->when(fn () => PanelRelease::checkable())->withoutOverlapping();

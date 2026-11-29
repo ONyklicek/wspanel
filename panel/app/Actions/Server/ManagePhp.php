@@ -2,10 +2,14 @@
 
 namespace App\Actions\Server;
 
+use App\Actions\Sites\ChangeRuntime;
+use App\Enums\SiteMode;
 use App\Models\AgentTask;
+use App\Models\Site;
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
 use App\Support\AgentTasks;
+use App\Support\RuntimeLifecycle;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -54,8 +58,43 @@ class ManagePhp
         ], self::class.'@versionsChanged', key: 'php');
     }
 
+    /**
+     * Takes a PHP version off the server (the agent refuses the panel's own
+     * PHP and a version sites still run on).
+     *
+     * @throws AgentException
+     */
+    public function remove(string $version): AgentTask
+    {
+        $job = $this->agent->call('php.remove', ['version' => $version]);
+
+        return AgentTasks::start($job, 'php.remove', [
+            'title' => __('Odebrání PHP :version', ['version' => $version]),
+            'done' => __('PHP :version odebráno', ['version' => $version]),
+        ], self::class.'@versionsChanged', key: 'php');
+    }
+
+    /**
+     * Moves every classic site on one PHP version to another, each in the
+     * background as its own version change (a new FPM pool, checked before
+     * the old one goes).
+     *
+     * @return list<string> the domains moved
+     */
+    public function moveSites(string $from, string $to): array
+    {
+        $moved = [];
+        foreach (Site::acrossClients()->where('mode', SiteMode::Classic)->where('php_version', $from)->orderBy('domain')->get() as $site) {
+            app(ChangeRuntime::class)->queueSetVersion($site, $to);
+            $moved[] = $site->domain;
+        }
+
+        return $moved;
+    }
+
     public function versionsChanged(AgentTask $task): void
     {
         Cache::forget('agent.sys.versions');
+        RuntimeLifecycle::forgetInstalled();
     }
 }

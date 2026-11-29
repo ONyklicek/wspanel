@@ -3,9 +3,12 @@
 namespace Tests\Feature;
 
 use App\Livewire\Pages\PhpPage;
+use App\Models\AgentTask;
+use App\Models\Setting;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\Agent\AgentClient;
+use App\Support\RuntimeLifecycle;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Mockery;
@@ -77,5 +80,59 @@ class PhpPageTest extends TestCase
             ->assertNotified('Spuštěno na pozadí')
             ->call('pollBackgroundJobs')
             ->assertNotified('PHP 8.5 nainstalováno');
+    }
+
+    public function test_a_newer_version_sury_publishes_is_offered_as_new(): void
+    {
+        $this->agent->shouldReceive('call')->with('php.status')->andReturn([
+            'versions' => [['version' => '8.4', 'installed' => true, 'default' => true, 'extensions' => [], 'available' => []]],
+            'installable' => ['8.5', '8.6'], 'new' => ['8.6'], 'frankenphp' => [],
+        ]);
+        $this->agent->shouldReceive('call')->once()->with('php.install', ['version' => '8.6'])->andReturn(['job_id' => 'j3']);
+
+        $this->pageAction(Livewire::test(PhpPage::class), 'installVersion', ['version' => '8.6'])->assertHasNoErrors();
+    }
+
+    public function test_the_end_of_life_is_shown(): void
+    {
+        Setting::put(RuntimeLifecycle::SETTING, ['products' => ['php' => [
+            '8.3' => ['eol' => now()->subDay()->toDateString(), 'latest' => '8.3.30', 'lts' => false, 'maintained' => false],
+            '8.4' => ['eol' => now()->addDays(30)->toDateString(), 'latest' => '8.4.28', 'lts' => false, 'maintained' => true],
+        ]]]);
+
+        $this->get('/php')->assertOk()->assertSee('bez podpory')->assertSee('podpora končí '.now()->addDays(30)->format('j. n. Y'));
+    }
+
+    public function test_sites_move_to_another_version(): void
+    {
+        $a = Site::create(['domain' => 'a.example.com', 'mode' => 'classic', 'framework' => 'php', 'php_version' => '8.3', 'status' => 'active']);
+        Site::create(['domain' => 'b.example.com', 'mode' => 'classic', 'framework' => 'php', 'php_version' => '8.4', 'status' => 'active']);
+
+        $this->pageAction(Livewire::test(PhpPage::class), 'moveSites_8_3', ['to' => '8.4'])
+            ->assertHasNoErrors()
+            ->assertNotified('Převod webů spuštěn');
+        $tasks = AgentTask::query()->where('op', 'site.set_version')->get();
+        $this->assertCount(1, $tasks, 'only the site on 8.3 moves');
+        $this->assertSame($a->id, (int) $tasks->first()->subject_id);
+    }
+
+    public function test_a_version_is_removed_only_without_sites(): void
+    {
+        Site::create(['domain' => 'a.example.com', 'mode' => 'classic', 'framework' => 'php', 'php_version' => '8.3', 'status' => 'active']);
+        $this->agent->shouldNotReceive('call')->with('php.remove', Mockery::any());
+        $page = Livewire::test(PhpPage::class);
+        $this->assertTrue($page->instance()->removeVersionAction('8.3')->isDisabled(), 'a version a site runs on');
+        $this->assertTrue($page->instance()->removeVersionAction('8.4')->isDisabled(), 'the panel\'s own PHP');
+    }
+
+    public function test_a_version_is_removed(): void
+    {
+        $this->agent->shouldReceive('call')->once()->with('php.remove', ['version' => '8.3'])->andReturn(['job_id' => 'j4']);
+
+        $this->pageAction(Livewire::test(PhpPage::class), 'removeVersion_8_3')
+            ->assertHasNoErrors()
+            ->assertNotified('Spuštěno na pozadí')
+            ->call('pollBackgroundJobs')
+            ->assertNotified('PHP 8.3 odebráno');
     }
 }

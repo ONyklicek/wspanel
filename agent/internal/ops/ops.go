@@ -326,6 +326,7 @@ func Registry() map[string]Op {
 		{"config.validate", false, configValidate},
 		{"sys.services", false, sysServices},
 		{"sys.versions", false, sysVersions},
+		{"runtime.inventory", false, runtimeInventory},
 	}
 	m := make(map[string]Op, len(list))
 	for _, o := range list {

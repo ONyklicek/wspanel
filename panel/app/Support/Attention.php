@@ -60,6 +60,9 @@ final class Attention
             $add('info', __('K dispozici je WSPanel :version (tento server má :current)', ['version' => $release['version'], 'current' => PanelRelease::current()]),
                 __('Aktualizace: Zabezpečení → Aktualizace, nebo na serveru :command', ['command' => PanelRelease::upgradeCommand()]), url('/updates'));
         }
+        foreach ($admin ? RuntimeLifecycle::notices() : [] as $n) {
+            $add($n['level'], $n['title'], $n['detail'], $n['url']);
+        }
         foreach ($admin ? rescue(fn () => app(ServerDns::class)->failing(), [], report: false) : [] as $r) {
             $add('warning', ServerDns::problem($r), ServerDns::fix($r), url('/system'));
         }
