@@ -122,6 +122,14 @@ class MirrorTest extends TestCase
         $this->pageAction(Livewire::test(MirrorPage::class), 'vip', ['address' => 'fe80::1'])->assertHasErrors();
     }
 
+    public function test_the_windows_dns_settings_can_be_removed(): void
+    {
+        $this->state('primary', ['windns' => ['host' => '192.168.1.5', 'port' => 22, 'user' => 'wspanel-dns', 'zones' => ['firma.local'], 'ttl' => 60, 'trusted' => true]]);
+        $this->agent->shouldReceive('call')->once()->with('mirror.windns_remove')->andReturn(['removed' => true]);
+
+        $this->pageAction(Livewire::test(MirrorPage::class), 'windnsRemove')->assertNotified('Windows DNS odebráno');
+    }
+
     public function test_the_page_shows_who_holds_the_floating_ip(): void
     {
         $this->state('standby', ['vip' => ['address' => '192.168.1.30', 'prefix' => 24, 'interface' => 'eth0', 'held' => false],

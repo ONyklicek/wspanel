@@ -188,7 +188,7 @@ class BackupList extends Component
                     ->action(fn ($record) => $this->attempt(__('Nahrání mimo server selhalo'), function () use ($record) {
                         app(ManageOffsite::class)->uploadSiteBackup($this->getSite(), $record->file);
                     })),
-                Action::make('restore')->busyWhile(fn () => RunningTasks::has('site.restore', $this->getSite()))->label(__('Obnovit'))->icon('outline:arrow-uturn-left')->color('warning')
+                Action::make('restore')->busyWhile(fn () => RunningTasks::has('site.restore', $this->getSite()))->label(__('Obnovit ze zálohy'))->icon('outline:arrow-uturn-left')->color('warning')
                     ->visible(fn ($record) => (bool) $record->local)
                     ->modalHeading(fn ($record) => __('Obnovit zálohu z ').$record->created_label.'?')
                     ->modalDescription(__('Před obnovou se uloží záloha současného stavu. Soubory se obnoví jako nový release (dosavadní zůstane k návratu přes Deploy), současná složka shared se ponechá vedle jako shared.before-restore-…. Databáze se přepíšou obsahem zálohy.'))
@@ -202,7 +202,7 @@ class BackupList extends Component
                                 }
                             }]),
                     ])
-                    ->modalSubmitActionLabel(__('Obnovit'))
+                    ->modalSubmitActionLabel(__('Obnovit ze zálohy'))
                     ->action(fn ($record, array $data) => $this->attempt(__('Obnova selhala'), function () use ($record, $data) {
                         if (! $data['files'] && ! $data['databases']) {
                             Toast::warning(__('Nic k obnovení'), __('Zvolte soubory, databáze nebo obojí.'));

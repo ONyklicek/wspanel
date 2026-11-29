@@ -38,7 +38,7 @@ pochází: z balíčku, nebo z výjimky.
 - **Limity klienta:** výjimka jen pro tohoto klienta. Prázdné = podle balíčku,
   číslo nebo `∞` (neomezeno) balíček přebije.
 - **Pozastavit:** běžící weby klienta se vypnou (návštěvníci uvidí 503) a
-  klient je hned odhlášen. **Obnovit** zapne přesně ty weby, které běžely.
+  klient je hned odhlášen. **Zrušit pozastavení** zapne přesně ty weby, které běžely.
 - **Přihlásit se jako klient:** uvidíte panel jeho očima, se stejnými právy.
   Zpět tlačítkem **Vrátit se ke správě** v pruhu nahoře.
 - **Smazat klienta** jde, až nevlastní žádný web, databázi ani DNS zónu.

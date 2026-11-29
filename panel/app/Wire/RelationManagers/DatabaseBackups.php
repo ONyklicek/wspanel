@@ -40,7 +40,7 @@ class DatabaseBackups extends RelationManager
                 Action::make('download')->label(__('Stáhnout'))->icon('outline:arrow-down-tray')->color('gray')
                     ->url(fn (Backup $record) => route('backups.download', $record)),
                 Action::make('restore')->busyWhile(fn () => RunningTasks::has('db.restore', $this->ownerRecord))
-                    ->label(__('Obnovit'))
+                    ->label(__('Obnovit ze zálohy'))
                     ->icon('outline:arrow-uturn-left')
                     ->color('warning')
                     ->modalHeading(fn (Backup $record) => __('Obnovit :name ze zálohy?', ['name' => $record->database->name]))

@@ -163,7 +163,7 @@ final class ClientActions
     public static function resume(): Action
     {
         return Action::make('resume')
-            ->label(__('Obnovit'))
+            ->label(__('Zrušit pozastavení'))
             ->icon('outline:play-circle')
             ->color('success')
             ->visible(fn (Client $record) => $record->isSuspended())

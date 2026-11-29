@@ -29,7 +29,7 @@
                             <tr wire:key="b-{{ $b['file'] }}">
                                 <td class="py-1 pe-3">{{ \Illuminate\Support\Carbon::parse($b['created_at'])->setTimezone(config('app.timezone'))->isoFormat('D. M. YYYY HH:mm') }}</td>
                                 <td class="py-1 pe-3 text-xs text-gray-500">{{ $size($b['size']) }}</td>
-                                <td class="py-1 text-right"><x-wire::button size="xs" color="gray" outlined wire:click="restore({{ \Illuminate\Support\Js::from($b['file']) }})" wire:confirm="{{ __('Obnovit data serveru ze zálohy? Současný stav se přepíše.') }}" wire:loading.attr="disabled" wire:target="restore({{ \Illuminate\Support\Js::from($b['file']) }})" :disabled="(\App\Support\RunningTasks::has('game.restore', $this->server()))"><x-panel.spinner :target="'restore('.(\Illuminate\Support\Js::from($b['file'])).')'" />{{ __('Obnovit') }}</x-wire::button></td>
+                                <td class="py-1 text-right"><x-wire::button size="xs" color="gray" outlined wire:click="restore({{ \Illuminate\Support\Js::from($b['file']) }})" wire:confirm="{{ __('Obnovit data serveru ze zálohy? Současný stav se přepíše.') }}" wire:loading.attr="disabled" wire:target="restore({{ \Illuminate\Support\Js::from($b['file']) }})" :disabled="(\App\Support\RunningTasks::has('game.restore', $this->server()))"><x-panel.spinner :target="'restore('.(\Illuminate\Support\Js::from($b['file'])).')'" />{{ __('Obnovit ze zálohy') }}</x-wire::button></td>
                             </tr>
                         @endforeach
                     </tbody>

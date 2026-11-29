@@ -190,12 +190,10 @@ ho znovu s novou verzí agenta a panelu. Data, weby ani nastavení se nemažou.
 
 ## Po instalaci
 
-1. **Účet administrátora:**
-   ```bash
-   cd /srv/panel/current && runuser -u panel -- php artisan wire:user
-   ```
-   Zeptá se na jméno, e-mail a heslo. Registrace z webu je vypnutá, další účty
-   zakládejte stejně. Pak se přihlaste na `https://<panel>`.
+1. **Účet administrátora:** prvního správce založí průvodce instalací (jméno,
+   e-mail a heslo; prázdné heslo se vygeneruje a ukáže jednou). Registrace
+   z webu je vypnutá, další účty zakládejte v **Server → Uživatelé**. Pak se
+   přihlaste na `https://<panel>`.
 2. **DNS:** domény webů musí mířit na server (A/AAAA), jinak nepůjde vydat
    certifikát. Viz [DNS](dns.md).
 3. **Pošta:** u každé domény, ze které weby posílají e-maily, vytvořte DKIM klíč

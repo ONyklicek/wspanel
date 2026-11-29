@@ -425,7 +425,7 @@ class MirrorPage extends Page
                 ->color('gray')
                 ->visible(! empty($this->state['windns']))
                 ->requiresConfirmation()
-                ->modalDescription(__('Panel načte klíč hostitele Windows a připne ho. Porovnejte otisk s tím, který vypsal Install-WSPanelDns.ps1: když se liší, nastavení smažte (někdo se vydává za server).'))
+                ->modalDescription(__('Panel načte klíč hostitele Windows a připne ho. Porovnejte otisk s tím, který vypsal Install-WSPanelDns.ps1: když se liší, nastavení odeberte (Odebrat Windows DNS): někdo se vydává za server.'))
                 ->action(function () use ($m) {
                     try {
                         $out = $m()->winDnsTrust();
@@ -442,6 +442,14 @@ class MirrorPage extends Page
                 ->visible(! empty($this->state['windns']['trusted']))
                 ->action(fn () => $this->queueBackgroundJob('mirror-windns', ['title' => __('Zkouška Windows DNS'), 'done' => __('Windows DNS odpovídá')],
                     ManageMirror::class, 'winDnsTestQueued')),
+            Action::make('windnsRemove')
+                ->label(__('Odebrat Windows DNS'))
+                ->icon('outline:x-mark')
+                ->color('gray')
+                ->visible(! empty($this->state['windns']))
+                ->requiresConfirmation()
+                ->modalDescription(__('Tento server přestane zapisovat záznamy do Windows DNS a zapomene připojení i otisk hostitele. Záznamy, které už v zónách jsou, zůstanou. Na Windows pak odeberte účet a klíč tohoto serveru.'))
+                ->action(fn () => $run(fn () => $m()->winDnsRemove(), __('Windows DNS odebráno'), __('Nejde'))),
             Action::make('unpair')->busyWhile('mirror')
                 ->label(__('Zrušit zrcadlo'))
                 ->icon('outline:trash')

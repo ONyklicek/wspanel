@@ -212,4 +212,4 @@ Vše se dá vrátit bez dopadu na AD:
 3. Smažte účet `wspanel-dns` (s ním zmizí i jeho práva na zónách a ve WMI).
 4. Pokud OpenSSH Server nepotřebujete k ničemu jinému: Volitelné funkce →
    OpenSSH Server → Odinstalovat.
-5. Na serverech: Zrcadlo → Windows DNS → **Odebrat**.
+5. Na serverech: **Server → Zrcadlo** → **Odebrat Windows DNS** (na každém serveru zvlášť).

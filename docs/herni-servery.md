@@ -217,4 +217,6 @@ být na novém serveru nainstalovaná, jinak obnova napíše, který balíček c
 
 ## Co zatím neumí
 
-- Další hry (Terraria, Valheim, hry přes steamcmd) a Quilt pro Minecraft.
+- Terraria a Valheim nejsou vestavěné; hru ze Steamu (steamcmd) lze přidat
+  vlastním [herním balíčkem](herni-balicky.md).
+- Quilt pro Minecraft.

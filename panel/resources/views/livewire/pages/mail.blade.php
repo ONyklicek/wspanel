@@ -73,7 +73,7 @@
 
         <x-wire::section :heading="__('Fronta')" :description="__('Zprávy, které čekají na doručení (server příjemce je nedostupný nebo je odložil), a proč.')">
             <div class="flex flex-wrap gap-2">
-                <x-wire::button size="sm" color="gray" outlined wire:click="loadQueue" wire:loading.attr="disabled" wire:target="loadQueue"><x-panel.spinner target="loadQueue" icon="outline:arrow-path" />{{ $queue === null ? __('Načíst frontu') : 'Obnovit' }}</x-wire::button>
+                <x-wire::button size="sm" color="gray" outlined wire:click="loadQueue" wire:loading.attr="disabled" wire:target="loadQueue"><x-panel.spinner target="loadQueue" icon="outline:arrow-path" />{{ $queue === null ? __('Načíst frontu') : __('Obnovit') }}</x-wire::button>
                 @if (! empty($queue))
                     <x-wire::button size="sm" color="gray" outlined wire:click="flushQueue" wire:loading.attr="disabled" wire:target="flushQueue"><x-panel.spinner target="flushQueue" icon="outline:paper-airplane" />{{ __('Odeslat znovu') }}</x-wire::button>
                     <x-wire::button size="sm" color="danger" outlined icon="outline:trash" wire:click="deleteQueued" wire:confirm="{{ __('Smazat všechny zprávy ve frontě? Nebudou doručeny.') }}">{{ __('Smazat vše') }}</x-wire::button>
@@ -104,7 +104,7 @@
         </x-wire::section>
 
         <x-wire::section :heading="__('Log pošty')" :description="__('Doručení, odmítnutí a odložené zprávy (Postfix a OpenDKIM).')">
-            <x-wire::button size="sm" color="gray" outlined wire:click="loadLog" wire:loading.attr="disabled" wire:target="loadLog"><x-panel.spinner target="loadLog" icon="outline:arrow-path" />{{ $log === '' ? __('Načíst log') : 'Obnovit' }}</x-wire::button>
+            <x-wire::button size="sm" color="gray" outlined wire:click="loadLog" wire:loading.attr="disabled" wire:target="loadLog"><x-panel.spinner target="loadLog" icon="outline:arrow-path" />{{ $log === '' ? __('Načíst log') : __('Obnovit') }}</x-wire::button>
             @if ($log !== '')
                 <pre class="mt-3 max-h-[28rem] overflow-auto whitespace-pre-wrap break-all rounded-lg bg-gray-950 p-4 font-mono text-xs leading-relaxed text-gray-100">{{ $log }}</pre>
             @endif
