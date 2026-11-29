@@ -3770,5 +3770,10 @@
     "bez podpory od :date": "unsupported since :date",
     "Odebrat verzi Node.js": "Remove a Node.js version",
     "Instalace Node.js :version": "Installing Node.js :version",
-    "Node.js": "Node.js"
+    "Node.js": "Node.js",
+    "Založit Valkey / Redis": "Set up Valkey / Redis",
+    "Vlastní server webu chráněný heslem; host, port a heslo zapíše server rovnou do .env (REDIS_HOST, REDIS_PORT, REDIS_PASSWORD).": "The site's own password-protected server; the server writes the host, port and password straight into .env (REDIS_HOST, REDIS_PORT, REDIS_PASSWORD).",
+    "Panel nastaví ovladače v .env. S frontami nebo session se nic nemaže a data se ukládají na disk; jen s cache se při zaplnění mažou nejdéle nepoužité klíče.": "The panel sets the drivers in .env. With queues or sessions nothing is evicted and the data is kept on disk; with a cache alone the least recently used keys go when it fills up.",
+    ":server webu běží, údaje jsou v .env webu.": "The site's :server is running; its details are in the site's .env.",
+    "Valkey / Redis se nepodařilo zapnout: :error Zapnete ho u webu (Nastavení → Valkey / Redis).": "Valkey / Redis could not be switched on: :error Switch it on at the site (Settings → Valkey / Redis)."
 }

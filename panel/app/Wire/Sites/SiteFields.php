@@ -4,6 +4,8 @@ namespace App\Wire\Sites;
 
 use App\Actions\Dns\ManageSiteDns;
 use App\Actions\Mail\ManageMailHosting;
+use App\Actions\Server\ManageKeyValue;
+use App\Actions\Sites\ManageValkey;
 use App\Enums\Framework;
 use App\Enums\SiteMode;
 use App\Models\Client;
@@ -280,6 +282,57 @@ final class SiteFields
                 ->rules(['nullable', 'max:32', 'regex:/^[a-z][a-z0-9_]{0,31}$/'])
                 ->validationMessages(['regex' => __('Malá písmena, číslice a podtržítko, začíná písmenem.')]),
         ];
+    }
+
+    /**
+     * The site's own Valkey or Redis, set up with it (Section "Valkey / Redis"
+     * of the new-site form); the rest of its settings are on the site.
+     *
+     * @return array<int, mixed>
+     */
+    public static function keyValue(): array
+    {
+        $servers = fn (): array => array_intersect_key(ManageValkey::SERVERS, app(ManageKeyValue::class)->available());
+        $uses = fn ($get): array => ManageValkey::usesFor((string) $get('framework'));
+
+        return [
+            Toggle::make('kv_create')->label(__('Založit Valkey / Redis'))->default(false)->live()
+                ->helperText(__('Vlastní server webu chráněný heslem; host, port a heslo zapíše server rovnou do .env (REDIS_HOST, REDIS_PORT, REDIS_PASSWORD).')),
+            Radio::make('kv_server')->label(__('Server'))
+                ->options(fn () => Lang::values($servers()))
+                ->default(fn () => app(ManageKeyValue::class)->default())
+                ->rules(['nullable', 'in:valkey,redis'])
+                ->visible(fn ($get = null) => $get !== null && (bool) $get('kv_create') && count($servers()) > 1),
+            TextInput::make('kv_memory')->label(__('Paměť (MB)'))->integer()->default(64)
+                ->rules(['nullable', 'integer', 'between:8,65536'])
+                ->visible(fn ($get = null) => $get !== null && (bool) $get('kv_create')),
+            CheckboxList::make('kv_use')->label(__('Aplikace v něm má'))
+                ->options(fn ($get = null) => $get === null ? [] : $uses($get))
+                ->visible(fn ($get = null) => $get !== null && (bool) $get('kv_create') && $uses($get) !== [])
+                ->helperText(__('Panel nastaví ovladače v .env. S frontami nebo session se nic nemaže a data se ukládají na disk; jen s cache se při zaplnění mažou nejdéle nepoužité klíče.')),
+        ];
+    }
+
+    /**
+     * The Valkey settings the new-site form chose (ManageValkey::set's data).
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{enabled: true, server?: string, maxmemory_mb: int, policy: string, persist: bool, use: list<string>}
+     */
+    public static function chosenKeyValue(array $data): array
+    {
+        $use = array_values(array_intersect((array) ($data['kv_use'] ?? []), array_keys(ManageValkey::usesFor((string) ($data['framework'] ?? '')))));
+        // Queues and sessions must not be evicted nor lost on a restart.
+        $durable = array_intersect($use, ['queue', 'session']) !== [];
+
+        return array_filter([
+            'enabled' => true,
+            'server' => in_array($data['kv_server'] ?? null, ['valkey', 'redis'], true) ? $data['kv_server'] : null,
+            'maxmemory_mb' => (int) ($data['kv_memory'] ?? 0) ?: 64,
+            'policy' => $durable ? 'noeviction' : 'allkeys-lru',
+            'persist' => $durable,
+            'use' => $use,
+        ], fn ($v) => $v !== null);
     }
 
     /** A database name after the domain: "shop.firma.cz" → "shop_firma_cz". */

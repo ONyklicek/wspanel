@@ -37,7 +37,17 @@ class ManageValkey
      */
     public static function uses(Site $site): array
     {
-        return match ($site->framework->value) {
+        return self::usesFor($site->framework->value);
+    }
+
+    /**
+     * The same for a framework (a site not created yet: the new-site form).
+     *
+     * @return array<string, string>
+     */
+    public static function usesFor(string $framework): array
+    {
+        return match ($framework) {
             'laravel' => ['cache' => 'Cache (CACHE_STORE)', 'session' => 'Session (SESSION_DRIVER)', 'queue' => 'Fronty (QUEUE_CONNECTION)'],
             'symfony' => ['queue' => 'Messenger (MESSENGER_TRANSPORT_DSN)'],
             default => [],

@@ -4,6 +4,7 @@ namespace App\Actions\Sites;
 
 use App\Actions\Databases\ManageDatabases;
 use App\Actions\Dns\ManageSiteDns;
+use App\Actions\Server\ManageKeyValue;
 use App\Enums\SiteStatus;
 use App\Exceptions\LimitReachedException;
 use App\Models\Site;
@@ -28,6 +29,7 @@ class SetUpNewSite
         private readonly ManageWorkers $workers,
         private readonly ManageSiteDns $dns,
         private readonly ManageDatabases $databases,
+        private readonly ManageValkey $valkey,
     ) {}
 
     /**
@@ -38,7 +40,7 @@ class SetUpNewSite
      */
     public static function queueable(array $data): array
     {
-        return array_intersect_key($data, array_flip(['dns', 'dns_zone', 'cloudflare_token', 'mail', 'db_create', 'db_engine', 'db_name']));
+        return array_intersect_key($data, array_flip(['dns', 'dns_zone', 'cloudflare_token', 'mail', 'db_create', 'db_engine', 'db_name', 'framework', 'kv_create', 'kv_server', 'kv_memory', 'kv_use']));
     }
 
     /**
@@ -58,6 +60,10 @@ class SetUpNewSite
         // Before the workers: a queue or Horizon reads the database from .env.
         if ($data['db_create'] ?? false) {
             $notes = [...$notes, ...$this->database($site, $data)];
+        }
+        // Before the workers too: Horizon would switch on one of its own.
+        if ($data['kv_create'] ?? false) {
+            $notes = [...$notes, ...$this->keyValue($site, $data)];
         }
         $failed = [];
         foreach ($workers as $worker) {
@@ -92,6 +98,25 @@ class SetUpNewSite
             return [__('Databáze :name je založená, údaje jsou v .env webu.', ['name' => $db->name])];
         } catch (LimitReachedException|AgentException $e) {
             return [__('Databázi se nepodařilo založit: :error Založíte ji u webu (Databáze → Nová databáze).', ['error' => $e->getMessage()])];
+        }
+    }
+
+    /**
+     * The Valkey or Redis asked for with the site; a failure is a note (it is
+     * switched on later from the site's settings).
+     *
+     * @param  array<string, mixed>  $data
+     * @return list<string>
+     */
+    private function keyValue(Site $site, array $data): array
+    {
+        try {
+            $this->valkey->set($site, SiteFields::chosenKeyValue($data));
+            $server = ManageKeyValue::SERVERS[$site->refresh()->valkey['server'] ?? 'valkey'] ?? 'Valkey';
+
+            return [__(':server webu běží, údaje jsou v .env webu.', ['server' => $server])];
+        } catch (LimitReachedException|AgentException $e) {
+            return [__('Valkey / Redis se nepodařilo zapnout: :error Zapnete ho u webu (Nastavení → Valkey / Redis).', ['error' => $e->getMessage()])];
         }
     }
 

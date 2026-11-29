@@ -2,6 +2,7 @@
 
 namespace App\Wire\Resources;
 
+use App\Actions\Server\ManageKeyValue;
 use App\Actions\Sites\CreateSite;
 use App\Actions\Sites\SetUpNewSite;
 use App\Enums\SshAccess;
@@ -181,6 +182,8 @@ final class SiteResource implements DescribesResource, GloballySearchable, Provi
                 Section::make('runtime')->label(__('Jak web poběží'))->schema([...SiteFields::runtime(), SiteFields::workers()]),
                 Section::make('database')->label(__('Databáze'))->schema(SiteFields::database())
                     ->visible(fn () => app(SystemInfo::class)->dbEngines() !== []),
+                Section::make('valkey')->label(__('Valkey / Redis'))->schema(SiteFields::keyValue())
+                    ->visible(fn () => app(ManageKeyValue::class)->available() !== []),
                 Section::make('dns')->label(__('DNS a pošta'))->schema(SiteFields::dns()),
                 Section::make('owner')->label(__('Vlastník'))->schema([SiteFields::client()])
                     ->visible(fn () => Gate::allows('clients') && Client::query()->exists()),

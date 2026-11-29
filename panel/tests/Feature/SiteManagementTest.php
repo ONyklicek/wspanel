@@ -9,6 +9,7 @@ use App\Models\Site;
 use App\Models\User;
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
+use App\Wire\Sites\SiteFields;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Mockery;
@@ -85,6 +86,33 @@ class SiteManagementTest extends TestCase
             ->call('save')->assertHasNoErrors();
 
         $this->assertSame(['shop_example_com'], Site::sole()->databases()->pluck('name')->all());
+    }
+
+    public function test_a_new_site_may_get_its_valkey_with_it(): void
+    {
+        $this->agent->shouldReceive('call')->with('kv.status')->andReturn(['servers' => ['valkey' => ['installed' => true, 'sites' => []], 'redis' => ['installed' => true, 'sites' => []]], 'default' => 'valkey']);
+        $this->agent->shouldReceive('call')->once()->with('site.create', Mockery::any())->andReturn([
+            'mode' => 'classic', 'framework' => 'laravel', 'php_version' => '8.4', 'system_user' => 'web_shop_example_com', 'home' => '/srv/sites/shop.example.com',
+        ]);
+        // Queues in it: nothing evicted, kept on disk.
+        $this->agent->shouldReceive('call')->once()->with('valkey.set', Mockery::on(fn ($p) => $p['domain'] === 'shop.example.com' && $p['enabled'] === true
+            && $p['server'] === 'redis' && $p['maxmemory_mb'] === 128 && $p['policy'] === 'noeviction' && $p['persist'] === true && $p['use'] === ['cache', 'queue']))
+            ->andReturn(['host' => '127.0.0.1', 'port' => 16001]);
+
+        $this->fillForm(Livewire::test(CreateSite::class), ['domain' => 'shop.example.com', 'mode' => 'classic', 'framework' => 'laravel', 'php_version' => '8.4',
+            'workers' => [], 'kv_create' => true, 'kv_server' => 'redis', 'kv_memory' => 128, 'kv_use' => ['cache', 'queue']])
+            ->assertSee('Založit Valkey / Redis')
+            ->call('save')->assertHasNoErrors();
+
+        $site = Site::sole();
+        $this->assertSame('redis', $site->valkey['server']);
+        $this->assertSame(16001, $site->valkey['port']);
+    }
+
+    public function test_a_cache_only_valkey_evicts_and_keeps_nothing_on_disk(): void
+    {
+        $this->assertSame(['enabled' => true, 'maxmemory_mb' => 64, 'policy' => 'allkeys-lru', 'persist' => false, 'use' => ['cache']],
+            SiteFields::chosenKeyValue(['framework' => 'laravel', 'kv_use' => ['cache', 'messenger']]));
     }
 
     public function test_agent_failure_in_the_background_leaves_the_site_with_its_error(): void
