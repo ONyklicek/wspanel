@@ -3,6 +3,7 @@
 namespace App\Livewire\Pages;
 
 use App\Actions\Server\ManageImport;
+use App\Actions\Server\ManageTakeover;
 use App\Actions\Server\ManageTransfer;
 use App\Livewire\Concerns\TranslatesPageText;
 use App\Models\Site;
@@ -65,6 +66,9 @@ class TransferPage extends Page
     /** @var array<string, mixed> what the probe found there */
     public array $probe = [];
 
+    /** @var array<string, mixed> taking over this server's own sites (install --takeover) */
+    public array $takeover = ['state' => 'none'];
+
     public function mount(): void
     {
         $this->refreshState();
@@ -75,6 +79,7 @@ class TransferPage extends Page
     {
         try {
             $this->state = app(ManageTransfer::class)->status();
+            $this->takeover = app(ManageTakeover::class)->status() + ['run' => app(ManageTakeover::class)->run()];
             $this->error = null;
         } catch (AgentException $e) {
             $this->error = $e->getMessage();
@@ -174,6 +179,21 @@ class TransferPage extends Page
         Toast::success(__('Nalezeno webů: :n', ['n' => count($out['sites'] ?? [])]), __(ManageImport::PANELS[$out['panel'] ?? 'none'] ?? ''));
     }
 
+    /** The probed server as the page names it. */
+    public function sourceName(): string
+    {
+        return $this->ssh['host'] === ManageTakeover::LOCAL['host'] ? __('tento server') : $this->ssh['host'];
+    }
+
+    /** @return list<string> sites this server's old web server serves that were not copied into the panel */
+    public function notTakenOver(): array
+    {
+        $copied = app(ManageTakeover::class)->transfers()->whereIn('status', ['synced', 'done'])->pluck('domain')->all();
+        $here = Site::acrossClients()->pluck('domain')->all();
+
+        return collect($this->probe['sites'] ?? [])->pluck('domain')->reject(fn ($d) => in_array($d, $copied, true) || in_array($d, $here, true))->values()->all();
+    }
+
     /** @return list<array<string, mixed>> */
     public function probedSites(): array
     {
@@ -251,8 +271,70 @@ class TransferPage extends Page
         $connected = ! empty($this->state['source']);
 
         $probed = ! empty($this->probe['sites']);
+        $takeover = (string) ($this->takeover['state'] ?? 'none');
+        $takeoverBusy = in_array($this->takeover['run']['phase'] ?? null, ['stopping', 'syncing', 'switching'], true);
+        $t = fn () => app(ManageTakeover::class);
 
         return [
+            Action::make('takeoverProbe')
+                ->label(__('Načíst weby tohoto serveru'))
+                ->icon('outline:server')
+                ->visible($takeover === 'pending')
+                ->action(function () {
+                    $this->ssh = ManageTakeover::LOCAL;
+                    $this->probeServer();
+                }),
+            Action::make('takeoverSwitch')
+                ->label(__('Převzít provoz'))
+                ->icon('outline:arrow-right-circle')
+                ->color('warning')
+                ->visible($takeover === 'pending' && ! $takeoverBusy)
+                ->requiresConfirmation()
+                ->modalHeading(__('Převzít provoz webů tohoto serveru'))
+                ->modalDescription(fn () => __('Původní webový server (:services) se zastaví, zkopírované weby se naposledy synchronizují a panel převezme porty 80 a 443. Weby budou chvíli nedostupné. Kdyby něco nefungovalo, Vrátit zpět pustí původní server znovu.', ['services' => collect($this->takeover['services'] ?? [])->pluck('unit')->join(', ')])
+                    .($this->notTakenOver() !== [] ? ' '.__('Pozor, tyto weby v panelu nejsou a přestanou fungovat: :list.', ['list' => implode(', ', $this->notTakenOver())]) : ''))
+                ->form([Toggle::make('confirm')->label(__('Ano, převzít provoz'))->rules(['accepted'])])
+                ->action(function () use ($t) {
+                    try {
+                        $t()->switchOver();
+                        Toast::success(__('Převzetí provozu začalo'));
+                    } catch (AgentException $e) {
+                        Toast::error(__('Převzít provoz nejde'), $e->getMessage());
+                    }
+                    $this->refreshState();
+                }),
+            Action::make('takeoverRollback')
+                ->label(__('Vrátit zpět'))
+                ->icon('outline:arrow-uturn-left')
+                ->color('gray')
+                ->visible($takeover === 'switched')
+                ->requiresConfirmation()
+                ->modalDescription(__('Původní webový server zase převezme porty 80 a 443 a obslouží weby se svými daty. Změny udělané mezitím v panelu na něj nepřejdou. Kopie webů v panelu zůstanou.'))
+                ->action(function () use ($t) {
+                    try {
+                        $t()->rollback();
+                        Toast::success(__('Weby zase obsluhuje původní server'));
+                    } catch (AgentException $e) {
+                        Toast::error(__('Vrátit zpět nejde'), $e->getMessage());
+                    }
+                    $this->refreshState();
+                }),
+            Action::make('takeoverFinish')
+                ->label(__('Dokončit převzetí'))
+                ->icon('outline:check-circle')
+                ->color('success')
+                ->visible($takeover === 'switched')
+                ->requiresConfirmation()
+                ->modalDescription(__('Převzetí skončí a vrátit ho už nepůjde. Původní webový server zůstane nainstalovaný, ale zastavený; odinstalujte ho, až ho nebudete potřebovat.'))
+                ->action(function () use ($t) {
+                    try {
+                        $t()->finish();
+                        Toast::success(__('Převzetí dokončeno'));
+                    } catch (AgentException $e) {
+                        Toast::error(__('Dokončit nejde'), $e->getMessage());
+                    }
+                    $this->refreshState();
+                }),
             Action::make('sshConnect')
                 ->label(__('Z jiného serveru (SSH)'))
                 ->icon('outline:command-line')
@@ -300,7 +382,7 @@ class TransferPage extends Page
                 ->icon('outline:arrow-down-tray')
                 ->visible($probed)
                 ->slideOver()
-                ->modalHeading(fn () => __('Přenést weby z :host', ['host' => $this->ssh['host']]))
+                ->modalHeading(fn () => __('Přenést weby z :host', ['host' => $this->sourceName()]))
                 ->modalDescription(__('Weby se zkopírují na pozadí: soubory, databáze z konfigurace webu (WordPress, Laravel, Joomla), aliasy, u WordPressu se upraví wp-config.php. Na původním serveru běží dál; po kontrole přepnete DNS a přenos dokončíte.'))
                 ->form(fn () => [
                     CheckboxList::make('domains')->label(__('Weby'))->required()

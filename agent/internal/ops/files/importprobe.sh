@@ -146,8 +146,48 @@ list() {
 			while IFS="$T" read -r a dom; do out ALIAS "$dom" "$a"; done
 	else
 		out PANEL none
+		vhosts
 	fi
 	facts
+}
+
+# A server without a panel: the sites its Apache and nginx serve (name,
+# aliases, documents, the PHP-FPM socket's version), the files' owner as
+# the account.
+vhosts() {
+	local f seen=" " accts=" " dom root php alias tmp
+	tmp=$(mktemp) || return
+	for f in /etc/apache2/sites-enabled/* /etc/httpd/conf.d/*.conf; do
+		[ -f "$f" ] || continue
+		awk 'tolower($1) == "<virtualhost" { n = ""; r = ""; a = ""; p = "" }
+			tolower($1) == "servername" { n = $2 }
+			tolower($1) == "serveralias" { for (i = 2; i <= NF; i++) a = a " " $i }
+			tolower($1) == "documentroot" { r = $2; gsub(/"/, "", r) }
+			/php[0-9]+\.[0-9]+-fpm/ { if (match($0, /php[0-9]+\.[0-9]+-fpm/)) p = substr($0, RSTART + 3, RLENGTH - 7) }
+			tolower($1) == "</virtualhost>" { if (n != "" && r != "") print n "\t" r "\t" p "\t" a }' "$f"
+	done >"$tmp" 2>/dev/null
+	for f in /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf; do
+		[ -f "$f" ] || continue
+		awk '{ sub(/#.*/, "") }
+			/^[ \t]*server[ \t]*\{/ && depth == 0 { in_s = 1; n = ""; r = ""; p = "" }
+			in_s && $1 == "server_name" { for (i = 2; i <= NF; i++) { v = $i; sub(/;$/, "", v); if (v != "" && v != "_") n = n " " v } }
+			in_s && $1 == "root" && depth == 1 { r = $2; sub(/;$/, "", r) }
+			in_s && /php[0-9]+\.[0-9]+-fpm/ { if (match($0, /php[0-9]+\.[0-9]+-fpm/)) p = substr($0, RSTART + 3, RLENGTH - 7) }
+			{ o = gsub(/\{/, "{"); c = gsub(/\}/, "}"); depth += o - c
+			  if (in_s && depth == 0) { in_s = 0; split(n, w, " "); if (w[1] != "" && r != "") { a = ""; for (i = 2; i in w; i++) a = a " " w[i]; print w[1] "\t" r "\t" p "\t" a } } }' "$f"
+	done >>"$tmp" 2>/dev/null
+	while IFS="$T" read -r dom root php alias; do
+		case "$dom" in localhost | *.localhost | localhost.* | "*"* | [0-9]*.[0-9]*.[0-9]*.[0-9]*) continue ;; esac
+		case "$seen" in *" $dom "*) continue ;; esac
+		[ -d "$root" ] || continue
+		seen="$seen$dom "
+		u=$(stat -c %U "$root")
+		out SITE "$u" "$dom" "$root" "$php"
+		for a in $alias; do out ALIAS "$dom" "$a"; done
+		cfgdb "$dom" "$root"
+		case "$accts" in *" $u "*) ;; *) accts="$accts$u "; [ "$u" != root ] && crons "$u" ;; esac
+	done <"$tmp"
+	rm -f "$tmp"
 }
 
 case "${1:-}" in

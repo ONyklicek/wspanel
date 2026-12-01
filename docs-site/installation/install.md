@@ -168,6 +168,8 @@ Heslo správce se vygeneruje a vypíše na konci instalace.
 | `--panel-allow=` | veřejný | panel jen z těchto adres, např. `10.8.0.0/24,203.0.113.7` |
 | `--public-ipv4=`, `--public-ipv6=` | zjistí se | veřejné adresy pro navrhované DNS záznamy (server za NATem) |
 | `--public-https-port=`, `--public-ssh-port=` | `443`, `22` | porty, jak je vidí internet, když je router přesměrovává na jiné |
+| `--takeover` | | server, kde už weby běží na Apache nebo nginx: ty běží dál, dokud je panel nepřevezme, viz [Převzetí](/sites/transfer#prevzeti) |
+| `--takeover-ports=` | `8080,8444` | porty HTTP a HTTPS panelu do převzetí |
 
 ::: info Poznámka
 U `--ssh-password=no` instalace nikdy nezamkne přístup: bez klíče si root

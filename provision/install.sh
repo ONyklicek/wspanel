@@ -5,12 +5,20 @@
 #              --acme-email=admin@example.com --agent-bin=./panel-agent-linux-amd64 \
 #              [--node=22,24] [--python=3.13] [--panel-source=./panel] [--ssh-port=22] [--no-root-ssh] [--local-certs]
 #              [--panel-port=8443] [--clients=yes] [--mail-hosting=yes] [--games=yes]
+#              [--takeover [--takeover-ports=8080,8444]]
 #
 # Panel address:
 #   --panel-domain=panel.example.com             own hostname, port 443, Let's Encrypt
 #   --panel-domain=example.com --panel-port=8443 a port of a domain the sites use too
 #   --panel-port=8443 (no --panel-domain)        the server's IP address and that port,
 #                                                with the panel's own CA certificate
+#
+# A server whose web server (Apache, nginx) already serves sites on 80/443:
+#   --takeover  that web server keeps serving them; the panel's edge waits on
+#               --takeover-ports (8080,8444) and its panel on --panel-port
+#               (8443 when not given) until Server → Přenos webů → Tento
+#               server has copied the sites and switched over (with a way back).
+#   Without it such a server is refused: the install would stop its sites.
 #
 # --db accepts: none | mariadb | postgres | mariadb,postgres
 # Safe to re-run: every step is idempotent.
@@ -77,6 +85,8 @@ ROOT_LOGIN="prohibit-password"
 SSH_KEY=""          # a public key for root (added to /root/.ssh/authorized_keys)
 SSH_PASSWORD="no"   # yes: administrators (root too) also log in with a password; no: keys only
 UNENFORCED_BIND=false
+TAKEOVER=no
+TAKEOVER_PORTS="8080,8444"
 PANEL_ALLOW=""      # comma-separated IPs/CIDRs allowed to open the panel; empty = keep current (public on first install)
 DNS_SERVER="none"   # powerdns: this server is authoritative DNS for zones managed in the panel
 MAIL_DEFAULT="send" # new sites: send (Postfix) | capture (Mailpit, nothing leaves the server)
@@ -132,6 +142,9 @@ for arg in "$@"; do
     --dns=*) DNS_SERVER="${arg#*=}" ;;
     --panel-allow=*) PANEL_ALLOW="${arg#*=}" ;; # e.g. 10.8.0.0/24,203.0.113.7 ; "any" = public again
     --local-certs) LOCAL_CERTS=1 ;; # dev only: Caddy internal CA instead of Let's Encrypt
+    --takeover|--takeover=yes) TAKEOVER=yes ;; # sites served here already: the panel takes them over later
+    --takeover=no) TAKEOVER=no ;;
+    --takeover-ports=*) TAKEOVER_PORTS="${arg#*=}" ;; # the edge's HTTP,HTTPS ports until the switch
     -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
     *) die "unknown argument: $arg" ;;
   esac
@@ -183,6 +196,81 @@ Acquire::Retries "5";
 CONF
 # ip(8) finds the server's addresses; a minimal system may not have it yet.
 command -v ip >/dev/null || { apt-get update -q >/dev/null && apt-get install -y -q --no-install-recommends iproute2 >/dev/null; } || true
+
+# ---------------------------------------------------------------- a server with sites
+# The edge takes ports 80 and 443. A first install on a server whose web
+# server serves sites there would stop them all: refused, unless --takeover
+# keeps that web server serving until the panel has copied the sites and
+# switches over (Server → Přenos webů → Tento server; the agent's
+# takeover.*). Nothing is changed before these checks.
+TAKEOVER_STATE=/var/lib/panel-agent/takeover.json
+FIRST_INSTALL=1
+[[ -f /etc/panel-agent/agent.json ]] && FIRST_INSTALL=0
+TAKEOVER_STATUS="" # pending | switched (the agent's state), empty = none
+TAKEOVER_SERVICES=()
+TAKEOVER_KEEP_PORTS=()
+TAKEOVER_PANEL_PORT=0
+[[ "$TAKEOVER_PORTS" =~ ^([0-9]+),([0-9]+)$ ]] || die "--takeover-ports: HTTP,HTTPS (e.g. 8080,8444)"
+TAKEOVER_HTTP=${BASH_REMATCH[1]} TAKEOVER_HTTPS=${BASH_REMATCH[2]}
+# What listens on a TCP port: one systemd unit per process (or "pid N (name)").
+port_owners() { # port…
+  local filter="" p pid unit
+  for p in "$@"; do filter+="${filter:+ or }sport = :$p"; done
+  for pid in $(ss -Hltnp "( $filter )" 2>/dev/null | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u); do
+    [[ "$(readlink "/proc/$pid/exe" 2>/dev/null)" == */frankenphp ]] && continue # the edge itself
+    unit="$(grep -o '[^/]*\.service$' "/proc/$pid/cgroup" 2>/dev/null | head -1)"
+    echo "${unit:-pid $pid ($(cat "/proc/$pid/comm" 2>/dev/null))}"
+  done | sort -u
+}
+if [[ -f $TAKEOVER_STATE ]]; then
+  TAKEOVER_STATUS="$(sed -n 's/.*"state": *"\([a-z]*\)".*/\1/p' "$TAKEOVER_STATE" | head -1)"
+  TAKEOVER_HTTP="$(sed -n 's/.*"http_port": *\([0-9]*\).*/\1/p' "$TAKEOVER_STATE" | head -1)"
+  TAKEOVER_HTTPS="$(sed -n 's/.*"https_port": *\([0-9]*\).*/\1/p' "$TAKEOVER_STATE" | head -1)"
+  mapfile -t TAKEOVER_SERVICES < <(tr -d '\n' < "$TAKEOVER_STATE" | grep -o '"services": *\[[^]]*\]' | grep -o '"[^"]*\.service"' | tr -d '"')
+  [[ $TAKEOVER_STATUS == pending || $TAKEOVER_STATUS == switched ]] || die "$TAKEOVER_STATE: unknown state"
+  log "Taking over the sites of this server: $TAKEOVER_STATUS (${TAKEOVER_SERVICES[*]})"
+elif ((FIRST_INSTALL)); then
+  mapfile -t WEB_NOW < <(port_owners 80 443)
+  if ((${#WEB_NOW[@]})); then
+    [[ $TAKEOVER == yes ]] || die "ports 80/443 are in use by ${WEB_NOW[*]}: the sites it serves would stop. Install with --takeover: it keeps serving them until the panel copies them (Server → Přenos webů → Tento server) and switches over, with a way back"
+    for u in "${WEB_NOW[@]}"; do
+      [[ $u == *.service ]] || die "--takeover: ports 80/443 are held by $u, which is not a systemd service; stop it or run it as one"
+    done
+    for p in "$TAKEOVER_HTTP" "$TAKEOVER_HTTPS"; do
+      [[ $p -ge 1 && $p -le 65535 && $p -ne 80 && $p -ne 443 && $p -ne $SSH_PORT ]] || die "--takeover-ports: $p"
+      [[ -z "$(port_owners "$p")" ]] || die "--takeover-ports: $p is in use by $(port_owners "$p" | tr '\n' ' '); give two free ports"
+    done
+    TAKEOVER_SERVICES=("${WEB_NOW[@]}")
+    TAKEOVER_STATUS=pending
+    # The panel cannot have 443 either; the port is kept for upgrades (install.flags).
+    [[ $PANEL_PORT -eq 443 ]] && PANEL_PORT=8443 && TAKEOVER_PANEL_PORT=1
+    [[ $PANEL_PORT -ne $TAKEOVER_HTTP && $PANEL_PORT -ne $TAKEOVER_HTTPS ]] || die "--panel-port must differ from --takeover-ports"
+    [[ -z "$(port_owners "$PANEL_PORT")" ]] || die "--panel-port $PANEL_PORT is in use by $(port_owners "$PANEL_PORT" | tr '\n' ' ')"
+    # Whatever else this server offers to the network stays reachable
+    # through the firewall the install turns on.
+    mapfile -t TAKEOVER_KEEP_PORTS < <(ss -Hltn 2>/dev/null | awk '{print $4}' | grep -vE '^(127\.|\[::1\]|::1|\[::ffff:127\.)' | sed 's/.*://' | sort -un)
+    log "Takeover: ${TAKEOVER_SERVICES[*]} keeps serving ports 80 and 443; the panel waits on $TAKEOVER_HTTP/$TAKEOVER_HTTPS and $PANEL_PORT"
+  elif [[ $TAKEOVER == yes ]]; then
+    log "--takeover: nothing serves ports 80/443 here, a usual install"
+  fi
+fi
+if ((FIRST_INSTALL)); then
+  # Mail received here (a public port 25): the install would make Postfix
+  # send-only, and the mail would stop coming.
+  if ss -Hltn 'sport = :25' 2>/dev/null | awk '{print $4}' | grep -qvE '^(127\.|\[::1\]|::1)'; then
+    die "this server receives mail (port 25, $(port_owners 25 | tr '\n' ' ')): the install would turn it into outgoing mail only. Move the mail elsewhere first (mail hosting can be added in the panel later)"
+  fi
+  # The databases stay where they are: a MySQL server would be replaced by
+  # MariaDB's packages, and the agent signs in as root over the socket.
+  if [[ ",$DB," == *,mariadb,* ]] && command -v mysqld >/dev/null && ! mysqld --version 2>/dev/null | grep -qi mariadb; then
+    die "this server runs MySQL, which installing MariaDB would replace: install with --db=postgres or none, or move the databases first"
+  fi
+  if [[ ",$DB," == *,mariadb,* ]] && command -v mariadb >/dev/null && systemctl is-active --quiet mariadb 2>/dev/null \
+    && ! mariadb -NBe 'select 1' >/dev/null 2>&1; then
+    die "MariaDB here does not let root in over its socket (unix_socket), which the panel uses: ALTER USER root@localhost IDENTIFIED VIA unix_socket OR mysql_native_password USING PASSWORD('…'), then install again"
+  fi
+fi
+TAKEOVER_PANEL_TLS=false
 if [[ -z "$PANEL_DOMAIN" ]]; then
   [[ $PANEL_PORT -ne 443 ]] || die "--panel-domain is required (or give --panel-port to reach the panel at the server's IP address)"
   PANEL_DOMAIN="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}' || true)"
@@ -250,6 +338,13 @@ PANEL_ADDRESS="$PANEL_DOMAIN"
 [[ $PANEL_PORT -ne 443 ]] && PANEL_ADDRESS="$PANEL_DOMAIN:$PANEL_PORT"
 PANEL_TLS=""
 [[ $PANEL_IS_IP -eq 1 ]] && PANEL_TLS="tls internal"
+# Its domain waits with an internal certificate while another web server
+# holds 80 and 443 (no ACME challenge reaches the edge); the agent's switch
+# empties the file.
+if [[ -n $TAKEOVER_STATUS && $PANEL_IS_IP -eq 0 ]]; then
+  PANEL_TLS="import /etc/panel-proxy/panel-tls.caddy"
+  TAKEOVER_PANEL_TLS=true
+fi
 
 DB_ENGINES=()
 case "$DB" in
@@ -328,13 +423,18 @@ bash "$HERE/files/dpkg-recover"
 # apache2, which started at once on port 80 and took every site down. With
 # the pin apt takes another alternative; the mask keeps an Apache that came
 # before (or some other way) from starting.
-cat > /etc/apt/preferences.d/wspanel-no-apache <<'PIN'
+# The old web server of a takeover keeps its Apache (and updates of it)
+# until the panel has taken its sites over; mod_php stays out all the same.
+takeover_keeps() { [[ -n $TAKEOVER_STATUS && " ${TAKEOVER_SERVICES[*]} " == *" $1 "* ]]; }
+no_apache="apache2 apache2-bin libapache2-mod-php*"
+takeover_keeps apache2.service && no_apache="libapache2-mod-php*"
+cat > /etc/apt/preferences.d/wspanel-no-apache <<PIN
 # Managed by WSPanel (install.sh): the edge proxy owns ports 80 and 443.
-Package: apache2 apache2-bin libapache2-mod-php*
+Package: $no_apache
 Pin: release *
 Pin-Priority: -1
 PIN
-if systemctl list-unit-files apache2.service >/dev/null 2>&1 \
+if ! takeover_keeps apache2.service && systemctl list-unit-files apache2.service >/dev/null 2>&1 \
   && [[ "$(systemctl is-enabled apache2.service 2>/dev/null)" != masked ]]; then
   systemctl disable --now apache2.service >/dev/null 2>&1 || true
   systemctl mask apache2.service >/dev/null 2>&1 || true
@@ -354,9 +454,9 @@ apt-get install -y -q --no-install-recommends \
 # Static files of the sites: nginx from Debian, run by its own unit as
 # panel-static (the package's nginx.service would take port 80 from the edge;
 # invoke-rc.d leaves a masked unit alone).
-systemctl mask nginx.service >/dev/null 2>&1 || true
+takeover_keeps nginx.service || systemctl mask nginx.service >/dev/null 2>&1 || true
 apt-get install -y -q --no-install-recommends nginx libnginx-mod-http-brotli-static
-systemctl mask nginx.service >/dev/null 2>&1 || true
+takeover_keeps nginx.service || systemctl mask nginx.service >/dev/null 2>&1 || true
 
 # ---------------------------------------------------------------- PHP (sury)
 log "PHP ${PHP_LIST[*]} (packages.sury.org)"
@@ -395,8 +495,9 @@ apt-get install -y -q --no-install-recommends "${PHP_PKGS[@]}"
 for v in "${PHP_LIST[@]}"; do
   install -m 0644 "$HERE/files/90-wspanel.ini" "/etc/php/$v/fpm/conf.d/90-wspanel.ini"
   install -m 0644 "$HERE/files/90-wspanel.ini" "/etc/php/$v/cli/conf.d/90-wspanel.ini"
-  # Debian's default www pool is replaced by an idle pool (FPM needs >= 1 pool).
-  rm -f "/etc/php/$v/fpm/pool.d/www.conf"
+  # Debian's default www pool is replaced by an idle pool (FPM needs >= 1
+  # pool); the sites of a takeover's old web server still use it.
+  [[ -n $TAKEOVER_STATUS ]] || rm -f "/etc/php/$v/fpm/pool.d/www.conf"
   sed "s|\$pool|$v|" "$HERE/files/00-wspanel-idle.conf" > "/etc/php/$v/fpm/pool.d/00-wspanel-idle.conf"
   install -d -m 0755 "/etc/systemd/system/php$v-fpm.service.d"
   install -C -m 0644 "$HERE/files/php-fpm-wspanel.conf" "/etc/systemd/system/php$v-fpm.service.d/wspanel.conf"
@@ -773,7 +874,7 @@ cat > /etc/panel-agent/agent.json <<JSON
   "db_engines": $(json_list "${DB_ENGINES[@]}"),
   "panel_domain": "$PANEL_DOMAIN",
   "panel_port": $PANEL_PORT,
-  "protected_ports": [$SSH_PORT, 80, 443$([[ $PANEL_PORT -ne 443 ]] && echo ", $PANEL_PORT")],
+  "protected_ports": [$SSH_PORT, 80, 443$([[ $PANEL_PORT -ne 443 ]] && echo ", $PANEL_PORT")$([[ -n $TAKEOVER_STATUS ]] && echo ", $TAKEOVER_HTTP, $TAKEOVER_HTTPS")],
   "mail_default": "$MAIL_DEFAULT",
   "mail_host": "$MAIL_NAME",
   "powerdns_api": "$([[ -n "$PDNS_API_KEY" ]] && echo http://127.0.0.1:8081)",
@@ -819,6 +920,30 @@ fi
 
 # ---------------------------------------------------------------- proxy
 log "Reverse proxy"
+# The edge's ports (imported into its global options) and, while a
+# takeover waits, the panel's certificate; the agent rewrites both at the
+# switch and its rollback.
+if [[ $TAKEOVER_STATUS == pending ]]; then
+  printf '# Managed by WSPanel agent (takeover): another web server has 80 and 443 until the switch.\nhttp_port %s\nhttps_port %s\n' "$TAKEOVER_HTTP" "$TAKEOVER_HTTPS"
+else
+  printf '# Managed by WSPanel agent (takeover): the edge on 80 and 443.\n'
+fi > /etc/panel-proxy/ports.caddy
+if [[ $TAKEOVER_PANEL_TLS == true ]]; then
+  if [[ $TAKEOVER_STATUS == pending ]]; then
+    printf "# Managed by WSPanel agent (takeover): no public certificate until the switch.\ntls internal\n"
+  else
+    printf "# Managed by WSPanel agent (takeover): the panel's own certificate.\n"
+  fi > /etc/panel-proxy/panel-tls.caddy
+fi
+chmod 0640 /etc/panel-proxy/ports.caddy /etc/panel-proxy/panel-tls.caddy 2>/dev/null || true
+chgrp panel-proxy /etc/panel-proxy/ports.caddy /etc/panel-proxy/panel-tls.caddy 2>/dev/null || true
+if [[ $TAKEOVER_STATUS == pending && ! -f $TAKEOVER_STATE ]]; then
+  install -d -m 0700 /var/lib/panel-agent
+  units=""; for u in "${TAKEOVER_SERVICES[@]}"; do units+="${units:+, }\"$u\""; done
+  printf '{\n  "state": "pending",\n  "http_port": %s,\n  "https_port": %s,\n  "services": [%s],\n  "panel_tls": %s,\n  "since": "%s"\n}\n' \
+    "$TAKEOVER_HTTP" "$TAKEOVER_HTTPS" "$units" "$TAKEOVER_PANEL_TLS" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$TAKEOVER_STATE"
+  chmod 0600 "$TAKEOVER_STATE"
+fi
 sed -e "s|__PANEL_ADDRESS__|$PANEL_ADDRESS|" -e "s|__PANEL_TLS__|$PANEL_TLS|" -e "s|__ACME_EMAIL__|$ACME_EMAIL|" \
   -e "s|__MAILPIT_BASIC__|$(cat /etc/mailpit/ui-basic)|" \
   "$HERE/files/Caddyfile.tmpl" > /etc/panel-proxy/Caddyfile
@@ -1108,6 +1233,13 @@ if [[ $PANEL_PORT -ne 443 ]]; then
   ufw allow "$PANEL_PORT/tcp" comment panel >/dev/null
   ufw allow "$PANEL_PORT/udp" comment panel-http3 >/dev/null
 fi
+if [[ $TAKEOVER_STATUS == pending ]]; then
+  # The copied sites can be checked here before the switch (https://domain:port).
+  ufw allow "$TAKEOVER_HTTPS/tcp" comment takeover >/dev/null
+  for p in "${TAKEOVER_KEEP_PORTS[@]}"; do
+    ufw allow "$p/tcp" comment kept >/dev/null
+  done
+fi
 if [[ "$DNS_SERVER" == powerdns ]]; then
   ufw allow 53/udp comment dns >/dev/null
   ufw allow 53/tcp comment dns >/dev/null
@@ -1203,10 +1335,16 @@ saved=()
 for arg in "$@"; do
   case "$arg" in --agent-bin=*|--panel-source=*|--panel-allow=*|--public-ipv4=*|--public-ipv6=*) ;; *) saved+=("$arg") ;; esac
 done
+((TAKEOVER_PANEL_PORT)) && saved+=("--panel-port=$PANEL_PORT")
 printf '%s\n' "${saved[@]}" > /etc/wspanel/install.flags
 chmod 0600 /etc/wspanel/install.flags
 
 log "Done. Panel: $PANEL_URL"
+if [[ $TAKEOVER_STATUS == pending ]]; then
+  printf '\n\033[1;33mTakeover:\033[0m %s still serves the sites on ports 80 and 443.\n' "${TAKEOVER_SERVICES[*]}"
+  printf '     In the panel: Server → Přenos webů → Tento server copies them (check each at https://<domain>:%s),\n' "$TAKEOVER_HTTPS"
+  printf '     then Převzít provoz switches over; Vrátit zpět brings %s back.\n' "${TAKEOVER_SERVICES[*]}"
+fi
 if ((ROOT_PASSWORD)); then
   printf '\n\033[1;33mSSH:\033[0m no administrator has an SSH key, so root still logs in with its password.\n'
   printf '     Safer: put your public key into /root/.ssh/authorized_keys (or install --ssh-key="ssh-ed25519 …")\n'

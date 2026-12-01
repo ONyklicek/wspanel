@@ -172,6 +172,8 @@ installation.
 | `--panel-allow=` | public | the panel only from these addresses, e.g. `10.8.0.0/24,203.0.113.7` |
 | `--public-ipv4=`, `--public-ipv6=` | detected | public addresses for the suggested DNS records (a server behind NAT) |
 | `--public-https-port=`, `--public-ssh-port=` | `443`, `22` | the ports as the internet sees them, when a router forwards different ones |
+| `--takeover` | | a server whose sites already run on Apache or nginx: they keep running until the panel takes them over, see [Takeover](/en/sites/transfer#takeover) |
+| `--takeover-ports=` | `8080,8444` | the panel's HTTP and HTTPS ports until the takeover |
 
 ::: info
 With `--ssh-password=no` the installer never locks you out: without a key,

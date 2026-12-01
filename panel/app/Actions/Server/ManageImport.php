@@ -10,6 +10,7 @@ use App\Actions\Sites\ManageValkey;
 use App\Enums\SiteStatus;
 use App\Jobs\TransferSiteJob;
 use App\Models\Client;
+use App\Models\Database;
 use App\Models\Site;
 use App\Models\SiteTransfer;
 use App\Services\Agent\AgentClient;
@@ -88,7 +89,8 @@ class ManageImport
             }
             SiteTransfer::query()->where('domain', $domain)->where('status', 'failed')->whereNull('site_id')->delete();
             $t = SiteTransfer::create([
-                'domain' => $domain, 'kind' => 'ssh', 'source' => $ssh['user'].'@'.$ssh['host'].($ssh['port'] !== 22 ? ':'.$ssh['port'] : ''),
+                'domain' => $domain, 'kind' => 'ssh',
+                'source' => $ssh['host'] === ManageTakeover::LOCAL['host'] ? __('tento server') : $ssh['user'].'@'.$ssh['host'].($ssh['port'] !== 22 ? ':'.$ssh['port'] : ''),
                 'status' => 'queued', 'phase' => 'copy', 'step' => 0, 'original_tls' => 'auto',
                 'plan' => ['import_client', 'import_site'],
                 'blueprint' => [
@@ -176,6 +178,11 @@ class ManageImport
     {
         $bp = $t->blueprint;
         $s = $bp['site'];
+        // What this server has (PHP versions, database engines), asked so that
+        // an agent out of reach fails the step (retried) rather than reading as
+        // "none installed": the databases would be left out and a copy from
+        // this server itself kept using the original ones.
+        $installed = app(SystemInfo::class)->versions()['db_engines'] ?? [];
         $site = $t->site_id !== null ? $t->site : null;
         if ($site === null) {
             $versions = array_keys(app(SystemInfo::class)->phpVersionOptions());
@@ -218,8 +225,16 @@ class ManageImport
         $dbmap = [];
         $prefix = (string) ($s['account'] ?? '');
         foreach ($s['databases'] ?? [] as $d) {
-            if (! in_array($d['engine'], collect(app(SystemInfo::class)->dbEngines())->map(fn ($e) => $e->value)->all(), true)) {
+            if (! in_array($d['engine'], $installed, true)) {
                 $t->note(__('Databáze :name je :engine, který tu není nainstalovaný (Server → Moduly).', ['name' => $d['name'], 'engine' => $d['engine']]));
+
+                continue;
+            }
+            // From this server itself: never a database the panel already manages.
+            // (One the panel only lists, found on the server and owned by nobody, is the site's own.)
+            if (ManageTakeover::isLocal($t) && Database::acrossClients()->where('engine', $d['engine'])->where('name', $d['name'])
+                ->where(fn ($q) => $q->whereNotNull('site_id')->orWhereNotNull('client_id'))->exists()) {
+                $t->note(__('Databáze :name už patří webu v panelu a nepřenesla se.', ['name' => $d['name']]));
 
                 continue;
             }
@@ -255,12 +270,38 @@ class ManageImport
             if (isset($d['local'])) {
                 continue;
             }
-            $out = app(ManageDatabases::class)->create($d['engine'], $d['base'], $site);
+            $out = ManageTakeover::isLocal($t) ? $this->createBeside($d, $site) : app(ManageDatabases::class)->create($d['engine'], $d['base'], $site);
             $bp['dbmap'][$key]['local'] = $out['database']->name;
             $t->update(['blueprint' => $bp]);
         }
 
         return null;
+    }
+
+    /**
+     * From this server itself the database is copied beside the original,
+     * which keeps serving until the switch: a name of its own (blogdb_2 when
+     * blogdb is the original, or taken).
+     *
+     * @param  array{engine: string, remote: string, base: string}  $d
+     * @return array{database: Database, password: ?string}
+     */
+    private function createBeside(array $d, Site $site): array
+    {
+        for ($n = 1; $n <= 9; $n++) {
+            $base = $n === 1 ? $d['base'] : substr($d['base'], 0, 29).'_'.$n;
+            if (ManageDatabases::nameFor($site->client, $base) === $d['remote']) {
+                continue;
+            }
+            try {
+                return app(ManageDatabases::class)->create($d['engine'], $base, $site);
+            } catch (AgentException $e) {
+                if ($e->errorCode !== 'conflict') {
+                    throw $e;
+                }
+            }
+        }
+        throw new AgentException('conflict', __('Pro kopii databáze :name se nenašel volný název.', ['name' => $d['remote']]), 'panel');
     }
 
     private function pullDB(SiteTransfer $t, string $key): ?string

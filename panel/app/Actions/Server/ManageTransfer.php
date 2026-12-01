@@ -233,6 +233,9 @@ class ManageTransfer
     {
         $this->assertIdle($t, $t->kind === 'ssh' ? ['synced'] : ['switched']);
         $site = $t->site ?? throw new AgentException('not_found', __('Web už na tomto serveru není.'), 'panel');
+        if (ManageTakeover::isLocal($t) && ! $force) {
+            throw new AgentException('conflict', __('Web z tohoto serveru se dokončí převzetím provozu (Tento server → Převzít provoz).'), 'panel');
+        }
         $here = $this->pointsHere($t->domain);
         if (! $here && ! $force) {
             return false;

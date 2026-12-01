@@ -65,3 +65,40 @@ Co se přenese:
 Cron úlohy a počet poštovních schránek panel vypíše v poznámkách přenosu: cesty se na novém serveru liší, cron proto přidejte ve webu znovu a poštu přeneste přes [externí schránky](/mail/mailboxes#externi-schranka).
 
 Pak web na novém serveru zkontrolujte, **Synchronizujte znovu**, změňte záznamy A/AAAA a **Dokončete** přenos.
+
+## Weby na serveru, kam instalujete panel (převzetí) {#prevzeti}
+
+Panel jde nainstalovat i na server, kde weby už běží na Apache nebo nginx. Instalátor takový server bez dalšího odmítne, protože by běžící weby zastavil: porty 80 a 443 potřebuje panel. S volbou `--takeover` je ponechá dosavadnímu webovému serveru, dokud weby nepřevezmete:
+
+```bash
+sudo ./install --takeover
+```
+
+- Apache nebo nginx dál obsluhuje porty 80 a 443 a weby běží beze změny.
+- Panel je na portu `8443` (jiný dáte volbou `--panel-port`).
+- Weby panelu se dají vyzkoušet na portu `8444`. Porty mění volba `--takeover-ports=8080,8444`.
+- Výchozí pool PHP-FPM a Apache zůstanou nainstalované; firewall nechá otevřené i služby, které server nabízel dosud.
+
+Pak v panelu otevřete **Server → Přenos webů**, kde přibyde sekce **Tento server**:
+
+1. **Načíst weby tohoto serveru:** panel najde weby z konfigurace Apache a nginx: domény, aliasy, složky, verzi PHP a databázi z `wp-config.php` nebo `.env`. Stejně jako u [přenosu přes SSH](#ssh) jde web přidat i ručně.
+2. **Přenést vybrané weby:**
+   - Soubory se zkopírují jako uživatel, kterému patří (nikdy jako root).
+   - Databáze dostane vlastní název vedle původní, třeba `blogdb_2`.
+   - U WordPressu se `wp-config.php` přepíše na novou databázi.
+   - Původní web dál běží beze změny.
+3. **Zkontrolujte kopii** na portu `8444`: doménu webu dejte do svého souboru hosts s adresou serveru a otevřete `https://domena:8444`. Kopii můžete kdykoli **Synchronizovat znovu**.
+4. **Převzít provoz:**
+   1. Původní webový server se zastaví.
+   2. Weby se naposledy synchronizují, takže se nic nezapsaného neztratí. Weby jsou po tuto dobu nedostupné.
+   3. Panel převezme porty 80 a 443 a weby si vystaví certifikáty.
+
+   Když poslední synchronizace selže, původní server se sám znovu spustí.
+5. Když něco nefunguje, **Vrátit zpět** pustí původní webový server znovu, s jeho daty. Kopie v panelu zůstanou a převzetí můžete zopakovat.
+6. **Dokončit převzetí:** původní webový server zůstane nainstalovaný, ale zastavený a zakázaný; odinstalujte ho, až ho nebudete potřebovat. Port `8444` se ve firewallu zavře.
+
+::: warning Upozornění
+- Weby, které do panelu nepřenesete, po převzetí přestanou fungovat. Panel je před převzetím vypíše.
+- Instalace odmítne server, který přijímá poštu (port 25) nebo má MySQL místo MariaDB. Poštu nejdřív přesuňte jinam. Databáze přeneste, nebo panel nainstalujte s `--db=postgres` či `--db=none`.
+- Kopie zabírá místo na disku vedle originálu, dokud původní data nesmažete.
+:::

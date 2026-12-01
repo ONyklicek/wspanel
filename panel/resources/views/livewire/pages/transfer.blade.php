@@ -65,6 +65,42 @@
             </x-wire::section>
         </div>
 
+        @if (($takeover['state'] ?? 'none') !== 'none')
+            @php($run = $takeover['run'] ?? [])
+            <x-wire::section :heading="__('Tento server: převzetí provozu')">
+                <dl class="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+                    <dt class="text-gray-500">{{ __('Stav') }}</dt>
+                    <dd>
+                        @if ($takeover['state'] === 'pending')
+                            <x-wire::badge color="info">{{ __('weby obsluhuje původní server') }}</x-wire::badge>
+                        @else
+                            <x-wire::badge color="success">{{ __('weby už obsluhuje panel') }}</x-wire::badge>
+                        @endif
+                    </dd>
+                    <dt class="text-gray-500">{{ __('Původní webový server') }}</dt>
+                    <dd class="flex flex-wrap gap-2">
+                        @foreach ($takeover['services'] ?? [] as $svc)
+                            <span class="font-mono text-xs">{{ $svc['unit'] }}</span>
+                            <x-wire::badge :color="$svc['active'] ? 'success' : 'gray'">{{ $svc['active'] ? __('běží') : __('stojí') }}</x-wire::badge>
+                        @endforeach
+                    </dd>
+                </dl>
+                @if (in_array($run['phase'] ?? null, ['stopping', 'syncing', 'switching'], true))
+                    <p class="mt-3 flex items-center gap-2 text-sm">
+                        <x-wire::icon name="outline:arrow-path" class="h-4 w-4 animate-spin text-gray-400" />
+                        {{ match ($run['phase']) { 'stopping' => __('Zastavuje se původní server…'), 'syncing' => __('Poslední synchronizace webů…'), default => __('Panel přebírá porty 80 a 443…') } }}
+                    </p>
+                @elseif (($run['phase'] ?? null) === 'failed')
+                    <p class="mt-3 break-words text-sm text-red-600">{{ __('Převzetí se nepodařilo:') }} {{ $run['error'] ?? '' }}</p>
+                @endif
+                @if ($takeover['state'] === 'pending')
+                    <p class="mt-3 text-sm text-gray-600 dark:text-gray-300">{{ __('Weby dál běží na původním serveru. Načtěte weby tohoto serveru, zkopírujte je do panelu a zkontrolujte je na portu :port (např. https://domena::port s doménou v souboru hosts). Pak převezměte provoz.', ['port' => $takeover['https_port'] ?? '']) }}</p>
+                @else
+                    <p class="mt-3 text-sm text-gray-600 dark:text-gray-300">{{ __('Panel obsluhuje porty 80 a 443 a weby si vystavují certifikáty. Když je vše v pořádku, převzetí dokončete; jinak ho vraťte zpět.') }}</p>
+                @endif
+            </x-wire::section>
+        @endif
+
         @if (! empty($pending))
             <x-wire::callout color="warning" icon="outline:key" :heading="__('Potvrďte klíč serveru :host', ['host' => $ssh['host']])">
                 <p class="text-sm">{{ __('Než se k serveru poprvé připojíme, porovnejte jeho otisk s tím, co na něm ukáže příkaz') }} <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>.</p>
@@ -79,7 +115,7 @@
         @endif
 
         @if (! empty($probe))
-            <x-wire::section :heading="__('Na serveru :host (:panel)', ['host' => $ssh['host'], 'panel' => __(\App\Actions\Server\ManageImport::PANELS[$probe['panel'] ?? 'none'] ?? '')])">
+            <x-wire::section :heading="__('Na serveru :host (:panel)', ['host' => $this->sourceName(), 'panel' => __(\App\Actions\Server\ManageImport::PANELS[$probe['panel'] ?? 'none'] ?? '')])">
                 @if (! ($probe['rsync'] ?? false))
                     <p class="text-sm text-red-600">{{ __('Na serveru chybí rsync: nainstalujte ho tam (apt install rsync / dnf install rsync).') }}</p>
                 @endif
@@ -115,7 +151,9 @@
                             @endif
                         </div>
                         <div class="flex flex-wrap gap-2">
-                            @if ($t->status === 'synced' && $t->kind === 'ssh')
+                            @if ($t->status === 'synced' && \App\Actions\Server\ManageTakeover::isLocal($t))
+                                <x-wire::button size="sm" color="gray" wire:click="sync({{ $t->id }})">{{ __('Synchronizovat znovu') }}</x-wire::button>
+                            @elseif ($t->status === 'synced' && $t->kind === 'ssh')
                                 <x-wire::button size="sm" color="gray" wire:click="sync({{ $t->id }})">{{ __('Synchronizovat znovu') }}</x-wire::button>
                                 <x-wire::button size="sm" color="success" wire:click="finish({{ $t->id }})">{{ __('Dokončit') }}</x-wire::button>
                                 <x-wire::button size="sm" color="gray" wire:click="finish({{ $t->id }}, true)" wire:confirm="{{ __('Dokončit, i když doména ještě neukazuje sem? Web pak zkusí získat certifikát Let\'s Encrypt, což se podaří, až doména bude ukazovat sem.') }}">{{ __('Dokončit i tak') }}</x-wire::button>
@@ -148,7 +186,9 @@
                     @if ($t->error)
                         <p class="mt-1 break-words text-xs text-red-600">{{ $t->error }}</p>
                     @endif
-                    @if ($t->status === 'synced' && $t->kind === 'ssh')
+                    @if ($t->status === 'synced' && \App\Actions\Server\ManageTakeover::isLocal($t))
+                        <p class="mt-1 text-xs text-gray-600 dark:text-gray-300">{{ __('Zkontrolujte web na portu panelu pro převzetí; do provozu ho uvede Převzít provoz.') }}</p>
+                    @elseif ($t->status === 'synced' && $t->kind === 'ssh')
                         <p class="mt-1 text-xs text-gray-600 dark:text-gray-300">{{ __('Zkontrolujte web na tomto serveru, synchronizujte ho naposledy, změňte záznamy A/AAAA domény na adresu tohoto serveru a přenos dokončete.') }}</p>
                     @endif
                     @if ($t->status === 'switched')

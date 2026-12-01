@@ -141,6 +141,12 @@ func Registry() map[string]Op {
 		{"import.pull_kv", false, importPullKV},       // async
 		{"import.fix_config", false, importFixConfig},
 		{"import.forget", true, importForget},
+		{"takeover.status", false, takeoverStatus},
+		{"takeover.stop_old", true, takeoverStopOld},
+		{"takeover.start_old", true, takeoverStartOld},
+		{"takeover.switch", true, takeoverSwitch},
+		{"takeover.rollback", true, takeoverRollback},
+		{"takeover.finish", true, takeoverFinish},
 		{"transfer.status", false, transferStatus},
 		{"transfer.offer", true, transferOfferOp},
 		{"transfer.revoke", true, transferRevoke},

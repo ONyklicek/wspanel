@@ -11,11 +11,13 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/user"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"wspanel/agent/internal/fsx"
@@ -70,7 +72,18 @@ var (
 	importMethods  = []string{"root", "debian", "plesk", "directadmin", "app"}
 )
 
+// importLocal: the source is this server itself (a panel installed beside
+// the web server that served the sites until now, install.sh --takeover):
+// the same commands run here, without SSH.
+const importLocal = "local"
+
+func (s sshSource) local() bool { return s.Host == importLocal }
+
 func (s *sshSource) check() error {
+	if s.Host == importLocal {
+		s.Port, s.User = 22, "root"
+		return nil
+	}
 	h, err := mirrorAddr("host", s.Host)
 	if err != nil {
 		return err
@@ -116,6 +129,17 @@ func (s sshSource) sshArgs(env *Env) []string {
 }
 
 func (s sshSource) login() string { return s.User + "@" + s.Host }
+
+// trusted: the other server's host key is confirmed (this server needs none).
+func (s sshSource) trusted(env *Env) bool { return s.local() || len(knownHost(env, s)) > 0 }
+
+// command: what runs a shell command there, over SSH or (this server) here.
+func (s sshSource) command(env *Env, cmd string) (string, []string) {
+	if s.local() {
+		return "import-shell", []string{"-c", cmd}
+	}
+	return "ssh", append(s.sshArgs(env), s.login(), cmd)
+}
 
 // ensureImportKey makes this server's key once.
 func ensureImportKey(ctx context.Context, env *Env) (string, error) {
@@ -199,11 +223,14 @@ func importProbe(ctx context.Context, env *Env, raw json.RawMessage) (any, error
 		return nil, err
 	}
 	s := p.sshSource
-	pub, err := ensureImportKey(ctx, env)
-	if err != nil {
-		return nil, err
+	pub := ""
+	if !s.local() {
+		var err error
+		if pub, err = ensureImportKey(ctx, env); err != nil {
+			return nil, err
+		}
 	}
-	if len(knownHost(env, s)) == 0 {
+	if !s.trusted(env) {
 		lines, fps, err := hostKeys(ctx, env, s)
 		if err != nil {
 			return nil, err
@@ -267,7 +294,7 @@ func importProbeSite(ctx context.Context, env *Env, raw json.RawMessage) (any, e
 // runProbe runs the probe there (bash on stdin; its arguments are checked
 // words, quoted for the remote shell).
 func runProbe(ctx context.Context, env *Env, s sshSource, args ...string) (string, error) {
-	if len(knownHost(env, s)) == 0 {
+	if !s.trusted(env) {
 		return "", protocol.Conflict("the server's host key is not confirmed yet")
 	}
 	remote := "bash -s --"
@@ -277,7 +304,8 @@ func runProbe(ctx context.Context, env *Env, s sshSource, args ...string) (strin
 	var out strings.Builder
 	pctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
-	res, err := env.Exec.RunIO(pctx, strings.NewReader(importProbeScript), &limitWriter{w: &out, left: 8 << 20}, "ssh", append(s.sshArgs(env), s.login(), remote)...)
+	name, args := s.command(env, remote)
+	res, err := env.Exec.RunIO(pctx, strings.NewReader(importProbeScript), &limitWriter{w: &out, left: 8 << 20}, name, args...)
 	if err != nil {
 		msg := strings.TrimSpace(res.Stderr)
 		if strings.Contains(msg, "Permission denied") || strings.Contains(err.Error(), "Permission denied") {
@@ -424,8 +452,15 @@ func importPullFiles(ctx context.Context, env *Env, raw json.RawMessage) (any, e
 	}
 	s := p.sshSource
 	s.as = p.Account
-	if len(knownHost(env, p.sshSource)) == 0 {
+	if !p.sshSource.trusted(env) {
 		return nil, protocol.Conflict("the server's host key is not confirmed yet")
+	}
+	if s.local() {
+		acct, err := localImportAccount(env, p.Path, p.Account)
+		if err != nil {
+			return nil, err
+		}
+		s.as = acct
 	}
 	release, err := claimSite(p.Domain)
 	if err != nil {
@@ -542,7 +577,8 @@ func sshRelay(env *Env, s sshSource) relayDial {
 			return nil, err
 		}
 		go func() {
-			_, _ = env.Exec.RunIO(ctx, inR, outW, "ssh", append(s.sshArgs(env), s.login(), s.senderPrefix()+strings.Join(remote, " "))...)
+			name, args := s.command(env, s.senderPrefix()+strings.Join(remote, " "))
+			_, _ = env.Exec.RunIO(ctx, inR, outW, name, args...)
 			inR.Close()
 			outW.Close()
 		}()
@@ -645,8 +681,11 @@ func importPullDB(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 	if err := (dbParams{Engine: p.Engine, Name: p.Name}).validateOnly(env); err != nil {
 		return nil, err
 	}
-	if len(knownHost(env, p.sshSource)) == 0 {
+	if !p.sshSource.trusted(env) {
 		return nil, protocol.Conflict("the server's host key is not confirmed yet")
+	}
+	if p.sshSource.local() && p.Remote == p.Name {
+		return nil, protocol.Invalid("remote: the database itself")
 	}
 	e, err := dbFor(env, p.Engine, p.Name)
 	if err != nil {
@@ -709,7 +748,8 @@ func importDumpOnce(ctx context.Context, env *Env, s sshSource, e dbEngine, engi
 	pr, pw := io.Pipe()
 	var stderr strings.Builder
 	go func() {
-		res, err := env.Exec.RunIO(ctx, nil, pw, "ssh", append(s.sshArgs(env), s.login(), cmd)...)
+		name, args := s.command(env, cmd)
+		res, err := env.Exec.RunIO(ctx, nil, pw, name, args...)
 		stderr.WriteString(res.Stderr)
 		pw.CloseWithError(err)
 	}()
@@ -784,8 +824,11 @@ func importPullKV(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 	if p.RedisPort < 1 || p.RedisPort > 65535 {
 		return nil, protocol.Invalid("redis_port: 1-65535")
 	}
-	if len(knownHost(env, p.sshSource)) == 0 {
+	if !p.sshSource.trusted(env) {
 		return nil, protocol.Conflict("the server's host key is not confirmed yet")
+	}
+	if p.sshSource.local() && localKVPortTaken(env, p.RedisPort) {
+		return nil, protocol.Invalid("redis_port: a site's own Valkey here")
 	}
 	dst, st, err := kvOpenWaiting(ctx, env, p.Domain)
 	if err != nil {
@@ -793,8 +836,8 @@ func importPullKV(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 	}
 	defer dst.Close()
 	var pwOut strings.Builder
-	if _, err := env.Exec.RunIO(ctx, nil, &limitWriter{w: &pwOut, left: 4096}, "ssh", append(p.sshSource.sshArgs(env), p.sshSource.login(),
-		`sed -n 's/^requirepass[[:space:]]\{1,\}//p' /etc/redis/redis.conf /etc/redis.conf /etc/valkey/valkey.conf 2>/dev/null | head -1 | tr -d '"'`)...); err != nil {
+	pwName, pwArgs := p.sshSource.command(env, `sed -n 's/^requirepass[[:space:]]\{1,\}//p' /etc/redis/redis.conf /etc/redis.conf /etc/valkey/valkey.conf 2>/dev/null | head -1 | tr -d '"'`)
+	if _, err := env.Exec.RunIO(ctx, nil, &limitWriter{w: &pwOut, left: 4096}, pwName, pwArgs...); err != nil {
 		return nil, fmt.Errorf("reading the Redis configuration on %s: %w", p.Host, err)
 	}
 	pw := strings.TrimSpace(pwOut.String())
@@ -824,6 +867,14 @@ func importPullKV(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 // sshRedis: a connection to the Redis on the other server's loopback,
 // through ssh's standard input and output (-W), authenticated.
 func sshRedis(ctx context.Context, env *Env, s sshSource, port int, password string) (*respConn, func(), error) {
+	if s.local() {
+		var d net.Dialer
+		c, err := d.DialContext(ctx, "tcp", "127.0.0.1:"+strconv.Itoa(port))
+		if err != nil {
+			return nil, nil, fmt.Errorf("the Redis on port %d does not answer: %w", port, err)
+		}
+		return authRedis(ctx, newRespConn(c), func() { c.Close() }, s, port, password)
+	}
 	inR, inW, err := os.Pipe()
 	if err != nil {
 		return nil, nil, err
@@ -844,7 +895,11 @@ func sshRedis(ctx context.Context, env *Env, s sshSource, port int, password str
 	go func() { _, _ = io.Copy(inW, far); inW.Close() }()
 	go func() { _, _ = io.Copy(far, outR); far.Close() }()
 	stop := func() { local.Close(); cancel(); outR.Close() }
-	rc := newRespConn(local)
+	return authRedis(ctx, newRespConn(local), stop, s, port, password)
+}
+
+// authRedis signs in (when the configuration has a password) and pings.
+func authRedis(ctx context.Context, rc *respConn, stop func(), s sshSource, port int, password string) (*respConn, func(), error) {
 	cmds := [][][]byte{}
 	if password != "" {
 		cmds = append(cmds, cmd("AUTH", password))
@@ -890,3 +945,74 @@ func importForget(_ context.Context, env *Env, raw json.RawMessage) (any, error)
 }
 
 var _ = errors.New
+
+// localImportRoots: where sites of this server's own web server live.
+var localImportRoots = []string{"/home/", "/var/www/", "/srv/", "/opt/"}
+
+// localImportAccount: on this server the files are read as their owner
+// (the account the probe named, or the folder's owner), never as root or a
+// user of the panel, and never from the panel's own places.
+func localImportAccount(env *Env, path, account string) (string, error) {
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", protocol.NotFound("no such folder: " + path)
+	}
+	real = filepath.Clean(real)
+	inside := func(dir string) bool {
+		return dir != "" && (real == dir || strings.HasPrefix(real, strings.TrimSuffix(dir, "/")+"/"))
+	}
+	if inside(env.Cfg.SitesRoot) || inside("/srv/panel") || inside(env.Cfg.StateDir) {
+		return "", protocol.Invalid("path: one of the panel's own folders")
+	}
+	if !slices.ContainsFunc(localImportRoots, func(r string) bool { return strings.HasPrefix(real+"/", r) && real+"/" != r }) {
+		return "", protocol.Invalid("path: a site's folder under " + strings.Join(localImportRoots, ", "))
+	}
+	if account == "" {
+		fi, err := os.Stat(real)
+		if err != nil {
+			return "", err
+		}
+		uid, ok := fileOwnerUID(fi)
+		if !ok {
+			return "", protocol.Conflict("the folder's owner is unknown")
+		}
+		u, err := user.LookupId(strconv.Itoa(uid))
+		if err != nil {
+			return "", protocol.Conflict(fmt.Sprintf("%s belongs to uid %d, which has no account", path, uid))
+		}
+		account = u.Username
+	}
+	if !importUserRe.MatchString(account) {
+		return "", protocol.Invalid("account: a system user name")
+	}
+	u, err := user.Lookup(account)
+	if err != nil {
+		return "", protocol.NotFound("no account " + account + " on this server")
+	}
+	if u.Uid == "0" {
+		return "", protocol.Conflict(path + " belongs to root: give the site's files to its own account (chown -R) and probe again")
+	}
+	if strings.HasPrefix(account, "panel") || (env.Cfg.SitesRoot != "" && strings.HasPrefix(filepath.Clean(u.HomeDir)+"/", strings.TrimSuffix(env.Cfg.SitesRoot, "/")+"/")) {
+		return "", protocol.Conflict(account + " is one of the panel's own accounts")
+	}
+	return account, nil
+}
+
+// localKVPortTaken: the port is a site's own Valkey here, not the Redis the
+// sites used before.
+func localKVPortTaken(env *Env, port int) bool {
+	for _, st := range knownSiteStates(env.Cfg) {
+		if st.ValkeyPort == port || (st.Valkey != nil && st.Valkey.Port == port) {
+			return true
+		}
+	}
+	return false
+}
+
+func fileOwnerUID(fi os.FileInfo) (int, bool) {
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok {
+		return 0, false
+	}
+	return int(st.Uid), true
+}

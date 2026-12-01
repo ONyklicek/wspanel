@@ -20,6 +20,9 @@
 	servers {
 		protocols h1 h2
 	}
+	# The edge's ports: 80 and 443, or others while the server's former web
+	# server still serves its sites (install.sh --takeover, agent takeover.*).
+	import /etc/panel-proxy/ports.caddy
 }
 
 __PANEL_ADDRESS__ {

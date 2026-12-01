@@ -12,7 +12,7 @@ requirements below.
 
 | | Requirement |
 |---|---|
-| **System** | **Debian 13 (trixie)**, a clean installation |
+| **System** | **Debian 13 (trixie)**, a clean installation (a server whose sites already run: see [Takeover](/en/sites/transfer#takeover)) |
 | **Architecture** | `amd64` or `arm64` |
 | **Access** | root, or a user with `sudo` |
 | **Memory** | at least 2 GB of RAM; at least 3 GB with the mail antivirus (ClamAV) |

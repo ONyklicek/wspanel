@@ -11,7 +11,7 @@ ho celý. Než začnete, zkontrolujte, že server splňuje požadavky níže.
 
 | | Požadavek |
 |---|---|
-| **Systém** | **Debian 13 (trixie)**, čistá instalace |
+| **Systém** | **Debian 13 (trixie)**, čistá instalace (server, kde už weby běží, viz [Převzetí](/sites/transfer#prevzeti)) |
 | **Architektura** | `amd64` nebo `arm64` |
 | **Přístup** | root, nebo uživatel se `sudo` |
 | **Paměť** | alespoň 2 GB RAM, s poštovním antivirem (ClamAV) alespoň 3 GB |

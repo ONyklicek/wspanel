@@ -378,6 +378,7 @@ func binaries(cfg config.Config) map[string]string {
 		"redis-server":       "/usr/bin/redis-server",      // --version only
 		"rsync":              "/usr/bin/rsync",             // the mirror: --server --sender (checked) and the standby's pull
 		"ssh":                "/usr/bin/ssh",               // the mirror: Windows DNS (pinned host key, one fixed account)
+		"import-shell":       "/bin/bash",                  // import from this server itself (install --takeover): the same fixed commands the SSH import sends
 		"ssh-keygen":         "/usr/bin/ssh-keygen",
 		"mirror-hook":        "/usr/bin/env",               // root's own scripts in /etc/wspanel/mirror/hooks (root-owned, checked)
 		"clamav":             "/usr/lib/wspanel/clamav.sh", // enable|disable
