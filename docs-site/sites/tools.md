@@ -172,7 +172,7 @@ OpenSearch je volitelný modul. Správce ho nainstaluje v **Server → Moduly** 
 
 OpenSearch je plnotextové vyhledávání kompatibilní s Elasticsearch. Na serveru běží jeden, jen na `127.0.0.1`, a bez jména a hesla neodpoví. Každý web, který ho zapne (**Nastavení → Výkon a ladění → OpenSearch**), dostane:
 
-- vlastního uživatele, který vidí a mění jen indexy začínající jeho prefixem (`<uživatel webu>_`); cizí indexy mu server odmítne;
+- vlastního uživatele, který vidí a mění jen indexy začínající jeho prefixem (`<uživatel webu>.`); cizí indexy mu server odmítne;
 - údaje v `.env`: `OPENSEARCH_HOST`, `OPENSEARCH_USERNAME`, `OPENSEARCH_PASSWORD` a `OPENSEARCH_INDEX_PREFIX` (u Laravelu i `SCOUT_PREFIX`, takže Scout pojmenuje indexy správně sám).
 
 Balíček klienta určuje, u kolika jeho webů smí být OpenSearch zapnutý (**Weby s OpenSearch (0 = ne)**). Při vypnutí můžete indexy webu smazat; při smazání webu se smažou vždy.

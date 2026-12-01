@@ -166,7 +166,7 @@ class SiteSettings extends ViewPage
                     TextEntry::make('meilisearch')->label(__('Vyhledávání (Meilisearch)'))->visible(fn () => app(ManageMeilisearch::class)->installed())
                         ->state(fn () => $site->meilisearch_mb !== null ? __('vlastní instance, :mb MB; adresa a klíč v .env', ['mb' => $site->meilisearch_mb]) : __('vypnuto')),
                     TextEntry::make('opensearch')->label(__('Vyhledávání (OpenSearch)'))->visible(fn () => app(ManageOpenSearch::class)->installed())
-                        ->state(fn () => $site->opensearch ? __('zapnuto, indexy :prefix*; údaje v .env', ['prefix' => $site->system_user.'_']) : __('vypnuto')),
+                        ->state(fn () => $site->opensearch ? __('zapnuto, indexy :prefix*; údaje v .env', ['prefix' => $site->system_user.'.']) : __('vypnuto')),
                     TextEntry::make('rabbitmq')->label(__('Fronty (RabbitMQ)'))->visible(fn () => app(ManageRabbitMQ::class)->installed())
                         ->state(fn () => $site->rabbitmq ? __('zapnuto, vlastní virtuální host; údaje v .env') : __('vypnuto')),
                     TextEntry::make('xhprof')->label(__('Profilování (XHProf)'))->state(fn () => match (true) {

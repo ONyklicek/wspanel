@@ -61,6 +61,25 @@ for attempt in 1 2 3; do
   sleep 20
 done
 
+# The package's demo set-up adds users with well-known passwords (readall,
+# kibanaserver, anomalyadmin…): any user of this server could read every
+# site's indexes with them. Only the administrator stays; the sites' users
+# are added by the agent.
+DEMO_USERS="anomalyadmin kibanaserver kibanaro logstash readall snapshotrestore"
+users_yml=/etc/opensearch/opensearch-security/internal_users.yml
+if [[ -f $users_yml ]]; then
+  awk '/^[A-Za-z0-9_]+:/ { k = $1; sub(/:$/, "", k); keep = (k == "_meta" || k == "admin") } NR == 1 || keep || /^(---|#)/' "$users_yml" >"$users_yml.tmp"
+  chown --reference="$users_yml" "$users_yml.tmp"; chmod --reference="$users_yml" "$users_yml.tmp"
+  mv "$users_yml.tmp" "$users_yml"
+fi
+demo_user_works() {
+  local u
+  for u in $DEMO_USERS; do
+    [[ $(curl -s -o /dev/null -w '%{http_code}' -K - http://127.0.0.1:9200/ <<<"user = \"$u:$u\"") == 401 ]] || return 0
+  done
+  return 1
+}
+
 conf=/etc/opensearch/opensearch.yml
 # This server only; one node; plain HTTP on the loopback (the security
 # plugin still asks every request for a user and checks its role).
@@ -94,8 +113,21 @@ systemctl daemon-reload
 systemctl enable opensearch >/dev/null
 systemctl restart opensearch
 for _ in $(seq 1 90); do
-  curl -fsS -K - http://127.0.0.1:9200/_cluster/health >/dev/null 2>&1 <<<"user = \"admin:$pw\"" && { echo "opensearch installed"; exit 0; }
+  curl -fsS -K - http://127.0.0.1:9200/_cluster/health >/dev/null 2>&1 <<<"user = \"admin:$pw\"" && break
   sleep 2
 done
-echo "opensearch does not answer on 127.0.0.1:9200" >&2
-exit 1
+curl -fsS -K - http://127.0.0.1:9200/_cluster/health >/dev/null 2>&1 <<<"user = \"admin:$pw\"" || { echo "opensearch does not answer on 127.0.0.1:9200" >&2; exit 1; }
+if demo_user_works; then
+  # A security index made before the users above were trimmed: delete what
+  # the REST API lets the administrator delete…
+  for u in $DEMO_USERS; do
+    curl -s -o /dev/null -K - -X DELETE "http://127.0.0.1:9200/_plugins/_security/api/internalusers/$u" <<<"user = \"admin:$pw\"" || true
+  done
+  # …and never leave the server running while one still signs in.
+  if demo_user_works; then
+    systemctl disable --now opensearch >/dev/null 2>&1 || true
+    echo "a demo user of OpenSearch still signs in: stopped it; uninstall OpenSearch (its data goes too) and install it again" >&2
+    exit 1
+  fi
+fi
+echo "opensearch installed"

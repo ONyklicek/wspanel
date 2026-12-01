@@ -954,7 +954,7 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
             ->icon('outline:magnifying-glass-circle')
             ->visible(fn (Site $record) => $record->isOperational() && app(ManageOpenSearch::class)->installed())
             ->modalHeading(fn (Site $record) => __('OpenSearch pro :domain', ['domain' => $record->domain]))
-            ->modalDescription(fn (Site $record) => __('Web dostane vlastního uživatele, který vidí a mění jen indexy začínající :prefix. Údaje se zapíšou do .env: OPENSEARCH_HOST, OPENSEARCH_USERNAME, OPENSEARCH_PASSWORD a OPENSEARCH_INDEX_PREFIX (u Laravelu i SCOUT_PREFIX).', ['prefix' => $record->system_user.'_']))
+            ->modalDescription(fn (Site $record) => __('Web dostane vlastního uživatele, který vidí a mění jen indexy začínající :prefix. Údaje se zapíšou do .env: OPENSEARCH_HOST, OPENSEARCH_USERNAME, OPENSEARCH_PASSWORD a OPENSEARCH_INDEX_PREFIX (u Laravelu i SCOUT_PREFIX).', ['prefix' => $record->system_user.'.']))
             ->fillFormUsing(fn (Site $record) => ['enabled' => (bool) $record->opensearch, 'wipe' => false])
             ->form(fn (Site $record) => [
                 Toggle::make('enabled')->label(__('Zapnout OpenSearch pro web'))->live(),

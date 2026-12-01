@@ -15,7 +15,7 @@ import (
 
 // OpenSearch: one single-node server on 127.0.0.1 (Server → Moduly; a JVM is
 // too heavy for one per site), and per site a user of its own whose role
-// reaches only the indexes named with its prefix ("<site user>_"), through
+// reaches only the indexes named with its prefix ("<site user>."), through
 // the security plugin. The administrator's password and every request's
 // credentials go to curl on stdin, never on a command line.
 
@@ -31,7 +31,10 @@ func opensearchInstalled(env *Env) bool {
 	return env.Cfg.DryRun || fsx.Exists("/usr/share/opensearch/bin/opensearch")
 }
 
-func opensearchPrefix(l siteLayout) string { return l.User + "_" }
+// opensearchPrefix ends with a dot, which no site user contains (a domain's
+// dots become underscores): with "_" the prefix of example.com would also
+// cover every index of example.com.au.
+func opensearchPrefix(l siteLayout) string { return l.User + "." }
 
 // osRequest calls the server's REST API as its administrator. The body goes
 // through a root-only file (stdin carries the credentials).
@@ -193,8 +196,10 @@ func siteOpenSearch(ctx context.Context, env *Env, raw json.RawMessage) (any, er
 		return nil, err
 	}
 	if _, err := osRequest(ctx, env, "PUT", "/_plugins/_security/api/roles/"+role, map[string]any{
-		"description":         "WSPanel: the indexes of " + l.Domain,
-		"cluster_permissions": []string{"cluster_composite_ops", "cluster_monitor"},
+		"description": "WSPanel: the indexes of " + l.Domain,
+		// Bulk, multi-get and multi-search, the server's version and health;
+		// not cluster_monitor, whose cluster state names every site's indexes.
+		"cluster_permissions": []string{"cluster_composite_ops", "cluster:monitor/main", "cluster:monitor/health"},
 		"index_permissions": []map[string]any{{
 			"index_patterns":  []string{prefix + "*"},
 			"allowed_actions": []string{"indices_all"},

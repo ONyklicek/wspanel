@@ -172,7 +172,7 @@ OpenSearch is an optional module. An administrator installs it in **Server → M
 
 OpenSearch is full-text search compatible with Elasticsearch. One runs on the server, on `127.0.0.1` only, and it does not answer without a name and password. Each site that switches it on (**Settings → Performance and debugging → OpenSearch**) gets:
 
-- a user of its own that sees and changes only the indexes starting with its prefix (`<site user>_`); the server refuses it anyone else's;
+- a user of its own that sees and changes only the indexes starting with its prefix (`<site user>.`); the server refuses it anyone else's;
 - the details in `.env`: `OPENSEARCH_HOST`, `OPENSEARCH_USERNAME`, `OPENSEARCH_PASSWORD` and `OPENSEARCH_INDEX_PREFIX` (for Laravel also `SCOUT_PREFIX`, so Scout names its indexes correctly by itself).
 
 The client's package decides on how many of its sites OpenSearch may be on (**Sites with OpenSearch (0 = no)**). When switching it off you can delete the site's indexes; deleting the site always deletes them.
