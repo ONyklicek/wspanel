@@ -17,6 +17,7 @@ final class AgentMessages
         'Fetch source' => 'Stažení kódu',
         'Link shared files' => 'Sdílené soubory',
         'Composer' => 'Composer',
+        'PHP extensions' => 'Rozšíření PHP',
         'npm install' => 'Instalace npm balíčků',
         'npm run build' => 'Build assetů',
         'npm run build:ssr' => 'Build SSR (Inertia)',
@@ -199,6 +200,11 @@ final class AgentMessages
             '/^path: an absolute, clean path$/' => 'Zadejte celou cestu ke složce, např. /var/log.',
 
             '/^extension (\S+) is needed by (.+); remove those first$/' => 'Rozšíření $1 potřebuje $2. Odeberte nejdřív je (jinak by je apt odebral také).',
+            '/^removing would also take (.+); remove those first$/' => 'Odebrání by vzalo i $1. Odeberte nejdřív je.',
+            '/^the MSSQL drivers need Microsoft\'s ODBC driver: accept its licence \(EULA\) first$/' => 'Ovladače MSSQL potřebují ODBC ovladač Microsoftu: nejdřív přijměte jeho licenci (EULA).',
+            '/^installing Microsoft\'s ODBC driver failed/' => 'Instalace ODBC ovladače Microsoftu selhala.',
+            '/^installing PHP extensions failed/' => 'Instalace rozšíření PHP selhala.',
+            '/^versions and install\/remove: at least one of each$/' => 'Vyberte aspoň jednu verzi PHP a jedno rozšíření.',
 
             '/^(horizon|pulsework) needs the site\'s Valkey.*$/' => 'Worker $1 potřebuje Valkey webu.',
             '/^worker (\S+) keeps its data in Valkey; remove it first$/' => 'Worker $1 má data ve Valkey: nejdřív ho odeberte, pak Valkey vypněte.',

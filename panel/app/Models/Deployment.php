@@ -14,7 +14,7 @@ class Deployment extends Model
 
     protected static string $ownerRelation = 'site';
 
-    protected $fillable = ['site_id', 'release', 'status', 'commit', 'ref', 'source', 'error', 'started_at', 'finished_at', 'github_deployment_id', 'github_status'];
+    protected $fillable = ['site_id', 'release', 'status', 'commit', 'ref', 'source', 'error', 'started_at', 'finished_at', 'github_deployment_id', 'github_status', 'watch', 'watched_at'];
 
     /** The agent's English text, shown in Czech (stored as it came). */
     protected function error(): Attribute
@@ -24,7 +24,7 @@ class Deployment extends Model
 
     protected function casts(): array
     {
-        return ['started_at' => 'datetime', 'finished_at' => 'datetime'];
+        return ['started_at' => 'datetime', 'finished_at' => 'datetime', 'watch' => 'array', 'watched_at' => 'datetime'];
     }
 
     public function site(): BelongsTo
@@ -66,5 +66,20 @@ class Deployment extends Model
         $ref = $this->ref && $this->ref !== $this->commit ? $this->ref : null;
 
         return implode(' · ', array_filter([$ref, $commit])) ?: '—';
+    }
+
+    /** The deploy watch's verdict as a badge: [label, colour, reasons]; null until checked. */
+    public function watchBadge(): ?array
+    {
+        if ($this->watch === null) {
+            return null;
+        }
+        $reasons = implode("\n", $this->watch['reasons'] ?? []);
+
+        return match ($this->watch['level'] ?? 'ok') {
+            'bad' => [($this->watch['rolled_back'] ?? false) ? __('zhoršil web, vráceno') : __('zhoršil web'), 'danger', $reasons],
+            'worse' => [__('po deployi hůř'), 'warning', $reasons],
+            default => [__('po deployi v pořádku'), 'success', __('5xx, rychlost i chyby jako před deployem.')],
+        };
     }
 }

@@ -14,11 +14,19 @@ pm.max_children = {{.FPMChildren}}
 ; warm worker, not a fork and a cold start.
 pm.process_idle_timeout = 120s
 pm.max_requests = 1000
-; Wall-clock limit of one request (see RequestTerminateTimeout). No slowlog:
-; the master opens it as root at start, and in the site's own tree a missing
-; directory would stop FPM for every site and a symlink would aim root's
-; writes anywhere.
+; Wall-clock limit of one request (see RequestTerminateTimeout). The slowlog
+; never goes into the site's own tree: the master opens it as root at start,
+; a missing directory there would stop FPM for every site and a symlink would
+; aim root's writes anywhere. Both it and the status socket live in root-only
+; directories the panel reads.
 request_terminate_timeout = {{.RequestTerminateTimeout}}s
+pm.status_path = /wsp-fpm-status
+pm.status_listen = {{.StatusSocket}}
+{{- if .SlowAfter}}
+slowlog = {{.SlowLog}}
+request_slowlog_timeout = {{.SlowAfter}}s
+request_slowlog_trace_depth = 30
+{{- end}}
 
 chdir = /
 catch_workers_output = yes
@@ -26,7 +34,7 @@ decorate_workers_output = no
 security.limit_extensions = .php
 
 env[TMPDIR] = {{.Home}}/tmp
-php_admin_value[open_basedir] = {{.Home}}/{{if .Xhprof}}:{{.XhguiDir}}/{{end}}
+php_admin_value[open_basedir] = {{.Home}}/{{if .Xhprof}}:{{.XhguiDir}}/{{end}}{{if or .ProfilePeriod .TraceRatio .TraceSlow}}:{{.ProfilePrepend}}{{end}}
 php_admin_value[upload_tmp_dir] = {{.Home}}/tmp
 php_admin_value[sys_temp_dir] = {{.Home}}/tmp
 php_admin_value[session.save_path] = {{.Home}}/tmp
@@ -34,6 +42,12 @@ php_admin_value[error_log] = {{.Home}}/logs/php-error.log
 php_admin_flag[log_errors] = on
 php_admin_flag[display_errors] = {{if .DisplayErrors}}on{{else}}off{{end}}
 php_admin_value[disable_functions] = {{.DisableFunctions}}
+{{- if .PHPExtModules}}
+; The site's own extensions (off for the version's other sites), in load order.
+{{- range .PHPExtModules}}
+php_admin_value[extension] = {{.}}
+{{- end}}
+{{- end}}
 ; mail(): {{.MailMode}} ({{if eq .MailMode "capture"}}Mailpit, nothing leaves the server{{else}}local Postfix, DKIM-signed{{end}})
 php_admin_value[sendmail_path] = "{{.SendmailPath}}"
 {{- if .PHPValues}}
@@ -46,6 +60,21 @@ php_{{if .Flag}}flag{{else}}value{{end}}[{{.Key}}] = {{.Value}}
 ; Production OPcache: no file stat on each request. Code changes take effect
 ; on the FPM reload every deploy does (manual edits need a reload too).
 php_admin_flag[opcache.validate_timestamps] = off
+{{- end}}
+{{- if or .ProfilePeriod .TraceRatio .TraceSlow}}
+; Observed by the panel (its extensions loaded by their packages, inert until used).
+php_admin_value[auto_prepend_file] = {{.ProfilePrepend}}
+{{- end}}
+{{- if .ProfilePeriod}}
+; Continuous profiling (Excimer): a call stack every {{.ProfilePeriod}} ms of each request.
+env[WSP_PROFILE_SPOOL] = {{.ProfileSpool}}
+env[WSP_PROFILE_PERIOD] = {{.ProfilePeriod}}
+{{- end}}
+{{- if or .TraceRatio .TraceSlow}}
+; Tracing (opentelemetry hooks): {{.TraceRatio}} % of requests and every one over {{.TraceSlow}} ms.
+env[WSP_TRACE_SPOOL] = {{.TraceSpool}}
+env[WSP_TRACE_RATIO] = {{.TraceRatio}}
+env[WSP_TRACE_SLOW] = {{.TraceSlow}}
 {{- end}}
 {{- if .Xhprof}}
 ; XHProf: {{.XhprofRatio}} % of requests profiled into the site's own XHGui ({{.Home}}/xhgui).

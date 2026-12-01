@@ -46,6 +46,108 @@ class ManagePhp
         ], key: 'php');
     }
 
+    /**
+     * Sets of extensions offered together (Server → PHP → Přidat rozšíření).
+     *
+     * @return array<string, array{label: string, extensions: list<string>}>
+     */
+    public static function presets(): array
+    {
+        return [
+            'laravel' => ['label' => 'Laravel', 'extensions' => ['bcmath', 'curl', 'gd', 'intl', 'mbstring', 'xml', 'zip', 'redis', 'sqlite3']],
+            'symfony' => ['label' => 'Symfony', 'extensions' => ['apcu', 'curl', 'intl', 'mbstring', 'xml', 'zip', 'sqlite3']],
+            'wordpress' => ['label' => 'WordPress', 'extensions' => ['curl', 'gd', 'imagick', 'intl', 'mbstring', 'mysql', 'xml', 'zip']],
+            'images' => ['label' => __('Obrázky'), 'extensions' => ['gd', 'imagick', 'vips']],
+            'cache' => ['label' => __('Cache a serializace'), 'extensions' => ['apcu', 'igbinary', 'msgpack', 'redis', 'memcached']],
+            'mssql' => ['label' => 'Microsoft SQL Server', 'extensions' => ['sqlsrv', 'pdo-sqlsrv']],
+            'mongodb' => ['label' => 'MongoDB', 'extensions' => ['mongodb']],
+            'rabbitmq' => ['label' => 'RabbitMQ (AMQP)', 'extensions' => ['amqp']],
+            'debug' => ['label' => __('Ladění a pokrytí testy'), 'extensions' => ['xdebug', 'pcov']],
+            'profiling' => ['label' => __('Průběžné profilování'), 'extensions' => ['excimer']],
+            'tracing' => ['label' => __('Trasování'), 'extensions' => ['opentelemetry']],
+        ];
+    }
+
+    /** Extensions that load only with Microsoft's ODBC driver (its licence must be accepted). */
+    public const MSSQL_DRIVERS = ['sqlsrv', 'pdo-sqlsrv'];
+
+    /**
+     * Installs and removes extensions of several versions at once, in the
+     * background (one apt run; what a version has or lacks is skipped).
+     *
+     * @param  list<string>  $versions
+     * @param  list<string>  $install
+     * @param  list<string>  $remove
+     *
+     * @throws AgentException
+     */
+    public function extensions(array $versions, array $install, array $remove = [], bool $acceptEula = false, bool $sitesOnly = false): AgentTask
+    {
+        $job = $this->agent->call('php.extensions', [
+            'versions' => array_values($versions),
+            'install' => array_values($install),
+            'remove' => array_values($remove),
+            'accept_eula' => $acceptEula,
+        ] + ($sitesOnly ? ['sites_only' => true] : []));
+        $list = implode(', ', [...$install, ...$remove]);
+        $where = 'PHP '.implode(', ', $versions);
+
+        return AgentTasks::start($job, 'php.extensions', [
+            'title' => $install !== [] ? __(':where: instalace :list', ['where' => $where, 'list' => $list]) : __(':where: odebrání :list', ['where' => $where, 'list' => $list]),
+            'done' => $install !== [] ? __(':where: rozšíření nainstalována', ['where' => $where]) : __(':where: rozšíření odebrána', ['where' => $where]),
+        ], key: 'php');
+    }
+
+    /**
+     * An installed extension on for every site of a version, or only for the
+     * sites that turn it on for themselves.
+     *
+     * @throws AgentException
+     */
+    public function scope(string $version, string $extension, bool $global): AgentTask
+    {
+        $job = $this->agent->call('php.extension_scope', ['version' => $version, 'extension' => $extension, 'global' => $global]);
+
+        return AgentTasks::start($job, 'php.extension_scope', [
+            'title' => $global ? __('PHP :version: :extension pro všechny weby', ['version' => $version, 'extension' => $extension])
+                : __('PHP :version: :extension jen pro vybrané weby', ['version' => $version, 'extension' => $extension]),
+            'done' => __('PHP :version: rozsah :extension změněn', ['version' => $version, 'extension' => $extension]),
+        ], key: 'php');
+    }
+
+    /**
+     * What a site's code requires (composer ext-*) and its PHP version lacks.
+     *
+     * @return array{version: string, required: list<string>, plan: array{missing: list<string>, installable: list<string>, manual: list<string>, unavailable: list<string>}}
+     *
+     * @throws AgentException
+     */
+    public function siteExtensions(Site $site, ?string $version = null): array
+    {
+        return $this->agent->call('php.site_extensions', array_filter(['domain' => $site->domain, 'version' => $version]));
+    }
+
+    /**
+     * Whether this server reaches a SQL Server and signs in to it.
+     *
+     * @param  array{host: string, port?: int|string|null, user: string, password: string, database?: ?string, encrypt: string, trust_certificate?: bool}  $data
+     * @return array{ok: bool, version?: string, error?: string}
+     *
+     * @throws AgentException
+     */
+    public function testMssql(array $data): array
+    {
+        return $this->agent->call('mssql.test', [
+            'host' => trim($data['host']),
+            'port' => (int) ($data['port'] ?? 1433) ?: 1433,
+            'user' => trim($data['user']),
+            'password' => $data['password'],
+            'database' => trim((string) ($data['database'] ?? '')),
+            'encrypt' => $data['encrypt'],
+            'trust_certificate' => (bool) ($data['trust_certificate'] ?? false),
+        ]);
+    }
+
     /** @throws AgentException */
     public function install(string $version): AgentTask
     {

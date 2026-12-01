@@ -135,6 +135,18 @@ Automatický rollback (volba **Když nový release neodpovídá, vrátit předch
 funguje stejně: když nový release po přepnutí vrací chybu 5xx, `current` se
 vrátí na předchozí verzi.
 
+## Hlídání deployů
+
+Panel 30 minut po každém úspěšném deployi porovná web s dvěma hodinami před ním:
+
+- **chyby 5xx:** jaký podíl požadavků skončil chybou serveru,
+- **rychlost stránek:** p95 doby odpovědi bez statických souborů,
+- **nové chyby:** chyby, které se poprvé objevily právě v novém releasu (záložka [Výkon a chyby → Chyby](/sites/tools#chyby-aplikace)).
+
+Výsledek je u deploye v historii jako štítek **po deployi v pořádku**, **po deployi hůř** nebo **zhoršil web**. Důvody uvidíte po najetí myší nebo v detailu deploye. V grafech Návštěvnosti je každý deploy svislá čára, červená, když web zhoršil. O zhoršení panel dá vědět v [notifikacích](/server/notifications).
+
+Volba **Když deploy výrazně zhorší web, vrátit předchozí release** (Deploy → Nastavení) při výrazném zhoršení vrátí web sám na předchozí release. Výrazné zhoršení znamená výrazně víc chyb 5xx, nebo novou chybu, která se opakuje aspoň desetkrát. Pomalejší stránky samy o sobě rollback nespustí. Při malém provozu (pod 20 požadavků) se nerozhoduje.
+
 ## Vlastní příkazy po deployi
 
 V **Nastavení deploye** můžete zadat příkazy konzole aplikace, jeden na řádek.

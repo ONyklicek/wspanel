@@ -32,6 +32,7 @@
                     <div class="flex flex-wrap gap-2">
                         <x-wire-actions::button :action="$this->addExtensionAction($v['version'])" />
                         <x-wire-actions::button :action="$this->removeExtensionAction($v['version'])" />
+                        <x-wire-actions::button :action="$this->scopeAction($v['version'])" />
                         <x-wire-actions::button :action="$this->moveSitesAction($v['version'])" />
                         <x-wire-actions::button :action="$this->removeVersionAction($v['version'])" />
                     </div>
@@ -51,7 +52,11 @@
                         <p class="text-xs font-medium uppercase tracking-wide text-gray-500">{{ __('Rozšíření (') }}{{ count($v['extensions']) }})</p>
                         <div class="mt-2 flex flex-wrap gap-1.5">
                             @forelse ($v['extensions'] as $ext)
-                                <x-wire::badge color="gray">{{ $ext }}</x-wire::badge>
+                                @if (in_array($ext, $v['global'] ?? $v['extensions'], true))
+                                    <x-wire::badge color="gray">{{ $ext }}</x-wire::badge>
+                                @else
+                                    <x-wire::badge color="info" title="{{ __('jen weby, které si ho zapnou') }}">{{ $ext }} · {{ __('vybrané weby') }}</x-wire::badge>
+                                @endif
                             @empty
                                 <span class="text-gray-500">{{ __('jen jádro PHP') }}</span>
                             @endforelse

@@ -353,8 +353,11 @@ type helloInfo struct {
 	Sites      int       `json:"sites"`
 	DBEngines  []string  `json:"db_engines"`
 	PHP        []string  `json:"php"`
-	Python     []string  `json:"python,omitempty"`
-	Redis      bool      `json:"redis"`
+	// PHPExtensions: each PHP version's extension packages (the standby
+	// installs what it lacks).
+	PHPExtensions map[string][]string `json:"php_extensions,omitempty"`
+	Python        []string            `json:"python,omitempty"`
+	Redis         bool                `json:"redis"`
 	// Valkey: nil from a primary before 1.14.2, which always had it.
 	Valkey *bool `json:"valkey,omitempty"`
 	Mail   bool  `json:"mail"`
@@ -377,7 +380,7 @@ func localHello(env *Env) helloInfo {
 	return helloInfo{
 		NodeID: st.NodeID, Name: st.Name, Role: st.Role, Epoch: st.Epoch, Version: Version, Time: time.Now().UTC(),
 		LANAddress: st.LANAddress, PublicIPv4: st.PublicIPv4, Fenced: st.Fenced, Sites: len(allSiteStates(env.Cfg)),
-		DBEngines: env.Cfg.DBEngines, PHP: env.Cfg.PHPVersions, Python: pythonMinors(env.Cfg),
+		DBEngines: env.Cfg.DBEngines, PHP: env.Cfg.PHPVersions, PHPExtensions: installedPHPExtensions(env), Python: pythonMinors(env.Cfg),
 		Redis: !env.Cfg.DryRun && redisInstalled(env), Valkey: boolPtr(valkeyInstalled(env)), Mail: mailHostingOn(env),
 		PanelURL: panelURL(env), VIP: heldVIP(st), Action: mirrorRuntime.currentAction(),
 		Auto: st.Auto, FailoverAfter: st.FailoverAfter, VIPConfig: vipConfigured(st), MailHost: mailHostName(env),

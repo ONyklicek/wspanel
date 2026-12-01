@@ -180,7 +180,7 @@ func (p *cronParams) validate() (string, error) {
 }
 
 func cronExecStart(env *Env, l siteLayout, p cronParams) (string, string, error) {
-	php := config.ForVersion(env.Cfg.PHPCLIBinary, l.PHPVersion)
+	php := config.ForVersion(env.Cfg.PHPCLIBinary, l.PHPVersion) + phpExtFlags(l)
 	if l.Mode == "worker" {
 		php = env.Cfg.FrankenPHPBin + " php-cli"
 		if cli := frankenCLI(env); cli != "" {

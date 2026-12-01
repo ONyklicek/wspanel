@@ -55,6 +55,7 @@ class ManageDeploys
             'commands' => self::commandLines($config['commands'] ?? []),
             'env_from_deploy' => (bool) ($config['env_from_deploy'] ?? false),
             'maintenance' => (bool) ($config['maintenance'] ?? false),
+            'manual_extensions' => ! (bool) ($config['extensions_auto'] ?? true),
         ]);
     }
 

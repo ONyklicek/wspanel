@@ -256,7 +256,14 @@ func kvAnalyze(ctx context.Context, env *Env, raw json.RawMessage) (any, error) 
 			pre = append(pre, map[string]any{"prefix": kvEscape([]byte(name)), "count": t.Count, "bytes": t.Bytes})
 		}
 	}
-	sort.Slice(pre, func(i, j int) bool { return pre[i]["bytes"].(int64) > pre[j]["bytes"].(int64) })
+	// Biggest first; on a tie the wider namespace (cache:* before cache:page:*),
+	// not whatever order the map was walked in.
+	sort.Slice(pre, func(i, j int) bool {
+		if bi, bj := pre[i]["bytes"].(int64), pre[j]["bytes"].(int64); bi != bj {
+			return bi > bj
+		}
+		return pre[i]["prefix"].(string) < pre[j]["prefix"].(string)
+	})
 	if len(pre) > p.Top {
 		pre = pre[:p.Top]
 	}

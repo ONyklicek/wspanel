@@ -86,4 +86,48 @@ class SiteTrafficTest extends TestCase
         $this->get('/sites/'.$own->id.'/traffic')->assertOk()->assertSee('Návštěvnost');
         $this->get('/sites/'.$other->id.'/traffic')->assertNotFound();
     }
+
+    public function test_page_response_times_add_up_into_percentiles_and_slowest_pages(): void
+    {
+        $site = $this->site();
+        $hour = now()->startOfHour()->timestamp;
+        // 100 pages: 90 within 50 ms, 9 within 500 ms, 1 slower than 10 s.
+        $histogram = array_fill(0, 15, 0);
+        $histogram[2] = 90;
+        $histogram[6] = 9;
+        $histogram[14] = 1;
+        $first = ['pages' => 60, 'pages_ms' => 6000, 'latency' => array_map(fn ($n) => intdiv($n * 6, 10), $histogram), 'slow' => ['/report' => [1, 12000], '/' => [50, 2000]]];
+        $second = ['pages' => 40, 'pages_ms' => 4000, 'latency' => array_map(fn ($n) => $n - intdiv($n * 6, 10), $histogram), 'slow' => ['/' => [30, 1000]]];
+        $this->agent->shouldReceive('call')->with('site.traffic', Mockery::any())->twice()->andReturn(
+            ['buckets' => [$this->bucket($hour, 60, ['/' => 60]) + $first]],
+            ['buckets' => [$this->bucket($hour, 40, ['/' => 40]) + $second]],
+        );
+        app(SiteTraffic::class)->collect($site);
+        app(SiteTraffic::class)->collect($site);
+
+        $this->assertSame($histogram, SiteTrafficHour::sole()->latency, 'hours add up bucket by bucket');
+
+        $s = app(SiteTraffic::class)->summary($site, 24);
+        $this->assertSame(100, $s['pages']);
+        $this->assertSame(100, $s['pages_avg_ms']);
+        $this->assertLessThanOrEqual(50, $s['p50_ms']);
+        $this->assertGreaterThan(300, $s['p95_ms']);
+        $this->assertLessThanOrEqual(500, $s['p95_ms']);
+        $this->assertSame(500, $s['p99_ms']);
+        $this->assertSame(10000, SiteTraffic::percentile($histogram, 0.999), 'the open last bucket reports its lower edge');
+        $this->assertSame(90, $s['distribution']['< 100 ms']);
+        $this->assertSame(1, $s['distribution']['> 3 s']);
+        $this->assertSame(['/report', '/'], array_keys($s['slowest']), 'the most time in total first');
+        $this->assertSame(['requests' => 80, 'avg_ms' => 38, 'total_ms' => 3000], $s['slowest']['/']);
+
+        $this->actingAs(User::factory()->create());
+        $this->get('/sites/'.$site->id.'/traffic')->assertOk()->assertSee('Rychlost stránek')->assertSee('Nejpomalejší stránky')->assertSee('/report');
+    }
+
+    public function test_a_percentile_without_data_is_null(): void
+    {
+        $this->assertNull(SiteTraffic::percentile([], 0.95));
+        $this->assertNull(SiteTraffic::percentile(array_fill(0, 15, 0), 0.5));
+        $this->assertSame([], SiteTraffic::distribution([]));
+    }
 }

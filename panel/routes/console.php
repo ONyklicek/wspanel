@@ -2,6 +2,7 @@
 
 use App\Actions\Firewall\ManageGeoblock;
 use App\Actions\Sites\ManageXhprof;
+use App\Actions\Sites\SiteDiagnostics;
 use App\Services\Notify\Heartbeat;
 use App\Support\AgentTasks;
 use App\Support\Features;
@@ -23,6 +24,10 @@ Schedule::command('panel:heartbeat')->everyFiveMinutes()->withoutOverlapping()
     ->when(fn () => Heartbeat::url() !== null);
 // Traffic stats from the edge's access logs (and pruning of old history).
 Schedule::command('panel:traffic')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('panel:errors')->everyMinute()->withoutOverlapping();
+Schedule::command('panel:deploy-watch')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('panel:profiles')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('panel:traces')->everyFiveMinutes()->withoutOverlapping();
 // The server's own backup (state, configuration, mail) for wspanel-restore,
 // nightly at a time of this server's own (between 01:00 and 04:59).
 Schedule::command('panel:server-backup')
@@ -36,6 +41,8 @@ Schedule::command('panel:game-backups')
 Schedule::command('panel:dmarc')->everyFiveMinutes()->withoutOverlapping();
 // Profiling whose time is up switches off (it slows every measured request).
 Schedule::call(fn () => app(ManageXhprof::class)->expire())->name('xhprof-expire')->everyFiveMinutes()->withoutOverlapping();
+// Xdebug switched on for a while: off when its time is up.
+Schedule::call(fn () => app(SiteDiagnostics::class)->expire())->name('xdebug-expire')->everyMinute()->withoutOverlapping();
 // Blocking by country: the address ranges change, download them again weekly.
 Schedule::call(fn () => app(ManageGeoblock::class)->refresh())->name('geoblock-refresh')->weekly()->withoutOverlapping();
 // A newer WSPanel: asked once a day, at a time of this server's own so that

@@ -48,6 +48,10 @@ type dbServerState struct {
 	RootHash     string    `json:"root_hash,omitempty"`
 	RootPassword bool      `json:"root_password"`
 	RootSetAt    time.Time `json:"root_set_at,omitzero"`
+	// SlowMs: queries slower than this are logged for Diagnostics; 0 = off.
+	SlowMs int `json:"slow_ms,omitempty"`
+	// SlowDB: a database's own threshold (its site chose it); it wins over SlowMs.
+	SlowDB map[string]int `json:"slow_db,omitempty"`
 }
 
 func dbServerStatePath(env *Env) string { return filepath.Join(env.Cfg.StateDir, "dbserver.json") }

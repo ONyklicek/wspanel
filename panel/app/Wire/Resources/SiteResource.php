@@ -12,12 +12,16 @@ use App\Livewire\Sites\ListSites;
 use App\Livewire\Sites\SiteBackups;
 use App\Livewire\Sites\SiteConsole;
 use App\Livewire\Sites\SiteDeploy;
+use App\Livewire\Sites\SiteDiagnosticsPage;
 use App\Livewire\Sites\SiteDns;
 use App\Livewire\Sites\SiteEnvironment;
+use App\Livewire\Sites\SiteErrorsPage;
 use App\Livewire\Sites\SiteFiles;
 use App\Livewire\Sites\SiteKeyValue;
 use App\Livewire\Sites\SiteMail;
+use App\Livewire\Sites\SiteProfilingPage;
 use App\Livewire\Sites\SiteSettings;
+use App\Livewire\Sites\SiteTracingPage;
 use App\Livewire\Sites\SiteTrafficPage;
 use App\Livewire\Sites\ViewSite;
 use App\Models\Client;
@@ -87,6 +91,10 @@ final class SiteResource implements DescribesResource, GloballySearchable, Provi
             'valkey' => RoutePage::make(SiteKeyValue::class)->uri('{record}/valkey')->label(__('Valkey'))->icon('outline:cube-transparent')->sort(35),
             'environment' => RoutePage::make(SiteEnvironment::class)->uri('{record}/environment')->label(__('Prostředí'))->icon('outline:variable')->sort(25),
             'traffic' => RoutePage::make(SiteTrafficPage::class)->uri('{record}/traffic')->label(__('Návštěvnost'))->icon('outline:chart-bar-square')->sort(50),
+            'errors' => RoutePage::make(SiteErrorsPage::class)->uri('{record}/errors')->label(__('Chyby'))->icon('outline:exclamation-triangle')->sort(52),
+            'tracing' => RoutePage::make(SiteTracingPage::class)->uri('{record}/tracing')->label(__('Trasování'))->icon('outline:queue-list')->sort(57),
+            'profiling' => RoutePage::make(SiteProfilingPage::class)->uri('{record}/profiling')->label(__('Profilování'))->icon('outline:fire')->sort(56),
+            'diagnostics' => RoutePage::make(SiteDiagnosticsPage::class)->uri('{record}/diagnostics')->label(__('Diagnostika'))->icon('outline:wrench-screwdriver')->sort(55),
             'settings' => RoutePage::make(SiteSettings::class)->uri('{record}/settings')->label(__('Nastavení'))->icon('outline:cog-6-tooth')->sort(90),
         ];
     }

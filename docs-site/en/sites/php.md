@@ -87,10 +87,67 @@ sites.
   set of extensions (intl, mbstring, xml, curl, zip, gd, redis…), database
   drivers included. Sites can then choose it under **Settings → Runtime and
   PHP → Version**.
-- **Add extension:** installs a `php8.x-…` package from the
-  packages.sury.org repository (for example imagick, swoole, mongodb, xdebug)
-  and reloads PHP-FPM gracefully.
+- **Add extension:** installs `php8.x-…` packages from the packages.sury.org
+  repository (for example imagick, mongodb, amqp, xdebug) for every ticked PHP
+  version at once and reloads PHP-FPM gracefully. **Sets** make choosing
+  easier: Laravel, Symfony, WordPress, Images, Cache, Microsoft SQL Server,
+  MongoDB, RabbitMQ and Debugging. Anything a version already has, or the
+  repository does not publish for it, is skipped.
 - **Remove extension:** removes it for the whole PHP version.
+
+### Extensions per site
+
+Like the PHP selectors of professional hosting, each PHP version has a **base set** for every site: intl, mbstring, xml, curl, zip, gd, bcmath, the database drivers, redis, apcu and OPcache. A site turns any other extension on for itself:
+
+- **Site settings → Runtime and PHP → PHP extensions:** the ticked extensions are loaded by this site only. That covers its PHP-FPM and its command-line PHP, so deploys, SSH, workers and scheduled tasks. What the server does not have yet, the panel installs and leaves off for the other sites.
+- **Server → PHP → Extension scope:** an administrator can turn an installed extension on for every site of a version, or leave it to the sites that turn it on. A “chosen sites” badge marks which.
+- **The batch install** (Server → PHP → Add extensions) asks whether to turn the extensions on for every site or only offer them.
+
+Xdebug and OPcache are loaded when PHP starts. So they cannot be switched on for one site in its pool, only through an own PHP-FPM instance (see Isolated site and [Diagnostics](/en/sites/tools#diagnostics)).
+
+### Isolated site
+
+**Site settings → Runtime and PHP → Isolation** runs the site in its own PHP-FPM:
+
+- its own processes and its own OPcache, nothing shared with the other sites on the same PHP version;
+- memory and CPU limits from the client's package (**PHP memory of an isolated site**, **PHP CPU of an isolated site**), applied through systemd;
+- a change of the package, or moving the site to another client, updates the limits at once.
+
+Isolation costs a little more memory, because the site has its own master process and its own OPcache. It suits large or sensitive sites, and clients who must not affect the others.
+
+### Extensions installed automatically
+
+None of this has to be done by hand:
+
+- **On deploy:** before `composer install` the panel reads the `ext-*`
+  requirements from `composer.json` and `composer.lock`. It installs the
+  extensions the site's PHP version lacks and records them in the deploy log.
+  Turn this off under **Deploy → Settings → Install the PHP extensions**.
+- **On a PHP version change** (for one site, or for several with **Move
+  sites**): the target version gets the extensions the site needs. These are
+  composer's requirements, or for a site without composer, the extensions its
+  current version had.
+
+Debugging and profiling extensions (Xdebug, PCOV, XHProf…), Swoole and the
+MSSQL drivers are never installed automatically. Only an administrator adds
+them; a deploy just lists them in its log.
+
+### Microsoft SQL Server (MSSQL)
+
+Sites can connect to a SQL Server that runs elsewhere (Windows Server, Azure
+SQL). SQL Server itself is not installed on the panel's server.
+
+1. Under **Server → PHP → Add extension**, choose the **Microsoft SQL Server**
+   set (`sqlsrv`, `pdo-sqlsrv`).
+2. Accept the licence of Microsoft ODBC Driver for SQL Server. The panel adds
+   Microsoft's repository (only for `msodbcsql18` and `mssql-tools18`) and
+   installs the extensions.
+3. **Test MSSQL** checks that the server connects and signs in. For a server
+   with a self-signed certificate, turn on **Trust the certificate** and set
+   `TrustServerCertificate=1` in the app.
+
+In Laravel, `DB_CONNECTION=sqlsrv` with the server's details in `.env` is all
+it takes.
 
 ::: warning
 A removed extension stops working for **every** site on that PHP version.

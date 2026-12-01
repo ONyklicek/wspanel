@@ -338,6 +338,7 @@ func binaries(cfg config.Config) map[string]string {
 		"mongodump":          "/usr/bin/mongodump",
 		"mongorestore":       "/usr/bin/mongorestore",
 		"mongodb-setup":      "/usr/lib/wspanel/mongodb.sh",
+		"mssql-odbc":         "/usr/lib/wspanel/mssql-odbc.sh", // install | test (MSSQL drivers for PHP)
 		"pg_createcluster":   "/usr/bin/pg_createcluster",
 		"pg_dropcluster":     "/usr/bin/pg_dropcluster",
 		"groupadd":           "/usr/sbin/groupadd",
@@ -385,6 +386,8 @@ func binaries(cfg config.Config) map[string]string {
 		"ssh-keyscan":        "/usr/bin/ssh-keyscan", // an SFTP disk's host key, when it is added
 		"journalctl":         "/usr/bin/journalctl",
 		"dpkg-query":         "/usr/bin/dpkg-query",
+		"phpenmod":           "/usr/sbin/phpenmod", // an extension on/off for a whole PHP version
+		"phpdismod":          "/usr/sbin/phpdismod",
 		"apt-cache":          "/usr/bin/apt-cache",
 		"apt-mark":           "/usr/bin/apt-mark",    // hold/unhold, showmanual/showhold
 		"hostnamectl":        "/usr/bin/hostnamectl", // set-hostname

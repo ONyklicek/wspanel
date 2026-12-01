@@ -649,6 +649,17 @@ install -m 0755 "$HERE/files/dmarc-receive" /usr/lib/wspanel/files/dmarc-receive
 # ClamAV for incoming mail (optional, switched on in the panel).
 install -m 0755 "$HERE/clamav.sh" /usr/lib/wspanel/clamav.sh
 install -m 0755 "$HERE/mongodb.sh" /usr/lib/wspanel/mongodb.sh
+# The OPcache report the agent reads through each version's idle pool.
+install -d -m 0755 /usr/lib/wspanel/files
+install -m 0644 "$HERE/files/opcache-status.php" /usr/lib/wspanel/files/opcache-status.php
+# Continuous profiling (Excimer) and tracing (opentelemetry hooks), loaded only
+# by the pools of sites that have them on.
+install -m 0644 "$HERE/files/observe.php" /usr/lib/wspanel/files/observe.php
+rm -f /usr/lib/wspanel/files/excimer-prepend.php
+# Sites debugging with Xdebug join this group for a while (sshd Match block).
+groupadd -f wspanel-xdebug
+# Microsoft's ODBC driver for the PHP MSSQL drivers (Server → PHP, on demand).
+install -m 0755 "$HERE/mssql-odbc.sh" /usr/lib/wspanel/mssql-odbc.sh
 # XHProf + XHGui (optional): the script the agent also runs when added later.
 install -m 0755 "$HERE/xhprof.sh" /usr/lib/wspanel/xhprof.sh
 install -m 0755 "$HERE/panel-upgrade.sh" /usr/lib/wspanel/panel-upgrade.sh

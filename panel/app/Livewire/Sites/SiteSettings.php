@@ -6,6 +6,7 @@ use App\Actions\Server\ManageMirror;
 use App\Actions\Sites\ManagePhpSettings;
 use App\Actions\Sites\ManageSiteMirror;
 use App\Actions\Sites\ManageSiteMounts;
+use App\Actions\Sites\ManageSitePhp;
 use App\Actions\Sites\ManageXhprof;
 use App\Enums\SiteMode;
 use App\Enums\SshAccess;
@@ -126,11 +127,17 @@ class SiteSettings extends ViewPage
                     $this->open('setVersion', __('Verze'), $site, 'outline:arrow-path'),
                     $this->open('switchMode', __('Režim'), $site, 'outline:arrows-right-left'),
                     $this->open('phpSettings', __('PHP nastavení'), $site, 'outline:adjustments-horizontal'),
+                    $this->open('phpExtensions', __('Rozšíření PHP'), $site, 'outline:puzzle-piece'),
+                    $this->open('isolation', __('Izolace'), $site, 'outline:shield-check'),
                 ]))
                 ->schema([
                     TextEntry::make('runtime')->label(__('Běží na'))->state(fn () => $site->runtimeLabel()),
                     TextEntry::make('framework')->label(__('Typ aplikace'))->state(fn () => $site->framework->getLabel())->badge()->color('gray'),
                     TextEntry::make('php_settings')->label(__('PHP nastavení'))->state(fn () => ManagePhpSettings::summary($site))->visible($php)->columnSpanFull(),
+                    TextEntry::make('php_extensions')->label(__('Vlastní rozšíření PHP'))->visible($site->mode === SiteMode::Classic)
+                        ->state(fn () => ($site->php_extensions ?? []) === [] ? __('žádná (jen základní sada pro všechny weby)') : implode(', ', $site->php_extensions)),
+                    TextEntry::make('php_isolated')->label(__('PHP-FPM'))->visible($site->mode === SiteMode::Classic)
+                        ->state(fn () => $site->php_isolated ? __('vlastní (izolovaný)').' · '.ManageSitePhp::describeLimits($site) : __('sdílený pro PHP :v', ['v' => $site->php_version])),
                 ]),
             Section::make('webserver')->label(__('Pravidla webserveru'))->icon('outline:code-bracket')
                 ->headerActions(self::present([$this->open('webRules', __('Upravit pravidla'), $site)]))

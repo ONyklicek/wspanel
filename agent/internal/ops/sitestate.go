@@ -76,6 +76,15 @@ type siteState struct {
 	Valkey *valkeyConfig `json:"valkey,omitempty"`
 	// Xhprof: classic mode, requests profiled into the site's own XHGui; nil = off.
 	Xhprof *xhprofConfig `json:"xhprof,omitempty"`
+	// Debug: diagnostics of a classic site; nil = all off.
+	Debug *debugConfig `json:"debug,omitempty"`
+	// PHPExtensions: the extension packages the site has on for itself (off
+	// for the version's other sites); PHPExtModules: their .so files to load,
+	// in order, resolved for its PHP version.
+	PHPExtensions []string `json:"php_extensions,omitempty"`
+	// Isolation: the site runs in its own PHP-FPM for good; nil = in the version's.
+	Isolation     *isolationConfig `json:"isolation,omitempty"`
+	PHPExtModules []string         `json:"php_ext_modules,omitempty"`
 	// StaticAccess: the version of the web tier's grant the site's files
 	// carry (staticAccessVersion); an older one is brought up at start.
 	StaticAccess int `json:"static_access,omitempty"`
@@ -169,4 +178,13 @@ func loadSite(env *Env, domain string) (siteState, siteLayout, error) {
 	}
 	l, err := layout(env.Cfg, st)
 	return st, l, err
+}
+
+type debugConfig struct {
+	SlowAfter     int    `json:"slow_after,omitempty"`     // log a request's stack after this many seconds; 0 = off
+	XdebugUntil   int64  `json:"xdebug_until,omitempty"`   // step debugging on until (unix time)
+	XdebugTrigger string `json:"xdebug_trigger,omitempty"` // the XDEBUG_TRIGGER value that starts a session
+	ProfilePeriod int    `json:"profile_period,omitempty"` // continuous profiling: sample every this many ms; 0 = off
+	TraceRatio    int    `json:"trace_ratio,omitempty"`    // tracing: percent of requests traced; 0 with TraceSlow 0 = off
+	TraceSlow     int    `json:"trace_slow,omitempty"`     // tracing: every request slower than this (ms)
 }

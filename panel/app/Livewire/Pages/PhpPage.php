@@ -3,6 +3,7 @@
 namespace App\Livewire\Pages;
 
 use App\Actions\Server\ManagePhp;
+use App\Actions\Sites\ManageSitePhp;
 use App\Enums\SiteMode;
 use App\Livewire\Concerns\TranslatesPageText;
 use App\Livewire\Concerns\WatchesBackgroundJobs;
@@ -12,7 +13,11 @@ use App\Support\RuntimeLifecycle;
 use App\Support\Toast;
 use App\Wire\Actions\Action;
 use App\Wire\Forms\Options;
+use NyonCode\WireForms\Components\CheckboxList;
+use NyonCode\WireForms\Components\Radio;
 use NyonCode\WireForms\Components\Select;
+use NyonCode\WireForms\Components\TextInput;
+use NyonCode\WireForms\Components\Toggle;
 use NyonCode\WirePanels\Pages\Page;
 
 /**
@@ -91,6 +96,8 @@ class PhpPage extends Page
         $new = $this->status['new'] ?? [];
 
         return [
+            $this->addExtensionsAction(),
+            $this->testMssqlAction(),
             Action::make('installVersion')->busyWhile('php')
                 ->label(__('Doinstalovat verzi PHP'))
                 ->icon('outline:plus')
@@ -116,6 +123,7 @@ class PhpPage extends Page
         foreach ($this->status['versions'] ?? [] as $v) {
             $actions[] = $this->addExtensionAction($v['version']);
             $actions[] = $this->removeExtensionAction($v['version']);
+            $actions[] = $this->scopeAction($v['version']);
             $actions[] = $this->moveSitesAction($v['version']);
             $actions[] = $this->removeVersionAction($v['version']);
         }
@@ -132,19 +140,155 @@ class PhpPage extends Page
     public function addExtensionAction(string $version): Action
     {
         $v = $this->version($version);
-        $missing = array_values(array_diff($v['available'] ?? [], $v['extensions'] ?? []));
 
-        return Action::make('addExtension_'.str_replace('.', '_', $version))
+        return $this->extensionsForm(Action::make('addExtension_'.str_replace('.', '_', $version)), [$version])
             ->label(__('Přidat rozšíření'))
             ->icon('outline:plus')
             ->color('gray')
             ->size('sm')
-            ->disabled($missing === [])
-            ->modalHeading(__('PHP :version: přidat rozšíření', ['version' => $version]))
-            ->modalDescription(__('Nainstaluje balíček php').$version.__('-… z repozitáře a plynule znovu načte PHP-FPM.'))
-            ->form([Select::make('extension')->label(__('Rozšíření'))->searchable()->required()->rules([Options::rule()])
-                ->options(array_combine($missing, $missing))])
-            ->action(fn (array $data) => $this->runExtension($version, $data['extension'], 'install'));
+            ->disabled(array_diff($v['available'] ?? [], $v['extensions'] ?? []) === [])
+            ->modalHeading(__('PHP :version: přidat rozšíření', ['version' => $version]));
+    }
+
+    /** Several extensions for several versions in one go, from a set or one by one. */
+    public function addExtensionsAction(): Action
+    {
+        return $this->extensionsForm(Action::make('addExtensions'), array_column($this->status['versions'] ?? [], 'version'))
+            ->busyWhile('php')
+            ->label(__('Přidat rozšíření'))
+            ->icon('outline:puzzle-piece')
+            ->visible(($this->status['versions'] ?? []) !== [])
+            ->modalHeading(__('Přidat rozšíření PHP'));
+    }
+
+    /**
+     * @param  list<string>  $versions  preselected
+     */
+    private function extensionsForm(Action $action, array $versions): Action
+    {
+        $all = array_column($this->status['versions'] ?? [], 'version');
+        $available = collect($this->status['versions'] ?? [])->pluck('available')->flatten()->unique()->sort()->values()->all();
+        $presets = collect(ManagePhp::presets())
+            ->map(fn ($p) => $p + ['extensions' => array_values(array_intersect($p['extensions'], $available))])
+            ->filter(fn ($p) => $p['extensions'] !== []);
+
+        return $action
+            ->modalWidth('3xl')
+            ->modalDescription(__('Nainstaluje balíčky php<verze>-… z repozitáře najednou pro všechny zvolené verze a plynule znovu načte PHP-FPM. Co verze už má nebo co pro ni repozitář nevydává, přeskočí. Rozšíření, která vyžaduje composer.json webu, doinstaluje i deploy sám.'))
+            ->fillFormUsing(fn () => ['versions' => $versions, 'extensions' => [], 'preset' => null, 'scope' => 'global', 'accept_eula' => false])
+            ->form([
+                CheckboxList::make('versions')->label(__('Verze PHP'))->required()->columns(4)
+                    ->options(collect($all)->mapWithKeys(fn ($v) => [$v => "PHP {$v}"])->all())
+                    ->rules(['array', 'min:1', fn () => function (string $attribute, mixed $value, \Closure $fail) use ($all) {
+                        if (array_diff((array) $value, $all) !== []) {
+                            $fail(__('Neznámá verze PHP.'));
+                        }
+                    }]),
+                Select::make('preset')->label(__('Sada'))->placeholder(__('vybrat sadu…'))->live()
+                    ->options($presets->map(fn ($p) => $p['label'].' ('.implode(', ', $p['extensions']).')')->all())
+                    ->helperText(__('Přidá rozšíření sady k výběru níže.'))
+                    ->afterStateUpdated(function ($state, $get, $set) use ($presets) {
+                        if ($state !== null && $presets->has($state)) {
+                            $set('extensions', array_values(array_unique([...(array) $get('extensions'), ...$presets[$state]['extensions']])));
+                        }
+                    }),
+                CheckboxList::make('extensions')->label(__('Rozšíření'))->required()->searchable()->columns(4)->live()
+                    ->options(array_combine($available, $available))
+                    ->rules(['array', 'min:1', fn () => function (string $attribute, mixed $value, \Closure $fail) use ($available) {
+                        if (array_diff((array) $value, $available) !== []) {
+                            $fail(__('Rozšíření, které repozitář nemá.'));
+                        }
+                    }]),
+                Radio::make('scope')->label(__('Pro koho'))->default('global')->required()->rules([Options::rule()])
+                    ->options(['global' => __('Pro všechny weby'), 'sites' => __('Jen pro weby, které si je zapnou (Nastavení webu → Rozšíření PHP)')]),
+                Toggle::make('accept_eula')
+                    ->label(__('Přijímám licenční podmínky Microsoft ODBC Driver for SQL Server'))
+                    ->helperText(__('Ovladače sqlsrv a pdo_sqlsrv potřebují ODBC ovladač Microsoftu (msodbcsql18) z jeho repozitáře. Instalací souhlasíte s jeho licencí: https://aka.ms/odbc18eula. SQL Server samotný se neinstaluje, weby se připojují k serveru jinde.'))
+                    ->visible(fn ($get) => array_intersect((array) $get('extensions'), ManagePhp::MSSQL_DRIVERS) !== [])
+                    ->rules([fn ($get) => array_intersect((array) $get('extensions'), ManagePhp::MSSQL_DRIVERS) !== [] ? 'accepted' : 'nullable']),
+            ])
+            ->modalSubmitActionLabel(__('Nainstalovat'))
+            ->action(function (array $data) {
+                try {
+                    app(ManagePhp::class)->extensions(array_values($data['versions']), array_values($data['extensions']), acceptEula: (bool) ($data['accept_eula'] ?? false), sitesOnly: ($data['scope'] ?? 'global') === 'sites');
+                } catch (AgentException $e) {
+                    Toast::error(__('Změna rozšíření selhala'), $e->getMessage());
+                }
+                $this->loadBackgroundJobs();
+            });
+    }
+
+    /** Whether some PHP version has an MSSQL driver (and so the ODBC driver and sqlcmd). */
+    private function hasMssqlDriver(): bool
+    {
+        return collect($this->status['versions'] ?? [])->contains(fn ($v) => array_intersect($v['extensions'] ?? [], ManagePhp::MSSQL_DRIVERS) !== []);
+    }
+
+    public function testMssqlAction(): Action
+    {
+        return Action::make('testMssql')
+            ->label(__('Otestovat MSSQL'))
+            ->icon('outline:circle-stack')
+            ->color('gray')
+            ->visible($this->hasMssqlDriver())
+            ->modalHeading(__('Připojení k Microsoft SQL Serveru'))
+            ->modalDescription(__('Ověří, že se tento server připojí k SQL Serveru a přihlásí se (ODBC ovladač Microsoftu, stejný, jaký používá PHP). Heslo se nikam neukládá.'))
+            ->form([
+                TextInput::make('host')->label(__('Server'))->required()->placeholder('sql.firma.local')->rules(['max:253']),
+                TextInput::make('port')->label(__('Port'))->numeric()->default(1433)->rules(['nullable', 'integer', 'between:1,65535']),
+                TextInput::make('database')->label(__('Databáze'))->placeholder('master')->rules(['nullable', 'max:128']),
+                TextInput::make('user')->label(__('Uživatel'))->required()->rules(['max:128']),
+                TextInput::make('password')->label(__('Heslo'))->password()->required()->rules(['max:128']),
+                Select::make('encrypt')->label(__('Šifrování'))->required()->default('yes')->rules([Options::rule()])
+                    ->options(['yes' => __('Povinné (výchozí)'), 'strict' => __('Striktní (TDS 8)'), 'no' => __('Volitelné')]),
+                Toggle::make('trust_certificate')->label(__('Důvěřovat certifikátu serveru'))
+                    ->helperText(__('Pro server s certifikátem podepsaným sám sebou. V PHP odpovídá TrustServerCertificate=1.')),
+            ])
+            ->modalSubmitActionLabel(__('Otestovat'))
+            ->action(function (array $data) {
+                try {
+                    $result = app(ManagePhp::class)->testMssql($data);
+                } catch (AgentException $e) {
+                    Toast::error(__('Test selhal'), $e->getMessage());
+
+                    return;
+                }
+                $result['ok']
+                    ? Toast::success(__('Připojeno'), $result['version'] ?? '')
+                    : Toast::error(__('Připojení selhalo'), $result['error'] ?? '');
+            });
+    }
+
+    /** An installed extension on for every site, or only for those that choose it. */
+    public function scopeAction(string $version): Action
+    {
+        $v = $this->version($version);
+        $installed = array_values(array_diff($v['extensions'] ?? [], ManageSitePhp::BASE, ManageSitePhp::ADMIN_ONLY));
+
+        return Action::make('scope_'.str_replace('.', '_', $version))
+            ->label(__('Rozsah rozšíření'))
+            ->icon('outline:adjustments-horizontal')
+            ->color('gray')
+            ->size('sm')
+            ->visible($installed !== [])
+            ->modalHeading(__('PHP :version: pro koho je rozšíření', ['version' => $version]))
+            ->modalDescription(__('Pro všechny weby: načte ho každý web této verze. Jen pro vybrané: zapne si ho web sám v Nastavení → Rozšíření PHP; weby, které ho mají zapnuté, ho mají dál.'))
+            ->fillFormUsing(fn () => ['scope' => 'sites'])
+            ->form([
+                Select::make('extension')->label(__('Rozšíření'))->searchable()->required()->rules([Options::rule()])
+                    ->options(collect($installed)->mapWithKeys(fn ($e) => [$e => $e.' · '.(in_array($e, $v['global'] ?? [], true) ? __('pro všechny') : __('jen vybrané weby'))])->all()),
+                Radio::make('scope')->label(__('Pro koho'))->required()->rules([Options::rule()])
+                    ->options(['global' => __('Pro všechny weby'), 'sites' => __('Jen pro weby, které si ho zapnou')]),
+            ])
+            ->modalSubmitActionLabel(__('Uložit'))
+            ->action(function (array $data) use ($version) {
+                try {
+                    app(ManagePhp::class)->scope($version, $data['extension'], $data['scope'] === 'global');
+                } catch (AgentException $e) {
+                    Toast::error(__('Rozsah se nepodařilo změnit'), $e->getMessage());
+                }
+                $this->loadBackgroundJobs();
+            });
     }
 
     public function removeExtensionAction(string $version): Action

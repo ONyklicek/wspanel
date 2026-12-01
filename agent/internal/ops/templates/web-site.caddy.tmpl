@@ -13,7 +13,7 @@
 	# the site's own profiles, the site's own pool.
 	handle_path /_wsp_xhgui/* {
 		root * {{.XhguiDir}}/xhgui/webroot
-		php_fastcgi unix/{{.Socket}} {
+		php_fastcgi unix/{{.WebSocketFPM}} {
 			env XHGUI_SAVE_HANDLER pdo
 			env XHGUI_PDO_DSN sqlite:{{.Home}}/xhgui/xhgui.sqlite3
 			env XHGUI_PATH_PREFIX /_wsp_xhgui
@@ -45,7 +45,7 @@
 	route {
 		respond @hidden 404
 
-		php_fastcgi unix/{{.Socket}} {
+		php_fastcgi unix/{{.WebSocketFPM}} {
 			resolve_root_symlink
 			# PHP-FPM being restarted (a PHP update, a new version of the pool's
 			# settings) is waited for: its socket is back within a second or two,

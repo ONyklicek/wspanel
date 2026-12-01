@@ -4,6 +4,7 @@ namespace App\Actions\Clients;
 
 use App\Actions\Mail\ManageMailHosting;
 use App\Actions\Sites\ControlSite;
+use App\Actions\Sites\ManageSitePhp;
 use App\Enums\UserRole;
 use App\Models\Client;
 use App\Models\DnsZone;
@@ -96,6 +97,7 @@ class ManageClients
         $client->update(['disk_enforced' => (bool) ($quota['enforced'] ?? false)]);
         foreach ($client->sites()->where('status', 'active')->get() as $site) {
             $this->agent->call('site.limits', ['domain' => $site->domain, 'fpm_children' => (int) ($client->limit('fpm_children') ?? 0)]);
+            app(ManageSitePhp::class)->reapplyLimits($site);
         }
     }
 
@@ -234,6 +236,8 @@ class ManageClients
             $site->databases()->withoutGlobalScope('client')->update(['client_id' => $client?->id]);
             DnsZone::acrossClients()->where('site_id', $site->id)->update(['client_id' => $client?->id]);
         });
+        // An isolated site's PHP-FPM takes the new owner's package limits.
+        app(ManageSitePhp::class)->reapplyLimits($site->fresh());
     }
 
     /**

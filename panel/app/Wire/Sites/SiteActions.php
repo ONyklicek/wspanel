@@ -16,6 +16,7 @@ use App\Actions\Sites\ManageEdge;
 use App\Actions\Sites\ManagePhpSettings;
 use App\Actions\Sites\ManageSiteMirror;
 use App\Actions\Sites\ManageSiteMounts;
+use App\Actions\Sites\ManageSitePhp;
 use App\Actions\Sites\ManageSsh;
 use App\Actions\Sites\ManageStaging;
 use App\Actions\Sites\ManageTls;
@@ -877,6 +878,58 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
             }));
     }
 
+    /** The PHP extensions a classic site turns on for itself (off for the version's other sites). */
+    public static function phpExtensions(): Action
+    {
+        return Action::make('phpExtensions')->busyWhile('site.php_extensions')
+            ->label(__('Rozšíření PHP'))
+            ->icon('outline:puzzle-piece')
+            ->visible(fn (Site $record) => $record->isOperational() && $record->mode === SiteMode::Classic)
+            ->modalHeading(fn (Site $record) => __('Rozšíření PHP :domain', ['domain' => $record->domain]))
+            ->modalDescription(fn (Site $record) => __('Rozšíření zapnutá jen pro tento web, v jeho PHP-FPM i v PHP na příkazové řádce (deploy, SSH, workery, naplánované úlohy). Ostatní weby na PHP :version je nemají. Co server ještě nemá, panel nainstaluje. Základní sadu (intl, mbstring, xml, curl, zip, gd, ovladače databází, redis, apcu…) mají všechny weby vždy.', ['version' => $record->php_version]))
+            ->modalWidth('3xl')
+            ->fillFormUsing(fn (Site $record) => ['extensions' => $record->php_extensions ?? [], 'accept_eula' => false])
+            ->form(fn (Site $record) => [
+                CheckboxList::make('extensions')->label(__('Rozšíření'))->searchable()->columns(4)->live()
+                    ->options(collect(app(ManageSitePhp::class)->offered($record))->mapWithKeys(fn ($installed, $ext) => [$ext => $installed ? $ext : $ext.' ('.__('doinstaluje se').')'])->all())
+                    ->rules(['array', fn () => function (string $attribute, mixed $value, Closure $fail) use ($record) {
+                        if (array_diff((array) $value, array_keys(app(ManageSitePhp::class)->offered($record))) !== []) {
+                            $fail(__('Rozšíření, které web zapnout nemůže.'));
+                        }
+                    }]),
+                Toggle::make('accept_eula')
+                    ->label(__('Přijímám licenční podmínky Microsoft ODBC Driver for SQL Server'))
+                    ->helperText(__('Ovladače sqlsrv a pdo_sqlsrv potřebují ODBC ovladač Microsoftu z jeho repozitáře (https://aka.ms/odbc18eula).'))
+                    ->visible(fn ($get) => array_intersect((array) $get('extensions'), ['sqlsrv', 'pdo-sqlsrv']) !== [] && ! (app(ManageSitePhp::class)->offered($record)['sqlsrv'] ?? false))
+                    ->rules([fn ($get) => array_intersect((array) $get('extensions'), ['sqlsrv', 'pdo-sqlsrv']) !== [] && ! (app(ManageSitePhp::class)->offered($record)['sqlsrv'] ?? false) ? 'accepted' : 'nullable']),
+            ])
+            ->modalSubmitActionLabel(__('Uložit'))
+            ->action(fn (Site $record, array $data) => self::attempt(__('Rozšíření se nepodařilo nastavit'), function () use ($record, $data) {
+                app(ManageSitePhp::class)->extensions($record, array_values($data['extensions'] ?? []), (bool) ($data['accept_eula'] ?? false));
+            }));
+    }
+
+    /** A classic site in a PHP-FPM of its own, with its package's memory and CPU. */
+    public static function isolation(): Action
+    {
+        return Action::make('isolation')
+            ->label(__('Izolace PHP'))
+            ->icon('outline:shield-check')
+            ->visible(fn (Site $record) => $record->isOperational() && $record->mode === SiteMode::Classic)
+            ->modalHeading(fn (Site $record) => __('Izolovaný PHP-FPM pro :domain', ['domain' => $record->domain]))
+            ->modalDescription(__('Web poběží ve vlastním PHP-FPM: vlastní procesy a vlastní OPcache, nic sdíleného s ostatními weby na stejné verzi PHP. Limity paměti a procesoru dává balíček klienta. Stojí to trochu víc paměti (vlastní hlavní proces a OPcache).'))
+            ->fillFormUsing(fn (Site $record) => ['isolated' => (bool) $record->php_isolated])
+            ->form(fn (Site $record) => [
+                Toggle::make('isolated')->label(__('Vlastní PHP-FPM'))
+                    ->helperText(fn () => ManageSitePhp::describeLimits($record)),
+            ])
+            ->modalSubmitActionLabel(__('Uložit'))
+            ->action(fn (Site $record, array $data) => self::attempt(__('Izolaci se nepodařilo nastavit'), function () use ($record, $data) {
+                app(ManageSitePhp::class)->isolate($record, (bool) $data['isolated']);
+                Toast::success($data['isolated'] ? __(':domain běží ve vlastním PHP-FPM', ['domain' => $record->domain]) : __(':domain běží ve sdíleném PHP-FPM', ['domain' => $record->domain]));
+            }));
+    }
+
     /** XHProf profiling into the site's own XHGui (classic sites). */
     public static function xhprof(): Action
     {
@@ -986,7 +1039,7 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
         return [
             self::edge(), self::tls(), self::ssh(), self::credentials(),
             self::setVersion(), self::switchMode(), self::pythonApp(), self::phpSettings(), self::webRules(),
-            self::valkey(), self::xhprof(), self::mountAdd(), self::mountRemove(), self::mountRemount(), self::staging(), self::import(),
+            self::valkey(), self::xhprof(), self::phpExtensions(), self::isolation(), self::mountAdd(), self::mountRemove(), self::mountRemount(), self::staging(), self::import(),
             self::assignClient(), self::mirror(), self::disable(), self::enable(), self::delete(),
         ];
     }

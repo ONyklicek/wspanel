@@ -68,6 +68,7 @@ type phpVersionInfo struct {
 	Default    bool     `json:"default"`
 	Extensions []string `json:"extensions"` // installed extension packages (without the php<v>- prefix)
 	Available  []string `json:"available"`  // installable from the repository
+	Global     []string `json:"global"`     // installed and on for every site (the rest: only for sites that choose them)
 }
 
 // phpPackages: installed and available php<v>-* packages, by extension name.
@@ -103,7 +104,7 @@ func phpStatus(ctx context.Context, env *Env, raw json.RawMessage) (any, error) 
 		_, err := os.Stat(config.ForVersion(env.Cfg.FPMBinary, v))
 		installed, available := phpPackages(ctx, env, v)
 		versions = append(versions, phpVersionInfo{Version: v, Installed: err == nil || env.Cfg.DryRun, Default: v == env.Cfg.DefaultPHPVer,
-			Extensions: nonNil(installed), Available: nonNil(available)})
+			Extensions: nonNil(installed), Available: nonNil(available), Global: globalExtensions(ctx, env, v, installed)})
 	}
 	// What can be added: the versions the agent knows and newer ones sury
 	// publishes since ("new": set up the same way, not yet tested with the panel).
@@ -338,11 +339,11 @@ func persistConfigKey(env *Env, key string, value any) error {
 }
 
 // aptRemovals lists the packages a simulated removal would take besides pkg.
-func aptRemovals(simulated, pkg string) []string {
+func aptRemovals(simulated string, pkgs ...string) []string {
 	var out []string
 	for _, line := range strings.Split(simulated, "\n") {
 		f := strings.Fields(line)
-		if len(f) >= 2 && f[0] == "Remv" && f[1] != pkg {
+		if len(f) >= 2 && f[0] == "Remv" && !slices.Contains(pkgs, f[1]) {
 			out = append(out, f[1])
 		}
 	}

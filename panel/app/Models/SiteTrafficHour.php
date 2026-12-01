@@ -11,10 +11,10 @@ class SiteTrafficHour extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['site_id', 'hour', 'requests', 'bytes', 's2xx', 's3xx', 's4xx', 's5xx', 'bots', 'total_ms', 'top'];
+    protected $fillable = ['site_id', 'hour', 'requests', 'bytes', 's2xx', 's3xx', 's4xx', 's5xx', 'bots', 'total_ms', 'pages', 'pages_ms', 'latency', 'top'];
 
     protected function casts(): array
     {
-        return ['hour' => 'datetime', 'top' => 'array'];
+        return ['hour' => 'datetime', 'top' => 'array', 'latency' => 'array'];
     }
 }

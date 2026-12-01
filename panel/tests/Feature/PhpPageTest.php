@@ -52,22 +52,61 @@ class PhpPageTest extends TestCase
 
     public function test_an_extension_is_installed(): void
     {
-        $this->agent->shouldReceive('call')->once()->with('php.extension', ['version' => '8.4', 'extension' => 'imagick', 'action' => 'install'])->andReturn(['job_id' => 'j1']);
+        $this->agent->shouldReceive('call')->once()->with('php.extensions', ['versions' => ['8.4'], 'install' => ['imagick'], 'remove' => [], 'accept_eula' => false])->andReturn(['job_id' => 'j1']);
 
         // In the background: the page says so, then how it ended.
-        $this->pageAction(Livewire::test(PhpPage::class), 'addExtension_8_4', ['extension' => 'imagick'])
+        $this->pageAction(Livewire::test(PhpPage::class), 'addExtension_8_4', ['versions' => ['8.4'], 'extensions' => ['imagick']])
             ->assertHasNoErrors()
             ->assertNotified('Spuštěno na pozadí')
             ->assertSee('PHP 8.4: instalace imagick')
             ->call('pollBackgroundJobs')
-            ->assertNotified('PHP 8.4: imagick nainstalováno');
+            ->assertNotified('PHP 8.4: rozšíření nainstalována');
+    }
+
+    public function test_extensions_are_installed_for_several_versions_at_once(): void
+    {
+        $this->agent->shouldReceive('call')->once()->with('php.extensions', ['versions' => ['8.3', '8.4'], 'install' => ['redis', 'imagick'], 'remove' => [], 'accept_eula' => false])->andReturn(['job_id' => 'j1']);
+
+        $this->pageAction(Livewire::test(PhpPage::class), 'addExtensions', ['versions' => ['8.3', '8.4'], 'extensions' => ['redis', 'imagick']])
+            ->assertHasNoErrors()
+            ->assertNotified('Spuštěno na pozadí');
+    }
+
+    public function test_the_mssql_drivers_need_microsofts_licence(): void
+    {
+        $this->agent->shouldReceive('call')->with('php.status')->andReturn([
+            'versions' => [['version' => '8.4', 'installed' => true, 'default' => true, 'extensions' => [], 'available' => ['sqlsrv', 'pdo-sqlsrv']]],
+            'installable' => [], 'frankenphp' => [],
+        ]);
+        $this->agent->shouldReceive('call')->once()->with('php.extensions', ['versions' => ['8.4'], 'install' => ['sqlsrv', 'pdo-sqlsrv'], 'remove' => [], 'accept_eula' => true])->andReturn(['job_id' => 'j1']);
+
+        $this->pageAction(Livewire::test(PhpPage::class), 'addExtensions', ['versions' => ['8.4'], 'extensions' => ['sqlsrv', 'pdo-sqlsrv']])
+            ->assertHasErrors();
+        $this->pageAction(Livewire::test(PhpPage::class), 'addExtensions', ['versions' => ['8.4'], 'extensions' => ['sqlsrv', 'pdo-sqlsrv'], 'accept_eula' => true])
+            ->assertHasNoErrors();
+    }
+
+    public function test_a_connection_to_mssql_is_tested(): void
+    {
+        $this->agent->shouldReceive('call')->with('php.status')->andReturn([
+            'versions' => [['version' => '8.4', 'installed' => true, 'default' => true, 'extensions' => ['sqlsrv'], 'available' => ['sqlsrv']]],
+            'installable' => [], 'frankenphp' => [],
+        ]);
+        $this->agent->shouldReceive('call')->once()->with('mssql.test', Mockery::on(fn ($p) => $p['host'] === 'sql.firma.local' && $p['port'] === 1433 && $p['password'] === 'tajne' && $p['encrypt'] === 'yes'))
+            ->andReturn(['ok' => true, 'version' => 'Microsoft SQL Server 2022 (RTM) - 16.0.1000.6']);
+
+        $this->pageAction(Livewire::test(PhpPage::class), 'testMssql', ['host' => 'sql.firma.local', 'user' => 'app', 'password' => 'tajne', 'encrypt' => 'yes'])
+            ->assertHasNoErrors()
+            ->assertNotified('Připojeno');
     }
 
     public function test_only_offered_extensions_can_be_chosen(): void
     {
+        $this->agent->shouldNotReceive('call')->with('php.extensions', Mockery::any());
         $this->agent->shouldNotReceive('call')->with('php.extension', Mockery::any());
 
-        $this->pageAction(Livewire::test(PhpPage::class), 'addExtension_8_4', ['extension' => 'redis'])->assertHasErrors(); // already installed
+        $this->pageAction(Livewire::test(PhpPage::class), 'addExtension_8_4', ['versions' => ['8.4'], 'extensions' => ['mongodb']])->assertHasErrors(); // not in the repository
+        $this->pageAction(Livewire::test(PhpPage::class), 'addExtensions', ['versions' => ['7.4'], 'extensions' => ['redis']])->assertHasErrors();
         $this->pageAction(Livewire::test(PhpPage::class), 'removeExtension_8_3', ['extension' => 'fpm'])->assertHasErrors();
     }
 

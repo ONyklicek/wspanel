@@ -48,7 +48,7 @@ type Op struct {
 // asyncOps are long-running (dumps, restores): they answer with a job id and
 // the panel polls job.status.
 var asyncOps = map[string]bool{"db.backup": true, "db.restore": true, "db.instance_create": true, "db.instance_update": true, "engine.install": true, "deploy.run": true, "server.backup": true,
-	"php.extension": true, "php.install": true, "php.remove": true, "node.install": true, "node.remove": true, "python.install": true, "python.upgrade": true, "site.backup": true, "site.restore": true,
+	"php.extension": true, "php.extensions": true, "site.php_extensions": true, "php.extension_scope": true, "php.install": true, "php.remove": true, "node.install": true, "node.remove": true, "python.install": true, "python.upgrade": true, "site.backup": true, "site.restore": true,
 	"offsite.upload": true, "offsite.fetch": true, "site.set_group": true, "mail.install": true, "mail.uninstall": true, "xhprof.install": true, "xhprof.uninstall": true, "dns.install": true, "dns.uninstall": true, "python.remove": true, "sys.upgrade": true, "pkg.install": true, "pkg.remove": true, "game.create": true, "game.update": true, "game.backup": true, "game.restore": true, "game.plugin_install": true, "game.mod_install": true, "game.modpack_install": true, "site.app_install": true, "site.pack": true, "site.copy_shared": true, "db.copy": true, "site.import": true, "mail.filters.set": true, "fw.geoblock": true, "site.mount": true, "redis.install": true, "redis.uninstall": true, "kv.install": true, "kv.uninstall": true, "mirror.promote": true, "mirror.switchover": true,
 	"kv.analyze": true, "kv.bulk": true, "kv.export": true, "kv.import": true, "kv.migrate": true}
 
@@ -120,6 +120,12 @@ func Registry() map[string]Op {
 		{"offsite.fetch", false, offsiteFetch},
 		{"php.status", false, phpStatus},
 		{"php.extension", true, phpExtension},
+		{"php.extensions", true, phpExtensions},
+		{"site.php_extensions", true, sitePHPExtensions},
+		{"site.isolation", true, siteIsolation},
+		{"php.extension_scope", true, phpExtensionScope},
+		{"php.site_extensions", false, phpSiteExtensions},
+		{"mssql.test", false, mssqlTest},
 		{"php.install", true, phpInstall},
 		{"php.remove", true, phpRemove},
 		{"node.install", true, nodeInstall},
@@ -192,6 +198,15 @@ func Registry() map[string]Op {
 		{"mail.webmail.login", false, mailWebmailLogin},
 		{"mail.queue", true, mailQueue},
 		{"site.xhprof", true, siteXhprof},
+		{"site.debug", false, siteDebug},
+		{"site.errors", false, siteErrors},
+		{"site.traffic_window", false, siteTrafficWindow},
+		{"site.profiles", false, siteProfiles},
+		{"site.traces", false, siteTraces},
+		{"site.debug_set", true, siteDebugSet},
+		{"db.slowlog", false, dbSlowlogStatus},
+		{"db.slowlog_set", true, dbSlowlogSet},
+		{"db.slow_queries", false, dbSlowQueries},
 		{"xhprof.install", true, xhprofInstall},
 		{"xhprof.uninstall", true, xhprofUninstall},
 		{"xhprof.status", false, xhprofStatus},

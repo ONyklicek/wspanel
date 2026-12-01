@@ -120,6 +120,9 @@ func teardownBackend(ctx context.Context, env *Env, l siteLayout, mode, next str
 }
 
 func writePool(ctx context.Context, env *Env, l siteLayout, rb *undo) error {
+	if err := ensureFPMDirs(env); err != nil {
+		return err
+	}
 	pool, err := render("fpm-pool.conf.tmpl", l)
 	if err != nil {
 		return err
@@ -138,8 +141,10 @@ func writePool(ctx context.Context, env *Env, l siteLayout, rb *undo) error {
 	if err := validateFPM(ctx, env, l.PHPVersion); err != nil {
 		return err
 	}
-	_, err = env.Exec.Run(ctx, "systemctl", "reload", unit)
-	return err
+	if _, err = env.Exec.Run(ctx, "systemctl", "reload", unit); err != nil {
+		return err
+	}
+	return syncOwnPool(ctx, env, l)
 }
 
 func removePool(ctx context.Context, env *Env, pool, version string) error {
@@ -345,6 +350,10 @@ func siteSetVersion(ctx context.Context, env *Env, raw json.RawMessage) (_ any, 
 		if p.Version == st.PHPVersion {
 			return nil, protocol.Invalid("version: site already runs PHP " + p.Version)
 		}
+		// The site's own extensions go with it; composer's needs only when the site has that automatic.
+		if err = versionExtensions(ctx, env, oldL, &st, p.Version, st.Deploy == nil || !st.Deploy.ManualExtensions); err != nil {
+			return nil, err
+		}
 		st.PHPVersion = p.Version
 		l, lerr := layout(env.Cfg, st)
 		if lerr != nil {
@@ -361,6 +370,11 @@ func siteSetVersion(ctx context.Context, env *Env, raw json.RawMessage) (_ any, 
 			return nil, err
 		}
 		rollback = nil
+		if l.OwnFPM { // its own PHP-FPM follows it to the new version
+			if err = applyOwnFPM(ctx, env, l); err != nil {
+				return nil, fmt.Errorf("switched to PHP %s, but its own PHP-FPM failed: %w", p.Version, err)
+			}
+		}
 		if err = removePool(ctx, env, oldL.PoolFile, oldL.PHPVersion); err != nil {
 			return nil, fmt.Errorf("switched to PHP %s, but removing the old pool failed: %w", p.Version, err)
 		}

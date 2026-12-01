@@ -61,6 +61,14 @@ type Config struct {
 	// Worker mode (one FrankenPHP instance per site) and Node SSR.
 	SiteConfigDir string `json:"site_config_dir"` // per-site FrankenPHP Caddyfiles
 	SiteRunDir    string `json:"site_run_dir"`    // per-site socket dirs (group = proxy group)
+	// Diagnostics of PHP-FPM pools, root only: the pools' status sockets
+	// (tmpfiles recreates the dir at boot), their slow-request logs, and the
+	// script the idle pool runs to report OPcache.
+	FPMStatusDir   string `json:"fpm_status_dir"`
+	FPMSlowLogDir  string `json:"fpm_slowlog_dir"`
+	OpcacheScript  string `json:"opcache_script"`
+	XdebugDir      string `json:"xdebug_dir"`      // a debugging site's own PHP-FPM instance (config, ini)
+	ProfilePrepend string `json:"profile_prepend"` // the prepend of continuous profiling and tracing
 	// Per-site Valkey: runtime dir parent (systemd RuntimeDirectory) and binary.
 	ValkeyRunDir    string `json:"valkey_run_dir"`
 	ValkeyServerBin string `json:"valkey_server_bin"`
@@ -243,6 +251,11 @@ func Defaults() Config {
 
 		SiteConfigDir:   "/etc/panel-sites",
 		SiteRunDir:      "/run/wspanel-sites",
+		FPMStatusDir:    "/run/wspanel-fpm",
+		FPMSlowLogDir:   "/var/log/wspanel-fpm-slow",
+		OpcacheScript:   "/usr/lib/wspanel/files/opcache-status.php",
+		ProfilePrepend:  "/usr/lib/wspanel/files/observe.php",
+		XdebugDir:       "/etc/wspanel/xdebug",
 		ValkeyRunDir:    "/run/wspanel-valkey",
 		ValkeyServerBin: "/usr/bin/valkey-server",
 		ValkeyCLIBin:    "/usr/bin/valkey-cli",

@@ -43,13 +43,32 @@ type siteLayout struct {
 	Home              string
 
 	// classic
-	Socket           string // FPM socket
-	PoolFile         string
-	WebFile          string // web tier site block
-	XhguiDir         string
-	AccessLog        string // the edge's JSON access log of the site
-	Xhprof           bool
-	XhprofRatio      int
+	Socket       string // FPM socket
+	WebSocketFPM string // the FPM socket the web tier sends to: the site's own instance while it debugs
+	PoolFile     string
+	WebFile      string // web tier site block
+	XhguiDir     string
+	AccessLog    string // the edge's JSON access log of the site
+	Xhprof       bool
+	XhprofRatio  int
+	// Diagnostics: the pool's status socket (always), its slow-request log
+	// (SlowAfter > 0) and Xdebug step debugging over the site's own socket.
+	StatusSocket     string
+	SlowLog          string
+	SlowAfter        int
+	Xdebug           bool
+	XdebugSocket     string
+	XdebugTrigger    string
+	PHPExtModules    []string // the site's own extensions (.so), loaded by its pool and its CLI
+	OwnFPM           bool     // the site runs in its own PHP-FPM (isolated, or while it debugs)
+	OwnMemoryMB      int
+	OwnCPUPercent    int
+	ProfilePeriod    int // continuous profiling (Excimer), ms between samples; 0 = off
+	ProfilePrepend   string
+	ProfileSpool     string
+	TraceRatio       int // tracing (opentelemetry hooks): percent of requests, and every one slower than TraceSlow ms
+	TraceSlow        int
+	TraceSpool       string
 	WebUser          string
 	StaticUser       string
 	StaticSocket     string
@@ -124,6 +143,12 @@ func layout(cfg config.Config, st siteState) (siteLayout, error) {
 		Disabled:          st.Disabled,
 		Xhprof:            st.Xhprof != nil && st.Mode == "classic",
 		XhprofRatio:       xhprofRatio(st),
+		StatusSocket:      filepath.Join(cfg.FPMStatusDir, user+".sock"),
+		SlowLog:           filepath.Join(cfg.FPMSlowLogDir, user+".log"),
+		XdebugSocket:      filepath.Join(cfg.SitesRoot, st.Domain, "tmp", "xdebug.sock"),
+		ProfilePrepend:    cfg.ProfilePrepend,
+		ProfileSpool:      filepath.Join(cfg.SitesRoot, st.Domain, "tmp", "wsp-profile.jsonl"),
+		TraceSpool:        filepath.Join(cfg.SitesRoot, st.Domain, "tmp", "wsp-trace.jsonl"),
 		FPMChildren:       defaultFPMChildren,
 		User:              user,
 		Home:              filepath.Join(cfg.SitesRoot, st.Domain),
@@ -150,6 +175,15 @@ func layout(cfg config.Config, st siteState) (siteLayout, error) {
 		EdgeFile: filepath.Join(cfg.ProxySitesDir, st.Domain+".caddy"),
 	}
 	l.Maintenance = st.Maintenance
+	if d := st.Debug; d != nil && st.Mode == "classic" {
+		l.SlowAfter = d.SlowAfter
+		l.Xdebug = d.XdebugUntil > time.Now().Unix() && d.XdebugTrigger != ""
+		l.OwnFPM = l.Xdebug
+		l.XdebugTrigger = d.XdebugTrigger
+		if !l.Xhprof { // one prepend per pool
+			l.ProfilePeriod, l.TraceRatio, l.TraceSlow = d.ProfilePeriod, d.TraceRatio, d.TraceSlow
+		}
+	}
 	l.HookID = st.HookID
 	if st.Directives != "" {
 		l.Directives = "\t\t" + strings.ReplaceAll(st.Directives, "\n", "\n\t\t")
@@ -176,6 +210,14 @@ func layout(cfg config.Config, st siteState) (siteLayout, error) {
 	if st.Mode == "classic" && st.PHPVersion != "" {
 		l.Socket = filepath.Join(cfg.FPMSocketDir, "php"+st.PHPVersion+"-"+user+".sock")
 		l.PoolFile = filepath.Join(config.ForVersion(cfg.FPMPoolDir, st.PHPVersion), user+".conf")
+		if iso := st.Isolation; iso != nil {
+			l.OwnFPM, l.OwnMemoryMB, l.OwnCPUPercent = true, iso.MemoryMB, iso.CPUPercent
+		}
+		l.WebSocketFPM = l.Socket
+		l.PHPExtModules = st.PHPExtModules
+		if l.OwnFPM {
+			l.WebSocketFPM = ownSocket(cfg, st.PHPVersion, user)
+		}
 	}
 	switch st.Mode {
 	case "classic":
@@ -713,6 +755,7 @@ func siteDelete(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 		return nil, err
 	}
 	removeNodeSlots(ctx, env, l)
+	_ = stopOwnFPM(ctx, env, l.User) // a site deleted while isolated or debugging
 	// Network disks off before anything moves the home (into the trash).
 	if err := removeSiteMounts(ctx, env, l); err != nil {
 		return nil, err

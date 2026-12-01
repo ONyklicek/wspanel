@@ -428,6 +428,27 @@ func prepareStandby(ctx context.Context, env *Env, peer *helloInfo) {
 			try("PHP "+v, func() error { _, err := phpInstall(ctx, env, mustJSON(map[string]any{"version": v})); return err })
 		}
 	}
+	// The extensions the primary's PHP versions have (the MSSQL drivers too:
+	// their licence was accepted on the primary for this setup).
+	want := map[string][]string{}
+	mssql := false
+	for v, exts := range peer.PHPExtensions {
+		if !slices.Contains(env.Cfg.PHPVersions, v) {
+			continue
+		}
+		installed, available := phpPackages(ctx, env, v)
+		for _, e := range exts {
+			if !slices.Contains(installed, e) && slices.Contains(available, e) {
+				want[v] = append(want[v], e)
+				mssql = mssql || slices.Contains(phpExtNeedsODBC, e)
+			}
+		}
+	}
+	for v, exts := range want {
+		try("PHP "+v+": "+strings.Join(exts, ", "), func() error {
+			return installPHPPackages(ctx, env, map[string][]string{v: exts}, mssql)
+		})
+	}
 	have := pythonMinors(env.Cfg)
 	for _, v := range peer.Python {
 		if !slices.Contains(have, v) {

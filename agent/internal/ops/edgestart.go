@@ -147,6 +147,9 @@ func renderWebBlocks(ctx context.Context, env *Env) (int, error) {
 
 // renderPools does the same for the PHP-FPM pools, one reload per version.
 func renderPools(ctx context.Context, env *Env) (int, error) {
+	if err := ensureFPMDirs(env); err != nil { // the status sockets' and slow logs' dirs come first
+		return 0, err
+	}
 	byVersion := map[string][]renderedFile{}
 	for _, l := range existingSites(env, func(l siteLayout) string { return l.PoolFile }) {
 		if l.Mode != "classic" || l.PHPVersion == "" {
@@ -174,6 +177,14 @@ func renderPools(ctx context.Context, env *Env) (int, error) {
 			continue
 		}
 		total += n
+	}
+	// The sites' own PHP-FPM instances get the same pools.
+	for _, l := range existingSites(env, func(l siteLayout) string { return l.PoolFile }) {
+		if l.OwnFPM {
+			if err := syncOwnPool(ctx, env, l); err != nil {
+				errs = append(errs, err)
+			}
+		}
 	}
 	return total, errors.Join(errs...)
 }

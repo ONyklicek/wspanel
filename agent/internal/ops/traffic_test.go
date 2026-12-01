@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"bufio"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -64,5 +65,31 @@ func TestTrafficSumsTheNewLinesByHour(t *testing.T) {
 	edge := read2(t, filepath.Join(env.Cfg.ProxySitesDir, "t.example.com.caddy"))
 	if !strings.Contains(edge, "output file "+log) || !strings.Contains(edge, "format json") {
 		t.Errorf("the edge writes the site's JSON log:\n%s", edge)
+	}
+}
+
+func TestTrafficMeasuresHowLongPagesTake(t *testing.T) {
+	line := func(uri string, status int, seconds float64) string {
+		return fmt.Sprintf(`{"ts":1794099600.5,"request":{"client_ip":"1.2.3.4","uri":%q,"headers":{"User-Agent":["Mozilla/5.0"]}},"duration":%g,"size":1,"status":%d}`+"\n", uri, seconds, status)
+	}
+	body := line("/", 200, 0.04) + line("/", 200, 0.06) + line("/report?y=2026", 200, 2.5) +
+		line("/build/app.css", 200, 0.001) + line("/img/logo.PNG", 200, 0.001) + // static: not a page
+		line("/", 304, 0.001) + line("/app/ws", 101, 600) // revalidated / a WebSocket held open
+	b, _, _ := aggregateAccessLog(bufio.NewReader(strings.NewReader(body)), "t.example.com")
+	if len(b) != 1 {
+		t.Fatalf("buckets: %+v", b)
+	}
+	h := b[0]
+	if h.Requests != 7 || h.Pages != 3 || h.PagesMs != 2600 {
+		t.Fatalf("pages: %d requests, %d pages, %d ms", h.Requests, h.Pages, h.PagesMs)
+	}
+	if len(h.Latency) != len(latencyEdges)+1 || h.Latency[latencyBucket(40)] != 1 || h.Latency[latencyBucket(60)] != 1 || h.Latency[latencyBucket(2500)] != 1 {
+		t.Fatalf("histogram: %v", h.Latency)
+	}
+	if h.Slow["/report"] != [2]int64{1, 2500} || h.Slow["/"] != [2]int64{2, 100} || len(h.Slow) != 2 {
+		t.Fatalf("slow pages: %v", h.Slow)
+	}
+	if latencyBucket(10) != 0 || latencyBucket(11) != 1 || latencyBucket(99999) != len(latencyEdges) {
+		t.Fatal("bucket edges")
 	}
 }

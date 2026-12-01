@@ -48,6 +48,9 @@ type deployConfig struct {
 	// Maintenance: visitors see a maintenance page while migrations run and
 	// until the new release answers (for migrations the old code cannot run on).
 	Maintenance bool `json:"maintenance,omitempty"`
+	// ManualExtensions: the PHP extensions composer requires are not
+	// installed by the deploy (it only names the missing ones).
+	ManualExtensions bool `json:"manual_extensions,omitempty"`
 }
 
 var deployCommandRe = regexp.MustCompile(`^[a-z][a-z0-9:_-]{0,63}( [A-Za-z0-9=:_.,/@-]{1,100}){0,8}$`)
@@ -650,6 +653,11 @@ func (d *deployment) build(ctx context.Context) error {
 	php := d.php()
 	if d.artifact != "" {
 		d.logf("\n==> Build\nskipped: the artifact was built in CI (vendor/ and assets included)\n")
+	}
+	if (l.Mode == "classic" || l.Mode == "worker") && d.exists("composer.json") {
+		if err := d.ensureExtensions(ctx); err != nil {
+			return err
+		}
 	}
 	if d.artifact == "" && (l.Mode == "classic" || l.Mode == "worker") && d.exists("composer.json") {
 		// Symfony's composer scripts (cache:clear) boot the kernel: in prod, per the Symfony deployment docs.

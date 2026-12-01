@@ -139,6 +139,18 @@ Automatic rollback (the option **When a new release does not answer, go back
 to the previous one**) works the same way: when a new release answers with a
 5xx error after the switch, `current` goes back to the previous version.
 
+## Deploy watch
+
+30 minutes after each successful deploy, the panel compares the site with the two hours before it:
+
+- **5xx errors:** what share of requests ended in a server error,
+- **page speed:** p95 of the response time, without static files,
+- **new errors:** errors first seen in the new release (the [Performance and errors → Errors](/en/sites/tools#application-errors) tab).
+
+The result sits next to the deploy in the history as **fine after the deploy**, **worse after the deploy** or **made the site worse**. The reasons show on hover and in the deploy's detail. On the Traffic charts each deploy is a vertical line, red when it made the site worse. The panel announces a change for the worse in [notifications](/en/server/notifications).
+
+The **When a deploy makes the site much worse, go back to the previous release** option (Deploy → Settings) takes the site back to the previous release by itself when it is much worse. Much worse means clearly more 5xx errors, or a new error that happened at least ten times. Slower pages alone do not trigger a rollback. With little traffic (under 20 requests) nothing is decided.
+
 ## Custom post-deploy commands
 
 In **Deploy settings** you can enter console commands of your application, one

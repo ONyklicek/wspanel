@@ -8,6 +8,14 @@ PasswordAuthentication __PASSWORD__
 KbdInteractiveAuthentication no
 PermitRootLogin __ROOT_LOGIN__
 
+# A site debugging with Xdebug (Diagnostics, for a limited time): the IDE is
+# reached through a unix socket the user opens in its own tree (ssh -R
+# <site>/tmp/xdebug.sock:localhost:9003). Only remote unix sockets; first, so
+# these values win over the block below.
+Match Group wspanel-xdebug
+	AllowStreamLocalForwarding remote
+	StreamLocalBindUnlink yes
+
 Match Group wspanel-ssh,wspanel-sftp
 	AuthorizedKeysFile /etc/ssh/authorized_keys/%u
 	PasswordAuthentication yes

@@ -134,9 +134,83 @@ Záložka **Návštěvnost** ukazuje za 24 hodin, 7 nebo 30 dní:
 - nejčastější stránky (bez parametrů v adrese), odkud lidé přišli (cizí weby) a nejaktivnější IP adresy,
 - dostupnost v procentech: server kontroluje web každou minutu.
 
+### Rychlost stránek
+
+Sekce **Rychlost stránek** měří, jak dlouho server odpovídá na stránky aplikace. Statické soubory (CSS, JS, obrázky, fonty), odpovědi 304 a WebSockety se nepočítají, protože by výsledek zkreslily.
+
+- **Medián (p50), p95 a p99:** polovina, 95 % a 99 % stránek odpověděla do této doby. Barva ukazuje, jak na tom web je: zelená do 300 ms, oranžová do 1 s, červená nad 1 s. Na p95 záleží víc než na průměru, protože ukazuje, co zažívá ta pomalejší část návštěvníků.
+- **Rozložení:** jaký podíl stránek odpověděl do 100 ms, 300 ms, 1 s, 3 s a pomaleji.
+- **p95 v čase:** každý sloupec je hodina, nebo den u delšího období. Plná barva ukazuje průměr, světlá část p95. Hodina se špičkou prozradí, kdy web zpomaluje, třeba při noční úloze nebo náporu návštěv.
+- **Nejpomalejší stránky:** seřazené podle celkového času, který na nich server strávil, tedy počtu požadavků × průměrné doby. Nahoře je to, co web brzdí nejvíc. Tam se vyplatí začít s optimalizací, třeba [profilováním](#profilovani-xhprof-a-xhgui).
+
+Měří se doba odpovědi serveru. Jak dlouho stránka potom vykresluje obrázky a skripty v prohlížeči návštěvníka, panel neměří.
+
 Statistiky se počítají z access logu webu každých 5 minut. Návštěvnost se drží 90 dní, kontroly dostupnosti 30 dní. Panel z logu neukládá nic dalšího.
 
 Upozornění na nedostupný web nastavíte v [Notifikacích](/server/notifications).
+
+## Chyby aplikace {#chyby-aplikace}
+
+Záložka **Výkon a chyby → Chyby** sbírá chyby aplikace z logů, které web už píše, takže aplikace nemusí nic instalovat:
+
+- **log chyb PHP** (`logs/php-error.log`): fatální chyby, nezachycené výjimky a varování. Upozornění a deprecated hlášky se vynechávají.
+- **Laravel** (`storage/logs`) a **Symfony** (`var/log`): záznamy úrovně ERROR a vyšší, i s výjimkou a zásobníkem volání.
+
+Stejná chyba je v seznamu jednou, ať nastala kolikrát chce. Panel ji pozná podle typu výjimky a místa ve vašem kódu (bez `vendor/`), ne podle textu, takže `Objednávka 98` a `Objednávka 1234` jsou jedna chyba. U každé je počet výskytů, první a poslední výskyt, release a zásobník volání.
+
+- **Vyřešeno:** chybu skryje. Když se vrátí, panel ji znovu otevře a dá vědět.
+- **Ignorovat:** chyba se dál počítá, ale panel o ní nepíše.
+
+O nové chybě dá panel vědět v [notifikacích](/server/notifications) (Problémy), nejvýš tři chyby webu najednou. Chyby se čtou každou minutu. Vyřešené a ignorované chyby se mažou po 30 dnech bez výskytu.
+
+## Průběžné profilování {#prubezne-profilovani}
+
+Záložka **Výkon a chyby → Profilování** ukazuje, kde požadavky webu tráví čas. Profiler Excimer každých pár milisekund zaznamená, kde v kódu požadavek právě je. Zátěž je kolem 1 %, takže na rozdíl od XHProf může běžet trvale i v produkci.
+
+1. Správce nainstaluje rozšíření pro verzi PHP webu: **Server → PHP → Přidat rozšíření**, sada **Průběžné profilování** (`excimer`).
+2. V záložce Výkon a chyby → Profilování klikněte na **Nastavit profilování** a zvolte interval, třeba 20 ms. První data se ukážou do pěti minut.
+
+- **Stránky:** koncové body (`GET /orders/{id}`, čísla a identifikátory se slučují) seřazené podle celkového času.
+- **Flame graf:** šířka obdélníku je podíl času. Oranžově je váš kód, šedě knihovny (`vendor/`), modře funkce PHP (databáze, síť, soubory). Kliknutím graf přiblížíte.
+- **Nejvíc vlastního času:** funkce, ve kterých se čas opravdu tráví.
+- **Co narostlo:** funkce, jejichž podíl času se nejvíc zvětšil proti předchozímu stejně dlouhému období. Hodí se po deployi nebo při postupném zpomalování.
+
+Data se drží 7 dní. Profilování a XHProf nemohou u jednoho webu běžet zároveň.
+
+## Trasování požadavků {#trasovani}
+
+Záložka **Výkon a chyby → Trasování** ukazuje, na co požadavky webu čekají: SQL dotazy, volání API (HTTP), Redis a vykreslení šablon. Zbytek je čas samotného PHP. Aplikace nemusí nic instalovat. Panel měří přes rozšíření `opentelemetry`, ale nepotřebuje balíčky OpenTelemetry v `composer.json`.
+
+1. Správce nainstaluje rozšíření pro verzi PHP webu: **Server → PHP → Přidat rozšíření**, sada **Trasování** (`opentelemetry`).
+2. V záložce Výkon a chyby → Trasování klikněte na **Nastavit trasování**. Zvolte podíl požadavků, třeba 5 %, a hranici pomalého požadavku, třeba 1 s. Pomalé požadavky se trasují vždy.
+
+- **N+1 dotazy:** panel upozorní, když se stejný dotaz v jednom požadavku opakuje pětkrát a víc. Obvykle chybí eager loading (`with()`) nebo JOIN.
+- **Kam jde čas:** průměrný požadavek každé stránky rozdělený na SQL, HTTP, cache, šablony a zbytek PHP.
+- **Nejpomalejší SQL dotazy** a **Externí služby (API)**: seřazené podle celkového času.
+- **Nejpomalejší požadavky:** kliknutím se ukáže vodopád, tedy co požadavek dělal a kdy.
+
+Ze SQL dotazů se ukládá jen jejich tvar, hodnoty se nahradí `?`. U volání API se ukládá jen služba (`https://api.example.com`), ne cesta ani parametry. Data se drží 7 dní. Trasování a XHProf nemohou u jednoho webu běžet zároveň, s průběžným profilováním ano.
+
+## Diagnostika {#diagnostika}
+
+Záložka **Výkon a chyby → Diagnostika** je u webů v režimu Classic (PHP-FPM). Ukazuje, co web právě dělá a kde ztrácí čas. Nahoře jsou doporučení, když panel v číslech najde problém, například plnou OPcache nebo požadavky čekající na volný worker.
+
+- **PHP-FPM workery:** kolik procesů právě pracuje z povoleného počtu, nejvíc najednou, kolik požadavků čekalo ve frontě a které požadavky právě běží. Obnovuje se každých 15 s. Když se často dosahuje limitu workerů, zvyšte v balíčku klienta limit **Souběžné PHP procesy na web**, nebo zrychlete nejpomalejší stránky.
+- **OPcache:** úspěšnost, zaplnění paměti, počet skriptů a restarty. OPcache je společná pro všechny weby na stejné verzi PHP.
+- **Pomalé požadavky:** tlačítkem **Pomalé požadavky** nastavíte limit, třeba 3 s. U delšího požadavku PHP-FPM zapíše, kde v kódu právě byl (zásobník volání). Panel záznamy seskupí podle místa ve vašem kódu, tedy bez `vendor/`. Server to skoro nezatíží, může to běžet i trvale.
+- **Pomalé SQL dotazy:** dotazy databází webu delší než limit serveru, seskupené podle tvaru dotazu (hodnoty nahrazené `?`) a seřazené podle celkového času. Web si limit nastaví pro své databáze tlačítkem **Pomalé SQL webu**. Výchozí limit pro server nastavuje správce tlačítkem **Pomalé SQL serveru**. MariaDB i PostgreSQL ho převezmou bez restartu. PostgreSQL drží limit u každé databáze zvlášť. MariaDB zaznamenává podle nejnižšího limitu a každá databáze ukazuje jen dotazy nad svým limitem. Zatím platí jen pro sdílené servery, ne pro vyhrazené instance webu.
+
+### Krokování s Xdebugem
+
+Xdebug musí být nainstalovaný pro verzi PHP webu (**Server → PHP → Přidat rozšíření**, sada **Ladění**). Ve výchozím stavu je vypnutý pro všechny weby, takže je nezpomaluje.
+
+Xdebug si režim určuje při startu PHP. Ladící web proto dostane po dobu ladění vlastní PHP-FPM s Xdebugem: stejný pool pod stejným uživatelem, jen v samostatné instanci. Webový server mu posílá požadavky tam. Ostatní weby běží dál na hlavním PHP-FPM, kde je Xdebug vypnutý, takže je ladění vůbec nezpomalí. Po vypnutí nebo vypršení se web vrátí na hlavní PHP-FPM a instance zmizí.
+
+1. V Diagnostice webu klikněte na **Zapnout Xdebug** a zvolte dobu (30 minut až 8 hodin). Po ní se sám vypne.
+2. V IDE (PhpStorm, VS Code) zapněte naslouchání na portu 9003.
+3. Z počítače s IDE otevřete tunel příkazem, který panel ukáže, například `ssh -N -R /srv/sites/<web>/tmp/xdebug.sock:localhost:9003 <uživatel>@<server>`. Spojení vede přes unixový socket v adresáři webu, takže ho nemůže zachytit žádný jiný uživatel serveru. Web musí mít zapnutý SSH přístup.
+4. Ladění spustí jen požadavek s klíčem `XDEBUG_TRIGGER`, který panel ukáže. Použijte rozšíření Xdebug Helper v prohlížeči, parametr v adrese nebo cookie.
+5. V IDE namapujte cestu `/srv/sites/<web>/current` na kořen projektu.
 
 ## Profilování (XHProf a XHGui)
 

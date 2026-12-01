@@ -83,10 +83,65 @@ používají, jejich rozšíření a verzi označenou jako výchozí pro nové w
 - **Doinstalovat verzi PHP:** doinstaluje verzi 8.1–8.5 s obvyklou sadou
   rozšíření (intl, mbstring, xml, curl, zip, gd, redis…) včetně ovladačů
   databází. Weby ji pak zvolí v **Nastavení → Běh a PHP → Verze**.
-- **Přidat rozšíření:** nainstaluje balíček `php8.x-…` z repozitáře
-  packages.sury.org (např. imagick, swoole, mongodb, xdebug) a plynule znovu
-  načte PHP-FPM.
+- **Přidat rozšíření:** nainstaluje balíčky `php8.x-…` z repozitáře
+  packages.sury.org (např. imagick, mongodb, amqp, xdebug) najednou pro
+  všechny zaškrtnuté verze PHP a plynule znovu načte PHP-FPM. Výběr usnadní
+  **sady**: Laravel, Symfony, WordPress, Obrázky, Cache, Microsoft SQL Server,
+  MongoDB, RabbitMQ a Ladění. Co verze už má, nebo co pro ni repozitář
+  nevydává, se přeskočí.
 - **Odebrat rozšíření:** odebere ho pro celou verzi PHP.
+
+### Rozšíření pro jednotlivé weby
+
+Stejně jako PHP selektory profesionálních hostingů má každá verze PHP **základní sadu** pro všechny weby: intl, mbstring, xml, curl, zip, gd, bcmath, ovladače databází, redis, apcu a OPcache. Ostatní rozšíření si web zapíná sám:
+
+- **Nastavení webu → Běh a PHP → Rozšíření PHP:** zaškrtnutá rozšíření načte jen tento web. Platí v jeho PHP-FPM i v PHP na příkazové řádce, tedy pro deploy, SSH, workery a naplánované úlohy. Co server ještě nemá, panel nainstaluje a ostatním webům nechá vypnuté.
+- **Server → PHP → Rozsah rozšíření:** správce může nainstalované rozšíření zapnout pro všechny weby dané verze, nebo ho nechat jen webům, které si ho zapnou. U rozšíření je to vidět na štítku „vybrané weby“.
+- **Hromadná instalace** (Server → PHP → Přidat rozšíření) se ptá, jestli rozšíření zapnout pro všechny weby, nebo je jen nabídnout.
+
+Xdebug a OPcache se načítají při startu PHP. Pro jeden web proto nejdou zapnout v jeho poolu, ale vlastní instancí PHP-FPM (viz Izolovaný web a [Diagnostika](/sites/tools#diagnostika)).
+
+### Izolovaný web
+
+**Nastavení webu → Běh a PHP → Izolace** spustí web ve vlastním PHP-FPM:
+
+- vlastní procesy a vlastní OPcache, nic sdíleného s ostatními weby na stejné verzi PHP;
+- limity paměti a procesoru z balíčku klienta (**Paměť PHP izolovaného webu**, **Procesor PHP izolovaného webu**), uplatněné přes systemd;
+- změna balíčku nebo přesun webu k jinému klientovi limity hned upraví.
+
+Izolace stojí trochu víc paměti, protože web má vlastní hlavní proces a vlastní OPcache. Hodí se pro velké nebo citlivé weby a pro klienty, kteří nesmí ovlivnit ostatní.
+
+### Rozšíření doinstalovaná automaticky
+
+Nic z toho se nemusí dělat ručně:
+
+- **Při deployi:** před `composer install` panel přečte požadavky `ext-*`
+  z `composer.json` a `composer.lock`. Rozšíření, která webu chybí, mu zapne
+  (jen jemu, viz výše) a zapíše do logu deploye. Vypíná se v **Deploy → Nastavení →
+  Doinstalovat rozšíření PHP**.
+- **Při změně verze PHP** (u webu i hromadně přes **Převést weby**): cílová
+  verze dostane rozšíření, která web potřebuje. Jde o požadavky z composeru,
+  a pokud web composer nemá, o rozšíření, která měla jeho dosavadní verze.
+
+Automaticky se nikdy neinstalují ladicí a profilovací rozšíření (Xdebug, PCOV,
+XHProf…), Swoole ani ovladače MSSQL. Ty přidává jen správce. Deploy je
+v logu jen vypíše.
+
+### Microsoft SQL Server (MSSQL)
+
+Weby se mohou připojit k SQL Serveru, který běží jinde (Windows Server,
+Azure SQL). Sám SQL Server se na server panelu neinstaluje.
+
+1. V **Server → PHP → Přidat rozšíření** zvolte sadu **Microsoft SQL Server**
+   (`sqlsrv`, `pdo-sqlsrv`).
+2. Přijměte licenci ovladače Microsoft ODBC Driver for SQL Server. Panel
+   přidá repozitář Microsoftu (jen pro `msodbcsql18` a `mssql-tools18`)
+   a rozšíření nainstaluje.
+3. Tlačítkem **Otestovat MSSQL** ověříte, že se server připojí a přihlásí.
+   U serveru s certifikátem podepsaným sám sebou zapněte **Důvěřovat
+   certifikátu** a v aplikaci nastavte `TrustServerCertificate=1`.
+
+V Laravelu pak stačí `DB_CONNECTION=sqlsrv` s údaji serveru v `.env`.
 
 ::: warning Pozor
 Odebrané rozšíření přestane fungovat **všem** webům na dané verzi PHP. Než ho

@@ -413,7 +413,7 @@ func frankenCLI(env *Env) string {
 // installed, else the newest; php-cli only on a server with no PHP at all.
 func workerPHP(env *Env, l siteLayout) string {
 	if l.Mode != "worker" {
-		return config.ForVersion(env.Cfg.PHPCLIBinary, l.PHPVersion)
+		return config.ForVersion(env.Cfg.PHPCLIBinary, l.PHPVersion) + phpExtFlags(l)
 	}
 	if cli := frankenCLI(env); cli != "" {
 		return cli

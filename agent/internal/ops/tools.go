@@ -26,7 +26,15 @@ func writeToolLinks(env *Env, l siteLayout) error {
 	}
 	switch l.Mode {
 	case "classic":
-		if err := env.FS.Symlink(config.ForVersion(env.Cfg.PHPCLIBinary, l.PHPVersion), filepath.Join(tmp, "php"), fsx.Root); err != nil {
+		cli := config.ForVersion(env.Cfg.PHPCLIBinary, l.PHPVersion)
+		if len(l.PHPExtModules) > 0 { // the site's own extensions, on its command line too
+			wrapper := "#!/bin/sh\n# Managed by WSPanel agent: PHP " + l.PHPVersion + " with the site's own extensions.\nexec " + cli + phpExtFlags(l) + " \"$@\"\n"
+			if err := env.FS.WriteFile(filepath.Join(tmp, "php"), []byte(wrapper), 0o755, fsx.Root); err != nil {
+				return err
+			}
+			break
+		}
+		if err := env.FS.Symlink(cli, filepath.Join(tmp, "php"), fsx.Root); err != nil {
 			return err
 		}
 	case "worker":

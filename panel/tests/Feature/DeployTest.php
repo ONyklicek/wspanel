@@ -69,10 +69,11 @@ class DeployTest extends TestCase
             'domain' => 'app.example.com', 'repo' => 'https://github.com/acme/app.git', 'branch' => 'release/2',
             'migrate' => false, 'assets' => true, 'auto_rollback' => true, 'keep' => 3,
             'commands' => ['install:permissions', 'livewire:publish --assets'], 'env_from_deploy' => true, 'maintenance' => false,
+            'manual_extensions' => true,
         ])->andReturn([]);
 
         $this->pageAction(Livewire::test(DeploySite::class, ['record' => $this->site->id]), 'settings', ['repo' => 'https://github.com/acme/app.git', 'branch' => 'release/2', 'migrate' => false, 'assets' => true, 'auto_rollback' => true, 'keep' => 3,
-            'commands' => "php artisan install:permissions\n\n  livewire:publish --assets ", 'env_from_deploy' => true])
+            'commands' => "php artisan install:permissions\n\n  livewire:publish --assets ", 'env_from_deploy' => true, 'extensions_auto' => false])
             ->assertHasNoErrors();
     }
 

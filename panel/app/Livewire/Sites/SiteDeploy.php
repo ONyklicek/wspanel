@@ -428,9 +428,9 @@ class SiteDeploy extends ViewPage
             ->color('gray')
             ->modalHeading(__('Nastavení deploye'))
             ->modalWidth('2xl')
-            ->fillFormUsing(fn () => ['commands' => implode("\n", $this->config['commands'] ?? []), 'env_from_deploy' => (bool) ($this->config['env_from_deploy'] ?? false), 'maintenance' => (bool) ($this->config['maintenance'] ?? false)]
+            ->fillFormUsing(fn () => ['commands' => implode("\n", $this->config['commands'] ?? []), 'env_from_deploy' => (bool) ($this->config['env_from_deploy'] ?? false), 'maintenance' => (bool) ($this->config['maintenance'] ?? false), 'extensions_auto' => ! ($this->config['manual_extensions'] ?? false)]
                 + ($this->config ?? ['repo' => '', 'branch' => 'main', 'migrate' => true, 'assets' => true, 'auto_rollback' => true, 'keep' => 5])
-                + ['opcache_production' => $this->opcacheProduction])
+                + ['opcache_production' => $this->opcacheProduction, 'rollback_on_regression' => $site->rollback_on_regression])
             ->form([
                 TextInput::make('repo')
                     ->label(__('Repozitář'))
@@ -454,7 +454,14 @@ class SiteDeploy extends ViewPage
                     ->helperText(__('Pro migrace, se kterými starý kód nepoběží: návštěvníci uvidí „Probíhá údržba“ od migrací do chvíle, kdy nový release odpovídá. Odkaz pro vstup správce je v logu deploye.'))
                     ->visibleWhen('migrate', true)
                     ->visible(in_array($site->framework, [Framework::Laravel, Framework::Symfony], true) || $site->framework->isPython()),
+                Toggle::make('extensions_auto')
+                    ->label(__('Doinstalovat rozšíření PHP, která vyžaduje composer.json'))
+                    ->helperText(__('Před composer install přečte ext-* z composer.json a composer.lock a chybějící rozšíření nainstaluje pro verzi PHP webu. Ladicí rozšíření (Xdebug…) a ovladače MSSQL přidává jen správce v Server → PHP.'))
+                    ->visible($site->mode === SiteMode::Classic),
                 Toggle::make('auto_rollback')->label(__('Když nový release neodpovídá, vrátit předchozí')),
+                Toggle::make('rollback_on_regression')
+                    ->label(__('Když deploy výrazně zhorší web, vrátit předchozí release'))
+                    ->helperText(__('Panel 30 minut po každém deployi porovná chyby 5xx, rychlost stránek a nové chyby s dobou před ním a o zhoršení dá vědět. Zapnuto: při výrazném zhoršení (víc chyb 5xx, nová chyba, která se opakuje) web sám vrátí na předchozí release.')),
                 Select::make('keep')->rules([Options::rule()])->label(__('Držet releasů'))->options(array_combine(range(2, 10), range(2, 10)))->required(),
                 Textarea::make('commands')
                     ->label(match ($site->framework) {
@@ -478,6 +485,7 @@ class SiteDeploy extends ViewPage
             ->action(function (array $data) {
                 try {
                     app(ManageDeploys::class)->configure($this->site(), $data + ['migrate' => false, 'assets' => false]);
+                    $this->site()->update(['rollback_on_regression' => (bool) ($data['rollback_on_regression'] ?? false)]);
                     // OPcache reloads the pool: in the background.
                     if ($this->site()->mode === SiteMode::Classic && (bool) ($data['opcache_production'] ?? false) !== $this->opcacheProduction) {
                         AgentTasks::queue('site.opcache', ['title' => __('OPcache :domain', ['domain' => $this->site()->domain]), 'done' => __('OPcache nastaveno')],

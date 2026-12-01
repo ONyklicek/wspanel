@@ -115,6 +115,9 @@ func siteXhprof(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 // alone: one FPM master runs every site's pool, and a reload empties OPcache
 // and APCu for all of them and replaces their idle workers.
 func rewritePool(ctx context.Context, env *Env, l siteLayout) error {
+	if err := ensureFPMDirs(env); err != nil {
+		return err
+	}
 	pool, err := render("fpm-pool.conf.tmpl", l)
 	if err != nil {
 		return err
@@ -133,6 +136,8 @@ func rewritePool(ctx context.Context, env *Env, l siteLayout) error {
 		_ = env.FS.WriteFile(l.PoolFile, old, 0o644, fsx.Root)
 		return err
 	}
-	_, err = env.Exec.Run(ctx, "systemctl", "reload", config.ForVersion(env.Cfg.FPMUnit, l.PHPVersion))
-	return err
+	if _, err := env.Exec.Run(ctx, "systemctl", "reload", config.ForVersion(env.Cfg.FPMUnit, l.PHPVersion)); err != nil {
+		return err
+	}
+	return syncOwnPool(ctx, env, l)
 }

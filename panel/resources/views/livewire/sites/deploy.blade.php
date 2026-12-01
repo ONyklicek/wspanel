@@ -105,7 +105,12 @@
                                             @if ($d->durationLabel()) · {{ $d->durationLabel() }} @endif
                                         </span>
                                     </span>
-                                    <x-wire::badge :color="$d->statusColor()">{{ $d->statusLabel() }}</x-wire::badge>
+                                    <span class="flex shrink-0 flex-col items-end gap-1">
+                                        <x-wire::badge :color="$d->statusColor()">{{ $d->statusLabel() }}</x-wire::badge>
+                                        @if ($watch = $d->watchBadge())
+                                            <x-wire::badge :color="$watch[1]" size="xs" title="{{ $watch[2] }}">{{ $watch[0] }}</x-wire::badge>
+                                        @endif
+                                    </span>
                                 </button>
                             </li>
                         @empty
@@ -151,6 +156,11 @@
                     <div class="p-4 sm:p-6">
                         @if ($selected?->error)
                             <p class="mb-3 text-sm text-danger-600 dark:text-danger-400">{{ $selected->error }}</p>
+                        @endif
+                        @if (($selected?->watch['level'] ?? 'ok') !== 'ok')
+                            <x-wire::callout :color="$selected->watch['level'] === 'bad' ? 'danger' : 'warning'" :heading="$selected->watchBadge()[0]" class="mb-3">
+                                @foreach ($selected->watch['reasons'] ?? [] as $reason)<p>{{ $reason }}</p>@endforeach
+                            </x-wire::callout>
                         @endif
                         @include('partials.live-log', ['event' => 'deploy-log', 'initial' => $initialLog, 'empty' => __('Vyberte deploy v historii.'),
                             'class' => 'max-h-[40rem] overflow-auto whitespace-pre-wrap rounded-lg bg-gray-950 p-4 font-mono text-xs leading-relaxed text-gray-100'])

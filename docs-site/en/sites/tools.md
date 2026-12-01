@@ -134,9 +134,83 @@ The **Traffic** tab shows, for 24 hours, 7 or 30 days:
 - the most visited pages (without query strings), where people came from (other sites) and the most active IP addresses,
 - uptime in per cent: the server checks the site every minute.
 
+### Page speed
+
+The **Page speed** section measures how long the server takes to answer the app's pages. Static files (CSS, JS, images, fonts), 304 responses and WebSockets are not counted, because they would skew the result.
+
+- **Median (p50), p95 and p99:** half, 95 % and 99 % of the pages answered within this time. The colour shows how the site is doing: green up to 300 ms, orange up to 1 s, red over 1 s. p95 matters more than the average, because it shows what the slower share of visitors gets.
+- **Distribution:** what share of pages answered within 100 ms, 300 ms, 1 s, 3 s, and slower.
+- **p95 over time:** each bar is an hour, or a day for a longer period. The solid colour is the average, the light part p95. An hour with a spike shows when the site slows down, for example during a nightly job or a rush of visitors.
+- **Slowest pages:** sorted by the total time the server spent on them, that is requests × average time. At the top is what slows the site down most. That is where optimising pays off first, for example with [profiling](#profiling-xhprof-and-xhgui).
+
+This is the server's response time. How long the page then takes to render images and scripts in the visitor's browser is not measured by the panel.
+
 The statistics are computed from the site's access log every 5 minutes. Traffic is kept for 90 days, uptime checks for 30 days. The panel stores nothing else from the log.
 
 Set up alerts for a site that stops answering in [Notifications](/en/server/notifications).
+
+## Application errors {#application-errors}
+
+The **Performance and errors → Errors** tab collects the application's errors from the logs the site already writes, so the app has nothing to install:
+
+- **PHP's error log** (`logs/php-error.log`): fatal errors, uncaught exceptions and warnings. Notices and deprecations are left out.
+- **Laravel** (`storage/logs`) and **Symfony** (`var/log`): entries of level ERROR and above, with the exception and its stack trace.
+
+The same error is listed once, however often it happened. The panel recognises it by the exception's type and the place in your own code (without `vendor/`), not by its text, so `Order 98` and `Order 1234` are one error. Each shows its number of occurrences, its first and last occurrence, the release and the stack trace.
+
+- **Resolved:** hides the error. If it comes back, the panel reopens it and tells you.
+- **Ignore:** the error is still counted, but the panel does not write about it.
+
+The panel announces a new error in [notifications](/en/server/notifications) (Problems), at most three errors of a site at once. Errors are read every minute. Resolved and ignored errors are deleted after 30 days without an occurrence.
+
+## Continuous profiling {#continuous-profiling}
+
+The **Performance and errors → Profiling** tab shows where the site's requests spend their time. Every few milliseconds the Excimer profiler notes where in the code a request is. The overhead is about 1 %, so unlike XHProf it can run all the time, in production too.
+
+1. An administrator installs the extension for the site's PHP version: **Server → PHP → Add extensions**, the **Continuous profiling** set (`excimer`).
+2. On the Performance and errors → Profiling tab, click **Set up profiling** and choose an interval, for example 20 ms. The first data appears within five minutes.
+
+- **Pages:** endpoints (`GET /orders/{id}`, numbers and identifiers merged) sorted by their total time.
+- **Flame graph:** a rectangle's width is its share of the time. Your code is orange, libraries (`vendor/`) grey, PHP's functions (database, network, files) blue. Click to zoom in.
+- **Most self time:** the functions where the time is really spent.
+- **What grew:** functions whose share of the time grew most against the previous period of the same length. Useful after a deploy or when a site slows down gradually.
+
+The data is kept for 7 days. Profiling and XHProf cannot run on one site at the same time.
+
+## Request tracing {#tracing}
+
+The **Performance and errors → Tracing** tab shows what the site's requests wait for: SQL queries, API calls (HTTP), Redis and rendering views. The rest is PHP's own time. The app has nothing to install. The panel measures through the `opentelemetry` extension, but needs no OpenTelemetry packages in `composer.json`.
+
+1. An administrator installs the extension for the site's PHP version: **Server → PHP → Add extensions**, the **Tracing** set (`opentelemetry`).
+2. On the Performance and errors → Tracing tab, click **Set up tracing**. Choose a share of requests, for example 5 %, and a slow-request limit, for example 1 s. Slow requests are always traced.
+
+- **N+1 queries:** the panel warns when the same query repeats five times or more in one request. Usually eager loading (`with()`) or a JOIN is missing.
+- **Where the time goes:** each page's average request split into SQL, HTTP, cache, views and the rest of PHP.
+- **Slowest SQL queries** and **External services (APIs)**: sorted by total time.
+- **Slowest requests:** click one to see its waterfall, that is what the request did and when.
+
+Only the shape of SQL queries is stored; values are replaced by `?`. For API calls only the service is stored (`https://api.example.com`), not the path or parameters. The data is kept for 7 days. Tracing and XHProf cannot run on one site at the same time; tracing and continuous profiling can.
+
+## Diagnostics {#diagnostics}
+
+The **Performance and errors → Diagnostics** tab is on sites in Classic (PHP-FPM) mode. It shows what the site is doing right now and where it loses time. At the top is advice, when the panel finds a problem in the numbers, for example a full OPcache or requests waiting for a free worker.
+
+- **PHP-FPM workers:** how many processes are busy out of those allowed, the most at once, how many requests waited in the queue, and which requests are running right now. It refreshes every 15 s. When the worker limit is reached often, raise the client package's **concurrent PHP processes per site** limit, or speed up the slowest pages.
+- **OPcache:** hit rate, memory use, number of scripts and restarts. OPcache is shared by every site on the same PHP version.
+- **Slow requests:** the **Slow requests** button sets a limit, for example 3 s. For a longer request, PHP-FPM records where in the code it was (the call stack). The panel groups the records by the place in your own code, that is without `vendor/`. It costs the server almost nothing and can stay on.
+- **Slow SQL queries:** queries of the site's databases longer than the server's limit, grouped by the query's shape (values replaced by `?`) and sorted by total time. A site sets the limit for its own databases with the **The site's slow SQL** button. An administrator sets the server's default with **Server slow SQL**. MariaDB and PostgreSQL both apply it without a restart. PostgreSQL keeps the limit per database. MariaDB records at the lowest limit, and each database shows only the queries over its own limit. So far this covers the shared servers only, not a site's dedicated instance.
+
+### Step debugging with Xdebug
+
+Xdebug must be installed for the site's PHP version (**Server → PHP → Add extensions**, the **Debugging** set). By default it is off for every site, so it does not slow them down.
+
+Xdebug takes its mode when PHP starts. A debugging site therefore gets its own PHP-FPM with Xdebug for the time it debugs: the same pool under the same user, just in a separate instance. The web server sends the site's requests there. Every other site stays on the main PHP-FPM, where Xdebug is off, so debugging does not slow them down at all. When debugging is switched off or expires, the site goes back to the main PHP-FPM and the instance is removed.
+
+1. In the site's Diagnostics, click **Switch on Xdebug** and choose for how long (30 minutes to 8 hours). After that it switches itself off.
+2. In the IDE (PhpStorm, VS Code), start listening on port 9003.
+3. From the computer running the IDE, open the tunnel with the command the panel shows, for example `ssh -N -R /srv/sites/<site>/tmp/xdebug.sock:localhost:9003 <user>@<server>`. The connection goes through a unix socket in the site's own directory, so no other user of the server can intercept it. The site needs SSH access switched on.
+4. Only a request carrying the `XDEBUG_TRIGGER` key the panel shows starts debugging. Use the Xdebug Helper browser extension, a URL parameter or a cookie.
+5. In the IDE, map the path `/srv/sites/<site>/current` to the project root.
 
 ## Profiling (XHProf and XHGui)
 
