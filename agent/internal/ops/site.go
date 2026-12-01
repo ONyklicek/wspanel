@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -98,7 +99,12 @@ type siteLayout struct {
 	Directives  string // custom rules, indented for the edge route
 	HookID      string // deploy webhook through the site's domain (empty = no such route)
 	Maintenance string // bypass secret while a maintenance page is up
-	EdgeHosts   string // the site block's addresses: domain + aliases
+	// MovedUpstream: the site moved to another server (https://<address>);
+	// MovedTrust: what its certificate is checked against (the target's local
+	// CA, and the public ones once it has its own certificate).
+	MovedUpstream string
+	MovedTrust    string
+	EdgeHosts     string // the site block's addresses: domain + aliases
 	// WebHosts: the web tier's addresses of the site (http://, the edge
 	// terminates TLS): domain + aliases. The edge passes the Host header on
 	// unchanged, so the application sees the domain it was called on (a
@@ -175,6 +181,10 @@ func layout(cfg config.Config, st siteState) (siteLayout, error) {
 		EdgeFile: filepath.Join(cfg.ProxySitesDir, st.Domain+".caddy"),
 	}
 	l.Maintenance = st.Maintenance
+	if st.MovedTo != nil {
+		l.MovedUpstream = "https://" + net.JoinHostPort(st.MovedTo.Address, "443")
+		l.MovedTrust = filepath.Join(cfg.ProxyCertDir, "transfer-"+st.Domain+".ca.pem") + " /etc/ssl/certs/ca-certificates.crt"
+	}
 	if d := st.Debug; d != nil && st.Mode == "classic" {
 		l.SlowAfter = d.SlowAfter
 		l.Xdebug = d.XdebugUntil > time.Now().Unix() && d.XdebugTrigger != ""

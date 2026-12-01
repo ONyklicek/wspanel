@@ -89,6 +89,9 @@ func siteEdge(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 		Domain       string `json:"domain"`
 		edgeSettings `json:",inline"`
 		AuthPassword string `json:"auth_password,omitempty"`
+		// AuthBcrypt: the hash another server made (a transferred site); the
+		// password itself is never known here either.
+		AuthBcrypt string `json:"auth_bcrypt,omitempty"`
 	}
 	if err := decode(raw, &p); err != nil {
 		return nil, err
@@ -187,6 +190,8 @@ func siteEdge(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 				return nil, fmt.Errorf("hashing the password failed: %w", err)
 			}
 			in.AuthHash = strings.TrimSpace(lastLine(out.String()))
+		} else if p.AuthBcrypt != "" {
+			in.AuthHash = p.AuthBcrypt
 		} else if st.Edge != nil && st.Edge.AuthUser == in.AuthUser {
 			in.AuthHash = st.Edge.AuthHash
 		}

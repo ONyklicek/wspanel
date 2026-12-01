@@ -124,6 +124,11 @@
         "en": "Moving from another host"
       },
       {
+        "path": "transfer",
+        "cs": "Přenos mezi servery WSPanel",
+        "en": "Moving between WSPanel servers"
+      },
+      {
         "path": "tools",
         "cs": "Další nástroje webu",
         "en": "More site tools"

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"time"
 
 	"wspanel/agent/internal/config"
 	"wspanel/agent/internal/fsx"
@@ -15,6 +16,12 @@ import (
 // siteState is the agent's own record of a site, kept in its root-only state
 // dir. The panel's database is not trusted for anything that decides which
 // command runs or which port is used; this is.
+// siteMove: where a moved site's requests go (transfer.go).
+type siteMove struct {
+	Address string    `json:"address"`
+	Since   time.Time `json:"since"`
+}
+
 type siteState struct {
 	Domain      string `json:"domain"`
 	Framework   string `json:"framework"`
@@ -90,6 +97,9 @@ type siteState struct {
 	MeiliPort   int          `json:"meili_port,omitempty"`
 	// OpenSearch: the site's user and role on the server's OpenSearch; nil = none.
 	OpenSearch *opensearchConfig `json:"opensearch,omitempty"`
+	// MovedTo: the site moved to another server (Server → Přenos webů); the
+	// edge passes its requests on there until DNS points at it. nil = served here.
+	MovedTo *siteMove `json:"moved_to,omitempty"`
 	// Isolation: the site runs in its own PHP-FPM for good; nil = in the version's.
 	Isolation     *isolationConfig `json:"isolation,omitempty"`
 	PHPExtModules []string         `json:"php_ext_modules,omitempty"`

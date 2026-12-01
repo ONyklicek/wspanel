@@ -39,6 +39,8 @@ class ManageEdge
             },
             'auth_user' => $auth === 'off' ? '' : (string) ($data['auth_user'] ?? ''),
             'auth_password' => $auth === 'off' ? '' : (string) ($data['auth_password'] ?? ''),
+            // A transferred site's hash (Server → Přenos webů): the password stays unknown here too.
+            'auth_bcrypt' => $auth === 'off' ? '' : (string) ($data['auth_bcrypt'] ?? ''),
             'allow_ips' => $lines($data['allow_ips'] ?? ''),
             'allow_path' => (string) ($data['allow_path'] ?? '/') ?: '/',
             'hsts' => (bool) ($data['hsts'] ?? false),

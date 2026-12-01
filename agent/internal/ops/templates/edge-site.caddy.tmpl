@@ -20,6 +20,38 @@
 		format json
 	}
 }
+{{- else if .MovedUpstream}}
+
+	# The site moved to another server (Server → Přenos webů): its requests go
+	# there until DNS points at it. The new server's certificate is checked.
+	reverse_proxy {{.MovedUpstream}} {
+		header_up Host {host}
+		header_up X-Forwarded-For {remote_host}
+		transport http {
+			tls_server_name {{.Domain}}
+			tls_trust_pool file {{.MovedTrust}}
+		}
+		lb_try_duration 10s
+		stream_close_delay 5m
+	}
+	log {
+		output file {{$.AccessLog}} {
+			roll_size 20MiB
+			roll_keep 3
+		}
+		format json
+	}
+}
+{{- range .Edge.RedirectHosts}}
+
+# Redirects to the main domain (which passes on to the new server).
+{{.}} {
+{{- if $.TLSInternal}}
+	tls internal
+{{- end}}
+	redir https://{{$.Domain}}{uri} 308
+}
+{{- end}}
 {{- else}}
 {{- if .Edge.HSTS}}
 	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
