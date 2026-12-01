@@ -86,6 +86,7 @@ func allocatePort(env *Env) (int, error) {
 		used[st.ReverbPort] = true
 		used[st.SSRPort] = true
 		used[st.ValkeyPort] = true
+		used[st.MeiliPort] = true
 		used[st.PortB] = true
 		if st.Valkey != nil {
 			used[st.Valkey.Port] = true

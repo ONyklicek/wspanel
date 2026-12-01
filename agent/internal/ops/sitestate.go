@@ -84,6 +84,10 @@ type siteState struct {
 	PHPExtensions []string `json:"php_extensions,omitempty"`
 	// RabbitMQ: the site's virtual host on the server's broker; nil = none.
 	RabbitMQ *rabbitConfig `json:"rabbitmq,omitempty"`
+	// Meilisearch: the site's own instance; nil = none. MeiliPort stays
+	// reserved for the site after it is switched off.
+	Meilisearch *meiliConfig `json:"meilisearch,omitempty"`
+	MeiliPort   int          `json:"meili_port,omitempty"`
 	// Isolation: the site runs in its own PHP-FPM for good; nil = in the version's.
 	Isolation     *isolationConfig `json:"isolation,omitempty"`
 	PHPExtModules []string         `json:"php_ext_modules,omitempty"`

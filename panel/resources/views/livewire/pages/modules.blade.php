@@ -99,6 +99,15 @@
         @endif
     </x-panel.card>
 
+    @php($ms = $this->meilisearch())
+    <x-panel.card :actions="[$this->moduleAction('installMeilisearch'), $this->moduleAction('uninstallMeilisearch')]" :heading="__('Vyhledávání (Meilisearch)')" :description="__('Rychlé fulltextové vyhledávání s překlepy a filtry, přímo pro Laravel Scout a Symfony. Každý web, který ho zapne, má vlastní instanci pod svým uživatelem, s klíčem, daty ve svém adresáři a limitem paměti z balíčku.')">
+        <x-slot:status><x-wire::badge :color="($ms['installed'] ?? false) ? 'success' : 'gray'">{{ ($ms['installed'] ?? false) ? __('nainstalováno') : __('nenainstalováno') }}</x-wire::badge></x-slot:status>
+        @if ($ms['installed'] ?? false)
+            <p class="text-sm text-gray-600 dark:text-gray-300">{{ __('Verze :v · weby: :n', ['v' => $ms['version'] ?? '?', 'n' => $ms['sites'] ?? 0]) }}</p>
+            @include('partials.module-memory', ['bytes' => $this->memory('meilisearch'), 'unused' => false])
+        @endif
+    </x-panel.card>
+
     <x-panel.card :actions="[$this->moduleAction('installXhprof'), $this->moduleAction('uninstallXhprof')]" :heading="__('Profilování PHP (XHProf + XHGui)')" :description="__('Kolik času a paměti zabraly jednotlivé funkce aplikace, s přehledem v XHGui. Zapíná se u každého webu zvlášť (PHP-FPM); profily vidí jen ten, kdo vidí web.')">
         <x-slot:status><x-wire::badge :color="($this->xhprof()) ? 'success' : 'gray'">{{ ($this->xhprof()) ? __('nainstalováno') : __('nenainstalováno') }}</x-wire::badge></x-slot:status>
         <x-slot:footer>{{ __('Při instalaci:') }} <span class="font-mono">install.sh --xhprof=yes</span></x-slot:footer>

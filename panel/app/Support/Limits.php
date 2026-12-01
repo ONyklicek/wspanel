@@ -131,6 +131,28 @@ final class Limits
     }
 
     /**
+     * The site's own Meilisearch: allowed at all (0 = no) and at most this much memory.
+     *
+     * @throws LimitReachedException
+     */
+    public function assertMeilisearch(?Client $client, int $memoryMb): void
+    {
+        if ($client === null || ! CurrentClient::restricted()) {
+            return;
+        }
+        $limit = $client->limit('max_meilisearch_mb');
+        if ($limit === null) {
+            return;
+        }
+        if ((int) $limit === 0) {
+            throw LimitReachedException::make(__('Meilisearch balíček nepovoluje.'));
+        }
+        if ($memoryMb > (int) $limit) {
+            throw LimitReachedException::make(__('Balíček povoluje Meilisearch nejvýš :limit MB na web.', ['limit' => $limit]));
+        }
+    }
+
+    /**
      * A game server's CPU: with a package limit, a client's server has a
      * quota (never "no limit") of at most that much.
      *

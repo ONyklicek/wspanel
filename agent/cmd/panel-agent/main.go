@@ -357,9 +357,12 @@ func binaries(cfg config.Config) map[string]string {
 		"doveadm":            "/usr/bin/doveadm",  // quota get
 		"mail-hosting":       "/usr/lib/wspanel/mail-hosting.sh",
 		"xhprof":             "/usr/lib/wspanel/xhprof.sh",
-		"dns-setup":          "/usr/lib/wspanel/dns.sh",      // install|remove
-		"redis-setup":        "/usr/lib/wspanel/redis.sh",    // install|--remove
-		"rabbitmq-setup":     "/usr/lib/wspanel/rabbitmq.sh", // install|--remove
+		"dns-setup":          "/usr/lib/wspanel/dns.sh",         // install|remove
+		"redis-setup":        "/usr/lib/wspanel/redis.sh",       // install|--remove
+		"rabbitmq-setup":     "/usr/lib/wspanel/rabbitmq.sh",    // install|--remove
+		"meilisearch-setup":  "/usr/lib/wspanel/meilisearch.sh", // install|--remove
+		"meilisearch":        "/usr/local/bin/meilisearch",
+		"curl":               "/usr/bin/curl", // health and stats of a site's own services on 127.0.0.1
 		"rabbitmqctl":        "/usr/sbin/rabbitmqctl",
 		"valkey-setup":       "/usr/lib/wspanel/valkey.sh", // install|--remove
 		"redis-server":       "/usr/bin/redis-server",      // --version only

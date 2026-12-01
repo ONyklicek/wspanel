@@ -5,6 +5,7 @@ namespace App\Livewire\Pages;
 use App\Actions\Dns\ManageDnsServer;
 use App\Actions\Mail\ManageMailHosting;
 use App\Actions\Server\ManageKeyValue;
+use App\Actions\Server\ManageMeilisearch;
 use App\Actions\Server\ManageNode;
 use App\Actions\Server\ManagePython;
 use App\Actions\Server\ManageRabbitMQ;
@@ -166,6 +167,12 @@ class ModulesPage extends Page
         return app(ManageRabbitMQ::class)->status();
     }
 
+    /** @return array{installed: bool, version?: string, sites?: int} */
+    public function meilisearch(): array
+    {
+        return app(ManageMeilisearch::class)->status();
+    }
+
     public function xhprof(): bool
     {
         return app(ManageXhprof::class)->installed();
@@ -189,7 +196,7 @@ class ModulesPage extends Page
 
     protected function backgroundJobKeys(): array
     {
-        return ['mail-install', 'python', 'node', 'xhprof', 'dns', 'kv', 'rabbitmq'];
+        return ['mail-install', 'python', 'node', 'xhprof', 'dns', 'kv', 'rabbitmq', 'meilisearch'];
     }
 
     /**
@@ -338,6 +345,21 @@ class ModulesPage extends Page
                 ->requiresConfirmation()
                 ->modalDescription(__('Odebere RabbitMQ i se všemi frontami. Jde jen tehdy, když ho žádný web nepoužívá.'))
                 ->action(fn () => $this->runModuleTask(fn () => app(ManageRabbitMQ::class)->uninstall(), __('Odinstalace nejde'))),
+            Action::make('installMeilisearch')->busyWhile(['meilisearch.install', 'meilisearch.uninstall'])
+                ->label(fn () => app(ManageMeilisearch::class)->installed() ? __('Aktualizovat Meilisearch') : __('Nainstalovat Meilisearch'))
+                ->icon('outline:magnifying-glass')
+                ->visible(fn () => ! isset($this->backgroundJobs['meilisearch']))
+                ->requiresConfirmation()
+                ->modalDescription(__('Oficiální Meilisearch (MIT) z GitHubu, ověřený podle SHA-256, který GitHub k vydání zveřejňuje. Každý web, který ho zapne, má vlastní instanci pod svým uživatelem, s klíčem a limitem paměti; nainstalovaný už se tím aktualizuje na nejnovější vydání a weby se restartují.'))
+                ->action(fn () => $this->runModuleTask(fn () => app(ManageMeilisearch::class)->install(), __('Instalace selhala'))),
+            Action::make('uninstallMeilisearch')->busyWhile(['meilisearch.install', 'meilisearch.uninstall'])
+                ->label(__('Odinstalovat Meilisearch'))
+                ->icon('outline:trash')
+                ->color('danger')
+                ->visible(fn () => ! isset($this->backgroundJobs['meilisearch']) && app(ManageMeilisearch::class)->installed())
+                ->requiresConfirmation()
+                ->modalDescription(__('Odebere program Meilisearch. Jde jen tehdy, když ho žádný web nepoužívá.'))
+                ->action(fn () => $this->runModuleTask(fn () => app(ManageMeilisearch::class)->uninstall(), __('Odinstalace nejde'))),
             Action::make('installXhprof')->busyWhile(['xhprof.install', 'xhprof.uninstall'])
                 ->label(__('Nainstalovat XHProf + XHGui'))
                 ->icon('outline:chart-bar')

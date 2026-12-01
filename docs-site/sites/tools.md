@@ -149,6 +149,21 @@ Statistiky se počítají z access logu webu každých 5 minut. Návštěvnost s
 
 Upozornění na nedostupný web nastavíte v [Notifikacích](/server/notifications).
 
+## Vyhledávání (Meilisearch) {#meilisearch}
+
+::: info Poznámka
+Meilisearch je volitelný modul. Správce ho nainstaluje (a později aktualizuje) v **Server → Moduly** (**Vyhledávání (Meilisearch)**). Panel stáhne oficiální vydání z GitHubu a ověří ho podle SHA-256.
+:::
+
+Každý web, který ho zapne (**Nastavení → Výkon a ladění → Meilisearch**), má vlastní Meilisearch:
+
+- běží pod uživatelem webu, jen na `127.0.0.1` a na portu, který si nikdo jiný na serveru neotevře;
+- má vlastní hlavní klíč; bez něj ho nikdo jiný nepoužije;
+- data má v adresáři webu (`meilisearch/`), takže se počítají do jeho místa na disku a zálohují se s ním;
+- paměť omezuje balíček klienta (**Meilisearch na web (MB, 0 = ne)**).
+
+Adresa a klíč se zapíšou do `.env`: `MEILISEARCH_HOST` a `MEILISEARCH_KEY` pro Laravel Scout (u Laravelu i `SCOUT_DRIVER=meilisearch`), `MEILISEARCH_URL` a `MEILISEARCH_API_KEY` pro Symfony. Při vypnutí můžete indexy smazat, nebo je nechat v adresáři webu pro příští zapnutí.
+
 ## Fronty zpráv (RabbitMQ) {#rabbitmq}
 
 ::: info Poznámka

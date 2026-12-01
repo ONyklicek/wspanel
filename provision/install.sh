@@ -662,6 +662,8 @@ groupadd -f wspanel-xdebug
 install -m 0755 "$HERE/mssql-odbc.sh" /usr/lib/wspanel/mssql-odbc.sh
 # RabbitMQ (Server → Moduly, on demand): a virtual host per site.
 install -m 0755 "$HERE/rabbitmq.sh" /usr/lib/wspanel/rabbitmq.sh
+# Meilisearch (Server → Moduly, on demand): one instance per site.
+install -m 0755 "$HERE/meilisearch.sh" /usr/lib/wspanel/meilisearch.sh
 # XHProf + XHGui (optional): the script the agent also runs when added later.
 install -m 0755 "$HERE/xhprof.sh" /usr/lib/wspanel/xhprof.sh
 install -m 0755 "$HERE/panel-upgrade.sh" /usr/lib/wspanel/panel-upgrade.sh

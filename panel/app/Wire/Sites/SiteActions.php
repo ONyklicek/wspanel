@@ -6,6 +6,7 @@ use App\Actions\Clients\ManageClients;
 use App\Actions\Databases\ManageDatabases;
 use App\Actions\Databases\ManageDatabaseServers;
 use App\Actions\Server\ManageKeyValue;
+use App\Actions\Server\ManageMeilisearch;
 use App\Actions\Server\ManageMirror;
 use App\Actions\Server\ManageRabbitMQ;
 use App\Actions\Sites\ChangeRuntime;
@@ -29,6 +30,7 @@ use App\Actions\Sites\SiteTasks;
 use App\Enums\Framework;
 use App\Enums\SiteMode;
 use App\Enums\SshAccess;
+use App\Exceptions\LimitReachedException;
 use App\Models\Client;
 use App\Models\Site;
 use App\Services\Agent\AgentClient;
@@ -910,6 +912,39 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
             }));
     }
 
+    /** The site's own Meilisearch (search for Laravel Scout, Symfony). */
+    public static function meilisearch(): Action
+    {
+        return Action::make('meilisearch')
+            ->label(__('Vyhledávání (Meilisearch)'))
+            ->icon('outline:magnifying-glass')
+            // A package that forbids it (0 MB) offers no switch, unless the site has it already.
+            ->visible(fn (Site $record) => $record->isOperational() && app(ManageMeilisearch::class)->installed()
+                && (ManageMeilisearch::memoryOptions($record) !== [] || $record->meilisearch_mb !== null))
+            ->modalHeading(fn (Site $record) => __('Meilisearch pro :domain', ['domain' => $record->domain]))
+            ->modalDescription(__('Web dostane vlastní Meilisearch pod svým uživatelem, jen na 127.0.0.1, s vlastním klíčem a daty v adresáři webu (počítají se do jeho místa na disku). Adresa a klíč se zapíšou do .env: MEILISEARCH_HOST a MEILISEARCH_KEY (Laravel Scout, u Laravelu i SCOUT_DRIVER), MEILISEARCH_URL a MEILISEARCH_API_KEY (Symfony).'))
+            ->fillFormUsing(fn (Site $record) => ['enabled' => $record->meilisearch_mb !== null, 'memory' => (string) ($record->meilisearch_mb ?? 512), 'wipe' => false])
+            ->form(fn (Site $record) => [
+                Toggle::make('enabled')->label(__('Zapnout Meilisearch pro web'))->live(),
+                Select::make('memory')->label(__('Paměť'))->visibleWhen('enabled', true)->requiredIf('enabled', true)->rules([Options::rule()])
+                    ->options(collect(ManageMeilisearch::memoryOptions($record))->mapWithKeys(fn ($mb) => [(string) $mb => $mb.' MB'])->all())
+                    ->helperText(__('Kolik paměti smí vyhledávání webu mít; indexování dostane dvě třetiny.')),
+                Toggle::make('wipe')->label(__('Smazat i indexy'))->visible(fn ($get) => ! $get('enabled') && $record->meilisearch_mb !== null)
+                    ->helperText(__('Bez toho zůstanou data v adresáři webu a po zapnutí se vrátí.')),
+            ])
+            ->modalSubmitActionLabel(__('Uložit'))
+            ->action(fn (Site $record, array $data) => self::attempt(__('Meilisearch se nepodařilo nastavit'), function () use ($record, $data) {
+                try {
+                    app(ManageMeilisearch::class)->set($record, $data['enabled'] ? (int) $data['memory'] : null, (bool) ($data['wipe'] ?? false));
+                } catch (LimitReachedException $e) {
+                    Toast::error(__('Limit balíčku'), $e->getMessage());
+
+                    return;
+                }
+                Toast::success($data['enabled'] ? __('Meilisearch běží, adresa a klíč jsou v .env') : __('Meilisearch vypnut'));
+            }));
+    }
+
     /** The site's own virtual host on the server's RabbitMQ. */
     public static function rabbitmq(): Action
     {
@@ -1063,7 +1098,7 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
         return [
             self::edge(), self::tls(), self::ssh(), self::credentials(),
             self::setVersion(), self::switchMode(), self::pythonApp(), self::phpSettings(), self::webRules(),
-            self::valkey(), self::xhprof(), self::phpExtensions(), self::isolation(), self::rabbitmq(), self::mountAdd(), self::mountRemove(), self::mountRemount(), self::staging(), self::import(),
+            self::valkey(), self::xhprof(), self::phpExtensions(), self::isolation(), self::rabbitmq(), self::meilisearch(), self::mountAdd(), self::mountRemove(), self::mountRemount(), self::staging(), self::import(),
             self::assignClient(), self::mirror(), self::disable(), self::enable(), self::delete(),
         ];
     }

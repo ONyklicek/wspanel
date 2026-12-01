@@ -149,6 +149,21 @@ The statistics are computed from the site's access log every 5 minutes. Traffic 
 
 Set up alerts for a site that stops answering in [Notifications](/en/server/notifications).
 
+## Search (Meilisearch) {#meilisearch}
+
+::: info
+Meilisearch is an optional module. An administrator installs (and later updates) it in **Server → Modules** (**Search (Meilisearch)**). The panel downloads the official release from GitHub and checks it against its SHA-256.
+:::
+
+Each site that switches it on (**Settings → Performance and debugging → Meilisearch**) has a Meilisearch of its own:
+
+- it runs under the site's user, on `127.0.0.1` only and on a port no one else on the server can open;
+- it has a master key of its own; without it nobody else can use it;
+- its data is in the site's directory (`meilisearch/`), so it counts in the site's disk space and is backed up with it;
+- the client's package limits its memory (**Meilisearch per site (MB, 0 = no)**).
+
+The address and key go into `.env`: `MEILISEARCH_HOST` and `MEILISEARCH_KEY` for Laravel Scout (for Laravel also `SCOUT_DRIVER=meilisearch`), `MEILISEARCH_URL` and `MEILISEARCH_API_KEY` for Symfony. When switching it off you can delete the indexes or keep them in the site's directory for the next time.
+
 ## Message queues (RabbitMQ) {#rabbitmq}
 
 ::: info

@@ -48,7 +48,7 @@ type Op struct {
 // asyncOps are long-running (dumps, restores): they answer with a job id and
 // the panel polls job.status.
 var asyncOps = map[string]bool{"db.backup": true, "db.restore": true, "db.instance_create": true, "db.instance_update": true, "engine.install": true, "deploy.run": true, "server.backup": true,
-	"php.extension": true, "php.extensions": true, "site.php_extensions": true, "php.extension_scope": true, "rabbitmq.install": true, "rabbitmq.uninstall": true, "php.install": true, "php.remove": true, "node.install": true, "node.remove": true, "python.install": true, "python.upgrade": true, "site.backup": true, "site.restore": true,
+	"php.extension": true, "php.extensions": true, "site.php_extensions": true, "php.extension_scope": true, "rabbitmq.install": true, "rabbitmq.uninstall": true, "meilisearch.install": true, "meilisearch.uninstall": true, "site.meilisearch": true, "php.install": true, "php.remove": true, "node.install": true, "node.remove": true, "python.install": true, "python.upgrade": true, "site.backup": true, "site.restore": true,
 	"offsite.upload": true, "offsite.fetch": true, "site.set_group": true, "mail.install": true, "mail.uninstall": true, "xhprof.install": true, "xhprof.uninstall": true, "dns.install": true, "dns.uninstall": true, "python.remove": true, "sys.upgrade": true, "pkg.install": true, "pkg.remove": true, "game.create": true, "game.update": true, "game.backup": true, "game.restore": true, "game.plugin_install": true, "game.mod_install": true, "game.modpack_install": true, "site.app_install": true, "site.pack": true, "site.copy_shared": true, "db.copy": true, "site.import": true, "mail.filters.set": true, "fw.geoblock": true, "site.mount": true, "redis.install": true, "redis.uninstall": true, "kv.install": true, "kv.uninstall": true, "mirror.promote": true, "mirror.switchover": true,
 	"kv.analyze": true, "kv.bulk": true, "kv.export": true, "kv.import": true, "kv.migrate": true}
 
@@ -128,6 +128,11 @@ func Registry() map[string]Op {
 		{"site.rabbitmq", true, siteRabbitMQ},
 		{"site.rabbitmq_status", false, siteRabbitStatus},
 		{"rabbitmq.status", false, rabbitStatus},
+		{"meilisearch.install", true, meiliInstall},
+		{"meilisearch.uninstall", true, meiliUninstall},
+		{"meilisearch.status", false, meiliStatus},
+		{"site.meilisearch", true, siteMeilisearch},
+		{"site.meilisearch_status", false, siteMeiliStatus},
 		{"php.extension_scope", true, phpExtensionScope},
 		{"php.site_extensions", false, phpSiteExtensions},
 		{"mssql.test", false, mssqlTest},

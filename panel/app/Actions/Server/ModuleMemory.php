@@ -23,6 +23,7 @@ class ModuleMemory
         'dedicated' => ['wspanel-db-*'],
         'games' => ['wspanel-game-*'],
         'rabbitmq' => ['rabbitmq-server'],
+        'meilisearch' => ['wspanel-*-meilisearch'],
     ];
 
     public function __construct(private readonly AgentClient $agent) {}
