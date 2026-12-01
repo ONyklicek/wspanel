@@ -209,6 +209,7 @@ FIRST_INSTALL=1
 TAKEOVER_STATUS="" # pending | switched (the agent's state), empty = none
 TAKEOVER_SERVICES=()
 TAKEOVER_KEEP_PORTS=()
+TAKEOVER_CLOSED_PORTS=()
 TAKEOVER_PANEL_PORT=0
 [[ "$TAKEOVER_PORTS" =~ ^([0-9]+),([0-9]+)$ ]] || die "--takeover-ports: HTTP,HTTPS (e.g. 8080,8444)"
 TAKEOVER_HTTP=${BASH_REMATCH[1]} TAKEOVER_HTTPS=${BASH_REMATCH[2]}
@@ -246,9 +247,16 @@ elif ((FIRST_INSTALL)); then
     [[ $PANEL_PORT -eq 443 ]] && PANEL_PORT=8443 && TAKEOVER_PANEL_PORT=1
     [[ $PANEL_PORT -ne $TAKEOVER_HTTP && $PANEL_PORT -ne $TAKEOVER_HTTPS ]] || die "--panel-port must differ from --takeover-ports"
     [[ -z "$(port_owners "$PANEL_PORT")" ]] || die "--panel-port $PANEL_PORT is in use by $(port_owners "$PANEL_PORT" | tr '\n' ' ')"
-    # Whatever else this server offers to the network stays reachable
-    # through the firewall the install turns on.
-    mapfile -t TAKEOVER_KEEP_PORTS < <(ss -Hltn 2>/dev/null | awk '{print $4}' | grep -vE '^(127\.|\[::1\]|::1|\[::ffff:127\.)' | sed 's/.*://' | sort -un)
+    # The services this server offers besides its sites stay reachable
+    # through the firewall the install turns on, but only those meant for
+    # the public (FTP, mail clients); a database or a cache listening on
+    # every address (3306, 6379, …) stays closed, and is named.
+    TAKEOVER_PUBLIC_PORTS=" 21 110 143 465 587 993 995 4190 "
+    for p in $(ss -Hltn 2>/dev/null | awk '{print $4}' | grep -vE '^(127\.|\[::1\]|::1|\[::ffff:127\.)' | sed 's/.*://' | sort -un); do
+      [[ $p == 80 || $p == 443 || $p == "$SSH_PORT" ]] && continue
+      if [[ $TAKEOVER_PUBLIC_PORTS == *" $p "* ]]; then TAKEOVER_KEEP_PORTS+=("$p"); else TAKEOVER_CLOSED_PORTS+=("$p"); fi
+    done
+    ((${#TAKEOVER_CLOSED_PORTS[@]})) && log "Takeover: the firewall closes ports ${TAKEOVER_CLOSED_PORTS[*]} (open one with ufw allow <port>/tcp if it must be reachable)"
     log "Takeover: ${TAKEOVER_SERVICES[*]} keeps serving ports 80 and 443; the panel waits on $TAKEOVER_HTTP/$TAKEOVER_HTTPS and $PANEL_PORT"
   elif [[ $TAKEOVER == yes ]]; then
     log "--takeover: nothing serves ports 80/443 here, a usual install"

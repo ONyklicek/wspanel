@@ -77,7 +77,7 @@ sudo ./install --takeover
 - Apache or nginx keeps ports 80 and 443 and the sites run as before.
 - The panel is on port `8443` (`--panel-port` sets another).
 - The panel's sites can be tried on port `8444`. `--takeover-ports=8080,8444` changes the ports.
-- Apache and the default PHP-FPM pool stay installed, and the firewall keeps open the services the server offered so far.
+- Apache and the default PHP-FPM pool stay installed, and the firewall keeps open the FTP and mail ports the server offered so far. Databases and caches listening on every address (3306, 6379 and so on) are closed and listed by the installer.
 
 Then open **Server → Site transfer** in the panel, where a **This server** section appears:
 

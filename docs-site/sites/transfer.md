@@ -77,7 +77,7 @@ sudo ./install --takeover
 - Apache nebo nginx dál obsluhuje porty 80 a 443 a weby běží beze změny.
 - Panel je na portu `8443` (jiný dáte volbou `--panel-port`).
 - Weby panelu se dají vyzkoušet na portu `8444`. Porty mění volba `--takeover-ports=8080,8444`.
-- Výchozí pool PHP-FPM a Apache zůstanou nainstalované; firewall nechá otevřené i služby, které server nabízel dosud.
+- Výchozí pool PHP-FPM a Apache zůstanou nainstalované; firewall nechá otevřené FTP a poštovní porty, které server nabízel dosud. Databáze a cache naslouchající na všech adresách (3306, 6379 apod.) zavře a instalátor je vypíše.
 
 Pak v panelu otevřete **Server → Přenos webů**, kde přibyde sekce **Tento server**:
 
