@@ -55,6 +55,7 @@ class SiteBlueprint
                     'valkey' => $site->valkey,
                     'rabbitmq' => (bool) $site->rabbitmq,
                     'meilisearch_mb' => $site->meilisearch_mb,
+                    'typesense_mb' => $site->typesense_mb,
                     'opensearch' => (bool) $site->opensearch,
                     'rollback_on_regression' => (bool) $site->rollback_on_regression,
                     'profile_period' => $site->profile_period,
@@ -73,7 +74,7 @@ class SiteBlueprint
                 ],
                 'package' => $package === null ? null : collect($package->only($package->getFillable()))->all(),
                 'databases' => $site->databases()->withoutGlobalScopes()->orderBy('id')->get()
-                    ->map(fn (Database $d) => ['engine' => $d->engine->value, 'name' => $d->name, 'instance' => $d->instance])->values()->all(),
+                    ->map(fn (Database $d) => ['engine' => $d->engine->value, 'name' => $d->name, 'instance' => $d->instance, 'pgvector' => (bool) $d->pgvector])->values()->all(),
                 'cron' => $site->cronJobs()->orderBy('id')->get()
                     ->map(fn (CronJob $c) => ['kind' => $c->kind, 'command' => implode(' ', $c->args ?? []), 'schedule' => $c->schedule])->values()->all(),
                 'workers' => $site->services()->whereNotNull('worker')->orderBy('id')->get()

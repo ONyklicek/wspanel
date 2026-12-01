@@ -78,7 +78,7 @@ class ViewDatabase extends ViewPage
                         Toast::error(__('Plán se nepodařilo uložit'), $e->getMessage());
                     }
                 }),
-            ActionGroup::make([DatabaseResource::resetPasswordAction(), DatabaseResource::dropAction()])->label(__('Další'))->icon('outline:ellipsis-vertical'),
+            ActionGroup::make([DatabaseResource::pgvectorAction(), DatabaseResource::resetPasswordAction(), DatabaseResource::dropAction()])->label(__('Další'))->icon('outline:ellipsis-vertical'),
         ];
     }
 }

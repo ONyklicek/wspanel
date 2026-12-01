@@ -164,6 +164,21 @@ Each site that switches it on (**Settings → Performance and debugging → Meil
 
 The address and key go into `.env`: `MEILISEARCH_HOST` and `MEILISEARCH_KEY` for Laravel Scout (for Laravel also `SCOUT_DRIVER=meilisearch`), `MEILISEARCH_URL` and `MEILISEARCH_API_KEY` for Symfony. When switching it off you can delete the indexes or keep them in the site's directory for the next time.
 
+## Search (Typesense) {#typesense}
+
+::: info
+Typesense is an optional module. The administrator installs it in **Server → Modules** (**Search (Typesense)**). The panel downloads the official release from `dl.typesense.org` and checks it against the SHA-256 WSPanel pins for its version; a newer Typesense comes with a newer WSPanel.
+:::
+
+Typesense is fast search with typo tolerance, filters and facets, and vector search too. Each site that switches it on (**Settings → Performance and debugging → Typesense**) has its own Typesense:
+
+- it runs under the site's user, on `127.0.0.1` only, on two ports nobody else on the server can open;
+- it has an API key of its own; without it nobody else can use it;
+- its data is in the site's directory (`typesense/`);
+- its memory is limited by the client's package (**Typesense per site (MB, 0 = no)**). Typesense keeps its indexes in memory, so give it more than the site's data takes.
+
+The address and key go into `.env`: `TYPESENSE_HOST`, `TYPESENSE_PORT`, `TYPESENSE_PROTOCOL` and `TYPESENSE_API_KEY` for Laravel Scout (for Laravel also `SCOUT_DRIVER=typesense`) and `TYPESENSE_URL` for Symfony. When switching it off you can delete the collections, or keep them in the site's directory for the next time.
+
 ## Search (OpenSearch) {#opensearch}
 
 ::: info

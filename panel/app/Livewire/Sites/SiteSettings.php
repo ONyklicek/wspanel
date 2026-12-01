@@ -6,6 +6,7 @@ use App\Actions\Server\ManageMeilisearch;
 use App\Actions\Server\ManageMirror;
 use App\Actions\Server\ManageOpenSearch;
 use App\Actions\Server\ManageRabbitMQ;
+use App\Actions\Server\ManageTypesense;
 use App\Actions\Sites\ManagePhpSettings;
 use App\Actions\Sites\ManageSiteMirror;
 use App\Actions\Sites\ManageSiteMounts;
@@ -155,6 +156,7 @@ class SiteSettings extends ViewPage
                     $this->open('xhprof', 'XHProf', $site, 'outline:adjustments-horizontal'),
                     $this->open('rabbitmq', 'RabbitMQ', $site, 'outline:queue-list'),
                     $this->open('meilisearch', 'Meilisearch', $site, 'outline:magnifying-glass'),
+                    $this->open('typesense', 'Typesense', $site, 'outline:magnifying-glass'),
                     $this->open('opensearch', 'OpenSearch', $site, 'outline:magnifying-glass-circle'),
                     $site->xhprof !== null && $site->mode === SiteMode::Classic
                         ? Action::make('xhgui')->label(__('Otevřít XHGui'))->icon('outline:chart-bar')->color('gray')->size('sm')->url(ManageXhprof::viewerUrl($site), openInNewTab: true)
@@ -167,6 +169,8 @@ class SiteSettings extends ViewPage
                         ->state(fn () => $site->meilisearch_mb !== null ? __('vlastní instance, :mb MB; adresa a klíč v .env', ['mb' => $site->meilisearch_mb]) : __('vypnuto')),
                     TextEntry::make('opensearch')->label(__('Vyhledávání (OpenSearch)'))->visible(fn () => app(ManageOpenSearch::class)->installed())
                         ->state(fn () => $site->opensearch ? __('zapnuto, indexy :prefix*; údaje v .env', ['prefix' => $site->system_user.'.']) : __('vypnuto')),
+                    TextEntry::make('typesense')->label(__('Vyhledávání (Typesense)'))->visible(fn () => app(ManageTypesense::class)->installed())
+                        ->state(fn () => $site->typesense_mb !== null ? __('vlastní instance, :mb MB; adresa a klíč v .env', ['mb' => $site->typesense_mb]) : __('vypnuto')),
                     TextEntry::make('rabbitmq')->label(__('Fronty (RabbitMQ)'))->visible(fn () => app(ManageRabbitMQ::class)->installed())
                         ->state(fn () => $site->rabbitmq ? __('zapnuto, vlastní virtuální host; údaje v .env') : __('vypnuto')),
                     TextEntry::make('xhprof')->label(__('Profilování (XHProf)'))->state(fn () => match (true) {

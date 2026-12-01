@@ -108,6 +108,23 @@
         @endif
     </x-panel.card>
 
+    @php($ts = $this->typesense())
+    <x-panel.card :actions="[$this->moduleAction('installTypesense'), $this->moduleAction('uninstallTypesense')]" :heading="__('Vyhledávání (Typesense)')" :description="__('Rychlé vyhledávání s překlepy, filtry a vektorovým hledáním, pro Laravel Scout a Symfony. Každý web, který ho zapne, má vlastní instanci pod svým uživatelem, s klíčem, daty ve svém adresáři a limitem paměti z balíčku.')">
+        <x-slot:status><x-wire::badge :color="($ts['installed'] ?? false) ? 'success' : 'gray'">{{ ($ts['installed'] ?? false) ? __('nainstalováno') : __('nenainstalováno') }}</x-wire::badge></x-slot:status>
+        @if ($ts['installed'] ?? false)
+            <p class="text-sm text-gray-600 dark:text-gray-300">{{ __('Verze :v · weby: :n', ['v' => $ts['version'] ?? '?', 'n' => $ts['sites'] ?? 0]) }}</p>
+            @include('partials.module-memory', ['bytes' => $this->memory('typesense'), 'unused' => false])
+        @endif
+    </x-panel.card>
+
+    @php($pv = $this->pgvector())
+    <x-panel.card :actions="[$this->moduleAction('installPgvector'), $this->moduleAction('uninstallPgvector')]" :heading="__('Vektory v PostgreSQL (pgvector)')" :description="__('Ukládání a hledání vektorů (embeddingy pro AI, podobnost) přímo v databázi PostgreSQL, bez další služby. Zapíná se u jednotlivé databáze.')">
+        <x-slot:status><x-wire::badge :color="($pv['installed'] ?? false) ? 'success' : 'gray'">{{ ($pv['installed'] ?? false) ? __('nainstalováno') : (($pv['postgresql'] ?? false) ? __('nenainstalováno') : __('vyžaduje PostgreSQL')) }}</x-wire::badge></x-slot:status>
+        @if ($pv['installed'] ?? false)
+            <p class="text-sm text-gray-600 dark:text-gray-300">{{ __('Databáze s pgvector: :list', ['list' => ($pv['databases'] ?? []) === [] ? __('žádná') : implode(', ', $pv['databases'])]) }}</p>
+        @endif
+    </x-panel.card>
+
     @php($os = $this->opensearch())
     <x-panel.card :actions="[$this->moduleAction('installOpenSearch'), $this->moduleAction('uninstallOpenSearch')]" :heading="__('Vyhledávání (OpenSearch)')" :description="__('Plnotextové vyhledávání a analýza logů kompatibilní s Elasticsearch (Apache 2.0). Jeden server pro všechny weby; každý web má vlastního uživatele, který vidí jen své indexy.')">
         <x-slot:status><x-wire::badge :color="($os['installed'] ?? false) ? (($os['health'] ?? '') === 'green' || ($os['health'] ?? '') === 'yellow' ? 'success' : 'danger') : 'gray'">{{ ($os['installed'] ?? false) ? ($os['health'] ?? __('neznámý stav')) : __('nenainstalováno') }}</x-wire::badge></x-slot:status>

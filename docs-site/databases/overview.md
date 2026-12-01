@@ -94,6 +94,12 @@ vnitřní síť (**Zabezpečení → Firewall → Přístup k panelu**), platí 
 i pro ně. MongoDB a vyhrazené servery webů tyto nástroje nespravují.
 :::
 
+## Vektory (pgvector) {#pgvector}
+
+Databáze PostgreSQL umí ukládat a hledat vektory, třeba embeddingy pro funkce s AI nebo hledání podobných položek, bez další služby. Správce nainstaluje rozšíření v **Server → Moduly** (**Vektory v PostgreSQL (pgvector)**), pak ho u databáze zapnete v **Další → Zapnout pgvector**. Rozšíření vyžaduje superuživatele, kterého web nemá, proto ho zapíná panel.
+
+Databáze pak má typ `vector` a indexy HNSW a IVFFlat. V Laravelu je pohodlný balíček `pgvector/pgvector`. Vypnout pgvector jde jen tehdy, když ho už žádná tabulka nepoužívá. Zálohy, obnovy i přenos na jiný server s ním počítají.
+
 ## Zálohy a obnova
 
 Na detailu databáze:

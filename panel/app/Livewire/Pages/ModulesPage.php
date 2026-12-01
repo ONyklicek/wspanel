@@ -8,8 +8,10 @@ use App\Actions\Server\ManageKeyValue;
 use App\Actions\Server\ManageMeilisearch;
 use App\Actions\Server\ManageNode;
 use App\Actions\Server\ManageOpenSearch;
+use App\Actions\Server\ManagePgvector;
 use App\Actions\Server\ManagePython;
 use App\Actions\Server\ManageRabbitMQ;
+use App\Actions\Server\ManageTypesense;
 use App\Actions\Server\ModuleMemory;
 use App\Actions\Sites\ManageXhprof;
 use App\Enums\DatabaseEngine;
@@ -175,6 +177,18 @@ class ModulesPage extends Page
         return app(ManageMeilisearch::class)->status();
     }
 
+    /** @return array{installed: bool, version?: string, sites?: int} */
+    public function typesense(): array
+    {
+        return app(ManageTypesense::class)->status();
+    }
+
+    /** @return array{installed: bool, postgresql?: bool, databases?: list<string>} */
+    public function pgvector(): array
+    {
+        return app(ManagePgvector::class)->status();
+    }
+
     /** @return array{installed: bool, version?: string, health?: string, sites?: int} */
     public function opensearch(): array
     {
@@ -204,7 +218,7 @@ class ModulesPage extends Page
 
     protected function backgroundJobKeys(): array
     {
-        return ['mail-install', 'python', 'node', 'xhprof', 'dns', 'kv', 'rabbitmq', 'meilisearch', 'opensearch'];
+        return ['mail-install', 'python', 'node', 'xhprof', 'dns', 'kv', 'rabbitmq', 'meilisearch', 'typesense', 'pgvector', 'opensearch'];
     }
 
     /**
@@ -386,6 +400,36 @@ class ModulesPage extends Page
                 ->requiresConfirmation()
                 ->modalDescription(__('Odebere OpenSearch i se všemi indexy. Jde jen tehdy, když ho žádný web nepoužívá.'))
                 ->action(fn () => $this->runModuleTask(fn () => app(ManageOpenSearch::class)->uninstall(), __('Odinstalace nejde'))),
+            Action::make('installTypesense')->busyWhile(['typesense.install', 'typesense.uninstall'])
+                ->label(fn () => app(ManageTypesense::class)->installed() ? __('Aktualizovat Typesense') : __('Nainstalovat Typesense'))
+                ->icon('outline:magnifying-glass')
+                ->visible(fn () => ! isset($this->backgroundJobs['typesense']))
+                ->requiresConfirmation()
+                ->modalDescription(__('Oficiální Typesense (GPL-3.0) z dl.typesense.org, ověřený podle SHA-256, který WSPanel ke své verzi připíná. Každý web, který ho zapne, má vlastní instanci pod svým uživatelem, s klíčem a limitem paměti; nainstalovaný se tím aktualizuje na verzi tohoto WSPanelu a weby se restartují.'))
+                ->action(fn () => $this->runModuleTask(fn () => app(ManageTypesense::class)->install(), __('Instalace selhala'))),
+            Action::make('uninstallTypesense')->busyWhile(['typesense.install', 'typesense.uninstall'])
+                ->label(__('Odinstalovat Typesense'))
+                ->icon('outline:trash')
+                ->color('danger')
+                ->visible(fn () => ! isset($this->backgroundJobs['typesense']) && app(ManageTypesense::class)->installed())
+                ->requiresConfirmation()
+                ->modalDescription(__('Odebere program Typesense. Jde jen tehdy, když ho žádný web nepoužívá.'))
+                ->action(fn () => $this->runModuleTask(fn () => app(ManageTypesense::class)->uninstall(), __('Odinstalace nejde'))),
+            Action::make('installPgvector')->busyWhile(['pgvector.install', 'pgvector.uninstall'])
+                ->label(__('Nainstalovat pgvector'))
+                ->icon('outline:cube-transparent')
+                ->visible(fn () => ! isset($this->backgroundJobs['pgvector']) && ($this->pgvector()['postgresql'] ?? false) && ! app(ManagePgvector::class)->installed())
+                ->requiresConfirmation()
+                ->modalDescription(__('Balíček pgvector z Debianu pro PostgreSQL tohoto serveru. Databáze ho pak zapne v Databáze → pgvector.'))
+                ->action(fn () => $this->runModuleTask(fn () => app(ManagePgvector::class)->install(), __('Instalace selhala'))),
+            Action::make('uninstallPgvector')->busyWhile(['pgvector.install', 'pgvector.uninstall'])
+                ->label(__('Odinstalovat pgvector'))
+                ->icon('outline:trash')
+                ->color('danger')
+                ->visible(fn () => ! isset($this->backgroundJobs['pgvector']) && app(ManagePgvector::class)->installed())
+                ->requiresConfirmation()
+                ->modalDescription(__('Odebere balíček pgvector. Jde jen tehdy, když ho žádná databáze nepoužívá.'))
+                ->action(fn () => $this->runModuleTask(fn () => app(ManagePgvector::class)->uninstall(), __('Odinstalace nejde'))),
             Action::make('installXhprof')->busyWhile(['xhprof.install', 'xhprof.uninstall'])
                 ->label(__('Nainstalovat XHProf + XHGui'))
                 ->icon('outline:chart-bar')

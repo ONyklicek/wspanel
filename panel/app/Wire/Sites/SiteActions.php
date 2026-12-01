@@ -10,6 +10,7 @@ use App\Actions\Server\ManageMeilisearch;
 use App\Actions\Server\ManageMirror;
 use App\Actions\Server\ManageOpenSearch;
 use App\Actions\Server\ManageRabbitMQ;
+use App\Actions\Server\ManageTypesense;
 use App\Actions\Sites\ChangeRuntime;
 use App\Actions\Sites\CheckSiteHealth;
 use App\Actions\Sites\ControlSite;
@@ -973,6 +974,39 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
             }));
     }
 
+    /** The site's own Typesense (search for Laravel Scout, Symfony). */
+    public static function typesense(): Action
+    {
+        return Action::make('typesense')
+            ->label(__('Vyhledávání (Typesense)'))
+            ->icon('outline:magnifying-glass')
+            // A package that forbids it (0 MB) offers no switch, unless the site has it already.
+            ->visible(fn (Site $record) => $record->isOperational() && app(ManageTypesense::class)->installed()
+                && (ManageTypesense::memoryOptions($record) !== [] || $record->typesense_mb !== null))
+            ->modalHeading(fn (Site $record) => __('Typesense pro :domain', ['domain' => $record->domain]))
+            ->modalDescription(__('Web dostane vlastní Typesense pod svým uživatelem, jen na 127.0.0.1, s vlastním klíčem a daty v adresáři webu (počítají se do jeho místa na disku). Adresa a klíč se zapíšou do .env: TYPESENSE_HOST, TYPESENSE_PORT, TYPESENSE_PROTOCOL a TYPESENSE_API_KEY (Laravel Scout, u Laravelu i SCOUT_DRIVER), TYPESENSE_URL (Symfony).'))
+            ->fillFormUsing(fn (Site $record) => ['enabled' => $record->typesense_mb !== null, 'memory' => (string) ($record->typesense_mb ?? 512), 'wipe' => false])
+            ->form(fn (Site $record) => [
+                Toggle::make('enabled')->label(__('Zapnout Typesense pro web'))->live(),
+                Select::make('memory')->label(__('Paměť'))->visibleWhen('enabled', true)->requiredIf('enabled', true)->rules([Options::rule()])
+                    ->options(collect(ManageTypesense::memoryOptions($record))->mapWithKeys(fn ($mb) => [(string) $mb => $mb.' MB'])->all())
+                    ->helperText(__('Typesense drží indexy v paměti: dejte mu víc, než zabírají data, která do něj web posílá.')),
+                Toggle::make('wipe')->label(__('Smazat i kolekce'))->visible(fn ($get) => ! $get('enabled') && $record->typesense_mb !== null)
+                    ->helperText(__('Bez toho zůstanou data v adresáři webu a po zapnutí se vrátí.')),
+            ])
+            ->modalSubmitActionLabel(__('Uložit'))
+            ->action(fn (Site $record, array $data) => self::attempt(__('Typesense se nepodařilo nastavit'), function () use ($record, $data) {
+                try {
+                    app(ManageTypesense::class)->set($record, $data['enabled'] ? (int) $data['memory'] : null, (bool) ($data['wipe'] ?? false));
+                } catch (LimitReachedException $e) {
+                    Toast::error(__('Limit balíčku'), $e->getMessage());
+
+                    return;
+                }
+                Toast::success($data['enabled'] ? __('Typesense běží, adresa a klíč jsou v .env') : __('Typesense vypnut'));
+            }));
+    }
+
     /** The site's own virtual host on the server's RabbitMQ. */
     public static function rabbitmq(): Action
     {
@@ -1126,7 +1160,7 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
         return [
             self::edge(), self::tls(), self::ssh(), self::credentials(),
             self::setVersion(), self::switchMode(), self::pythonApp(), self::phpSettings(), self::webRules(),
-            self::valkey(), self::xhprof(), self::phpExtensions(), self::isolation(), self::rabbitmq(), self::meilisearch(), self::opensearch(), self::mountAdd(), self::mountRemove(), self::mountRemount(), self::staging(), self::import(),
+            self::valkey(), self::xhprof(), self::phpExtensions(), self::isolation(), self::rabbitmq(), self::meilisearch(), self::typesense(), self::opensearch(), self::mountAdd(), self::mountRemove(), self::mountRemount(), self::staging(), self::import(),
             self::assignClient(), self::mirror(), self::disable(), self::enable(), self::delete(),
         ];
     }

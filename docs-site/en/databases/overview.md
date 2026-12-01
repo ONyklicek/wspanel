@@ -98,6 +98,12 @@ limit applies to them. These tools do not manage MongoDB or sites' dedicated
 servers.
 :::
 
+## Vectors (pgvector) {#pgvector}
+
+A PostgreSQL database can store and search vectors, such as embeddings for AI features or finding similar items, with no other service. The administrator installs the extension in **Server → Modules** (**Vectors in PostgreSQL (pgvector)**), then you switch it on for a database in **More → Switch pgvector on**. The extension needs a superuser, which a site does not have, so the panel switches it on.
+
+The database then has the `vector` type and HNSW and IVFFlat indexes. In Laravel the `pgvector/pgvector` package is convenient. pgvector can be switched off only when no table uses it any more. Backups, restores and transfers to another server take it into account.
+
 ## Backups and restore
 
 On the database's detail page:

@@ -371,6 +371,9 @@ func binaries(cfg config.Config) map[string]string {
 		"rabbitmq-setup":     "/usr/lib/wspanel/rabbitmq.sh",    // install|--remove
 		"meilisearch-setup":  "/usr/lib/wspanel/meilisearch.sh", // install|--remove
 		"meilisearch":        "/usr/local/bin/meilisearch",
+		"typesense-setup":    "/usr/lib/wspanel/typesense.sh", // install|--remove
+		"typesense-server":   "/usr/local/bin/typesense-server",
+		"pgvector-setup":     "/usr/lib/wspanel/pgvector.sh",   // install|--remove
 		"opensearch-setup":   "/usr/lib/wspanel/opensearch.sh", // install|--remove
 		"curl":               "/usr/bin/curl",                  // health and stats of a site's own services on 127.0.0.1
 		"rabbitmqctl":        "/usr/sbin/rabbitmqctl",

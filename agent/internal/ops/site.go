@@ -768,6 +768,7 @@ func siteDelete(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	_ = stopOwnFPM(ctx, env, l.User) // a site deleted while isolated or debugging
 	removeSiteRabbitMQ(ctx, env, l)
 	removeSiteMeilisearch(ctx, env, l)
+	removeSiteTypesense(ctx, env, l)
 	removeSiteOpenSearch(ctx, env, l)
 	// Network disks off before anything moves the home (into the trash).
 	if err := removeSiteMounts(ctx, env, l); err != nil {

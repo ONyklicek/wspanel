@@ -173,6 +173,28 @@ final class Limits
     }
 
     /**
+     * The site's own Typesense: allowed at all (0 = no) and at most this much memory.
+     *
+     * @throws LimitReachedException
+     */
+    public function assertTypesense(?Client $client, int $memoryMb): void
+    {
+        if ($client === null || ! CurrentClient::restricted()) {
+            return;
+        }
+        $limit = $client->limit('max_typesense_mb');
+        if ($limit === null) {
+            return;
+        }
+        if ((int) $limit === 0) {
+            throw LimitReachedException::make(__('Typesense balíček nepovoluje.'));
+        }
+        if ($memoryMb > (int) $limit) {
+            throw LimitReachedException::make(__('Balíček povoluje Typesense nejvýš :limit MB na web.', ['limit' => $limit]));
+        }
+    }
+
+    /**
      * A game server's CPU: with a package limit, a client's server has a
      * quota (never "no limit") of at most that much.
      *

@@ -151,7 +151,7 @@ class SiteTransferTest extends TestCase
         $this->assertSame('Business', $doc['package']['name']);
         $this->assertSame('jana@shop.example.com', $doc['client']['users'][0]['email']);
         $this->assertTrue(Hash::check('jana-secret', $doc['client']['users'][0]['password']), 'the login keeps its password (as its hash)');
-        $this->assertSame([['engine' => 'mariadb', 'name' => 'c1_shop', 'instance' => null]], $doc['databases']);
+        $this->assertSame([['engine' => 'mariadb', 'name' => 'c1_shop', 'instance' => null, 'pgvector' => false]], $doc['databases']);
         $this->assertSame([['kind' => 'artisan', 'command' => 'backup:run', 'schedule' => '0 3 * * *']], $doc['cron']);
         $this->assertSame('queue', $doc['workers'][0]['worker']);
         $this->assertSame(1, Artisan::call('panel:transfer-export', ['domain' => 'nothing.example.com']));

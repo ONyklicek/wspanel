@@ -24,6 +24,7 @@ class ModuleMemory
         'games' => ['wspanel-game-*'],
         'rabbitmq' => ['rabbitmq-server'],
         'meilisearch' => ['wspanel-*-meilisearch'],
+        'typesense' => ['wspanel-*-typesense'],
         'opensearch' => ['opensearch'],
     ];
 

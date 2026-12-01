@@ -24,7 +24,7 @@ What does not come over, and the panel says so on the transfer:
 - **MongoDB and databases on the site's own server**: move them with a backup and restore.
 - **The SSH/SFTP password**: set it again (keys work).
 - **The deploy key** is new on the new server: add it to the repository, and connect GitHub again.
-- **Meilisearch and OpenSearch indexes**: fill them again (for Laravel `php artisan scout:import`). Let RabbitMQ queues run empty before the switch.
+- **Meilisearch, Typesense and OpenSearch indexes**: fill them again (for Laravel `php artisan scout:import`). Let RabbitMQ queues run empty before the switch.
 
 ## Steps
 

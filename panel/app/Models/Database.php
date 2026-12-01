@@ -12,12 +12,13 @@ class Database extends Model
 {
     use OwnedByClient;
 
-    protected $fillable = ['engine', 'name', 'site_id', 'instance', 'size', 'backup_frequency', 'backup_keep', 'synced_at'];
+    protected $fillable = ['engine', 'name', 'site_id', 'instance', 'size', 'backup_frequency', 'backup_keep', 'synced_at', 'pgvector'];
 
     protected function casts(): array
     {
         return [
             'engine' => DatabaseEngine::class,
+            'pgvector' => 'boolean',
             'size' => 'integer',
             'instance' => 'integer',
             'backup_keep' => 'integer',

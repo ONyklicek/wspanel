@@ -164,6 +164,21 @@ Každý web, který ho zapne (**Nastavení → Výkon a ladění → Meilisearch
 
 Adresa a klíč se zapíšou do `.env`: `MEILISEARCH_HOST` a `MEILISEARCH_KEY` pro Laravel Scout (u Laravelu i `SCOUT_DRIVER=meilisearch`), `MEILISEARCH_URL` a `MEILISEARCH_API_KEY` pro Symfony. Při vypnutí můžete indexy smazat, nebo je nechat v adresáři webu pro příští zapnutí.
 
+## Vyhledávání (Typesense) {#typesense}
+
+::: info Poznámka
+Typesense je volitelný modul. Správce ho nainstaluje v **Server → Moduly** (**Vyhledávání (Typesense)**). Panel stáhne oficiální vydání z `dl.typesense.org` a ověří ho podle SHA-256, který má WSPanel ke své verzi připnutý; novější Typesense přichází s novější verzí WSPanelu.
+:::
+
+Typesense je rychlé vyhledávání s tolerancí překlepů, filtry a fazetami, umí i vektorové hledání. Každý web, který ho zapne (**Nastavení → Výkon a ladění → Typesense**), má vlastní Typesense:
+
+- běží pod uživatelem webu, jen na `127.0.0.1` a na dvou portech, které si nikdo jiný na serveru neotevře;
+- má vlastní klíč API; bez něj ho nikdo jiný nepoužije;
+- data má v adresáři webu (`typesense/`);
+- paměť omezuje balíček klienta (**Typesense na web (MB, 0 = ne)**). Typesense drží indexy v paměti, dejte mu proto víc, než zabírají data webu.
+
+Adresa a klíč se zapíšou do `.env`: `TYPESENSE_HOST`, `TYPESENSE_PORT`, `TYPESENSE_PROTOCOL` a `TYPESENSE_API_KEY` pro Laravel Scout (u Laravelu i `SCOUT_DRIVER=typesense`) a `TYPESENSE_URL` pro Symfony. Při vypnutí můžete kolekce smazat, nebo je nechat v adresáři webu pro příští zapnutí.
+
 ## Vyhledávání (OpenSearch) {#opensearch}
 
 ::: info Poznámka

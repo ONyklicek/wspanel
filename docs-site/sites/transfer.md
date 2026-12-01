@@ -24,7 +24,7 @@ Co se nepřenese a panel na to u přenosu upozorní:
 - **MongoDB a databáze na vlastním serveru webu** přeneste zálohou a obnovou.
 - **Heslo pro SSH/SFTP** nastavte znovu (klíče fungují).
 - **Nasazovací klíč** je na novém serveru nový: přidejte ho do repozitáře, propojení s GitHubem připojte znovu.
-- **Indexy Meilisearch a OpenSearch** naplňte znovu (u Laravelu `php artisan scout:import`). Zprávy ve frontách RabbitMQ nechte před přepnutím doběhnout.
+- **Indexy Meilisearch, Typesense a OpenSearch** naplňte znovu (u Laravelu `php artisan scout:import`). Zprávy ve frontách RabbitMQ nechte před přepnutím doběhnout.
 
 ## Postup
 

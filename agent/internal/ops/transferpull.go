@@ -139,7 +139,7 @@ func transferPullFiles(ctx context.Context, env *Env, raw json.RawMessage) (any,
 func transferRsyncArgs(envFile bool) []string {
 	args := []string{"-rlptH", "--delete", "--partial", "--stats", "--timeout=600", "--no-specials", "--chmod=ug-s",
 		"--exclude=/.ssh/", "--exclude=/mounts/", "--exclude=/tmp/", "--exclude=/logs/",
-		"--exclude=/valkey/", "--exclude=/meilisearch/", "--exclude=*.sock", "--exclude=/.wspanel-restore-*"}
+		"--exclude=/valkey/", "--exclude=/meilisearch/", "--exclude=/typesense/", "--exclude=*.sock", "--exclude=/.wspanel-restore-*"}
 	if !envFile {
 		args = append(args, "--exclude=/shared/.env")
 	}

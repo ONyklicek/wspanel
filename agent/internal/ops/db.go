@@ -9,6 +9,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -326,9 +327,93 @@ func (p postgres) restore(ctx context.Context, env *Env, name string, r io.Reade
 	}
 	defer os.Remove(pass)
 	conn := fmt.Sprintf("host=127.0.0.1 port=%d dbname=%s user=%s passfile=%s", p.port(), name, login, pass)
-	_, err := env.Exec.RunIO(ctx, r, io.Discard, "pg_restore", "--clean", "--if-exists", "--exit-on-error", "--no-owner", "--no-privileges",
-		"--role="+name, "--dbname="+conn)
+	// pgvector's extension: only a superuser may create (and drop) it, so the
+	// archive's own entries for it are left out and the extension is made
+	// here first, as the superuser; everything else restores as before.
+	src, list, cleanup, err := p.withoutVector(ctx, env, name, r)
+	defer cleanup()
+	if err != nil {
+		return err
+	}
+	args := []string{"--clean", "--if-exists", "--exit-on-error", "--no-owner", "--no-privileges", "--role=" + name, "--dbname=" + conn}
+	if list != "" {
+		args = append(args, "--use-list="+list, src)
+		_, err = env.Exec.Run(ctx, "pg_restore", args...)
+		return err
+	}
+	_, err = env.Exec.RunIO(ctx, r, io.Discard, "pg_restore", args...)
 	return err
+}
+
+// pgVectorTOCRe: an archive's table-of-contents entries of pgvector's
+// extension itself (not of the tables using its type).
+var pgVectorTOCRe = regexp.MustCompile(`^\d+; \d+ \d+ (EXTENSION - vector|COMMENT - EXTENSION vector)( |$)`)
+
+// withoutVector: when pgvector is installed, the archive (spooled to a file
+// when it is a stream) and a list of its entries without the vector
+// extension's, the extension created first; else nothing ("" list: restore
+// the stream as it is).
+func (p postgres) withoutVector(ctx context.Context, env *Env, name string, r io.Reader) (src, list string, cleanup func(), err error) {
+	cleanup = func() {}
+	if !pgvectorInstalled(env) || env.Cfg.DryRun {
+		return "", "", cleanup, nil
+	}
+	if f, ok := r.(*os.File); ok {
+		if fi, err := f.Stat(); err == nil && fi.Mode().IsRegular() {
+			src = f.Name()
+		}
+	}
+	var files []string
+	cleanup = func() {
+		for _, f := range files {
+			_ = os.Remove(f)
+		}
+	}
+	if src == "" {
+		src = filepath.Join(env.Cfg.ArtifactDir, "restore-"+randomHex(6)+".pgdump")
+		files = append(files, src)
+		f, err := os.OpenFile(src, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err != nil {
+			return "", "", cleanup, err
+		}
+		_, err = io.Copy(f, r)
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			return "", "", cleanup, err
+		}
+	}
+	var toc strings.Builder
+	if _, err := env.Exec.RunIO(ctx, nil, &limitWriter{w: &toc, left: 64 << 20}, "pg_restore", "--list", src); err != nil {
+		return "", "", cleanup, err
+	}
+	var kept []string
+	vector := false
+	for _, l := range strings.Split(toc.String(), "\n") {
+		if pgVectorTOCRe.MatchString(l) {
+			vector = true
+			continue
+		}
+		kept = append(kept, l)
+	}
+	if !vector {
+		if len(files) == 0 {
+			// A file the caller still reads from: restore it as it is.
+			if _, err := r.(*os.File).Seek(0, io.SeekStart); err != nil {
+				return "", "", cleanup, err
+			}
+			return "", "", cleanup, nil
+		}
+	} else if _, err := p.psql(ctx, env, name, `CREATE EXTENSION IF NOT EXISTS vector`); err != nil {
+		return "", "", cleanup, err
+	}
+	list = filepath.Join(env.Cfg.ArtifactDir, "restore-"+randomHex(6)+".list")
+	files = append(files, list)
+	if err := env.FS.WriteFile(list, []byte(strings.Join(kept, "\n")), 0o600, fsx.Root); err != nil {
+		return "", "", cleanup, err
+	}
+	return src, list, cleanup, nil
 }
 
 // restoreLogin is the temporary login a restore of the database uses ("-":

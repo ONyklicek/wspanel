@@ -95,6 +95,11 @@ type siteState struct {
 	// reserved for the site after it is switched off.
 	Meilisearch *meiliConfig `json:"meilisearch,omitempty"`
 	MeiliPort   int          `json:"meili_port,omitempty"`
+	// Typesense: the site's own instance; nil = none. Its two ports stay
+	// reserved for the site after it is switched off.
+	Typesense         *typesenseConfig `json:"typesense,omitempty"`
+	TypesensePort     int              `json:"typesense_port,omitempty"`
+	TypesensePeerPort int              `json:"typesense_peer_port,omitempty"`
 	// OpenSearch: the site's user and role on the server's OpenSearch; nil = none.
 	OpenSearch *opensearchConfig `json:"opensearch,omitempty"`
 	// MovedTo: the site moved to another server (Server → Přenos webů); the

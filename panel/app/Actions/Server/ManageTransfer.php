@@ -493,7 +493,15 @@ class ManageTransfer
             $existing = Database::acrossClients()->where('engine', $d['engine'])->where('name', $d['name'])->first();
             if ($existing === null) {
                 $this->agent->call('db.create', ['engine' => $d['engine'], 'name' => $d['name'], 'domain' => $site->domain]);
-                Database::acrossClients()->create(['engine' => $d['engine'], 'name' => $d['name'], 'site_id' => $site->id, 'client_id' => $site->client_id]);
+                $created = Database::acrossClients()->create(['engine' => $d['engine'], 'name' => $d['name'], 'site_id' => $site->id, 'client_id' => $site->client_id]);
+                // Before the data: its dump creates the extension only as a superuser would.
+                if (! empty($d['pgvector'])) {
+                    if (app(ManagePgvector::class)->installed()) {
+                        app(ManagePgvector::class)->set($created, true);
+                    } else {
+                        $t->note(__('Databáze :name používá pgvector, který tu není nainstalovaný (Server → Moduly): nainstalujte ho a přenos zopakujte.', ['name' => $d['name']]));
+                    }
+                }
             } elseif ($existing->site_id !== $site->id) {
                 throw new AgentException('conflict', __('Databáze :name na tomto serveru už patří jinému webu: přenos ji nepřepíše.', ['name' => $d['name']]), 'panel');
             }
@@ -601,6 +609,14 @@ class ManageTransfer
                 $t->note(__('Indexy Meilisearch se nepřenáší: naplňte je znovu (např. php artisan scout:import).'));
             } else {
                 $t->note(__('Web používá Meilisearch, který tu není nainstalovaný (Server → Moduly).'));
+            }
+        }
+        if (! empty($s['typesense_mb'])) {
+            if (app(ManageTypesense::class)->installed()) {
+                app(ManageTypesense::class)->set($site, (int) $s['typesense_mb']);
+                $t->note(__('Kolekce Typesense se nepřenáší: naplňte je znovu (např. php artisan scout:import).'));
+            } else {
+                $t->note(__('Web používá Typesense, který tu není nainstalovaný (Server → Moduly).'));
             }
         }
         if (! empty($s['opensearch'])) {

@@ -165,7 +165,7 @@ func transferHello(env *Env) map[string]any {
 		"node_id": st.NodeID, "name": name, "version": Version, "panel_url": panelURL(env), "time": time.Now().UTC(),
 		"db_engines": env.Cfg.DBEngines, "php": env.Cfg.PHPVersions, "python": pythonMinors(env.Cfg),
 		"valkey": valkeyInstalled(env), "redis": !env.Cfg.DryRun && redisInstalled(env), "mail": mailHostingOn(env),
-		"rabbitmq": rabbitInstalled(env), "meilisearch": meiliInstalled(env), "opensearch": opensearchInstalled(env),
+		"rabbitmq": rabbitInstalled(env), "meilisearch": meiliInstalled(env), "opensearch": opensearchInstalled(env), "typesense": typesenseInstalled(env),
 	}
 }
 
@@ -183,6 +183,7 @@ type transferSite struct {
 	RabbitMQ      bool     `json:"rabbitmq,omitempty"`
 	Meilisearch   bool     `json:"meilisearch,omitempty"`
 	OpenSearch    bool     `json:"opensearch,omitempty"`
+	Typesense     bool     `json:"typesense,omitempty"`
 	MovedTo       string   `json:"moved_to,omitempty"`
 	Maintenance   bool     `json:"maintenance,omitempty"`
 	Extensions    []string `json:"php_extensions,omitempty"`
@@ -197,7 +198,7 @@ func transferSiteList(env *Env) []transferSite {
 		}
 		s := transferSite{Domain: st.Domain, Framework: st.Framework, Mode: st.Mode, PHPVersion: st.PHPVersion, NodeVersion: st.NodeVersion,
 			PythonVersion: st.PythonVersion, User: l.User, Group: siteGroupName(st, l), Disabled: st.Disabled,
-			RabbitMQ: st.RabbitMQ != nil, Meilisearch: st.Meilisearch != nil, OpenSearch: st.OpenSearch != nil,
+			RabbitMQ: st.RabbitMQ != nil, Meilisearch: st.Meilisearch != nil, OpenSearch: st.OpenSearch != nil, Typesense: st.Typesense != nil,
 			Maintenance: st.Maintenance != "", Extensions: st.PHPExtensions}
 		if st.Valkey != nil {
 			s.Valkey = st.Valkey.server()

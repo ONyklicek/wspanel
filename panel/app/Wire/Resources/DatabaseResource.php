@@ -4,6 +4,7 @@ namespace App\Wire\Resources;
 
 use App\Actions\Databases\ManageDatabaseInstances;
 use App\Actions\Databases\ManageDatabases;
+use App\Actions\Server\ManagePgvector;
 use App\Enums\DatabaseEngine;
 use App\Livewire\Databases\ListDatabases;
 use App\Livewire\Databases\ViewDatabase;
@@ -100,7 +101,7 @@ final class DatabaseResource implements DescribesResource, GloballySearchable, P
                     ->description(fn (Database $record) => ['daily' => __('automaticky denně'), 'weekly' => __('automaticky týdně')][$record->backup_frequency] ?? __('automatické zálohy vypnuté')),
             ])
             ->recordUrl(fn (Database $record) => self::url('view', $record))
-            ->actions([self::openAction(), ActionGroup::make([...self::toolActions(), self::resetPasswordAction(), self::dropAction()])])
+            ->actions([self::openAction(), ActionGroup::make([...self::toolActions(), self::pgvectorAction(), self::resetPasswordAction(), self::dropAction()])])
             ->emptyState(__('Zatím žádná databáze'), __('Vytvořte ji tlačítkem Nová databáze, nebo u webu (Další → Nová databáze).'), 'outline:circle-stack')
             ->defaultSort('name');
     }
@@ -117,6 +118,8 @@ final class DatabaseResource implements DescribesResource, GloballySearchable, P
                     'weekly' => __('týdně, drží :backup_keep', ['backup_keep' => $record->backup_keep]),
                     default => 'vypnuto',
                 }),
+                TextEntry::make('pgvector')->label(__('pgvector'))->visible(fn (Database $record) => ManagePgvector::applies($record) && ($record->pgvector || app(ManagePgvector::class)->installed()))
+                    ->state(fn (Database $record) => $record->pgvector ? __('zapnuto (typ vector)') : __('vypnuto')),
                 TextEntry::make('connection')->label(__('Připojení'))->copyable()
                     ->state(fn (Database $record) => self::connection($record).__(' · uživatel ').$record->name),
                 TextEntry::make('credentials')->label(__('Údaje'))->state(fn (Database $record) => $record->site
@@ -172,6 +175,28 @@ final class DatabaseResource implements DescribesResource, GloballySearchable, P
                 ->visible(fn (Database $record) => $record->engine->hasTools() && ! $record->isDedicated() && in_array('adminer', $tools, true))
                 ->url(fn (Database $record) => route('dbtools.open', [$record, 'adminer']), true),
         ];
+    }
+
+    /** pgvector in a PostgreSQL database (the module installed); off fails while a table uses it. */
+    public static function pgvectorAction(): Action
+    {
+        return Action::make('pgvector')
+            ->label(fn (Database $record) => $record->pgvector ? __('Vypnout pgvector') : __('Zapnout pgvector'))
+            ->icon('outline:cube-transparent')
+            ->color('gray')
+            ->visible(fn (Database $record) => ManagePgvector::applies($record) && ($record->pgvector || app(ManagePgvector::class)->installed()))
+            ->requiresConfirmation()
+            ->modalDescription(fn (Database $record) => $record->pgvector
+                ? __('Rozšíření vector se z databáze odebere. Nejde to, dokud ho používá nějaká tabulka nebo index.')
+                : __('Databáze dostane rozšíření vector: typ vector a indexy HNSW a IVFFlat pro hledání podobných vektorů (embeddingy pro AI). V Laravelu např. balíček pgvector/pgvector.'))
+            ->action(function (Database $record) {
+                try {
+                    app(ManagePgvector::class)->set($record, ! $record->pgvector);
+                    Toast::success($record->pgvector ? __('pgvector zapnut v :name', ['name' => $record->name]) : __('pgvector vypnut v :name', ['name' => $record->name]));
+                } catch (AgentException $e) {
+                    Toast::error(__('pgvector se nepodařilo přepnout'), $e->getMessage());
+                }
+            });
     }
 
     public static function resetPasswordAction(): Action
