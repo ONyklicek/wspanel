@@ -75,6 +75,15 @@ class ManageTransfer
         'restart' => 'restart webu',
         'maintenance_on' => 'stránka údržby na zdroji',
         'move' => 'přesměrování zdroje sem',
+        'import_client' => 'klient',
+        'import_site' => 'založení webu',
+        'import_files_env' => 'soubory',
+        'import_files' => 'soubory',
+        'import_dbs' => 'založení databází',
+        'import_db' => 'databáze',
+        'import_config' => 'konfigurace aplikace',
+        'import_kv' => 'klíče Redis',
+        'import_kv_replace' => 'klíče Redis',
     ];
 
     public function __construct(private readonly AgentClient $agent, private readonly AgentJobs $jobs) {}
@@ -185,6 +194,11 @@ class ManageTransfer
     public function sync(SiteTransfer $t): void
     {
         $this->assertIdle($t, ['synced']);
+        if ($t->kind === 'ssh') {
+            $this->startPhase($t, 'sync', ManageImport::plan($t, false));
+
+            return;
+        }
         $this->startPhase($t, 'sync', ['files', ...$this->dbSteps($t), ...$this->kvSteps($t, 'kv_replace'), 'restart']);
     }
 
@@ -195,6 +209,9 @@ class ManageTransfer
     public function switchOver(SiteTransfer $t): void
     {
         $this->assertIdle($t, ['synced']);
+        if ($t->kind === 'ssh') {
+            throw new AgentException('conflict', __('Web z jiného serveru se přepíná změnou DNS: synchronizujte ho naposledy a pak přenos dokončete.'), 'panel');
+        }
         $this->startPhase($t, 'switch', ['maintenance_on', 'files', ...$this->dbSteps($t), ...$this->kvSteps($t, 'kv_replace'), 'restart', 'move']);
     }
 
@@ -214,7 +231,7 @@ class ManageTransfer
      */
     public function finish(SiteTransfer $t, bool $force = false): bool
     {
-        $this->assertIdle($t, ['switched']);
+        $this->assertIdle($t, $t->kind === 'ssh' ? ['synced'] : ['switched']);
         $site = $t->site ?? throw new AgentException('not_found', __('Web už na tomto serveru není.'), 'panel');
         $here = $this->pointsHere($t->domain);
         if (! $here && ! $force) {
@@ -341,6 +358,7 @@ class ManageTransfer
             'restart' => $this->stepRestart($t),
             'maintenance_on' => $this->control($t, 'maintenance_on'),
             'move' => $this->control($t, 'move'),
+            'import_client', 'import_site', 'import_files_env', 'import_files', 'import_dbs', 'import_db', 'import_config', 'import_kv', 'import_kv_replace' => app(ManageImport::class)->perform($t, $name, $arg),
             default => throw new AgentException('invalid', __('Neznámý krok přenosu: ').$step, 'panel'),
         };
     }

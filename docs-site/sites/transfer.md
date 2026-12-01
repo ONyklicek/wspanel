@@ -42,3 +42,26 @@ Po přepnutí jde web vrátit na starý server tlačítkem **Vrátit na zdroj**.
 :::
 
 Když krok selže (třeba starý server chvíli neodpovídá), **Zkusit znovu** pokračuje od kroku, který selhal.
+
+## Z jiného panelu nebo serveru (SSH) {#ssh}
+
+Stejnou stránkou přenesete weby i ze serveru s **cPanelem/WHM, Pleskem, DirectAdminem, HestiaCP, ISPConfigem** nebo ze serveru bez panelu. Nový server se k němu připojí přes SSH a nic na něm nemění, jen čte.
+
+1. **Server → Přenos webů → Z jiného serveru (SSH)**. Panel ukáže klíč tohoto serveru: přidejte ho na starém serveru do `~/.ssh/authorized_keys` uživatele `root` (jiný uživatel stačí, pokud čte soubory webů; databáze pak přenese s údaji z konfigurace webu).
+2. Zadejte adresu, port a uživatele a zvolte **Prohlédnout server**.
+3. **Potvrďte klíč serveru:** porovnejte otisk s výstupem `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` na starém serveru. Dokud ho nepotvrdíte, panel se k serveru nepřihlásí; potvrzený klíč se pak kontroluje při každém spojení.
+4. Panel rozpozná panel serveru a vypíše weby se složkami, aliasy a databází, kterou web používá (najde ji v `wp-config.php`, `.env` nebo konfiguraci Joomly). Na serveru bez panelu přidáte web tlačítkem **Přidat web ručně** (doména a složka s dokumenty; u Laravelu jeho `public`).
+5. **Přenést vybrané weby:** volitelně s účty zdrojového serveru jako klienty a s klíči Redis.
+
+Co se přenese:
+
+| | |
+|---|---|
+| soubory | do nového releasu webu; patří uživateli webu, bez setuid bitů a speciálních souborů |
+| databáze | MariaDB/MySQL i PostgreSQL pod názvem klienta tohoto serveru; u WordPressu se `wp-config.php` sám přepíše na novou databázi, u Laravelu se přístup zapíše do `.env` |
+| Laravel | celý projekt, `.env` a `storage/` jako sdílené soubory webu |
+| aliasy, Redis | aliasy webu, klíče Redis (volitelně) |
+
+Cron úlohy a počet poštovních schránek panel vypíše v poznámkách přenosu: cesty se na novém serveru liší, cron proto přidejte ve webu znovu a poštu přeneste přes [externí schránky](/mail/mailboxes#externi-schranka).
+
+Pak web na novém serveru zkontrolujte, **Synchronizujte znovu**, změňte záznamy A/AAAA a **Dokončete** přenos.

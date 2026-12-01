@@ -42,3 +42,26 @@ After the switch, **Back to the source** returns the site to the old server. Cha
 :::
 
 When a step fails (the old server not answering for a while, say), **Try again** goes on from the step that failed.
+
+## From another panel or server (SSH) {#ssh}
+
+The same page moves sites from a server with **cPanel/WHM, Plesk, DirectAdmin, HestiaCP, ISPConfig** or without a panel. The new server connects over SSH and changes nothing there; it only reads.
+
+1. **Server → Site transfer → From another server (SSH)**. The panel shows this server's key: add it on the old server to the `~/.ssh/authorized_keys` of `root` (another user does if it can read the sites' files; databases then come with the credentials of the site's configuration).
+2. Enter the address, port and user and choose **Look at the server**.
+3. **Confirm the server's key:** compare its fingerprint with the output of `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the old server. Until you confirm it, the panel does not sign in there; the confirmed key is checked on every connection afterwards.
+4. The panel recognises the server's panel and lists the sites with their folders, aliases and the database each one uses (found in `wp-config.php`, `.env` or Joomla's configuration). On a server without a panel add a site with **Add a site by hand** (the domain and its document folder; for Laravel its `public`).
+5. **Transfer the chosen sites:** optionally with the source server's accounts as clients and with the Redis keys.
+
+What comes over:
+
+| | |
+|---|---|
+| files | into a new release of the site; they belong to the site's user, without setuid bits or special files |
+| databases | MariaDB/MySQL and PostgreSQL under the name of this server's client; a WordPress's `wp-config.php` is pointed at the new database by itself, Laravel gets the credentials in `.env` |
+| Laravel | the whole project, `.env` and `storage/` as the site's shared files |
+| aliases, Redis | the site's aliases, Redis keys (optional) |
+
+Cron jobs and the number of mailboxes are listed in the transfer's notes: the paths differ on the new server, so add the cron jobs in the site again and bring the mail over with [external mailboxes](/en/mail/mailboxes#external-mailbox).
+
+Then check the site on the new server, **Sync again**, change the A/AAAA records and **Finish** the transfer.

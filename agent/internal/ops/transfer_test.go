@@ -147,20 +147,18 @@ func TestTransferRsyncSendsOnlyASitesHome(t *testing.T) {
 			t.Errorf("%s: %v, want %v", path, got, ok)
 		}
 	}
-	args := transferRsyncArgs(env.Cfg, "a.example.com", root+"/a.example.com", "web_a_example_com", "wsc_9", false)
-	joined := strings.Join(args, " ")
-	if strings.Contains(joined, "-a ") || strings.Contains(joined, "-aH") {
-		t.Errorf("-a keeps the source's owners and devices: %s", joined)
+	joined := strings.Join(transferRsyncArgs(false), " ")
+	for _, bad := range []string{"--chown", "--owner", "--group", "-a ", "A "} {
+		if strings.Contains(joined+" ", bad) {
+			t.Errorf("rsync keeps or sets owners as root (%q): %s", bad, joined)
+		}
 	}
-	if strings.Contains(joined, "A ") || strings.Contains(joined, "--acls") {
-		t.Errorf("the source's ACLs name its own users: %s", joined)
-	}
-	for _, want := range []string{"--chown=web_a_example_com:wsc_9", "--no-devices", "--no-specials", "--chmod=ug-s", "--exclude=/shared/.env", "--exclude=/.ssh/", "--exclude=/mounts/", "--delete", "source:sites/a.example.com/ " + root + "/a.example.com/"} {
+	for _, want := range []string{"--chmod=ug-s", "--no-specials", "--exclude=/shared/.env", "--exclude=/.ssh/", "--exclude=/mounts/", "--delete"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("rsync without %q: %s", want, joined)
 		}
 	}
-	if strings.Contains(strings.Join(transferRsyncArgs(env.Cfg, "a.example.com", root+"/a.example.com", "x", "x", true), " "), ".env") {
+	if strings.Contains(strings.Join(transferRsyncArgs(true), " "), ".env") {
 		t.Error("the first copy leaves the env file out")
 	}
 }

@@ -23,7 +23,7 @@ class SiteTransfer extends Model
     ];
 
     protected $fillable = [
-        'domain', 'source', 'site_id', 'status', 'phase', 'plan', 'step', 'job_id', 'blueprint', 'original_tls', 'notes', 'stats', 'error',
+        'domain', 'kind', 'source', 'site_id', 'status', 'phase', 'plan', 'step', 'job_id', 'blueprint', 'original_tls', 'notes', 'stats', 'error',
         'synced_at', 'switched_at', 'finished_at',
     ];
 

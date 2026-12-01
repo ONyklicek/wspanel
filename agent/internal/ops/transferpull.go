@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,9 +15,6 @@ import (
 	"strings"
 	"time"
 
-	"wspanel/agent/internal/config"
-	"wspanel/agent/internal/executor"
-	"wspanel/agent/internal/fsx"
 	"wspanel/agent/internal/protocol"
 	"wspanel/agent/internal/validate"
 )
@@ -115,12 +113,12 @@ func transferPullFiles(ctx context.Context, env *Env, raw json.RawMessage) (any,
 	if src.User != l.User {
 		return nil, protocol.Conflict(fmt.Sprintf("the site's user differs (%s there, %s here)", src.User, l.User))
 	}
-	args := transferRsyncArgs(env.Cfg, p.Domain, l.Home, l.User, siteGroupName(st, l), p.EnvFile)
-	var out strings.Builder
-	res, err := env.Exec.RunIO(ctx, nil, &limitWriter{w: &out, left: 1 << 20}, "rsync", args...)
+	_ = st
+	args := transferRsyncArgs(p.EnvFile)
+	res, out, err := runUserRsync(ctx, env, l.User, args, "sites/"+p.Domain+"/", strings.TrimSuffix(l.Home, "/")+"/", transferRelay(env))
 	// 24: files that vanished on the source meanwhile (a cache, a session).
 	if err != nil && res.ExitCode != 24 {
-		return nil, fmt.Errorf("copying the files: %v: %s", err, tail(out.String(), 400))
+		return nil, fmt.Errorf("copying the files: %v: %s", err, tail(strings.TrimSpace(res.Stderr+"\n"+out), 400))
 	}
 	if l.Mode == "classic" {
 		if release, rerr := currentRelease(l); rerr == nil {
@@ -129,28 +127,51 @@ func transferPullFiles(ctx context.Context, env *Env, raw json.RawMessage) (any,
 			}
 		}
 	}
-	stats := parseRsyncStats(out.String())
+	stats := parseRsyncStats(out)
 	stats["domain"] = p.Domain
 	return stats, nil
 }
 
-func transferRsyncArgs(cfg config.Config, domain, home, user, dstGroup string, envFile bool) []string {
-	// Received as root, so nothing of the source's word about owners,
-	// ACLs or special files is taken: everything belongs to the site's user
-	// and group, without setuid/setgid bits, devices or special files (and
-	// the web tier's access is granted here afterwards, for this server's
-	// users).
-	args := []string{"-rlptH", "--delete", "--partial", "--stats", "--timeout=600", "--no-devices", "--no-specials", "--chmod=ug-s",
+// transferRsyncArgs: received as the site's user (rsyncrelay.go), so the
+// files are its own, without setuid/setgid bits or special files, and the
+// source's ACLs (naming its users) are not taken; the web tier's access is
+// granted here afterwards.
+func transferRsyncArgs(envFile bool) []string {
+	args := []string{"-rlptH", "--delete", "--partial", "--stats", "--timeout=600", "--no-specials", "--chmod=ug-s",
 		"--exclude=/.ssh/", "--exclude=/mounts/", "--exclude=/tmp/", "--exclude=/logs/",
 		"--exclude=/valkey/", "--exclude=/meilisearch/", "--exclude=*.sock", "--exclude=/.wspanel-restore-*"}
 	if !envFile {
 		args = append(args, "--exclude=/shared/.env")
 	}
-	if unixNameRe.MatchString(user) && unixNameRe.MatchString(dstGroup) {
-		args = append(args, "--owner", "--group", "--chown="+user+":"+dstGroup)
-	}
-	return append(args, "-e", cfg.AgentBinary+" -transfer-pipe", "source:sites/"+domain+"/", strings.TrimSuffix(home, "/")+"/")
+	return args
 }
+
+// transferRelay: the relay's connection over the transfer link to the
+// source's rsync sender.
+func transferRelay(env *Env) relayDial {
+	return func(ctx context.Context, remote []string) (io.ReadWriteCloser, error) {
+		conn, err := transferDial(ctx, env)
+		if err != nil {
+			return nil, err
+		}
+		br, err := peerSend(conn, "rsync", map[string]any{"args": remote}, nil)
+		if err != nil {
+			conn.Close()
+			return nil, transferRefused(err)
+		}
+		return &tlsRelay{r: br, c: conn}, nil
+	}
+}
+
+type tlsRelay struct {
+	r io.Reader
+	c *tls.Conn
+}
+
+func (t *tlsRelay) Read(b []byte) (int, error)  { return t.r.Read(b) }
+func (t *tlsRelay) Write(b []byte) (int, error) { return t.c.Write(b) }
+func (t *tlsRelay) CloseWrite() error           { return t.c.CloseWrite() }
+func (t *tlsRelay) Close() error                { return t.c.Close() }
 
 var unixNameRe = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
 
@@ -293,20 +314,7 @@ func transferPullKV(ctx context.Context, env *Env, raw json.RawMessage) (any, er
 	if err := decode(raw, &p); err != nil {
 		return nil, err
 	}
-	// The site's server may have been switched on a moment ago (the step
-	// before): it gets a while to start answering.
-	var rc *respConn
-	var err error
-	for i := 0; ; i++ {
-		if rc, _, _, err = kvOpen(ctx, env, p.Domain, 0); err == nil || i >= 30 || env.Cfg.DryRun {
-			break
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(time.Second):
-		}
-	}
+	rc, _, err := kvOpenWaiting(ctx, env, p.Domain)
 	if err != nil {
 		return nil, err
 	}
@@ -362,33 +370,18 @@ func transferSourceControl(ctx context.Context, env *Env, raw json.RawMessage) (
 	return out, nil
 }
 
-// RunTransferPipe is the transport rsync runs on the target (-e "panel-agent
-// -transfer-pipe"): it dials the source and relays rsync's stdin/stdout over
-// the link. args: [host, rsync, --server, …] as rsync passes them.
-func RunTransferPipe(cfgPath string, args []string) error {
-	cfg, err := config.Load(cfgPath)
-	if err != nil {
-		return err
+// kvOpenWaiting: the site's server, which may have been switched on a moment
+// ago (the step before): it gets a while to start answering.
+func kvOpenWaiting(ctx context.Context, env *Env, domain string) (*respConn, siteState, error) {
+	for i := 0; ; i++ {
+		rc, st, _, err := kvOpen(ctx, env, domain, 0)
+		if err == nil || i >= 30 || env.Cfg.DryRun {
+			return rc, st, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, st, ctx.Err()
+		case <-time.After(time.Second):
+		}
 	}
-	if len(args) < 2 {
-		return errors.New("usage: panel-agent -transfer-pipe <host> rsync --server …")
-	}
-	env := &Env{Cfg: cfg, Exec: &executor.DryRun{}, FS: &fsx.FS{DryRun: cfg.DryRun}}
-	ctx, cancel := context.WithTimeout(context.Background(), 24*time.Hour)
-	defer cancel()
-	conn, err := transferDial(ctx, env)
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
-	br, err := peerSend(conn, "rsync", map[string]any{"args": args[1:]}, nil)
-	if err != nil {
-		return transferRefused(err)
-	}
-	go func() {
-		_, _ = io.Copy(conn, os.Stdin)
-		_ = conn.CloseWrite()
-	}()
-	_, err = io.Copy(os.Stdout, br)
-	return err
 }

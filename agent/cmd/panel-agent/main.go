@@ -47,7 +47,7 @@ func main() {
 	printKey := flag.Bool("recovery-key", false, "print the recovery key (signs off-site copies, encrypts server backups) and exit; root only")
 	importKey := flag.Bool("import-recovery-key", false, "replace the recovery key with another server's, read from stdin, and exit; root only")
 	mirrorPipe := flag.Bool("mirror-pipe", false, "internal: rsync's transport to the mirror's primary (rsync -e)")
-	transferPipe := flag.Bool("transfer-pipe", false, "internal: rsync's transport to a transfer's source server (rsync -e)")
+	rsyncRelay := flag.Bool("rsync-relay", false, "internal: the remote shell of a site user's rsync pulling into its site (the agent opens the connection)")
 	mirrorPromote := flag.Bool("mirror-promote", false, "promote this standby to the mirror's primary now (when its panel is not reachable) and exit; root only")
 	mirrorForce := flag.Bool("mirror-force", false, "with -mirror-promote: also when the primary runs another version or a replica is still being seeded (incomplete data)")
 	mirrorStatus := flag.Bool("mirror-status", false, "print the mirror's state as JSON and exit")
@@ -55,8 +55,8 @@ func main() {
 	phpPin := flag.Bool("php-pin", false, "write the apt pin that keeps PHP newer than the newest set up (the agent's, or one of the versions given as arguments) off the server, print that version, and exit (install.sh)")
 	tuneDB := flag.Bool("tune-db", false, "size the shared database servers' memory for this server's RAM, print the units to restart, and exit (install.sh)")
 	flag.Parse()
-	if *transferPipe {
-		if err := ops.RunTransferPipe(*cfgPath, flag.Args()); err != nil {
+	if *rsyncRelay {
+		if err := ops.RunRsyncRelay(flag.Args()); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}

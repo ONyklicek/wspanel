@@ -65,6 +65,40 @@
             </x-wire::section>
         </div>
 
+        @if (! empty($pending))
+            <x-wire::callout color="warning" icon="outline:key" :heading="__('Potvrďte klíč serveru :host', ['host' => $ssh['host']])">
+                <p class="text-sm">{{ __('Než se k serveru poprvé připojíme, porovnejte jeho otisk s tím, co na něm ukáže příkaz') }} <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>.</p>
+                <div class="mt-2 flex flex-wrap gap-2">
+                    @foreach ($pending['fingerprints'] ?? [] as $fp)
+                        <x-wire::button size="sm" wire:click="trustHost({{ \Illuminate\Support\Js::from($fp) }})">{{ __('Důvěřovat :fp', ['fp' => $fp]) }}</x-wire::button>
+                    @endforeach
+                </div>
+                <p class="mt-3 text-sm">{{ __('A přidejte tento klíč do ~/.ssh/authorized_keys uživatele :user na tom serveru:', ['user' => $ssh['user']]) }}</p>
+                <pre class="mt-1 overflow-x-auto rounded bg-gray-50 p-2 text-xs dark:bg-gray-900">{{ $pending['public_key'] ?? '' }}</pre>
+            </x-wire::callout>
+        @endif
+
+        @if (! empty($probe))
+            <x-wire::section :heading="__('Na serveru :host (:panel)', ['host' => $ssh['host'], 'panel' => __(\App\Actions\Server\ManageImport::PANELS[$probe['panel'] ?? 'none'] ?? '')])">
+                @if (! ($probe['rsync'] ?? false))
+                    <p class="text-sm text-red-600">{{ __('Na serveru chybí rsync: nainstalujte ho tam (apt install rsync / dnf install rsync).') }}</p>
+                @endif
+                @forelse ($this->probedSites() as $s)
+                    <div wire:key="probed-{{ $s['domain'] }}" class="flex flex-wrap items-center gap-x-3 border-t border-gray-100 py-2 text-sm first:border-0 dark:border-gray-800">
+                        <span class="font-medium">{{ $s['domain'] }}</span>
+                        <x-wire::badge color="gray">{{ $s['framework'] === 'laravel' ? 'Laravel' : 'PHP'.(($s['php'] ?? '') !== '' ? ' '.$s['php'] : '') }}</x-wire::badge>
+                        <span class="font-mono text-xs text-gray-500">{{ $s['framework'] === 'laravel' ? $s['project'] : $s['path'] }}</span>
+                        @if (($s['databases'] ?? []) !== [])<span class="text-xs text-gray-500">{{ __('databáze: :list', ['list' => collect($s['databases'])->pluck('name')->join(', ')]) }}</span>@endif
+                        @if (($s['aliases'] ?? []) !== [])<span class="text-xs text-gray-500">{{ __('aliasy: :list', ['list' => implode(', ', $s['aliases'])]) }}</span>@endif
+                        @if ($s['here'])<x-wire::badge color="info">{{ __('už je tady') }}</x-wire::badge>@endif
+                    </div>
+                @empty
+                    <p class="text-sm text-gray-500">{{ __('Žádné weby. Na serveru bez panelu je přidejte tlačítkem Přidat web ručně.') }}</p>
+                @endforelse
+                <div class="mt-3"><x-wire::button size="sm" color="gray" wire:click="forgetServer">{{ __('Zapomenout server') }}</x-wire::button></div>
+            </x-wire::section>
+        @endif
+
         <x-wire::section :heading="__('Přenosy na tento server')">
             @forelse ($transfers as $t)
                 <div wire:key="transfer-{{ $t->id }}" class="border-t border-gray-100 py-3 first:border-0 dark:border-gray-800">
@@ -81,7 +115,11 @@
                             @endif
                         </div>
                         <div class="flex flex-wrap gap-2">
-                            @if ($t->status === 'synced')
+                            @if ($t->status === 'synced' && $t->kind === 'ssh')
+                                <x-wire::button size="sm" color="gray" wire:click="sync({{ $t->id }})">{{ __('Synchronizovat znovu') }}</x-wire::button>
+                                <x-wire::button size="sm" color="success" wire:click="finish({{ $t->id }})">{{ __('Dokončit') }}</x-wire::button>
+                                <x-wire::button size="sm" color="gray" wire:click="finish({{ $t->id }}, true)" wire:confirm="{{ __('Dokončit, i když doména ještě neukazuje sem? Web pak zkusí získat certifikát Let\'s Encrypt, což se podaří, až doména bude ukazovat sem.') }}">{{ __('Dokončit i tak') }}</x-wire::button>
+                            @elseif ($t->status === 'synced')
                                 <x-wire::button size="sm" color="gray" wire:click="sync({{ $t->id }})">{{ __('Synchronizovat znovu') }}</x-wire::button>
                                 <x-wire::button size="sm" color="warning" wire:click="switchOver({{ $t->id }})" wire:confirm="{{ __('Na zdroji se ukáže stránka údržby, proběhne poslední synchronizace a pak zdroj začne posílat požadavky webu sem. Pokračovat?') }}">{{ __('Přepnout') }}</x-wire::button>
                             @elseif ($t->status === 'switched')
@@ -109,6 +147,9 @@
                     </div>
                     @if ($t->error)
                         <p class="mt-1 break-words text-xs text-red-600">{{ $t->error }}</p>
+                    @endif
+                    @if ($t->status === 'synced' && $t->kind === 'ssh')
+                        <p class="mt-1 text-xs text-gray-600 dark:text-gray-300">{{ __('Zkontrolujte web na tomto serveru, synchronizujte ho naposledy, změňte záznamy A/AAAA domény na adresu tohoto serveru a přenos dokončete.') }}</p>
                     @endif
                     @if ($t->status === 'switched')
                         <p class="mt-1 text-xs text-gray-600 dark:text-gray-300">{{ __('Zdroj teď posílá požadavky webu sem. Změňte záznamy A/AAAA domény na adresu tohoto serveru a pak přenos dokončete.') }}</p>

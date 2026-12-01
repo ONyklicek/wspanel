@@ -2,15 +2,19 @@
 
 namespace App\Livewire\Pages;
 
+use App\Actions\Server\ManageImport;
 use App\Actions\Server\ManageTransfer;
 use App\Livewire\Concerns\TranslatesPageText;
+use App\Models\Site;
 use App\Models\SiteTransfer;
 use App\Services\Agent\AgentException;
+use App\Services\Agent\SystemInfo;
 use App\Support\Toast;
 use App\Wire\Actions\Action;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use NyonCode\WireForms\Components\CheckboxList;
+use NyonCode\WireForms\Components\Select;
 use NyonCode\WireForms\Components\TextInput;
 use NyonCode\WireForms\Components\Toggle;
 use NyonCode\WirePanels\Pages\Page;
@@ -51,6 +55,15 @@ class TransferPage extends Page
     public ?string $error = null;
 
     public ?string $sourceError = null;
+
+    /** @var array{host: string, port: int, user: string} the other server over SSH */
+    public array $ssh = ['host' => '', 'port' => 22, 'user' => 'root'];
+
+    /** @var array<string, mixed> its host key waiting for confirmation (fingerprints, this server's key) */
+    public array $pending = [];
+
+    /** @var array<string, mixed> what the probe found there */
+    public array $probe = [];
 
     public function mount(): void
     {
@@ -104,7 +117,7 @@ class TransferPage extends Page
         [$name, $arg] = array_pad(explode(':', $step, 2), 2, '');
         $label = __(ManageTransfer::STEPS[$name] ?? $name);
 
-        return $name === 'db' ? $label.' '.substr($arg, strpos($arg, ':') + 1) : $label;
+        return in_array($name, ['db', 'import_db'], true) ? $label.' '.substr($arg, strpos($arg, ':') + 1) : $label;
     }
 
     public function statusColor(string $status): string
@@ -121,6 +134,52 @@ class TransferPage extends Page
     public function ago(mixed $at): string
     {
         return $at ? Carbon::parse($at)->diffForHumans() : '—';
+    }
+
+    // ------------------------------------------------------------ another server over SSH
+
+    /** The operator compared the fingerprint: the key is pinned and the server probed. */
+    public function trustHost(string $fingerprint): void
+    {
+        if (! in_array($fingerprint, (array) ($this->pending['fingerprints'] ?? []), true)) {
+            return;
+        }
+        $this->probeServer($fingerprint);
+    }
+
+    public function forgetServer(): void
+    {
+        rescue(fn () => app(ManageImport::class)->forget($this->ssh['host'], (int) $this->ssh['port'], $this->ssh['user']), report: false);
+        $this->pending = [];
+        $this->probe = [];
+    }
+
+    private function probeServer(?string $trust = null): void
+    {
+        try {
+            $out = app(ManageImport::class)->probe($this->ssh['host'], (int) $this->ssh['port'], $this->ssh['user'], $trust);
+        } catch (AgentException $e) {
+            Toast::error(__('Server se nepodařilo prohlédnout'), $e->getMessage());
+
+            return;
+        }
+        if (! ($out['trusted'] ?? false)) {
+            $this->pending = $out;
+            $this->probe = [];
+
+            return;
+        }
+        $this->pending = [];
+        $this->probe = $out;
+        Toast::success(__('Nalezeno webů: :n', ['n' => count($out['sites'] ?? [])]), __(ManageImport::PANELS[$out['panel'] ?? 'none'] ?? ''));
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function probedSites(): array
+    {
+        $here = Site::acrossClients()->pluck('domain')->all();
+
+        return collect($this->probe['sites'] ?? [])->map(fn (array $s) => $s + ['here' => in_array($s['domain'], $here, true)])->values()->all();
     }
 
     // ------------------------------------------------------------ per transfer
@@ -191,7 +250,76 @@ class TransferPage extends Page
         $m = fn () => app(ManageTransfer::class);
         $connected = ! empty($this->state['source']);
 
+        $probed = ! empty($this->probe['sites']);
+
         return [
+            Action::make('sshConnect')
+                ->label(__('Z jiného serveru (SSH)'))
+                ->icon('outline:command-line')
+                ->color('gray')
+                ->slideOver()
+                ->modalHeading(__('Weby z jiného serveru přes SSH'))
+                ->modalDescription(fn () => __('cPanel/WHM, Plesk, DirectAdmin, HestiaCP, ISPConfig nebo server bez panelu. Tento server se přihlásí svým klíčem: přidejte ho na druhém serveru do ~/.ssh/authorized_keys uživatele (nejlépe root, jinak databáze přenese jen s údaji z konfigurace webu):').' '.app(ManageImport::class)->publicKey())
+                ->fillFormUsing(fn () => $this->ssh)
+                ->form([
+                    TextInput::make('host')->label(__('Adresa serveru'))->required()->placeholder('old.example.com')->rules(['required', 'max:253']),
+                    TextInput::make('port')->label(__('Port SSH'))->integer()->default(22)->rules(['nullable', 'integer', 'between:1,65535']),
+                    TextInput::make('user')->label(__('Uživatel'))->default('root')->required()->rules(['required', 'regex:/^[a-z_][a-z0-9_.-]{0,31}$/']),
+                ])
+                ->modalSubmitActionLabel(__('Prohlédnout server'))
+                ->action(function (array $data) {
+                    $this->ssh = ['host' => trim((string) $data['host']), 'port' => (int) ($data['port'] ?: 22), 'user' => trim((string) $data['user'])];
+                    $this->probeServer();
+                }),
+            Action::make('sshAddSite')
+                ->label(__('Přidat web ručně'))
+                ->icon('outline:plus')
+                ->color('gray')
+                ->visible(! empty($this->probe) && ($this->probe['panel'] ?? '') === 'none')
+                ->modalHeading(__('Web na serveru bez panelu'))
+                ->form([
+                    TextInput::make('domain')->label(__('Doména'))->required()->rules(['required', 'max:253']),
+                    TextInput::make('path')->label(__('Složka s dokumenty webu'))->required()->placeholder('/var/www/example.com/public')
+                        ->helperText(__('U Laravelu jeho složka public; projekt panel najde o úroveň výš.'))->rules(['required', 'regex:/^\/[A-Za-z0-9._@+\/ -]+$/']),
+                ])
+                ->action(function (array $data) {
+                    try {
+                        $one = app(ManageImport::class)->probeSite($this->ssh['host'], (int) $this->ssh['port'], $this->ssh['user'], (string) $data['domain'], (string) $data['path']);
+                        $sites = collect($this->probe['sites'] ?? [])->reject(fn ($s) => $s['domain'] === strtolower(trim((string) $data['domain'])))->values()->all();
+                        $this->probe['sites'] = [...$sites, ...($one['sites'] ?? [])];
+                        foreach (['dump', 'redis_port', 'rsync', 'postgresql'] as $k) {
+                            $this->probe[$k] = $one[$k] ?? ($this->probe[$k] ?? null);
+                        }
+                        $this->probe['crons'] = [...($this->probe['crons'] ?? []), ...($one['crons'] ?? [])];
+                    } catch (AgentException $e) {
+                        Toast::error(__('Web se nepodařilo prohlédnout'), $e->getMessage());
+                    }
+                }),
+            Action::make('sshImport')
+                ->label(__('Přenést vybrané weby'))
+                ->icon('outline:arrow-down-tray')
+                ->visible($probed)
+                ->slideOver()
+                ->modalHeading(fn () => __('Přenést weby z :host', ['host' => $this->ssh['host']]))
+                ->modalDescription(__('Weby se zkopírují na pozadí: soubory, databáze z konfigurace webu (WordPress, Laravel, Joomla), aliasy, u WordPressu se upraví wp-config.php. Na původním serveru běží dál; po kontrole přepnete DNS a přenos dokončíte.'))
+                ->form(fn () => [
+                    CheckboxList::make('domains')->label(__('Weby'))->required()
+                        ->options(collect($this->probedSites())->reject(fn ($s) => $s['here'])->mapWithKeys(fn ($s) => [$s['domain'] => $s['domain'].' ('.($s['framework'] === 'laravel' ? 'Laravel' : 'PHP').(($s['databases'] ?? []) !== [] ? ', '.collect($s['databases'])->pluck('name')->join(', ') : '').')'])->all()),
+                    Toggle::make('clients')->label(__('Účty zdrojového serveru jako klienti'))->default(true)->visible(($this->probe['panel'] ?? 'none') !== 'none'),
+                    Toggle::make('redis')->label(__('I klíče Redis ze serveru (port :port)', ['port' => $this->probe['redis_port'] ?? 0]))->visible(($this->probe['redis_port'] ?? 0) > 0),
+                    Select::make('php')->label(__('Verze PHP'))->placeholder(__('podle zdroje, jinak nejnovější'))
+                        ->options(app(SystemInfo::class)->phpVersionOptions()),
+                ])
+                ->modalSubmitActionLabel(__('Přenést'))
+                ->action(function (array $data) {
+                    try {
+                        $n = count(app(ManageImport::class)->begin($this->ssh, $this->probe, array_values((array) $data['domains']),
+                            ['clients' => (bool) ($data['clients'] ?? false), 'redis' => (bool) ($data['redis'] ?? false), 'php' => ($data['php'] ?? '') ?: null]));
+                        Toast::success(trans_choice('{1} Přenos začal|[2,*] Začal přenos :count webů', $n, ['count' => $n]));
+                    } catch (AgentException $e) {
+                        Toast::error(__('Přenos nezačal'), $e->getMessage());
+                    }
+                }),
             Action::make('begin')
                 ->label(__('Přenést weby sem'))
                 ->icon('outline:arrow-down-tray')
