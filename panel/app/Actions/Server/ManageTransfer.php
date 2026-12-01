@@ -329,7 +329,7 @@ class ManageTransfer
             'databases' => $this->stepDatabases($t),
             'files_env' => $this->job('transfer.pull_files', ['domain' => $t->domain, 'env_file' => true]),
             'files' => $this->job('transfer.pull_files', ['domain' => $t->domain, 'env_file' => false]),
-            'db' => $this->job('transfer.pull_db', ['engine' => strtok((string) $arg, ':'), 'name' => substr((string) $arg, strpos((string) $arg, ':') + 1)]),
+            'db' => $this->stepPullDB($t, (string) $arg),
             'settings' => $this->stepSettings($t),
             'extensions' => $this->stepExtensions($t),
             'valkey' => $this->stepValkey($t),
@@ -467,14 +467,30 @@ class ManageTransfer
 
                 continue;
             }
-            if (! Database::acrossClients()->where('engine', $d['engine'])->where('name', $d['name'])->exists()) {
+            // A database of the same name here belongs to someone else unless
+            // this transfer made it (a retry): it is never taken over.
+            $existing = Database::acrossClients()->where('engine', $d['engine'])->where('name', $d['name'])->first();
+            if ($existing === null) {
                 $this->agent->call('db.create', ['engine' => $d['engine'], 'name' => $d['name'], 'domain' => $site->domain]);
+                Database::acrossClients()->create(['engine' => $d['engine'], 'name' => $d['name'], 'site_id' => $site->id, 'client_id' => $site->client_id]);
+            } elseif ($existing->site_id !== $site->id) {
+                throw new AgentException('conflict', __('Databáze :name na tomto serveru už patří jinému webu: přenos ji nepřepíše.', ['name' => $d['name']]), 'panel');
             }
-            Database::acrossClients()->updateOrCreate(['engine' => $d['engine'], 'name' => $d['name']], ['site_id' => $site->id, 'client_id' => $site->client_id]);
         }
         $t->save();
 
         return null;
+    }
+
+    /** A database's data, only into a database of this very site. */
+    private function stepPullDB(SiteTransfer $t, string $arg): ?string
+    {
+        [$engine, $name] = explode(':', $arg, 2);
+        if (! Database::acrossClients()->where('engine', $engine)->where('name', $name)->where('site_id', $t->site_id)->exists()) {
+            throw new AgentException('conflict', __('Databáze :name nepatří přenášenému webu: přenos ji nepřepíše.', ['name' => $name]), 'panel');
+        }
+
+        return $this->job('transfer.pull_db', ['engine' => $engine, 'name' => $name]);
     }
 
     /** The site's settings, as the source had them. */

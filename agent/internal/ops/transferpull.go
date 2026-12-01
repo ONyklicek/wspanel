@@ -115,27 +115,39 @@ func transferPullFiles(ctx context.Context, env *Env, raw json.RawMessage) (any,
 	if src.User != l.User {
 		return nil, protocol.Conflict(fmt.Sprintf("the site's user differs (%s there, %s here)", src.User, l.User))
 	}
-	args := transferRsyncArgs(env.Cfg, p.Domain, l.Home, src.Group, siteGroupName(st, l), p.EnvFile)
+	args := transferRsyncArgs(env.Cfg, p.Domain, l.Home, l.User, siteGroupName(st, l), p.EnvFile)
 	var out strings.Builder
 	res, err := env.Exec.RunIO(ctx, nil, &limitWriter{w: &out, left: 1 << 20}, "rsync", args...)
 	// 24: files that vanished on the source meanwhile (a cache, a session).
 	if err != nil && res.ExitCode != 24 {
 		return nil, fmt.Errorf("copying the files: %v: %s", err, tail(out.String(), 400))
 	}
+	if l.Mode == "classic" {
+		if release, rerr := currentRelease(l); rerr == nil {
+			if err := grantWebAccess(ctx, env, l, release); err != nil {
+				return nil, fmt.Errorf("the web server's access to the copied files: %w", err)
+			}
+		}
+	}
 	stats := parseRsyncStats(out.String())
 	stats["domain"] = p.Domain
 	return stats, nil
 }
 
-func transferRsyncArgs(cfg config.Config, domain, home, srcGroup, dstGroup string, envFile bool) []string {
-	args := []string{"-aHA", "--delete", "--partial", "--stats", "--timeout=600",
+func transferRsyncArgs(cfg config.Config, domain, home, user, dstGroup string, envFile bool) []string {
+	// Received as root, so nothing of the source's word about owners,
+	// ACLs or special files is taken: everything belongs to the site's user
+	// and group, without setuid/setgid bits, devices or special files (and
+	// the web tier's access is granted here afterwards, for this server's
+	// users).
+	args := []string{"-rlptH", "--delete", "--partial", "--stats", "--timeout=600", "--no-devices", "--no-specials", "--chmod=ug-s",
 		"--exclude=/.ssh/", "--exclude=/mounts/", "--exclude=/tmp/", "--exclude=/logs/",
 		"--exclude=/valkey/", "--exclude=/meilisearch/", "--exclude=*.sock", "--exclude=/.wspanel-restore-*"}
 	if !envFile {
 		args = append(args, "--exclude=/shared/.env")
 	}
-	if srcGroup != "" && srcGroup != dstGroup && unixNameRe.MatchString(srcGroup) && unixNameRe.MatchString(dstGroup) {
-		args = append(args, "--groupmap="+srcGroup+":"+dstGroup)
+	if unixNameRe.MatchString(user) && unixNameRe.MatchString(dstGroup) {
+		args = append(args, "--owner", "--group", "--chown="+user+":"+dstGroup)
 	}
 	return append(args, "-e", cfg.AgentBinary+" -transfer-pipe", "source:sites/"+domain+"/", strings.TrimSuffix(home, "/")+"/")
 }

@@ -63,6 +63,9 @@ type transferPeerInfo struct {
 	Since   time.Time `json:"since"`
 	// PanelURL: the other side's panel (shown to the operator).
 	PanelURL string `json:"panel_url,omitempty"`
+	// Sites: the sites this target took (asked the source panel to
+	// describe); it may switch only those.
+	Sites []string `json:"sites,omitempty"`
 }
 
 type transferOffer struct {

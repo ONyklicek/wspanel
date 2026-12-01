@@ -4238,5 +4238,7 @@
     "zkopírováno": "copied",
     "přepnuto": "switched",
     "dokončeno": "finished",
-    "selhalo": "failed"
+    "selhalo": "failed",
+    "Databáze :name na tomto serveru už patří jinému webu: přenos ji nepřepíše.": "The database :name on this server already belongs to another site: the transfer does not overwrite it.",
+    "Databáze :name nepatří přenášenému webu: přenos ji nepřepíše.": "The database :name does not belong to the site being transferred: the transfer does not overwrite it."
 }

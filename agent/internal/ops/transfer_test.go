@@ -147,9 +147,15 @@ func TestTransferRsyncSendsOnlyASitesHome(t *testing.T) {
 			t.Errorf("%s: %v, want %v", path, got, ok)
 		}
 	}
-	args := transferRsyncArgs(env.Cfg, "a.example.com", root+"/a.example.com", "wsc_3", "wsc_9", false)
+	args := transferRsyncArgs(env.Cfg, "a.example.com", root+"/a.example.com", "web_a_example_com", "wsc_9", false)
 	joined := strings.Join(args, " ")
-	for _, want := range []string{"--groupmap=wsc_3:wsc_9", "--exclude=/shared/.env", "--exclude=/.ssh/", "--exclude=/mounts/", "--delete", "source:sites/a.example.com/ " + root + "/a.example.com/"} {
+	if strings.Contains(joined, "-a ") || strings.Contains(joined, "-aH") {
+		t.Errorf("-a keeps the source's owners and devices: %s", joined)
+	}
+	if strings.Contains(joined, "A ") || strings.Contains(joined, "--acls") {
+		t.Errorf("the source's ACLs name its own users: %s", joined)
+	}
+	for _, want := range []string{"--chown=web_a_example_com:wsc_9", "--no-devices", "--no-specials", "--chmod=ug-s", "--exclude=/shared/.env", "--exclude=/.ssh/", "--exclude=/mounts/", "--delete", "source:sites/a.example.com/ " + root + "/a.example.com/"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("rsync without %q: %s", want, joined)
 		}
@@ -164,7 +170,12 @@ func TestAMovedSitePassesItsRequestsOnCheckingTheNewServer(t *testing.T) {
 	if _, err := call(t, env, siteCreate, map[string]string{"domain": "m.example.com", "framework": "laravel", "php_version": "8.4"}); err != nil {
 		t.Fatal(err)
 	}
-	peer := transferPeerInfo{NodeID: "node-1", Address: "2001:db8::7"}
+	peer := transferPeerInfo{NodeID: "node-1", Address: "2001:db8::7", Sites: []string{"m.example.com"}}
+	// A site the target did not take is not its to switch.
+	raw0, _ := json.Marshal(map[string]string{"domain": "m.example.com", "action": "maintenance_on"})
+	if _, err := transferControl(context.Background(), env, transferPeerInfo{NodeID: "node-2", Address: "192.0.2.9"}, raw0); err == nil {
+		t.Fatal("a target switched a site it did not take")
+	}
 	ctl := func(action, ca string) {
 		t.Helper()
 		raw, _ := json.Marshal(map[string]string{"domain": "m.example.com", "action": action, "ca": ca})
@@ -192,6 +203,11 @@ func TestAMovedSitePassesItsRequestsOnCheckingTheNewServer(t *testing.T) {
 	}
 	if _, err := os.Stat(transferCAFile(env, "m.example.com")); err != nil {
 		t.Fatal("the new server's CA is not kept for the edge")
+	}
+	other := transferPeerInfo{NodeID: "node-2", Address: "192.0.2.9", Sites: []string{"m.example.com"}}
+	rawU, _ := json.Marshal(map[string]string{"domain": "m.example.com", "action": "unmove"})
+	if _, err := transferControl(context.Background(), env, other, rawU); err == nil {
+		t.Fatal("another target took over a site moved elsewhere")
 	}
 	ctl("unmove", "")
 	if strings.Contains(edge(), "reverse_proxy https://") {

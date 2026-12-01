@@ -249,6 +249,20 @@ class SiteTransferTest extends TestCase
         $this->assertSame('auto', $this->paramsOf('site.tls')[0]['mode'] ?? null);
     }
 
+    public function test_a_database_of_another_site_here_is_never_taken_over(): void
+    {
+        $other = Site::create(['domain' => 'other.example.com', 'mode' => 'classic', 'framework' => 'laravel', 'php_version' => '8.4', 'status' => 'active']);
+        Database::acrossClients()->create(['engine' => 'mariadb', 'name' => 'c4_shop', 'site_id' => $other->id]);
+        [$t] = app(ManageTransfer::class)->begin(['shop.example.com']);
+        $t = $this->drive($t);
+
+        $this->assertSame('failed', $t->status);
+        $this->assertStringContainsString('c4_shop', $t->error);
+        $this->assertSame([], $this->paramsOf('transfer.pull_db'), 'nothing was written into it');
+        $this->assertSame([], $this->paramsOf('db.create'));
+        $this->assertSame($other->id, Database::acrossClients()->where('name', 'c4_shop')->value('site_id'));
+    }
+
     public function test_a_site_already_here_is_not_transferred_and_the_page_is_for_administrators(): void
     {
         Site::create(['domain' => 'shop.example.com', 'mode' => 'classic', 'framework' => 'laravel', 'php_version' => '8.4', 'status' => 'active']);

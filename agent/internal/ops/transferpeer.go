@@ -67,6 +67,9 @@ func serveTransfer(ctx context.Context, env *Env, conn *tls.Conn, logf func(stri
 		peerReply(conn, map[string]any{"sites": transferSiteList(env)}, nil)
 	case "export":
 		out, err := transferExport(ctx, env, req.Params)
+		if err == nil {
+			err = transferNoteSite(env, peer.NodeID, req.Params)
+		}
 		peerReply(conn, out, err)
 	case "dump":
 		transferDump(ctx, env, conn, req.Params)
@@ -431,6 +434,23 @@ func transferRsyncPathOK(env *Env, target string) bool {
 	return false
 }
 
+// transferNoteSite: the target took this site (only such a site may it switch).
+func transferNoteSite(env *Env, nodeID string, raw json.RawMessage) error {
+	var p struct {
+		Domain string `json:"domain"`
+	}
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return err
+	}
+	_, err := updateTransfer(env, func(st *transferState) error {
+		if t := st.target(nodeID); t != nil && !slices.Contains(t.Sites, p.Domain) {
+			t.Sites = append(t.Sites, p.Domain)
+		}
+		return nil
+	})
+	return err
+}
+
 // transferControl: the site's edge for the final switch: the maintenance
 // page on or off, and passing the site's requests on to the target.
 // A site moves to the target that asks, at the address its pairing was
@@ -447,6 +467,9 @@ func transferControl(ctx context.Context, env *Env, peer transferPeerInfo, raw j
 	if err := validate.Domain(p.Domain); err != nil {
 		return nil, err
 	}
+	if !slices.Contains(peer.Sites, p.Domain) {
+		return nil, fmt.Errorf("%s is not a site this server took over", p.Domain)
+	}
 	release, err := claimSite(p.Domain)
 	if err != nil {
 		return nil, err
@@ -457,6 +480,9 @@ func transferControl(ctx context.Context, env *Env, peer transferPeerInfo, raw j
 		st, _, err := loadSite(env, p.Domain)
 		if err != nil {
 			return err
+		}
+		if st.MovedTo != nil && st.MovedTo.Address != peer.Address {
+			return fmt.Errorf("%s has moved to another server (%s)", p.Domain, st.MovedTo.Address)
 		}
 		caFile := transferCAFile(env, p.Domain)
 		switch p.Action {
