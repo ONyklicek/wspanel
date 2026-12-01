@@ -102,6 +102,8 @@ class CreateSite
             }
             $out = $this->agent->call('site.create', $params);
             $site->update(Site::attributesFromAgent($out) + ['status' => SiteStatus::Active, 'last_error' => null]);
+            // A package with PHP limits: its sites run isolated, where the limits hold.
+            rescue(fn () => app(ManageSitePhp::class)->enforce($site->fresh()), report: true);
         } catch (AgentException $e) {
             $site->update(['status' => SiteStatus::Failed, 'last_error' => $e->getMessage()]);
         }

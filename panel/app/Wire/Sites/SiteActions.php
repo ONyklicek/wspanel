@@ -921,7 +921,9 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
             ->fillFormUsing(fn (Site $record) => ['isolated' => (bool) $record->php_isolated])
             ->form(fn (Site $record) => [
                 Toggle::make('isolated')->label(__('Vlastní PHP-FPM'))
-                    ->helperText(fn () => ManageSitePhp::describeLimits($record)),
+                    ->disabled(fn () => ManageSitePhp::required($record) && $record->php_isolated && ! Gate::allows('admin'))
+                    ->helperText(fn () => ManageSitePhp::describeLimits($record)
+                        .(ManageSitePhp::required($record) ? ' '.__('Balíček limity dává, proto web běží izolovaný povinně.') : '')),
             ])
             ->modalSubmitActionLabel(__('Uložit'))
             ->action(fn (Site $record, array $data) => self::attempt(__('Izolaci se nepodařilo nastavit'), function () use ($record, $data) {

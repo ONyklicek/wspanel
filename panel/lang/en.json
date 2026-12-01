@@ -4056,5 +4056,7 @@
     "PHP-FPM": "PHP-FPM",
     "Pro koho": "For whom",
     "Paměť PHP izolovaného webu (MB)": "PHP memory of an isolated site (MB)",
-    "Procesor PHP izolovaného webu (% jádra)": "PHP CPU of an isolated site (% of a core)"
+    "Procesor PHP izolovaného webu (% jádra)": "PHP CPU of an isolated site (% of a core)",
+    "Balíček klienta omezuje paměť a procesor PHP: web musí běžet izolovaný. Vypnout to může jen správce.": "The client's package limits PHP memory and CPU: the site must run isolated. Only an administrator can switch that off.",
+    "Balíček limity dává, proto web běží izolovaný povinně.": "The package sets limits, so the site must run isolated."
 }

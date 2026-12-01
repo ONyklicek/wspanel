@@ -9,6 +9,7 @@ use App\Models\Site;
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
 use App\Support\AgentTasks;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * A classic site's own PHP, the way hosting panels' PHP selectors do it: the
@@ -91,11 +92,26 @@ class ManageSitePhp
         ];
     }
 
+    /**
+     * The client's package limits PHP memory or CPU: its sites must run
+     * isolated, the only place those limits hold.
+     */
+    public static function required(Site $site): bool
+    {
+        $l = self::limits($site);
+
+        return $site->mode === SiteMode::Classic && ($l['memory_mb'] > 0 || $l['cpu_percent'] > 0);
+    }
+
     /** @throws AgentException */
     public function isolate(Site $site, bool $isolated): void
     {
         if ($site->mode !== SiteMode::Classic) {
             throw new AgentException('invalid_params', __('Izolovat jde jen web v režimu Classic (PHP-FPM).'), 'panel');
+        }
+        // Switching it off would leave the package's limits behind: an administrator's decision only.
+        if (! $isolated && self::required($site) && ! Gate::allows('admin')) {
+            throw new AgentException('forbidden', __('Balíček klienta omezuje paměť a procesor PHP: web musí běžet izolovaný. Vypnout to může jen správce.'), 'panel');
         }
         $this->agent->call('site.isolation', ['domain' => $site->domain, 'isolated' => $isolated] + self::limits($site));
         $site->update(['php_isolated' => $isolated]);
@@ -118,6 +134,18 @@ class ManageSitePhp
     {
         if ($site->php_isolated && $site->mode === SiteMode::Classic) {
             $this->agent->call('site.isolation', ['domain' => $site->domain, 'isolated' => true] + self::limits($site));
+
+            return;
+        }
+        $this->enforce($site);
+    }
+
+    /** A site its package's PHP limits apply to, isolated if it is not yet. */
+    public function enforce(Site $site): void
+    {
+        if (self::required($site) && ! $site->php_isolated) {
+            $this->agent->call('site.isolation', ['domain' => $site->domain, 'isolated' => true] + self::limits($site));
+            $site->update(['php_isolated' => true]);
         }
     }
 }

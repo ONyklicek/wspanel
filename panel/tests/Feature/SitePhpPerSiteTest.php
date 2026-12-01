@@ -96,4 +96,42 @@ class SitePhpPerSiteTest extends TestCase
         $key = 'db_'.md5('mariadb:shop');
         $this->pageAction(Livewire::test(SiteDiagnosticsPage::class, ['record' => $site->id]), 'sqlSite', [$key => '250'])->assertHasNoErrors()->assertNotified('Limity pomalých SQL uloženy');
     }
+
+    public function test_a_client_cannot_switch_isolation_off_and_leave_its_packages_limits_behind(): void
+    {
+        $package = Package::factory()->create(['php_memory_mb' => 256]);
+        $client = Client::factory()->for($package)->create();
+        $site = $this->site($client);
+        $site->update(['php_isolated' => true]);
+        $this->agent->shouldNotReceive('call')->with('site.isolation', Mockery::on(fn ($p) => $p['isolated'] === false));
+        $this->actingAs(User::factory()->forClient($client)->create());
+
+        $this->siteSetting($site, 'isolation', ['isolated' => false])->assertNotified('Izolaci se nepodařilo nastavit');
+        $this->assertTrue($site->fresh()->php_isolated);
+    }
+
+    public function test_an_administrator_may_switch_it_off(): void
+    {
+        $client = Client::factory()->for(Package::factory()->create(['php_cpu_percent' => 100]))->create();
+        $site = $this->site($client);
+        $site->update(['php_isolated' => true]);
+        $this->agent->shouldReceive('call')->once()->with('site.isolation', ['domain' => 'shop.example.com', 'isolated' => false, 'memory_mb' => 0, 'cpu_percent' => 100])->andReturn([]);
+        $this->actingAs(User::factory()->create());
+
+        $this->siteSetting($site, 'isolation', ['isolated' => false])->assertHasNoErrors();
+        $this->assertFalse($site->fresh()->php_isolated);
+    }
+
+    public function test_a_package_with_php_limits_isolates_its_sites(): void
+    {
+        $package = Package::factory()->create();
+        $client = Client::factory()->for($package)->create();
+        $site = $this->site($client);
+        $package->update(['php_memory_mb' => 768]);
+        $this->agent->shouldReceive('call')->once()->with('site.isolation', ['domain' => 'shop.example.com', 'isolated' => true, 'memory_mb' => 768, 'cpu_percent' => 0])->andReturn([]);
+
+        app(ManageClients::class)->applyToServer($client->fresh());
+
+        $this->assertTrue($site->fresh()->php_isolated);
+    }
 }
