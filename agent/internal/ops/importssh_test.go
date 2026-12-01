@@ -266,3 +266,28 @@ func TestTheSenderThereRunsAsTheAccount(t *testing.T) {
 		}
 	}
 }
+
+func TestRootDumpsOnlyADatabaseNoOtherAccountClaims(t *testing.T) {
+	accounts := []string{"jan", "jan_x", "eva"}
+	for db, ok := range map[string]bool{"jan_wp1": true, "jan_x_shop": false, "eva_wp": false, "jan": false, "mysql": false} {
+		if got := importRootMayDump("jan", accounts, db); got != ok {
+			t.Errorf("%s: %v, want %v", db, got, ok)
+		}
+	}
+	if importRootMayDump("", accounts, "jan_wp1") || importRootMayDump("root", accounts, "root_x") {
+		t.Error("root dumps without an account")
+	}
+}
+
+func TestTheSitesCredentialsAreReadAsTheAccountThere(t *testing.T) {
+	env, dr := testEnv(t)
+	env.Cfg.DBEngines = []string{"mariadb"}
+	_ = os.MkdirAll(importDir(env), 0o700)
+	_ = os.WriteFile(importKnownHosts(env), []byte("old.example.com ssh-ed25519 AAAA\n"), 0o600)
+	_, _ = call(t, env, importPullDB, map[string]any{"host": "old.example.com", "engine": "mariadb", "method": "root", "remote": "jan_wp1", "name": "c1_wp", "config": "/home/jan/public_html/wp-config.php", "account": "jan"})
+	for _, c := range dr.Calls() {
+		if c.Name == "ssh" && strings.Contains(c.String(), "wp-config.php") && !strings.Contains(c.String(), "runuser -u jan -- bash -c") {
+			t.Fatalf("the site's configuration read as root: %s", c.String())
+		}
+	}
+}

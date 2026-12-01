@@ -626,9 +626,12 @@ func importPullDB(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 		Remote string `json:"remote"` // its name there
 		Name   string `json:"name"`   // the database here
 		Config string `json:"config"` // the site's configuration there (its credentials)
-		// Account: the site's owner there; a root method may dump only a
-		// database named with its prefix (<account>_).
+		// Account: the site's owner there. Its credentials are read (and
+		// the dump run) as it; a root method may dump only a database named
+		// with its prefix (<account>_) that no other account's prefix claims.
 		Account string `json:"account"`
+		// Accounts: every account the probe found there.
+		Accounts []string `json:"accounts"`
 	}
 	if err := decode(raw, &p); err != nil {
 		return nil, err
@@ -655,15 +658,20 @@ func importPullDB(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 	if p.Config != "" {
 		tries = append(tries, "app")
 	}
-	if p.Method != "app" && p.Account != "" && importUserRe.MatchString(p.Account) && strings.HasPrefix(p.Remote, p.Account+"_") {
+	if p.Account != "" && !importUserRe.MatchString(p.Account) {
+		return nil, protocol.Invalid("account: a system user name")
+	}
+	if p.Method != "app" && importRootMayDump(p.Account, p.Accounts, p.Remote) {
 		tries = append(tries, p.Method)
 	}
 	if len(tries) == 0 {
 		return nil, protocol.Conflict(fmt.Sprintf("%s: neither the site's configuration names credentials for it nor does its name carry the account's prefix", p.Remote))
 	}
 	var last error
+	s := p.sshSource
+	s.as = p.Account
 	for _, m := range tries {
-		n, err := importDumpOnce(ctx, env, p.sshSource, e, p.Engine, m, p.Remote, p.Name, p.Config)
+		n, err := importDumpOnce(ctx, env, s, e, p.Engine, m, p.Remote, p.Name, p.Config)
 		if err == nil {
 			return map[string]any{"remote": p.Remote, "name": p.Name, "bytes": n, "method": m}, nil
 		}
@@ -672,11 +680,31 @@ func importPullDB(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 	return nil, last
 }
 
-// importDumpOnce streams one dump there into the database here.
+// importRootMayDump: root dumps only a database named with the account's
+// prefix, which no other account there claims too (jan_ is also the start
+// of jan_x's databases).
+func importRootMayDump(account string, accounts []string, db string) bool {
+	if account == "" || account == "root" || !importUserRe.MatchString(account) || !strings.HasPrefix(db, account+"_") {
+		return false
+	}
+	for _, a := range accounts {
+		if a != account && strings.HasPrefix(a, account+"_") && strings.HasPrefix(db, a+"_") {
+			return false
+		}
+	}
+	return true
+}
+
+// importDumpOnce streams one dump there into the database here. With the
+// site's own credentials it runs as the account there: the configuration
+// (and anything it links to) is read with the account's rights only.
 func importDumpOnce(ctx context.Context, env *Env, s sshSource, e dbEngine, engine, method, remote, name, config string) (int64, error) {
 	cmd, err := importDumpCommand(engine, method, remote, config)
 	if err != nil {
 		return 0, err
+	}
+	if method == "app" && s.senderPrefix() != "" {
+		cmd = s.senderPrefix() + "bash -c " + shellQuote(cmd)
 	}
 	pr, pw := io.Pipe()
 	var stderr strings.Builder

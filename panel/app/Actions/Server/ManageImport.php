@@ -97,6 +97,7 @@ class ManageImport
                     'redis_port' => ($options['redis'] ?? false) ? (int) ($probe['redis_port'] ?? 0) : 0,
                     'clients' => (bool) ($options['clients'] ?? true), 'php' => $options['php'] ?? null,
                     'crons' => collect($probe['crons'] ?? [])->where('account', $s['account'] ?? '')->pluck('line')->values()->all(),
+                    'accounts' => collect($probe['sites'] ?? [])->pluck('account')->filter()->unique()->values()->all(),
                 ],
             ]);
             TransferSiteJob::dispatch($t->id);
@@ -270,7 +271,7 @@ class ManageImport
 
         return $this->job('import.pull_db', $this->ssh($t) + [
             'engine' => $d['engine'], 'method' => $method, 'remote' => $d['remote'], 'name' => $d['local'], 'config' => (string) ($bp['site']['config'] ?? ''),
-            'account' => (string) ($bp['site']['account'] ?? ''),
+            'account' => (string) ($bp['site']['account'] ?? ''), 'accounts' => $bp['accounts'] ?? [],
         ]);
     }
 

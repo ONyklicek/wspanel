@@ -130,6 +130,7 @@ class SiteImportTest extends TestCase
         $db = $this->paramsOf('import.pull_db')[0];
         $this->assertSame(['mariadb', 'root', 'jan_wp1', 'c'.$client->id.'_wp1', 'jan'], [$db['engine'], $db['method'], $db['remote'], $db['name'], $db['account']]);
         $this->assertSame('jan', $files['account'], 'the files are sent as the account there');
+        $this->assertSame(['jan'], $db['accounts'], 'root dumps only what no other account claims');
         $this->assertNotEmpty($this->paramsOf('import.fix_config'));
         $this->assertFalse($this->paramsOf('import.pull_kv')[0]['replace']);
         // The files come before the databases (the env's credentials are this server's).
