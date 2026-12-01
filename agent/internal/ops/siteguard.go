@@ -20,13 +20,15 @@ import (
 // maintenance page) and talk to another site's app directly, as the trusted
 // local proxy. Only the edge, the agent and the site's own user may connect;
 // the rule covers loopback only, so a site's outgoing connection to a port
-// of the same number elsewhere is untouched.
+// of the same number elsewhere is untouched. Search engines too: Meilisearch's
+// and Typesense's API (keyed, all the same), and Typesense's peering port,
+// whose Raft messages carry no key at all.
 const siteGuardUnit = "wspanel-site-guard.service"
 
 // sitePorts are the loopback ports a site's own servers use.
 func sitePorts(st siteState) []int {
 	var out []int
-	for _, p := range []int{st.Port, st.PortB, st.ReverbPort, st.SSRPort, st.ValkeyPort} {
+	for _, p := range []int{st.Port, st.PortB, st.ReverbPort, st.SSRPort, st.ValkeyPort, st.MeiliPort, st.TypesensePort, st.TypesensePeerPort} {
 		if p > 0 {
 			out = append(out, p)
 		}

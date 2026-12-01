@@ -112,13 +112,32 @@ func pgFor(env *Env, name string) (postgres, error) {
 	return pg, nil
 }
 
+// pgTenantSQL: SQL the superuser runs inside a site's database. The site
+// owns its schema public and may put functions and operators there that an
+// unqualified name would find, so the session searches the catalog only and
+// every name is qualified.
+func pgTenantSQL(q string) string {
+	return "SET search_path = pg_catalog, pg_temp;\n" + q
+}
+
 func pgvectorOn(ctx context.Context, env *Env, name string) (bool, error) {
 	pg, err := pgFor(env, name)
 	if err != nil {
 		return false, err
 	}
-	out, err := pg.psql(ctx, env, name, `SELECT count(*) FROM pg_extension WHERE extname = 'vector'`)
+	out, err := pg.psql(ctx, env, name, pgTenantSQL(`SELECT pg_catalog.count(*) FROM pg_catalog.pg_extension WHERE extname OPERATOR(pg_catalog.=) 'vector'`))
 	return strings.TrimSpace(out) == "1", err
+}
+
+// pgvectorCreate makes the extension in the database's schema public. Its
+// script runs as the superuser in a schema the site owns; PostgreSQL refuses
+// to take over an object that is already there (CREATE without OR REPLACE,
+// and OR REPLACE of a non-member since CVE-2022-2625), and every object it
+// creates depends on its own new types, so nothing the site put there first
+// is used by it.
+func pgvectorCreate(ctx context.Context, env *Env, pg postgres, name string) error {
+	_, err := pg.psql(ctx, env, name, pgTenantSQL(`CREATE EXTENSION IF NOT EXISTS vector SCHEMA public`))
+	return err
 }
 
 // dbPgvector (db.pgvector): the extension in a database on or off. Off
@@ -141,11 +160,12 @@ func dbPgvector(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	if err != nil {
 		return nil, err
 	}
-	q := `CREATE EXTENSION IF NOT EXISTS vector`
-	if !p.Enabled {
-		q = `DROP EXTENSION IF EXISTS vector`
+	if p.Enabled {
+		err = pgvectorCreate(ctx, env, pg, p.Name)
+	} else {
+		_, err = pg.psql(ctx, env, p.Name, pgTenantSQL(`DROP EXTENSION IF EXISTS vector`))
 	}
-	if _, err := pg.psql(ctx, env, p.Name, q); err != nil {
+	if err != nil {
 		if !p.Enabled && strings.Contains(err.Error(), "depend") {
 			return nil, protocol.Conflict("tables of " + p.Name + " still use vector columns or indexes: drop them first")
 		}
@@ -153,7 +173,7 @@ func dbPgvector(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	}
 	version := ""
 	if p.Enabled {
-		out, _ := pg.psql(ctx, env, p.Name, `SELECT extversion FROM pg_extension WHERE extname = 'vector'`)
+		out, _ := pg.psql(ctx, env, p.Name, pgTenantSQL(`SELECT extversion FROM pg_catalog.pg_extension WHERE extname OPERATOR(pg_catalog.=) 'vector'`))
 		version = strings.TrimSpace(out)
 	}
 	return map[string]any{"name": p.Name, "enabled": p.Enabled, "version": version}, nil

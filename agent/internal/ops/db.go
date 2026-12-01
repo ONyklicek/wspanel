@@ -405,7 +405,7 @@ func (p postgres) withoutVector(ctx context.Context, env *Env, name string, r io
 			}
 			return "", "", cleanup, nil
 		}
-	} else if _, err := p.psql(ctx, env, name, `CREATE EXTENSION IF NOT EXISTS vector`); err != nil {
+	} else if err := pgvectorCreate(ctx, env, p, name); err != nil {
 		return "", "", cleanup, err
 	}
 	list = filepath.Join(env.Cfg.ArtifactDir, "restore-"+randomHex(6)+".list")

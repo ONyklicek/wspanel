@@ -36,6 +36,12 @@ func TestASiteRunsItsOwnTypesense(t *testing.T) {
 			t.Errorf("unit lacks %q", want)
 		}
 	}
+	guard, _ := siteGuardRules(env)
+	for _, p := range []int{port, st.TypesensePeerPort} {
+		if !strings.Contains(guard, itoa(p)) {
+			t.Errorf("port %d is open to every user of the server:\n%s", p, guard)
+		}
+	}
 	key := readTypesenseKey(env, l.User)
 	if fi, _ := os.Stat(typesenseKeyFile(env, l.User)); fi.Mode().Perm() != 0o600 || len(key) < 32 {
 		t.Fatal("the API key is root's")
@@ -95,7 +101,8 @@ func TestPgvectorIsSwitchedOnPerDatabaseAsTheSuperuser(t *testing.T) {
 			sql = append(sql, c.String()+" <<< "+c.Stdin)
 		}
 	}
-	if len(sql) == 0 || !strings.Contains(sql[0], "--reuid=postgres") || !strings.Contains(sql[0], "-d shop") || !strings.Contains(sql[0], "CREATE EXTENSION IF NOT EXISTS vector") {
+	if len(sql) == 0 || !strings.Contains(sql[0], "--reuid=postgres") || !strings.Contains(sql[0], "-d shop") ||
+		!strings.Contains(sql[0], "SET search_path = pg_catalog, pg_temp;\nCREATE EXTENSION IF NOT EXISTS vector SCHEMA public") {
 		t.Fatalf("%v", sql)
 	}
 	if _, err := call(t, env, dbPgvector, map[string]any{"name": "shop; drop", "enabled": true}); code(err) != protocol.CodeInvalidParams {
