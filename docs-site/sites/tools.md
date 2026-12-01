@@ -164,6 +164,19 @@ Každý web, který ho zapne (**Nastavení → Výkon a ladění → Meilisearch
 
 Adresa a klíč se zapíšou do `.env`: `MEILISEARCH_HOST` a `MEILISEARCH_KEY` pro Laravel Scout (u Laravelu i `SCOUT_DRIVER=meilisearch`), `MEILISEARCH_URL` a `MEILISEARCH_API_KEY` pro Symfony. Při vypnutí můžete indexy smazat, nebo je nechat v adresáři webu pro příští zapnutí.
 
+## Vyhledávání (OpenSearch) {#opensearch}
+
+::: info Poznámka
+OpenSearch je volitelný modul. Správce ho nainstaluje v **Server → Moduly** (**Vyhledávání (OpenSearch)**) z oficiálního repozitáře a zvolí, kolik paměti mu dá. Java si ji drží trvale; pro pár menších webů stačí 1 GB.
+:::
+
+OpenSearch je plnotextové vyhledávání kompatibilní s Elasticsearch. Na serveru běží jeden, jen na `127.0.0.1`, a bez jména a hesla neodpoví. Každý web, který ho zapne (**Nastavení → Výkon a ladění → OpenSearch**), dostane:
+
+- vlastního uživatele, který vidí a mění jen indexy začínající jeho prefixem (`<uživatel webu>_`); cizí indexy mu server odmítne;
+- údaje v `.env`: `OPENSEARCH_HOST`, `OPENSEARCH_USERNAME`, `OPENSEARCH_PASSWORD` a `OPENSEARCH_INDEX_PREFIX` (u Laravelu i `SCOUT_PREFIX`, takže Scout pojmenuje indexy správně sám).
+
+Balíček klienta určuje, u kolika jeho webů smí být OpenSearch zapnutý (**Weby s OpenSearch (0 = ne)**). Při vypnutí můžete indexy webu smazat; při smazání webu se smažou vždy.
+
 ## Fronty zpráv (RabbitMQ) {#rabbitmq}
 
 ::: info Poznámka

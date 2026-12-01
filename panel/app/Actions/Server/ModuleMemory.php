@@ -24,6 +24,7 @@ class ModuleMemory
         'games' => ['wspanel-game-*'],
         'rabbitmq' => ['rabbitmq-server'],
         'meilisearch' => ['wspanel-*-meilisearch'],
+        'opensearch' => ['opensearch'],
     ];
 
     public function __construct(private readonly AgentClient $agent) {}

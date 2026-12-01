@@ -8,6 +8,7 @@ use App\Actions\Databases\ManageDatabaseServers;
 use App\Actions\Server\ManageKeyValue;
 use App\Actions\Server\ManageMeilisearch;
 use App\Actions\Server\ManageMirror;
+use App\Actions\Server\ManageOpenSearch;
 use App\Actions\Server\ManageRabbitMQ;
 use App\Actions\Sites\ChangeRuntime;
 use App\Actions\Sites\CheckSiteHealth;
@@ -945,6 +946,33 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
             }));
     }
 
+    /** The site's user on the server's OpenSearch, reaching only its own indexes. */
+    public static function opensearch(): Action
+    {
+        return Action::make('opensearch')
+            ->label(__('Vyhledávání (OpenSearch)'))
+            ->icon('outline:magnifying-glass-circle')
+            ->visible(fn (Site $record) => $record->isOperational() && app(ManageOpenSearch::class)->installed())
+            ->modalHeading(fn (Site $record) => __('OpenSearch pro :domain', ['domain' => $record->domain]))
+            ->modalDescription(fn (Site $record) => __('Web dostane vlastního uživatele, který vidí a mění jen indexy začínající :prefix. Údaje se zapíšou do .env: OPENSEARCH_HOST, OPENSEARCH_USERNAME, OPENSEARCH_PASSWORD a OPENSEARCH_INDEX_PREFIX (u Laravelu i SCOUT_PREFIX).', ['prefix' => $record->system_user.'_']))
+            ->fillFormUsing(fn (Site $record) => ['enabled' => (bool) $record->opensearch, 'wipe' => false])
+            ->form(fn (Site $record) => [
+                Toggle::make('enabled')->label(__('Zapnout OpenSearch pro web'))->live(),
+                Toggle::make('wipe')->label(__('Smazat i indexy'))->visible(fn ($get) => ! $get('enabled') && $record->opensearch),
+            ])
+            ->modalSubmitActionLabel(__('Uložit'))
+            ->action(fn (Site $record, array $data) => self::attempt(__('OpenSearch se nepodařilo nastavit'), function () use ($record, $data) {
+                try {
+                    app(ManageOpenSearch::class)->set($record, (bool) $data['enabled'], (bool) ($data['wipe'] ?? false));
+                } catch (LimitReachedException $e) {
+                    Toast::error(__('Limit balíčku'), $e->getMessage());
+
+                    return;
+                }
+                Toast::success($data['enabled'] ? __('OpenSearch zapnut, údaje jsou v .env') : __('OpenSearch vypnut'));
+            }));
+    }
+
     /** The site's own virtual host on the server's RabbitMQ. */
     public static function rabbitmq(): Action
     {
@@ -1098,7 +1126,7 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
         return [
             self::edge(), self::tls(), self::ssh(), self::credentials(),
             self::setVersion(), self::switchMode(), self::pythonApp(), self::phpSettings(), self::webRules(),
-            self::valkey(), self::xhprof(), self::phpExtensions(), self::isolation(), self::rabbitmq(), self::meilisearch(), self::mountAdd(), self::mountRemove(), self::mountRemount(), self::staging(), self::import(),
+            self::valkey(), self::xhprof(), self::phpExtensions(), self::isolation(), self::rabbitmq(), self::meilisearch(), self::opensearch(), self::mountAdd(), self::mountRemove(), self::mountRemount(), self::staging(), self::import(),
             self::assignClient(), self::mirror(), self::disable(), self::enable(), self::delete(),
         ];
     }

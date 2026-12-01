@@ -362,7 +362,8 @@ func binaries(cfg config.Config) map[string]string {
 		"rabbitmq-setup":     "/usr/lib/wspanel/rabbitmq.sh",    // install|--remove
 		"meilisearch-setup":  "/usr/lib/wspanel/meilisearch.sh", // install|--remove
 		"meilisearch":        "/usr/local/bin/meilisearch",
-		"curl":               "/usr/bin/curl", // health and stats of a site's own services on 127.0.0.1
+		"opensearch-setup":   "/usr/lib/wspanel/opensearch.sh", // install|--remove
+		"curl":               "/usr/bin/curl",                  // health and stats of a site's own services on 127.0.0.1
 		"rabbitmqctl":        "/usr/sbin/rabbitmqctl",
 		"valkey-setup":       "/usr/lib/wspanel/valkey.sh", // install|--remove
 		"redis-server":       "/usr/bin/redis-server",      // --version only

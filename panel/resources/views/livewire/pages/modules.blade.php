@@ -108,6 +108,15 @@
         @endif
     </x-panel.card>
 
+    @php($os = $this->opensearch())
+    <x-panel.card :actions="[$this->moduleAction('installOpenSearch'), $this->moduleAction('uninstallOpenSearch')]" :heading="__('Vyhledávání (OpenSearch)')" :description="__('Plnotextové vyhledávání a analýza logů kompatibilní s Elasticsearch (Apache 2.0). Jeden server pro všechny weby; každý web má vlastního uživatele, který vidí jen své indexy.')">
+        <x-slot:status><x-wire::badge :color="($os['installed'] ?? false) ? (($os['health'] ?? '') === 'green' || ($os['health'] ?? '') === 'yellow' ? 'success' : 'danger') : 'gray'">{{ ($os['installed'] ?? false) ? ($os['health'] ?? __('neznámý stav')) : __('nenainstalováno') }}</x-wire::badge></x-slot:status>
+        @if ($os['installed'] ?? false)
+            <p class="text-sm text-gray-600 dark:text-gray-300">{{ __('Verze :v · weby: :n', ['v' => $os['version'] ?? '?', 'n' => $os['sites'] ?? 0]) }}</p>
+            @include('partials.module-memory', ['bytes' => $this->memory('opensearch'), 'unused' => ($os['sites'] ?? 0) === 0])
+        @endif
+    </x-panel.card>
+
     <x-panel.card :actions="[$this->moduleAction('installXhprof'), $this->moduleAction('uninstallXhprof')]" :heading="__('Profilování PHP (XHProf + XHGui)')" :description="__('Kolik času a paměti zabraly jednotlivé funkce aplikace, s přehledem v XHGui. Zapíná se u každého webu zvlášť (PHP-FPM); profily vidí jen ten, kdo vidí web.')">
         <x-slot:status><x-wire::badge :color="($this->xhprof()) ? 'success' : 'gray'">{{ ($this->xhprof()) ? __('nainstalováno') : __('nenainstalováno') }}</x-wire::badge></x-slot:status>
         <x-slot:footer>{{ __('Při instalaci:') }} <span class="font-mono">install.sh --xhprof=yes</span></x-slot:footer>

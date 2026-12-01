@@ -7,6 +7,7 @@ use App\Actions\Mail\ManageMailHosting;
 use App\Actions\Server\ManageKeyValue;
 use App\Actions\Server\ManageMeilisearch;
 use App\Actions\Server\ManageNode;
+use App\Actions\Server\ManageOpenSearch;
 use App\Actions\Server\ManagePython;
 use App\Actions\Server\ManageRabbitMQ;
 use App\Actions\Server\ModuleMemory;
@@ -29,6 +30,7 @@ use App\Support\Features;
 use App\Support\RuntimeLifecycle;
 use App\Support\Toast;
 use App\Wire\Actions\Action;
+use App\Wire\Forms\Options;
 use NyonCode\WireForms\Components\Radio;
 use NyonCode\WireForms\Components\Select;
 use NyonCode\WirePanels\Pages\Page;
@@ -173,6 +175,12 @@ class ModulesPage extends Page
         return app(ManageMeilisearch::class)->status();
     }
 
+    /** @return array{installed: bool, version?: string, health?: string, sites?: int} */
+    public function opensearch(): array
+    {
+        return app(ManageOpenSearch::class)->status();
+    }
+
     public function xhprof(): bool
     {
         return app(ManageXhprof::class)->installed();
@@ -196,7 +204,7 @@ class ModulesPage extends Page
 
     protected function backgroundJobKeys(): array
     {
-        return ['mail-install', 'python', 'node', 'xhprof', 'dns', 'kv', 'rabbitmq', 'meilisearch'];
+        return ['mail-install', 'python', 'node', 'xhprof', 'dns', 'kv', 'rabbitmq', 'meilisearch', 'opensearch'];
     }
 
     /**
@@ -360,6 +368,24 @@ class ModulesPage extends Page
                 ->requiresConfirmation()
                 ->modalDescription(__('Odebere program Meilisearch. Jde jen tehdy, když ho žádný web nepoužívá.'))
                 ->action(fn () => $this->runModuleTask(fn () => app(ManageMeilisearch::class)->uninstall(), __('Odinstalace nejde'))),
+            Action::make('installOpenSearch')->busyWhile(['opensearch.install', 'opensearch.uninstall'])
+                ->label(__('Nainstalovat OpenSearch'))
+                ->icon('outline:magnifying-glass-circle')
+                ->visible(fn () => ! isset($this->backgroundJobs['opensearch']) && ! app(ManageOpenSearch::class)->installed())
+                ->modalDescription(__('OpenSearch (Apache 2.0) z oficiálního repozitáře, jeden server jen na 127.0.0.1. Každý web, který ho zapne, dostane vlastního uživatele s přístupem jen ke svým indexům. Java potřebuje pevný díl paměti: zvolte, kolik mu dát.'))
+                ->form([Select::make('heap')->label(__('Paměť pro OpenSearch'))->required()->default('1024')->rules([Options::rule()])
+                    ->options(collect(ManageOpenSearch::HEAP)->mapWithKeys(fn ($mb) => [(string) $mb => $mb.' MB'])->all())
+                    ->helperText(__('Na celý server; běží trvale. Pro pár menších webů stačí 1 GB.'))])
+                ->modalSubmitActionLabel(__('Nainstalovat'))
+                ->action(fn (array $data) => $this->runModuleTask(fn () => app(ManageOpenSearch::class)->install((int) $data['heap']), __('Instalace selhala'))),
+            Action::make('uninstallOpenSearch')->busyWhile(['opensearch.install', 'opensearch.uninstall'])
+                ->label(__('Odinstalovat OpenSearch'))
+                ->icon('outline:trash')
+                ->color('danger')
+                ->visible(fn () => ! isset($this->backgroundJobs['opensearch']) && app(ManageOpenSearch::class)->installed())
+                ->requiresConfirmation()
+                ->modalDescription(__('Odebere OpenSearch i se všemi indexy. Jde jen tehdy, když ho žádný web nepoužívá.'))
+                ->action(fn () => $this->runModuleTask(fn () => app(ManageOpenSearch::class)->uninstall(), __('Odinstalace nejde'))),
             Action::make('installXhprof')->busyWhile(['xhprof.install', 'xhprof.uninstall'])
                 ->label(__('Nainstalovat XHProf + XHGui'))
                 ->icon('outline:chart-bar')

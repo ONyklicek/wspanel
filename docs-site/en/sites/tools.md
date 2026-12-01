@@ -164,6 +164,19 @@ Each site that switches it on (**Settings → Performance and debugging → Meil
 
 The address and key go into `.env`: `MEILISEARCH_HOST` and `MEILISEARCH_KEY` for Laravel Scout (for Laravel also `SCOUT_DRIVER=meilisearch`), `MEILISEARCH_URL` and `MEILISEARCH_API_KEY` for Symfony. When switching it off you can delete the indexes or keep them in the site's directory for the next time.
 
+## Search (OpenSearch) {#opensearch}
+
+::: info
+OpenSearch is an optional module. An administrator installs it in **Server → Modules** (**Search (OpenSearch)**) from the official repository and chooses how much memory to give it. Java keeps it all the time; 1 GB is enough for a few smaller sites.
+:::
+
+OpenSearch is full-text search compatible with Elasticsearch. One runs on the server, on `127.0.0.1` only, and it does not answer without a name and password. Each site that switches it on (**Settings → Performance and debugging → OpenSearch**) gets:
+
+- a user of its own that sees and changes only the indexes starting with its prefix (`<site user>_`); the server refuses it anyone else's;
+- the details in `.env`: `OPENSEARCH_HOST`, `OPENSEARCH_USERNAME`, `OPENSEARCH_PASSWORD` and `OPENSEARCH_INDEX_PREFIX` (for Laravel also `SCOUT_PREFIX`, so Scout names its indexes correctly by itself).
+
+The client's package decides on how many of its sites OpenSearch may be on (**Sites with OpenSearch (0 = no)**). When switching it off you can delete the site's indexes; deleting the site always deletes them.
+
 ## Message queues (RabbitMQ) {#rabbitmq}
 
 ::: info

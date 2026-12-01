@@ -88,6 +88,8 @@ type siteState struct {
 	// reserved for the site after it is switched off.
 	Meilisearch *meiliConfig `json:"meilisearch,omitempty"`
 	MeiliPort   int          `json:"meili_port,omitempty"`
+	// OpenSearch: the site's user and role on the server's OpenSearch; nil = none.
+	OpenSearch *opensearchConfig `json:"opensearch,omitempty"`
 	// Isolation: the site runs in its own PHP-FPM for good; nil = in the version's.
 	Isolation     *isolationConfig `json:"isolation,omitempty"`
 	PHPExtModules []string         `json:"php_ext_modules,omitempty"`

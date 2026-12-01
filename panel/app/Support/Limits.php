@@ -153,6 +153,26 @@ final class Limits
     }
 
     /**
+     * Another of the client's sites on OpenSearch.
+     *
+     * @throws LimitReachedException
+     */
+    public function assertOpenSearch(?Client $client): void
+    {
+        if ($client === null || ! CurrentClient::restricted()) {
+            return;
+        }
+        $limit = $client->limit('max_opensearch_sites');
+        if ($limit === null) {
+            return;
+        }
+        $used = Site::acrossClients()->where('client_id', $client->id)->where('opensearch', true)->count();
+        if ($used >= (int) $limit) {
+            throw LimitReachedException::make((int) $limit === 0 ? __('OpenSearch balíček nepovoluje.') : __('Balíček povoluje OpenSearch nejvýš u :limit webů.', ['limit' => $limit]));
+        }
+    }
+
+    /**
      * A game server's CPU: with a package limit, a client's server has a
      * quota (never "no limit") of at most that much.
      *

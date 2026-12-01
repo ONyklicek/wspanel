@@ -4,6 +4,7 @@ namespace App\Livewire\Sites;
 
 use App\Actions\Server\ManageMeilisearch;
 use App\Actions\Server\ManageMirror;
+use App\Actions\Server\ManageOpenSearch;
 use App\Actions\Server\ManageRabbitMQ;
 use App\Actions\Sites\ManagePhpSettings;
 use App\Actions\Sites\ManageSiteMirror;
@@ -154,6 +155,7 @@ class SiteSettings extends ViewPage
                     $this->open('xhprof', 'XHProf', $site, 'outline:adjustments-horizontal'),
                     $this->open('rabbitmq', 'RabbitMQ', $site, 'outline:queue-list'),
                     $this->open('meilisearch', 'Meilisearch', $site, 'outline:magnifying-glass'),
+                    $this->open('opensearch', 'OpenSearch', $site, 'outline:magnifying-glass-circle'),
                     $site->xhprof !== null && $site->mode === SiteMode::Classic
                         ? Action::make('xhgui')->label(__('Otevřít XHGui'))->icon('outline:chart-bar')->color('gray')->size('sm')->url(ManageXhprof::viewerUrl($site), openInNewTab: true)
                         : null,
@@ -163,6 +165,8 @@ class SiteSettings extends ViewPage
                         : __(':mb MB, :policy', ['mb' => $site->valkey['maxmemory_mb'] ?? '?', 'policy' => $site->valkey['policy'] ?? '']).(($site->valkey['persist'] ?? false) ? __(' · ukládá na disk') : '')),
                     TextEntry::make('meilisearch')->label(__('Vyhledávání (Meilisearch)'))->visible(fn () => app(ManageMeilisearch::class)->installed())
                         ->state(fn () => $site->meilisearch_mb !== null ? __('vlastní instance, :mb MB; adresa a klíč v .env', ['mb' => $site->meilisearch_mb]) : __('vypnuto')),
+                    TextEntry::make('opensearch')->label(__('Vyhledávání (OpenSearch)'))->visible(fn () => app(ManageOpenSearch::class)->installed())
+                        ->state(fn () => $site->opensearch ? __('zapnuto, indexy :prefix*; údaje v .env', ['prefix' => $site->system_user.'_']) : __('vypnuto')),
                     TextEntry::make('rabbitmq')->label(__('Fronty (RabbitMQ)'))->visible(fn () => app(ManageRabbitMQ::class)->installed())
                         ->state(fn () => $site->rabbitmq ? __('zapnuto, vlastní virtuální host; údaje v .env') : __('vypnuto')),
                     TextEntry::make('xhprof')->label(__('Profilování (XHProf)'))->state(fn () => match (true) {
