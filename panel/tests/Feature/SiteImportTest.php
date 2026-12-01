@@ -128,7 +128,8 @@ class SiteImportTest extends TestCase
         $files = $this->paramsOf('import.pull_files')[0];
         $this->assertSame(['/home/jan/public_html', 'docroot', true, 'old.example.com'], [$files['path'], $files['layout'], $files['env_file'], $files['host']]);
         $db = $this->paramsOf('import.pull_db')[0];
-        $this->assertSame(['mariadb', 'root', 'jan_wp1', 'c'.$client->id.'_wp1'], [$db['engine'], $db['method'], $db['remote'], $db['name']]);
+        $this->assertSame(['mariadb', 'root', 'jan_wp1', 'c'.$client->id.'_wp1', 'jan'], [$db['engine'], $db['method'], $db['remote'], $db['name'], $db['account']]);
+        $this->assertSame('jan', $files['account'], 'the files are sent as the account there');
         $this->assertNotEmpty($this->paramsOf('import.fix_config'));
         $this->assertFalse($this->paramsOf('import.pull_kv')[0]['replace']);
         // The files come before the databases (the env's credentials are this server's).

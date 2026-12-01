@@ -3,6 +3,7 @@ package ops
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -68,7 +69,10 @@ func TestDumpCommandsQuoteOnlyCheckedNames(t *testing.T) {
 	if c, _ := importDumpCommand("postgresql", "root", "shop", ""); c != "runuser -u postgres -- pg_dump --format=custom --no-owner --no-privileges 'shop'" {
 		t.Errorf("postgresql: %q", c)
 	}
-	for _, bad := range [][3]string{{"root", "x'; reboot; '", ""}, {"root", "-r/etc/x", ""}, {"nope", "db", ""}, {"app", "db", "relative/wp-config.php"}, {"app", "db", "/a/../etc/passwd"}} {
+	if c, err := importDumpCommand("postgresql", "app", "shop", "/var/www/app/.env"); err != nil || !strings.Contains(c, `PGPASSWORD="$p" pg_dump -h`) {
+		t.Errorf("postgresql app: %q %v", c, err)
+	}
+	for _, bad := range [][3]string{{"root", "x'; reboot; '", ""}, {"root", "-r/etc/x", ""}, {"nope", "db", ""}, {"app", "db", "relative/wp-config.php"}, {"app", "db", "/a/../etc/passwd"}, {"root", "mysql", ""}, {"root", "information_schema", ""}} {
 		if _, err := importDumpCommand("mariadb", bad[0], bad[1], bad[2]); err == nil {
 			t.Errorf("%v was taken", bad)
 		}
@@ -206,5 +210,59 @@ func TestOnlyTheConfirmedHostKeyIsPinned(t *testing.T) {
 	pinned := strings.Join(knownHost(env, sshSource{Host: "h.example.com", Port: 22}), "\n")
 	if !strings.Contains(pinned, "AAAAgood") || strings.Contains(pinned, "AAAAother") {
 		t.Fatalf("pinned: %q", pinned)
+	}
+}
+
+// A database a site's configuration names comes with the site's own
+// credentials (the other server's grants decide); root only for one of the
+// account's own (its prefix), never another account's.
+func TestDatabasesThereAreDumpedWithTheSitesOwnCredentialsFirst(t *testing.T) {
+	env, dr := testEnv(t)
+	env.Cfg.DBEngines = []string{"mariadb"}
+	_ = os.MkdirAll(importDir(env), 0o700)
+	_ = os.WriteFile(importKnownHosts(env), []byte("old.example.com ssh-ed25519 AAAA\n"), 0o600)
+	failApp := true
+	dr.Responder = func(c executor.Call) (executor.Result, error) {
+		if c.Name == "ssh" && strings.Contains(c.String(), `MYSQL_PWD="$p"`) && failApp {
+			return executor.Result{Stderr: "Access denied"}, errors.New("exit status 2")
+		}
+		return executor.Result{}, nil
+	}
+	dumps := func() []string {
+		var out []string
+		for _, c := range dr.Calls() {
+			if c.Name == "ssh" {
+				out = append(out, c.String())
+			}
+		}
+		return out
+	}
+	// Another account's database, named in this site's wp-config.php: the
+	// site's credentials do not reach it, and root does not try.
+	if _, err := call(t, env, importPullDB, map[string]any{"host": "old.example.com", "engine": "mariadb", "method": "root", "remote": "eva_shop", "name": "c1_wp", "config": "/home/jan/public_html/wp-config.php", "account": "jan"}); err == nil {
+		t.Fatal("another account's database came")
+	}
+	for _, d := range dumps() {
+		if !strings.Contains(d, `MYSQL_PWD="$p"`) {
+			t.Fatalf("dumped as root: %s", d)
+		}
+	}
+	// The account's own: root after the site's credentials failed.
+	_, _ = call(t, env, importPullDB, map[string]any{"host": "old.example.com", "engine": "mariadb", "method": "root", "remote": "jan_wp1", "name": "c1_wp", "config": "/home/jan/public_html/wp-config.php", "account": "jan"})
+	last := dumps()[len(dumps())-1]
+	if strings.Contains(last, `MYSQL_PWD="$p"`) || !strings.HasSuffix(last, "'jan_wp1'") {
+		t.Fatalf("the account's own database not tried as root: %s", last)
+	}
+}
+
+func TestTheSenderThereRunsAsTheAccount(t *testing.T) {
+	s := sshSource{Host: "old.example.com", Port: 22, User: "root", as: "jan"}
+	if s.senderPrefix() != "runuser -u jan -- " {
+		t.Fatalf("%q", s.senderPrefix())
+	}
+	for _, other := range []sshSource{{User: "root", as: "root"}, {User: "root"}, {User: "jan", as: "jan"}} {
+		if other.senderPrefix() != "" {
+			t.Errorf("%+v: %q", other, other.senderPrefix())
+		}
 	}
 }

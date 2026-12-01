@@ -241,6 +241,7 @@ class ManageImport
 
         return $this->job('import.pull_files', $this->ssh($t) + [
             'domain' => $t->domain, 'path' => $laravel ? $s['project'] : $s['path'], 'layout' => $laravel ? 'laravel' : 'docroot', 'env_file' => $first,
+            'account' => (string) ($s['account'] ?? ''),
         ]);
     }
 
@@ -269,6 +270,7 @@ class ManageImport
 
         return $this->job('import.pull_db', $this->ssh($t) + [
             'engine' => $d['engine'], 'method' => $method, 'remote' => $d['remote'], 'name' => $d['local'], 'config' => (string) ($bp['site']['config'] ?? ''),
+            'account' => (string) ($bp['site']['account'] ?? ''),
         ]);
     }
 

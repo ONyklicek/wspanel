@@ -50,6 +50,17 @@ type sshSource struct {
 	Host string `json:"host"`
 	Port int    `json:"port"`
 	User string `json:"user"`
+	// as: the account rsync sends as there (root signs in, runuser drops to it).
+	as string
+}
+
+// senderPrefix: what runs rsync there as the account (nothing when this
+// server signs in as the account itself, or the files are root's).
+func (s sshSource) senderPrefix() string {
+	if s.User != "root" || s.as == "" || s.as == "root" {
+		return ""
+	}
+	return "runuser -u " + s.as + " -- "
 }
 
 var (
@@ -386,6 +397,9 @@ type importPullParams struct {
 	Path    string `json:"path"`     // the documents (docroot) or, for Laravel, the project
 	Layout  string `json:"layout"`   // docroot | laravel
 	EnvFile bool   `json:"env_file"` // laravel: the project's .env into shared/ (the first copy)
+	// Account: the site's owner there; signed in as root, the sender runs
+	// as it, so a link in its tree reaches only what the account may read.
+	Account string `json:"account"`
 }
 
 // importPullFiles (import.pull_files, async): the site's files into a new
@@ -405,6 +419,11 @@ func importPullFiles(ctx context.Context, env *Env, raw json.RawMessage) (any, e
 	if p.Layout != "docroot" && p.Layout != "laravel" {
 		return nil, protocol.Invalid("layout: docroot | laravel")
 	}
+	if p.Account != "" && !importUserRe.MatchString(p.Account) {
+		return nil, protocol.Invalid("account: a system user name")
+	}
+	s := p.sshSource
+	s.as = p.Account
 	if len(knownHost(env, p.sshSource)) == 0 {
 		return nil, protocol.Conflict("the server's host key is not confirmed yet")
 	}
@@ -440,19 +459,19 @@ func importPullFiles(ctx context.Context, env *Env, raw json.RawMessage) (any, e
 		return nil, err
 	}
 	drop := func() { _ = asUser(context.WithoutCancel(ctx), env, l.User, "/usr/bin/rm", "-rf", "--", relDir) }
-	stats, err := importRsync(ctx, env, p.sshSource, l, group, strings.TrimSuffix(p.Path, "/")+"/", dest+"/", linkDest, excludes)
+	stats, err := importRsync(ctx, env, s, l, group, strings.TrimSuffix(p.Path, "/")+"/", dest+"/", linkDest, excludes)
 	if err != nil {
 		drop()
 		return nil, err
 	}
 	if p.Layout == "laravel" {
 		shared := filepath.Join(l.Home, "shared")
-		if _, err := importRsync(ctx, env, p.sshSource, l, group, strings.TrimSuffix(p.Path, "/")+"/storage/", filepath.Join(shared, "storage")+"/", "", nil); err != nil {
+		if _, err := importRsync(ctx, env, s, l, group, strings.TrimSuffix(p.Path, "/")+"/storage/", filepath.Join(shared, "storage")+"/", "", nil); err != nil {
 			drop()
 			return nil, fmt.Errorf("storage/: %w", err)
 		}
 		if p.EnvFile {
-			if _, err := importRsync(ctx, env, p.sshSource, l, group, strings.TrimSuffix(p.Path, "/")+"/.env", filepath.Join(shared, ".env"), "", nil); err != nil {
+			if _, err := importRsync(ctx, env, s, l, group, strings.TrimSuffix(p.Path, "/")+"/.env", filepath.Join(shared, ".env"), "", nil); err != nil {
 				drop()
 				return nil, fmt.Errorf(".env: %w", err)
 			}
@@ -523,7 +542,7 @@ func sshRelay(env *Env, s sshSource) relayDial {
 			return nil, err
 		}
 		go func() {
-			_, _ = env.Exec.RunIO(ctx, inR, outW, "ssh", append(s.sshArgs(env), s.login(), strings.Join(remote, " "))...)
+			_, _ = env.Exec.RunIO(ctx, inR, outW, "ssh", append(s.sshArgs(env), s.login(), s.senderPrefix()+strings.Join(remote, " "))...)
 			inR.Close()
 			outW.Close()
 		}()
@@ -539,13 +558,31 @@ func (p *pipeConn) Write(b []byte) (int, error) { return p.w.Write(b) }
 func (p *pipeConn) CloseWrite() error           { return p.w.Close() }
 func (p *pipeConn) Close() error                { p.w.Close(); return p.r.Close() }
 
-// importDumpCommand: the command that dumps a database there, by the way
-// the probe found to reach its server.
+// importSystemDBs are never sent, whatever a site's configuration names.
+var importSystemDBs = []string{"mysql", "information_schema", "performance_schema", "sys", "postgres", "template0", "template1"}
+
+// importDumpCommand: the command that dumps a database there. "app" signs
+// in with the site's own credentials (its configuration there), so the
+// other server's own grants decide what it may read; the root methods are
+// for a database of the account's (its prefix), when those fail.
 func importDumpCommand(engine, method, name, config string) (string, error) {
-	if !importDBNameRe.MatchString(name) {
+	if !importDBNameRe.MatchString(name) || slices.Contains(importSystemDBs, strings.ToLower(name)) {
 		return "", protocol.Invalid("remote: a database name")
 	}
+	app := func() (string, error) {
+		if !importPathRe.MatchString(config) || strings.Contains(config, "..") {
+			return "", protocol.Invalid("config: the file naming the database")
+		}
+		return `f=` + shellQuote(config) + `; ` + importAppCredentials + `; `, nil
+	}
 	if engine == "postgresql" {
+		if method == "app" {
+			pre, err := app()
+			if err != nil {
+				return "", err
+			}
+			return pre + `PGPASSWORD="$p" pg_dump -h "${h:-127.0.0.1}" -U "$u" --format=custom --no-owner --no-privileges ` + shellQuote(name), nil
+		}
 		return "runuser -u postgres -- pg_dump --format=custom --no-owner --no-privileges " + shellQuote(name), nil
 	}
 	dump := `"$(command -v mysqldump || command -v mariadb-dump)"`
@@ -560,12 +597,11 @@ func importDumpCommand(engine, method, name, config string) (string, error) {
 	case "plesk":
 		return `MYSQL_PWD="$(cat /etc/psa/.psa.shadow)" ` + dump + " -uadmin" + opts + shellQuote(name), nil
 	case "app":
-		// The site's own account, read from its configuration there (a
-		// server where this server signs in without root).
-		if !importPathRe.MatchString(config) || strings.Contains(config, "..") {
-			return "", protocol.Invalid("config: the file naming the database")
+		pre, err := app()
+		if err != nil {
+			return "", err
 		}
-		return `f=` + shellQuote(config) + `; ` + importAppCredentials + `; MYSQL_PWD="$p" ` + dump + ` -u"$u" -h"${h:-localhost}"` + opts + shellQuote(name), nil
+		return pre + `MYSQL_PWD="$p" ` + dump + ` -u"$u" -h"${h:-localhost}"` + opts + shellQuote(name), nil
 	}
 	return "", protocol.Invalid("method: " + strings.Join(importMethods, " | "))
 }
@@ -589,7 +625,10 @@ func importPullDB(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 		Method string `json:"method"`
 		Remote string `json:"remote"` // its name there
 		Name   string `json:"name"`   // the database here
-		Config string `json:"config"` // method app: the site's configuration there
+		Config string `json:"config"` // the site's configuration there (its credentials)
+		// Account: the site's owner there; a root method may dump only a
+		// database named with its prefix (<account>_).
+		Account string `json:"account"`
 	}
 	if err := decode(raw, &p); err != nil {
 		return nil, err
@@ -603,10 +642,6 @@ func importPullDB(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 	if err := (dbParams{Engine: p.Engine, Name: p.Name}).validateOnly(env); err != nil {
 		return nil, err
 	}
-	cmd, err := importDumpCommand(p.Engine, p.Method, p.Remote, p.Config)
-	if err != nil {
-		return nil, err
-	}
 	if len(knownHost(env, p.sshSource)) == 0 {
 		return nil, protocol.Conflict("the server's host key is not confirmed yet")
 	}
@@ -614,29 +649,58 @@ func importPullDB(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 	if err != nil {
 		return nil, err
 	}
+	// The site's own credentials first: the other server decides what they
+	// may read. Root only for a database of the account's own.
+	var tries []string
+	if p.Config != "" {
+		tries = append(tries, "app")
+	}
+	if p.Method != "app" && p.Account != "" && importUserRe.MatchString(p.Account) && strings.HasPrefix(p.Remote, p.Account+"_") {
+		tries = append(tries, p.Method)
+	}
+	if len(tries) == 0 {
+		return nil, protocol.Conflict(fmt.Sprintf("%s: neither the site's configuration names credentials for it nor does its name carry the account's prefix", p.Remote))
+	}
+	var last error
+	for _, m := range tries {
+		n, err := importDumpOnce(ctx, env, p.sshSource, e, p.Engine, m, p.Remote, p.Name, p.Config)
+		if err == nil {
+			return map[string]any{"remote": p.Remote, "name": p.Name, "bytes": n, "method": m}, nil
+		}
+		last = err
+	}
+	return nil, last
+}
+
+// importDumpOnce streams one dump there into the database here.
+func importDumpOnce(ctx context.Context, env *Env, s sshSource, e dbEngine, engine, method, remote, name, config string) (int64, error) {
+	cmd, err := importDumpCommand(engine, method, remote, config)
+	if err != nil {
+		return 0, err
+	}
 	pr, pw := io.Pipe()
 	var stderr strings.Builder
 	go func() {
-		res, err := env.Exec.RunIO(ctx, nil, pw, "ssh", append(p.sshSource.sshArgs(env), p.sshSource.login(), cmd)...)
+		res, err := env.Exec.RunIO(ctx, nil, pw, "ssh", append(s.sshArgs(env), s.login(), cmd)...)
 		stderr.WriteString(res.Stderr)
 		pw.CloseWithError(err)
 	}()
 	cr := &countingReader{r: pr}
 	tailBuf := &tailBuffer{n: 256}
 	var rerr error
-	if p.Engine == "mariadb" {
-		rerr = restoreUntrusted(ctx, env, p.Name, io.TeeReader(cr, tailBuf))
+	if engine == "mariadb" {
+		rerr = restoreUntrusted(ctx, env, name, io.TeeReader(cr, tailBuf))
 	} else {
-		rerr = e.restore(ctx, env, p.Name, cr)
+		rerr = e.restore(ctx, env, name, cr)
 	}
 	_ = pr.Close()
 	if rerr != nil {
-		return nil, fmt.Errorf("the database %s there: %v %s", p.Remote, rerr, tail(strings.TrimSpace(stderr.String()), 300))
+		return 0, fmt.Errorf("the database %s there (%s): %v %s", remote, method, rerr, tail(strings.TrimSpace(stderr.String()), 300))
 	}
-	if p.Engine == "mariadb" && !bytes.Contains(tailBuf.b, []byte("-- Dump completed")) {
-		return nil, fmt.Errorf("the dump of %s came cut short: %s", p.Remote, tail(strings.TrimSpace(stderr.String()), 300))
+	if engine == "mariadb" && !bytes.Contains(tailBuf.b, []byte("-- Dump completed")) {
+		return 0, fmt.Errorf("the dump of %s (%s) came cut short: %s", remote, method, tail(strings.TrimSpace(stderr.String()), 300))
 	}
-	return map[string]any{"remote": p.Remote, "name": p.Name, "bytes": cr.n}, nil
+	return cr.n, nil
 }
 
 // importFixConfig (import.fix_config): a WordPress's wp-config.php gets the

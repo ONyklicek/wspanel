@@ -4284,5 +4284,6 @@
     "server bez panelu": "server without a panel",
     "klient": "client",
     "konfigurace aplikace": "application configuration",
-    "klíče Redis": "Redis keys"
+    "klíče Redis": "Redis keys",
+    "Zkopíruje všechny klíče toho Redisu. Zapněte jen tehdy, když patří tomuto webu, ne sdílenému hostingu více zákazníků.": "Copies every key of that Redis. Switch it on only when it belongs to this site, not to a hosting shared by several customers."
 }

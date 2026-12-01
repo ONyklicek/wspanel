@@ -306,7 +306,8 @@ class TransferPage extends Page
                     CheckboxList::make('domains')->label(__('Weby'))->required()
                         ->options(collect($this->probedSites())->reject(fn ($s) => $s['here'])->mapWithKeys(fn ($s) => [$s['domain'] => $s['domain'].' ('.($s['framework'] === 'laravel' ? 'Laravel' : 'PHP').(($s['databases'] ?? []) !== [] ? ', '.collect($s['databases'])->pluck('name')->join(', ') : '').')'])->all()),
                     Toggle::make('clients')->label(__('Účty zdrojového serveru jako klienti'))->default(true)->visible(($this->probe['panel'] ?? 'none') !== 'none'),
-                    Toggle::make('redis')->label(__('I klíče Redis ze serveru (port :port)', ['port' => $this->probe['redis_port'] ?? 0]))->visible(($this->probe['redis_port'] ?? 0) > 0),
+                    Toggle::make('redis')->label(__('I klíče Redis ze serveru (port :port)', ['port' => $this->probe['redis_port'] ?? 0]))->visible(($this->probe['redis_port'] ?? 0) > 0)
+                        ->helperText(__('Zkopíruje všechny klíče toho Redisu. Zapněte jen tehdy, když patří tomuto webu, ne sdílenému hostingu více zákazníků.')),
                     Select::make('php')->label(__('Verze PHP'))->placeholder(__('podle zdroje, jinak nejnovější'))
                         ->options(app(SystemInfo::class)->phpVersionOptions()),
                 ])
