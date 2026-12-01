@@ -357,8 +357,10 @@ func binaries(cfg config.Config) map[string]string {
 		"doveadm":            "/usr/bin/doveadm",  // quota get
 		"mail-hosting":       "/usr/lib/wspanel/mail-hosting.sh",
 		"xhprof":             "/usr/lib/wspanel/xhprof.sh",
-		"dns-setup":          "/usr/lib/wspanel/dns.sh",    // install|remove
-		"redis-setup":        "/usr/lib/wspanel/redis.sh",  // install|--remove
+		"dns-setup":          "/usr/lib/wspanel/dns.sh",      // install|remove
+		"redis-setup":        "/usr/lib/wspanel/redis.sh",    // install|--remove
+		"rabbitmq-setup":     "/usr/lib/wspanel/rabbitmq.sh", // install|--remove
+		"rabbitmqctl":        "/usr/sbin/rabbitmqctl",
 		"valkey-setup":       "/usr/lib/wspanel/valkey.sh", // install|--remove
 		"redis-server":       "/usr/bin/redis-server",      // --version only
 		"rsync":              "/usr/bin/rsync",             // the mirror: --server --sender (checked) and the standby's pull

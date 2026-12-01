@@ -149,6 +149,20 @@ The statistics are computed from the site's access log every 5 minutes. Traffic 
 
 Set up alerts for a site that stops answering in [Notifications](/en/server/notifications).
 
+## Message queues (RabbitMQ) {#rabbitmq}
+
+::: info
+RabbitMQ is an optional module. An administrator installs it in **Server → Modules** (**Message queues (RabbitMQ)**).
+:::
+
+The server runs one RabbitMQ, on `127.0.0.1` only, without the default `guest` account. Each site that switches it on (**Settings → Performance and debugging → RabbitMQ**) gets:
+
+- a virtual host of its own and a user that may use only it, with a limit on connections and queues;
+- the details in `.env`: `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD`, `RABBITMQ_VHOST` and `RABBITMQ_DSN`;
+- the PHP extension `amqp`, on for this site only.
+
+For Symfony Messenger, set `MESSENGER_TRANSPORT_DSN=%env(RABBITMQ_DSN)%`. Laravel needs the `vladimir-yuldashev/laravel-queue-rabbitmq` package, which reads the `RABBITMQ_*` keys. Switching it off deletes the virtual host and its messages.
+
 ## Application errors {#application-errors}
 
 The **Performance and errors → Errors** tab collects the application's errors from the logs the site already writes, so the app has nothing to install:

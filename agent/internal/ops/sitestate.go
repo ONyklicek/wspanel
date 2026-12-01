@@ -82,6 +82,8 @@ type siteState struct {
 	// for the version's other sites); PHPExtModules: their .so files to load,
 	// in order, resolved for its PHP version.
 	PHPExtensions []string `json:"php_extensions,omitempty"`
+	// RabbitMQ: the site's virtual host on the server's broker; nil = none.
+	RabbitMQ *rabbitConfig `json:"rabbitmq,omitempty"`
 	// Isolation: the site runs in its own PHP-FPM for good; nil = in the version's.
 	Isolation     *isolationConfig `json:"isolation,omitempty"`
 	PHPExtModules []string         `json:"php_ext_modules,omitempty"`

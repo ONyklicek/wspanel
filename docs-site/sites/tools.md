@@ -149,6 +149,20 @@ Statistiky se počítají z access logu webu každých 5 minut. Návštěvnost s
 
 Upozornění na nedostupný web nastavíte v [Notifikacích](/server/notifications).
 
+## Fronty zpráv (RabbitMQ) {#rabbitmq}
+
+::: info Poznámka
+RabbitMQ je volitelný modul. Správce ho nainstaluje v **Server → Moduly** (**Fronty zpráv (RabbitMQ)**).
+:::
+
+Na serveru běží jeden RabbitMQ, jen na `127.0.0.1`, bez výchozího účtu `guest`. Každý web, který ho zapne (**Nastavení → Výkon a ladění → RabbitMQ**), dostane:
+
+- vlastní virtuální host a uživatele, který smí jen do něj, s limitem spojení a front;
+- údaje v `.env`: `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD`, `RABBITMQ_VHOST` a `RABBITMQ_DSN`;
+- PHP rozšíření `amqp`, zapnuté jen pro tento web.
+
+Symfony Messenger stačí nastavit `MESSENGER_TRANSPORT_DSN=%env(RABBITMQ_DSN)%`. Laravel potřebuje balíček `vladimir-yuldashev/laravel-queue-rabbitmq`, který čte klíče `RABBITMQ_*`. Vypnutí smaže virtuální host i se zprávami.
+
 ## Chyby aplikace {#chyby-aplikace}
 
 Záložka **Výkon a chyby → Chyby** sbírá chyby aplikace z logů, které web už píše, takže aplikace nemusí nic instalovat:

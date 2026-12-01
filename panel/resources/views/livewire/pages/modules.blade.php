@@ -90,6 +90,15 @@
         <x-slot:footer>{{ __('Při instalaci:') }} <span class="font-mono">install.sh --kv=valkey|redis|both</span></x-slot:footer>
     </x-panel.card>
 
+    @php($mq = $this->rabbitmq())
+    <x-panel.card :actions="[$this->moduleAction('installRabbitMQ'), $this->moduleAction('uninstallRabbitMQ')]" :heading="__('Fronty zpráv (RabbitMQ)')" :description="__('Fronta zpráv pro Symfony Messenger, Laravel (rabbitmq driver) a další AMQP klienty. Každý web má vlastní virtuální host a uživatele s limity; server poslouchá jen na 127.0.0.1.')">
+        <x-slot:status><x-wire::badge :color="($mq['installed'] ?? false) ? (($mq['running'] ?? false) ? 'success' : 'danger') : 'gray'">{{ ($mq['installed'] ?? false) ? (($mq['running'] ?? false) ? __('běží') : __('neběží')) : __('nenainstalováno') }}</x-wire::badge></x-slot:status>
+        @if ($mq['installed'] ?? false)
+            <p class="text-sm text-gray-600 dark:text-gray-300">{{ __('Verze :v · weby: :n', ['v' => $mq['version'] ?? '?', 'n' => $mq['sites'] ?? 0]) }}</p>
+            @include('partials.module-memory', ['bytes' => $this->memory('rabbitmq'), 'unused' => false])
+        @endif
+    </x-panel.card>
+
     <x-panel.card :actions="[$this->moduleAction('installXhprof'), $this->moduleAction('uninstallXhprof')]" :heading="__('Profilování PHP (XHProf + XHGui)')" :description="__('Kolik času a paměti zabraly jednotlivé funkce aplikace, s přehledem v XHGui. Zapíná se u každého webu zvlášť (PHP-FPM); profily vidí jen ten, kdo vidí web.')">
         <x-slot:status><x-wire::badge :color="($this->xhprof()) ? 'success' : 'gray'">{{ ($this->xhprof()) ? __('nainstalováno') : __('nenainstalováno') }}</x-wire::badge></x-slot:status>
         <x-slot:footer>{{ __('Při instalaci:') }} <span class="font-mono">install.sh --xhprof=yes</span></x-slot:footer>

@@ -22,6 +22,7 @@ class ModuleMemory
         'mongodb' => ['mongod'],
         'dedicated' => ['wspanel-db-*'],
         'games' => ['wspanel-game-*'],
+        'rabbitmq' => ['rabbitmq-server'],
     ];
 
     public function __construct(private readonly AgentClient $agent) {}

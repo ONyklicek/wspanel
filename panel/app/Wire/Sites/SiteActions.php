@@ -7,6 +7,7 @@ use App\Actions\Databases\ManageDatabases;
 use App\Actions\Databases\ManageDatabaseServers;
 use App\Actions\Server\ManageKeyValue;
 use App\Actions\Server\ManageMirror;
+use App\Actions\Server\ManageRabbitMQ;
 use App\Actions\Sites\ChangeRuntime;
 use App\Actions\Sites\CheckSiteHealth;
 use App\Actions\Sites\ControlSite;
@@ -909,6 +910,27 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
             }));
     }
 
+    /** The site's own virtual host on the server's RabbitMQ. */
+    public static function rabbitmq(): Action
+    {
+        return Action::make('rabbitmq')
+            ->label(__('Fronty (RabbitMQ)'))
+            ->icon('outline:queue-list')
+            ->visible(fn (Site $record) => $record->isOperational() && app(ManageRabbitMQ::class)->installed())
+            ->modalHeading(fn (Site $record) => __('RabbitMQ pro :domain', ['domain' => $record->domain]))
+            ->modalDescription(__('Web dostane vlastní virtuální host a uživatele, který smí jen do něj (nejvýš :c spojení a :q front). Údaje se zapíšou do .env: RABBITMQ_HOST, RABBITMQ_PORT, RABBITMQ_USER, RABBITMQ_PASSWORD, RABBITMQ_VHOST a RABBITMQ_DSN (pro Symfony Messenger: MESSENGER_TRANSPORT_DSN=%env(RABBITMQ_DSN)%). Vypnutí smaže virtuální host i se zprávami.', ['c' => ManageRabbitMQ::MAX_CONNECTIONS, 'q' => ManageRabbitMQ::MAX_QUEUES]))
+            ->fillFormUsing(fn (Site $record) => ['enabled' => (bool) $record->rabbitmq])
+            ->form([Toggle::make('enabled')->label(__('Zapnout RabbitMQ pro web'))])
+            ->modalSubmitActionLabel(__('Uložit'))
+            ->action(fn (Site $record, array $data) => self::attempt(__('RabbitMQ se nepodařilo nastavit'), function () use ($record, $data) {
+                app(ManageRabbitMQ::class)->set($record, (bool) $data['enabled']);
+                if ($data['enabled'] && $record->mode === SiteMode::Classic && ! in_array('amqp', $record->php_extensions ?? [], true)) {
+                    app(ManageSitePhp::class)->extensions($record, [...($record->php_extensions ?? []), 'amqp']); // its PHP client
+                }
+                Toast::success($data['enabled'] ? __('RabbitMQ zapnut, údaje jsou v .env') : __('RabbitMQ vypnut'));
+            }));
+    }
+
     /** A classic site in a PHP-FPM of its own, with its package's memory and CPU. */
     public static function isolation(): Action
     {
@@ -1041,7 +1063,7 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
         return [
             self::edge(), self::tls(), self::ssh(), self::credentials(),
             self::setVersion(), self::switchMode(), self::pythonApp(), self::phpSettings(), self::webRules(),
-            self::valkey(), self::xhprof(), self::phpExtensions(), self::isolation(), self::mountAdd(), self::mountRemove(), self::mountRemount(), self::staging(), self::import(),
+            self::valkey(), self::xhprof(), self::phpExtensions(), self::isolation(), self::rabbitmq(), self::mountAdd(), self::mountRemove(), self::mountRemount(), self::staging(), self::import(),
             self::assignClient(), self::mirror(), self::disable(), self::enable(), self::delete(),
         ];
     }

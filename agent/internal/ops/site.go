@@ -756,6 +756,7 @@ func siteDelete(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	}
 	removeNodeSlots(ctx, env, l)
 	_ = stopOwnFPM(ctx, env, l.User) // a site deleted while isolated or debugging
+	removeSiteRabbitMQ(ctx, env, l)
 	// Network disks off before anything moves the home (into the trash).
 	if err := removeSiteMounts(ctx, env, l); err != nil {
 		return nil, err

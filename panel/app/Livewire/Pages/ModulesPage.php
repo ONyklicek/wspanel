@@ -7,6 +7,7 @@ use App\Actions\Mail\ManageMailHosting;
 use App\Actions\Server\ManageKeyValue;
 use App\Actions\Server\ManageNode;
 use App\Actions\Server\ManagePython;
+use App\Actions\Server\ManageRabbitMQ;
 use App\Actions\Server\ModuleMemory;
 use App\Actions\Sites\ManageXhprof;
 use App\Enums\DatabaseEngine;
@@ -159,6 +160,12 @@ class ModulesPage extends Page
         };
     }
 
+    /** @return array{installed: bool, running?: bool, version?: string, sites?: int} */
+    public function rabbitmq(): array
+    {
+        return app(ManageRabbitMQ::class)->status();
+    }
+
     public function xhprof(): bool
     {
         return app(ManageXhprof::class)->installed();
@@ -182,7 +189,7 @@ class ModulesPage extends Page
 
     protected function backgroundJobKeys(): array
     {
-        return ['mail-install', 'python', 'node', 'xhprof', 'dns', 'kv'];
+        return ['mail-install', 'python', 'node', 'xhprof', 'dns', 'kv', 'rabbitmq'];
     }
 
     /**
@@ -316,6 +323,21 @@ class ModulesPage extends Page
                     }
                     $this->loadBackgroundJobs();
                 }),
+            Action::make('installRabbitMQ')->busyWhile(['rabbitmq.install', 'rabbitmq.uninstall'])
+                ->label(__('Nainstalovat RabbitMQ'))
+                ->icon('outline:queue-list')
+                ->visible(fn () => ! isset($this->backgroundJobs['rabbitmq']) && ! app(ManageRabbitMQ::class)->installed())
+                ->requiresConfirmation()
+                ->modalDescription(__('Fronta zpráv z balíčku Debianu, jen na tomto serveru (127.0.0.1). Každý web, který ji zapne, dostane vlastní virtuální host a uživatele, který smí jen do něj; údaje se zapíšou do .env webu.'))
+                ->action(fn () => $this->runModuleTask(fn () => app(ManageRabbitMQ::class)->install(), __('Instalace selhala'))),
+            Action::make('uninstallRabbitMQ')->busyWhile(['rabbitmq.install', 'rabbitmq.uninstall'])
+                ->label(__('Odinstalovat RabbitMQ'))
+                ->icon('outline:trash')
+                ->color('danger')
+                ->visible(fn () => ! isset($this->backgroundJobs['rabbitmq']) && app(ManageRabbitMQ::class)->installed())
+                ->requiresConfirmation()
+                ->modalDescription(__('Odebere RabbitMQ i se všemi frontami. Jde jen tehdy, když ho žádný web nepoužívá.'))
+                ->action(fn () => $this->runModuleTask(fn () => app(ManageRabbitMQ::class)->uninstall(), __('Odinstalace nejde'))),
             Action::make('installXhprof')->busyWhile(['xhprof.install', 'xhprof.uninstall'])
                 ->label(__('Nainstalovat XHProf + XHGui'))
                 ->icon('outline:chart-bar')
