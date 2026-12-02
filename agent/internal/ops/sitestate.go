@@ -108,6 +108,9 @@ type siteState struct {
 	// Isolation: the site runs in its own PHP-FPM for good; nil = in the version's.
 	Isolation     *isolationConfig `json:"isolation,omitempty"`
 	PHPExtModules []string         `json:"php_ext_modules,omitempty"`
+	// ObserveExt: of PHPExtensions, those the site's profiling or tracing
+	// turned on for it (site.observe), which go off again with them.
+	ObserveExt []string `json:"observe_ext,omitempty"`
 	// StaticAccess: the version of the web tier's grant the site's files
 	// carry (staticAccessVersion); an older one is brought up at start.
 	StaticAccess int `json:"static_access,omitempty"`

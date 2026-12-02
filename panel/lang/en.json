@@ -3953,7 +3953,6 @@
     "Profilování": "Profiling",
     "Nastavit profilování": "Set up profiling",
     "Průběžné profilování": "Continuous profiling",
-    "Profiler Excimer každých pár milisekund zaznamená, kde v kódu požadavek je. Zátěž je kolem 1 %, takže může běžet trvale i v produkci. Potřebuje rozšíření excimer pro verzi PHP webu (Server → PHP → sada Průběžné profilování). S XHProf běžet nemůže.": "Every few milliseconds the Excimer profiler notes where in the code a request is. The overhead is about 1 %, so it can run all the time, in production too. It needs the excimer extension for the site's PHP version (Server → PHP → the Continuous profiling set). It cannot run together with XHProf.",
     "Vzorkovat každých": "Sample every",
     "Kratší interval = přesnější obraz krátkých požadavků, o něco vyšší zátěž. 20 ms je dobrý začátek.": "A shorter interval gives a sharper picture of short requests at a little more overhead. 20 ms is a good start.",
     "První data se ukážou do pěti minut.": "The first data appears within five minutes.",
@@ -3976,7 +3975,6 @@
     "Trasování": "Tracing",
     "Nastavit trasování": "Set up tracing",
     "Trasování požadavků": "Request tracing",
-    "U zvoleného podílu požadavků (a u každého pomalého) panel změří SQL dotazy, volání API, Redis a šablony. Aplikace nemusí nic instalovat; potřebuje rozšíření opentelemetry pro verzi PHP webu (Server → PHP → sada Trasování). Hodnoty v SQL se neukládají, jen tvar dotazu.": "For the chosen share of requests (and every slow one) the panel times the SQL queries, API calls, Redis and views. The app has nothing to install; it needs the opentelemetry extension for the site's PHP version (Server → PHP → the Tracing set). Values in SQL are not stored, only the query's shape.",
     "Trasovat podíl požadavků": "Trace a share of requests",
     "žádné (jen pomalé)": "none (slow ones only)",
     "A každý pomalejší než": "And every one slower than",
@@ -4417,5 +4415,11 @@
     "jen upozorní na zhoršení": "only warns when things get worse",
     "Vyhledávání a fronty": "Search and queues",
     "Chyby aplikace": "Application errors",
-    "otevřené: :n": "open: :n"
+    "otevřené: :n": "open: :n",
+    "U zvoleného podílu požadavků (a u každého pomalého) panel změří SQL dotazy, volání API, Redis a šablony. Aplikace nemusí nic instalovat: rozšíření opentelemetry panel pro web zapne sám (a doinstaluje, když na serveru chybí). Hodnoty v SQL se neukládají, jen tvar dotazu.": "For the chosen share of requests (and every slow one) the panel measures SQL queries, API calls, Redis and templates. The application installs nothing: the panel turns the opentelemetry extension on for the site itself (installing it when the server lacks it). Values in SQL are not stored, only the query's shape.",
+    "Profiler Excimer každých pár milisekund zaznamená, kde v kódu požadavek je. Zátěž je kolem 1 %, takže může běžet trvale i v produkci. Rozšíření Excimer panel pro web zapne sám (a doinstaluje, když na serveru chybí); po vypnutí ho zase vypne. S XHProf běžet nemůže.": "The Excimer profiler notes every few milliseconds where in the code a request is. The load is around 1 %, so it can run all the time, in production too. The panel turns the Excimer extension on for the site itself (installing it when the server lacks it) and off again when profiling stops. It cannot run beside XHProf.",
+    "Vypnutí trasování :domain": "Switching tracing off for :domain",
+    "Zapnutí trasování :domain": "Switching tracing on for :domain",
+    "Vypnutí profilování :domain": "Switching profiling off for :domain",
+    "Zapnutí profilování :domain": "Switching profiling on for :domain"
 }

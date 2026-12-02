@@ -215,6 +215,8 @@ func sitePHPExtensions(ctx context.Context, env *Env, raw json.RawMessage) (any,
 		return nil, err
 	}
 	st.PHPExtensions, st.PHPExtModules = want, mods
+	// What the observation turned on stays its own while the site keeps it.
+	st.ObserveExt = slices.DeleteFunc(st.ObserveExt, func(e string) bool { return !slices.Contains(want, e) })
 	if err := saveSiteState(env, st); err != nil {
 		return nil, err
 	}

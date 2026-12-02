@@ -80,7 +80,7 @@ class SiteProfilingPage extends ViewPage
         return [
             Action::make('profiling')->label(__('Nastavit profilování'))->icon('outline:fire')->color('gray')
                 ->modalHeading(__('Průběžné profilování'))
-                ->modalDescription(__('Profiler Excimer každých pár milisekund zaznamená, kde v kódu požadavek je. Zátěž je kolem 1 %, takže může běžet trvale i v produkci. Potřebuje rozšíření excimer pro verzi PHP webu (Server → PHP → sada Průběžné profilování). S XHProf běžet nemůže.'))
+                ->modalDescription(__('Profiler Excimer každých pár milisekund zaznamená, kde v kódu požadavek je. Zátěž je kolem 1 %, takže může běžet trvale i v produkci. Rozšíření Excimer panel pro web zapne sám (a doinstaluje, když na serveru chybí); po vypnutí ho zase vypne. S XHProf běžet nemůže.'))
                 ->fillFormUsing(fn () => ['period' => (string) $this->site()->profile_period])
                 ->form([Select::make('period')->label(__('Vzorkovat každých'))->required()->rules([Options::rule()])
                     ->options(collect(SiteProfiles::PERIODS)->mapWithKeys(fn ($ms) => [(string) $ms => $ms === 0 ? __('vypnuto') : $ms.' ms'])->all())
@@ -89,7 +89,6 @@ class SiteProfilingPage extends ViewPage
                 ->action(function (array $data) {
                     try {
                         app(SiteProfiles::class)->set($this->site(), (int) $data['period']);
-                        Toast::success((int) $data['period'] === 0 ? __('Profilování vypnuto') : __('Profilování zapnuto'), (int) $data['period'] === 0 ? '' : __('První data se ukážou do pěti minut.'));
                     } catch (AgentException $e) {
                         Toast::error(__('Profilování se nepodařilo nastavit'), $e->getMessage());
                     }

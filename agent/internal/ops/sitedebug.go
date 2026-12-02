@@ -11,10 +11,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -515,4 +517,136 @@ func xdebugOffByDefault(env *Env, version string) error {
 		}
 	}
 	return nil
+}
+
+// siteObserve (site.observe, async: apt): a site's continuous profiling or
+// tracing switched on or off together with the extension it needs
+// (Excimer, opentelemetry). Where the version does not load it for every
+// site, it is on for this site only, installed when the server lacks it,
+// and off again when the observation stops (unless the site had chosen it
+// itself). The switch itself is site.debug_set's.
+func siteObserve(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
+	var p struct {
+		Domain        string `json:"domain"`
+		ProfilePeriod *int   `json:"profile_period,omitempty"`
+		TraceRatio    *int   `json:"trace_ratio,omitempty"`
+		TraceSlow     *int   `json:"trace_slow,omitempty"`
+	}
+	if err := decode(raw, &p); err != nil {
+		return nil, err
+	}
+	if p.ProfilePeriod == nil && p.TraceRatio == nil && p.TraceSlow == nil {
+		return nil, protocol.Invalid("profile_period or trace_ratio/trace_slow")
+	}
+	release, err := claimSite(p.Domain)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	st, _, err := debugSite(env, p.Domain)
+	if err != nil {
+		return nil, err
+	}
+	need := map[string]bool{}
+	if p.ProfilePeriod != nil {
+		need["excimer"] = *p.ProfilePeriod > 0
+	}
+	if p.TraceRatio != nil || p.TraceSlow != nil {
+		ratio, slow := 0, 0
+		if st.Debug != nil {
+			ratio, slow = st.Debug.TraceRatio, st.Debug.TraceSlow
+		}
+		if p.TraceRatio != nil {
+			ratio = *p.TraceRatio
+		}
+		if p.TraceSlow != nil {
+			slow = *p.TraceSlow
+		}
+		need["opentelemetry"] = ratio > 0 || slow > 0
+	}
+	exts := slices.Sorted(maps.Keys(need))
+	for _, e := range exts {
+		if need[e] {
+			if err := observeExtOn(ctx, env, p.Domain, e); err != nil {
+				return nil, err
+			}
+		}
+	}
+	b, _ := json.Marshal(p)
+	out, err := siteDebugSet(ctx, env, b)
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range exts {
+		if !need[e] {
+			if err := observeExtOff(ctx, env, p.Domain, e); err != nil {
+				return nil, err
+			}
+		}
+	}
+	st, _, err = loadSite(env, p.Domain)
+	if err != nil {
+		return nil, err
+	}
+	res := out.(map[string]any)
+	res["extensions"] = nonNil(st.PHPExtensions)
+	return res, nil
+}
+
+// observeExtOn: the extension on for the site, unless it already is (its
+// own choice, or on for every site of the version).
+func observeExtOn(ctx context.Context, env *Env, domain, pkg string) error {
+	st, _, err := loadSite(env, domain)
+	if err != nil {
+		return err
+	}
+	if slices.Contains(st.PHPExtensions, pkg) {
+		return nil
+	}
+	if installed, _ := phpPackages(ctx, env, st.PHPVersion); slices.Contains(installed, pkg) {
+		if mods, err := resolveSiteModules(ctx, env, st.PHPVersion, []string{pkg}); err == nil && len(mods) == 0 {
+			return nil // loaded for every site already
+		}
+	}
+	// site.observe is a mutating operation: the server holds Mutate for it already.
+	if _, err := addSiteExtensions(ctx, env, domain, []string{pkg}); err != nil {
+		return fmt.Errorf("turning on %s for %s: %w", pkg, domain, err)
+	}
+	st, _, err = loadSite(env, domain)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(st.ObserveExt, pkg) {
+		st.ObserveExt = append(st.ObserveExt, pkg)
+	}
+	return saveSiteState(env, st)
+}
+
+// observeExtOff: the extension the observation turned on goes off again.
+func observeExtOff(ctx context.Context, env *Env, domain, pkg string) error {
+	st, _, err := loadSite(env, domain)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(st.ObserveExt, pkg) {
+		return nil
+	}
+	want := slices.DeleteFunc(slices.Clone(st.PHPExtensions), func(e string) bool { return e == pkg })
+	mods, err := resolveSiteModules(ctx, env, st.PHPVersion, want)
+	if err != nil {
+		return err
+	}
+	if len(want) == 0 {
+		want, mods = nil, nil
+	}
+	st.PHPExtensions, st.PHPExtModules = want, mods
+	st.ObserveExt = slices.DeleteFunc(st.ObserveExt, func(e string) bool { return e == pkg })
+	if err := saveSiteState(env, st); err != nil {
+		return err
+	}
+	l, err := layout(env.Cfg, st)
+	if err != nil {
+		return err
+	}
+	return applySiteExtensions(ctx, env, l)
 }

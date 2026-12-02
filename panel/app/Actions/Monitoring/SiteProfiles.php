@@ -4,10 +4,12 @@ namespace App\Actions\Monitoring;
 
 use App\Enums\SiteMode;
 use App\Enums\SiteStatus;
+use App\Models\AgentTask;
 use App\Models\Site;
 use App\Models\SiteProfileHour;
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
+use App\Support\AgentTasks;
 use App\Support\CurrentClient;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -33,10 +35,35 @@ class SiteProfiles
     public function __construct(private readonly AgentClient $agent) {}
 
     /** @throws AgentException */
-    public function set(Site $site, int $periodMs): void
+    /**
+     * Profiling on or off, in the background: the agent turns Excimer on for
+     * the site first (installing it where the server lacks it).
+     */
+    public function set(Site $site, int $periodMs): AgentTask
     {
-        $this->agent->call('site.debug_set', ['domain' => $site->domain, 'profile_period' => $periodMs]);
-        $site->update(['profile_period' => $periodMs]);
+        $job = $this->agent->call('site.observe', ['domain' => $site->domain, 'profile_period' => $periodMs]);
+
+        return AgentTasks::start($job, 'site.observe', [
+            'title' => $periodMs === 0 ? __('Vypnutí profilování :domain', ['domain' => $site->domain]) : __('Zapnutí profilování :domain', ['domain' => $site->domain]),
+            'done' => $periodMs === 0 ? __('Profilování vypnuto') : __('Profilování zapnuto'),
+            'body' => $periodMs === 0 ? null : __('První data se ukážou do pěti minut.'),
+        ], self::class.'@observed', subject: $site, key: 'site.observe');
+    }
+
+    /** The agent's answer is the truth: what the site observes and loads now. */
+    public static function observed(AgentTask $task): void
+    {
+        $site = $task->subject;
+        $out = (array) $task->output;
+        if (! $site instanceof Site || $task->status !== AgentTask::DONE) {
+            return;
+        }
+        $site->update(array_filter([
+            'profile_period' => $out['profile_period'] ?? null,
+            'trace_ratio' => $out['trace_ratio'] ?? null,
+            'trace_slow' => $out['trace_slow'] ?? null,
+            'php_extensions' => $out['extensions'] ?? null,
+        ], fn ($v) => $v !== null));
     }
 
     public function collectAll(): int

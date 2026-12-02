@@ -89,10 +89,13 @@ class SiteProfilingTest extends TestCase
         $site = $this->site();
         $site->update(['profile_period' => 0]);
         $this->actingAs(User::factory()->create());
-        $this->agent->shouldReceive('call')->once()->with('site.debug_set', ['domain' => 'shop.example.com', 'profile_period' => 20])->andReturn([]);
+        // The agent turns Excimer on for the site with it (installing it where it is missing).
+        $this->agent->shouldReceive('call')->once()->with('site.observe', ['domain' => 'shop.example.com', 'profile_period' => 20])
+            ->andReturn(['domain' => 'shop.example.com', 'profile_period' => 20, 'trace_ratio' => 0, 'trace_slow' => 0, 'extensions' => ['excimer']]);
 
         $this->pageAction(Livewire::test(SiteProfilingPage::class, ['record' => $site->id]), 'profiling', ['period' => '20'])->assertHasNoErrors();
         $this->assertSame(20, $site->fresh()->profile_period);
+        $this->assertSame(['excimer'], $site->fresh()->php_extensions, 'the site lists what it loads now');
     }
 
     public function test_another_clients_profiles_are_not_found(): void

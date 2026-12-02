@@ -4,11 +4,13 @@ namespace App\Actions\Monitoring;
 
 use App\Enums\SiteMode;
 use App\Enums\SiteStatus;
+use App\Models\AgentTask;
 use App\Models\Site;
 use App\Models\SiteTrace;
 use App\Models\SiteTraceHour;
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
+use App\Support\AgentTasks;
 use App\Support\CurrentClient;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -31,10 +33,19 @@ class SiteTraces
     public function __construct(private readonly AgentClient $agent) {}
 
     /** @throws AgentException */
-    public function set(Site $site, int $ratio, int $slowMs): void
+    /**
+     * Tracing on or off, in the background: the agent turns opentelemetry
+     * on for the site first (installing it where the server lacks it).
+     */
+    public function set(Site $site, int $ratio, int $slowMs): AgentTask
     {
-        $this->agent->call('site.debug_set', ['domain' => $site->domain, 'trace_ratio' => $ratio, 'trace_slow' => $slowMs]);
-        $site->update(['trace_ratio' => $ratio, 'trace_slow' => $slowMs]);
+        $job = $this->agent->call('site.observe', ['domain' => $site->domain, 'trace_ratio' => $ratio, 'trace_slow' => $slowMs]);
+        $off = $ratio === 0 && $slowMs === 0;
+
+        return AgentTasks::start($job, 'site.observe', [
+            'title' => $off ? __('Vypnutí trasování :domain', ['domain' => $site->domain]) : __('Zapnutí trasování :domain', ['domain' => $site->domain]),
+            'done' => $off ? __('Trasování vypnuto') : __('Trasování zapnuto'),
+        ], SiteProfiles::class.'@observed', subject: $site, key: 'site.observe');
     }
 
     public function collectAll(): int

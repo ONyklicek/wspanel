@@ -89,7 +89,8 @@ class SiteTracingTest extends TestCase
         $site = $this->site();
         $site->update(['trace_ratio' => 0, 'trace_slow' => 0]);
         $this->actingAs(User::factory()->create());
-        $this->agent->shouldReceive('call')->once()->with('site.debug_set', ['domain' => 'shop.example.com', 'trace_ratio' => 5, 'trace_slow' => 1000])->andReturn([]);
+        $this->agent->shouldReceive('call')->once()->with('site.observe', ['domain' => 'shop.example.com', 'trace_ratio' => 5, 'trace_slow' => 1000])
+            ->andReturn(['domain' => 'shop.example.com', 'profile_period' => 0, 'trace_ratio' => 5, 'trace_slow' => 1000, 'extensions' => ['opentelemetry']]);
 
         $this->pageAction(Livewire::test(SiteTracingPage::class, ['record' => $site->id]), 'tracing', ['ratio' => '5', 'slow' => '1000'])->assertHasNoErrors();
         $this->assertSame(5, $site->fresh()->trace_ratio);

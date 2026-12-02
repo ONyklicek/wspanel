@@ -85,7 +85,7 @@ class SiteTracingPage extends ViewPage
         return [
             Action::make('tracing')->label(__('Nastavit trasování'))->icon('outline:queue-list')->color('gray')
                 ->modalHeading(__('Trasování požadavků'))
-                ->modalDescription(__('U zvoleného podílu požadavků (a u každého pomalého) panel změří SQL dotazy, volání API, Redis a šablony. Aplikace nemusí nic instalovat; potřebuje rozšíření opentelemetry pro verzi PHP webu (Server → PHP → sada Trasování). Hodnoty v SQL se neukládají, jen tvar dotazu.'))
+                ->modalDescription(__('U zvoleného podílu požadavků (a u každého pomalého) panel změří SQL dotazy, volání API, Redis a šablony. Aplikace nemusí nic instalovat: rozšíření opentelemetry panel pro web zapne sám (a doinstaluje, když na serveru chybí). Hodnoty v SQL se neukládají, jen tvar dotazu.'))
                 ->fillFormUsing(fn () => ['ratio' => (string) $this->site()->trace_ratio, 'slow' => (string) $this->site()->trace_slow])
                 ->form([
                     Select::make('ratio')->label(__('Trasovat podíl požadavků'))->required()->rules([Options::rule()])
@@ -97,7 +97,6 @@ class SiteTracingPage extends ViewPage
                 ->action(function (array $data) {
                     try {
                         app(SiteTraces::class)->set($this->site(), (int) $data['ratio'], (int) $data['slow']);
-                        Toast::success((int) $data['ratio'] + (int) $data['slow'] === 0 ? __('Trasování vypnuto') : __('Trasování zapnuto'));
                     } catch (AgentException $e) {
                         Toast::error(__('Trasování se nepodařilo nastavit'), $e->getMessage());
                     }
