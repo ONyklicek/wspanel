@@ -87,13 +87,16 @@ Pak v panelu otevřete **Server → Přenos webů**, kde přibyde sekce **Tento 
    - Databáze dostane vlastní název vedle původní, třeba `blogdb_2`.
    - U WordPressu se `wp-config.php` přepíše na novou databázi.
    - Původní web dál běží beze změny.
-3. **Zkontrolujte kopii** na portu `8444`: doménu webu dejte do svého souboru hosts s adresou serveru a otevřete `https://domena:8444`. Kopii můžete kdykoli **Synchronizovat znovu**.
-4. **Převzít provoz:**
-   1. Původní webový server se zastaví.
-   2. Weby se naposledy synchronizují, takže se nic nezapsaného neztratí. Weby jsou po tuto dobu nedostupné.
-   3. Panel převezme porty 80 a 443 a weby si vystaví certifikáty.
+3. **Zkontrolujte kopii** na portu `8444`: doménu webu dejte do svého souboru hosts s adresou serveru a otevřete `https://domena:8444`. Kopii můžete kdykoli **Synchronizovat znovu**. Tlačítko **Zkontrolovat weby** zeptá každý web u původního serveru i v panelu a ukáže obě odpovědi vedle sebe (stavový kód a čas odpovědi).
+4. **Převzít provoz** proběhne na pozadí po krocích, které stránka ukazuje živě:
+   1. **Synchronizace:** weby se zkopírují znovu, zatímco je dál obsluhuje původní server. Poslední synchronizace pak kopíruje jen změny od tohoto okamžiku.
+   2. **Kontrola shody:** každý web se zeptá u původního serveru a v panelu. Když kopie odpovídá hůř (chybou serveru, jinou stránkou místo přesměrování, chybějící stránkou), převzetí tady skončí a nic se nezastaví. Původní server se ptá přes HTTPS, pokud jeho certifikát patří k doméně; jinak přes HTTP na portu 80.
+   3. **Zastavení původního serveru.** Od tohoto kroku jsou weby nedostupné.
+   4. **Poslední synchronizace** změn, takže se nic zapsaného neztratí. Když selže nebo nedoběhne do 30 minut, původní server se sám znovu spustí.
+   5. **Převzetí portů 80 a 443.** Když se nepodaří, agent vrátí původní server sám. Weby si vystaví certifikáty.
+   6. **Ověření:** weby se zeptají znovu na portu 443. Web, který neodpovídá, panel vypíše jako upozornění; vrácení zpět nechá na vás.
 
-   Když poslední synchronizace selže, původní server se sám znovu spustí.
+   Po převzetí panel ukáže, jak dlouho byly weby nedostupné. Průběh se ukládá do databáze, takže přežije restart panelu i vymazání cache. Když se krok přeruší (spadne fronta úloh), panel vrátí, co zastavil. Převzetí, které selže nebo uvázne, se objeví v upozorněních.
 5. Když něco nefunguje, **Vrátit zpět** pustí původní webový server znovu, s jeho daty. Kopie v panelu zůstanou a převzetí můžete zopakovat.
 6. **Dokončit převzetí:** původní webový server zůstane nainstalovaný, ale zastavený a zakázaný; odinstalujte ho, až ho nebudete potřebovat. Port `8444` se ve firewallu zavře.
 

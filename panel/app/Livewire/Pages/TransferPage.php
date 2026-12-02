@@ -79,7 +79,8 @@ class TransferPage extends Page
     {
         try {
             $this->state = app(ManageTransfer::class)->status();
-            $this->takeover = app(ManageTakeover::class)->status() + ['run' => app(ManageTakeover::class)->run()];
+            $takeover = app(ManageTakeover::class);
+            $this->takeover = $takeover->status() + ['run' => $takeover->run(), 'check' => $takeover->lastCheck(), 'downtime' => $takeover->downtime(), 'stuck' => $takeover->stuck()];
             $this->error = null;
         } catch (AgentException $e) {
             $this->error = $e->getMessage();
@@ -206,7 +207,7 @@ class TransferPage extends Page
 
     public function sync(int $id): void
     {
-        $this->each($id, fn (SiteTransfer $t) => app(ManageTransfer::class)->sync($t), __('Synchronizace začala'));
+        $this->each($id, fn (SiteTransfer $t) => $this->notDuringTakeover($t)->sync($t), __('Synchronizace začala'));
     }
 
     public function switchOver(int $id): void
@@ -221,7 +222,7 @@ class TransferPage extends Page
 
     public function retry(int $id): void
     {
-        $this->each($id, fn (SiteTransfer $t) => app(ManageTransfer::class)->retry($t), __('Přenos pokračuje'));
+        $this->each($id, fn (SiteTransfer $t) => $this->notDuringTakeover($t)->retry($t), __('Přenos pokračuje'));
     }
 
     public function finish(int $id, bool $force = false): void
@@ -251,6 +252,20 @@ class TransferPage extends Page
         }
     }
 
+    /**
+     * A site of this server is synced by the takeover while it runs, not by hand.
+     *
+     * @throws AgentException
+     */
+    private function notDuringTakeover(SiteTransfer $t): ManageTransfer
+    {
+        if (ManageTakeover::isLocal($t) && app(ManageTakeover::class)->busy()) {
+            throw new AgentException('conflict', __('Probíhá převzetí provozu: weby teď synchronizuje ono.'), 'panel');
+        }
+
+        return app(ManageTransfer::class);
+    }
+
     private function each(int $id, callable $fn, string $ok): void
     {
         $t = SiteTransfer::find($id);
@@ -272,7 +287,7 @@ class TransferPage extends Page
 
         $probed = ! empty($this->probe['sites']);
         $takeover = (string) ($this->takeover['state'] ?? 'none');
-        $takeoverBusy = in_array($this->takeover['run']['phase'] ?? null, ['stopping', 'syncing', 'switching'], true);
+        $takeoverBusy = array_key_exists((string) ($this->takeover['run']['phase'] ?? ''), ManageTakeover::PHASES);
         $t = fn () => app(ManageTakeover::class);
 
         return [
@@ -284,6 +299,23 @@ class TransferPage extends Page
                     $this->ssh = ManageTakeover::LOCAL;
                     $this->probeServer();
                 }),
+            Action::make('takeoverCheck')
+                ->label(__('Zkontrolovat weby'))
+                ->icon('outline:check-badge')
+                ->color('gray')
+                ->visible($takeover !== 'none' && ! $takeoverBusy)
+                ->action(function () use ($t) {
+                    try {
+                        $sites = collect($t()->check()['sites']);
+                        $bad = $sites->reject(fn ($s) => (bool) ($s['ok'] ?? false))->count();
+                        $bad === 0
+                            ? Toast::success(__('Všechny weby odpovídají (:count)', ['count' => $sites->count()]))
+                            : Toast::warning(__('Neodpovídá :bad z :count webů', ['bad' => $bad, 'count' => $sites->count()]));
+                    } catch (AgentException $e) {
+                        Toast::error(__('Kontrola nejde'), $e->getMessage());
+                    }
+                    $this->refreshState();
+                }),
             Action::make('takeoverSwitch')
                 ->label(__('Převzít provoz'))
                 ->icon('outline:arrow-right-circle')
@@ -291,7 +323,7 @@ class TransferPage extends Page
                 ->visible($takeover === 'pending' && ! $takeoverBusy)
                 ->requiresConfirmation()
                 ->modalHeading(__('Převzít provoz webů tohoto serveru'))
-                ->modalDescription(fn () => __('Původní webový server (:services) se zastaví, zkopírované weby se naposledy synchronizují a panel převezme porty 80 a 443. Weby budou chvíli nedostupné. Kdyby něco nefungovalo, Vrátit zpět pustí původní server znovu.', ['services' => collect($this->takeover['services'] ?? [])->pluck('unit')->join(', ')])
+                ->modalDescription(fn () => __('Zkopírované weby se nejdřív synchronizují a porovnají s původními, zatímco je dál obsluhuje původní server. Když všechny odpovídají, původní webový server (:services) se zastaví, proběhne poslední rychlá synchronizace změn a panel převezme porty 80 a 443. Weby jsou nedostupné jen po tuto poslední část. Kdyby něco selhalo, původní server se sám spustí znovu; po převzetí ho vrátí tlačítko Vrátit zpět.', ['services' => collect($this->takeover['services'] ?? [])->pluck('unit')->join(', ')])
                     .($this->notTakenOver() !== [] ? ' '.__('Pozor, tyto weby v panelu nejsou a přestanou fungovat: :list.', ['list' => implode(', ', $this->notTakenOver())]) : ''))
                 ->form([Toggle::make('confirm')->label(__('Ano, převzít provoz'))->rules(['accepted'])])
                 ->action(function () use ($t) {

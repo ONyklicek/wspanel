@@ -4,9 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/user"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -222,4 +226,101 @@ func uidOfCurrent() (string, error) {
 		return "", err
 	}
 	return u.Username, nil
+}
+
+func TestTakeoverCheckComparesTheCopyWithTheOldServer(t *testing.T) {
+	for _, c := range []struct {
+		panel, old map[string]any
+		ok         bool
+	}{
+		{map[string]any{"status": 200}, map[string]any{"status": 200}, true},
+		{map[string]any{"status": 301}, map[string]any{"status": 302}, true},
+		{map[string]any{"status": 200}, nil, true},                                // after the switch: no old server
+		{map[string]any{"status": 404}, map[string]any{"error": "refused"}, true}, // the old one cannot say
+		{map[string]any{"status": 200}, map[string]any{"status": 503}, true},      // nor when it fails itself
+		{map[string]any{"status": 502}, map[string]any{"status": 200}, false},     // the copy's backend is down
+		{map[string]any{"status": 404}, map[string]any{"status": 200}, false},     // the copy lost its document root
+		{map[string]any{"status": 200}, map[string]any{"status": 301}, false},     // the redirect to https is gone
+		{map[string]any{"error": "connection refused"}, map[string]any{"status": 200}, false},
+		{map[string]any{"status": 200}, map[string]any{"status": 301, "scheme": "http", "location": "https://blog.example.com/"}, true},
+		{map[string]any{"status": 200}, map[string]any{"status": 301, "scheme": "http", "location": "http://www.blog.example.com/"}, false},
+	} {
+		var old any
+		if c.old != nil {
+			old = c.old
+		}
+		if ok, why := takeoverVerdict(c.panel, old); ok != c.ok {
+			t.Errorf("panel %v old %v: %v %q", c.panel, c.old, ok, why)
+		}
+	}
+
+	// httptest's certificate names *.example.com: the old server's own one for
+	// blog.example.com, another site's (a default vhost's) for blog.firma.test.
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.TLS == nil || r.TLS.ServerName != r.Host {
+			w.WriteHeader(http.StatusMisdirectedRequest)
+			return
+		}
+		http.Redirect(w, r, "https://"+r.Host+"/cs/", http.StatusFound)
+	}))
+	defer srv.Close()
+	_, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
+	env, _ := testEnv(t)
+	env.Cfg.DryRun = false
+	got := takeoverProbe(context.Background(), env, "blog.example.com", "https", atoiT(t, port))
+	if got["status"] != http.StatusFound || got["location"] != "https://blog.example.com/cs/" || got["cert_match"] != true {
+		t.Errorf("asked as a visitor would: %v", got)
+	}
+	if got := takeoverProbe(context.Background(), env, "blog.firma.test", "https", atoiT(t, port)); got["cert_match"] != false {
+		t.Errorf("another site's certificate: %v", got)
+	}
+	srv.Close()
+	if got := takeoverProbe(context.Background(), env, "blog.example.com", "https", atoiT(t, port)); got["status"] != nil || got["error"] == "" {
+		t.Errorf("a server that is gone: %v", got)
+	}
+}
+
+func TestTakeoverCheckAsksOnlyForThePanelsSites(t *testing.T) {
+	env, _ := takeoverEnv(t, takeoverPending)
+	if _, err := call(t, env, siteCreate, map[string]string{"domain": "blog.example.com", "framework": "php", "php_version": "8.4"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call(t, env, takeoverCheck, map[string]any{"domains": []string{"blog.example.com", "other.example.com"}}); err == nil {
+		t.Error("a site the panel does not have was asked for")
+	}
+	out, err := call(t, env, takeoverCheck, map[string]any{"domains": []string{"blog.example.com"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := out.(map[string]any)
+	sites := m["sites"].([]map[string]any)
+	if m["port"] != 8444 || len(sites) != 1 || sites[0]["ok"] != true || sites[0]["old"] == nil {
+		t.Errorf("before the switch, both servers: %v", out)
+	}
+}
+
+func TestASwitchSaysWhatItCouldNotMask(t *testing.T) {
+	env, dr := takeoverEnv(t, takeoverPending)
+	dr.Responder = func(c executor.Call) (executor.Result, error) {
+		if c.Name == "systemctl" && len(c.Args) == 2 && c.Args[0] == "mask" && c.Args[1] == "nginx.service" {
+			return executor.Result{}, errors.New("read-only file system")
+		}
+		return executor.Result{}, nil
+	}
+	out, err := call(t, env, takeoverSwitch, map[string]any{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := out.(map[string]any)["warnings"].([]string); len(w) != 1 || !strings.Contains(w[0], "mask nginx.service") {
+		t.Errorf("warnings: %v", w)
+	}
+}
+
+func atoiT(t *testing.T, s string) int {
+	t.Helper()
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
 }

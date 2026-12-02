@@ -200,11 +200,36 @@ out=$(tinker "try { app(App\\Actions\\Server\\ManageTransfer::class)->finish(App
 expect "it is not finished on its own (the takeover does that)" "$out" refused
 end_scenario
 
+# ---------------------------------------------------------------- the comparison
+begin_scenario compare "a copy that answers otherwise than Apache stops the takeover before Apache does"
+out=$(tinker "echo json_encode($K->check()['sites'][0]);")
+contains "Apache has no HTTPS for the site (its default vhost's certificate): asked over HTTP" "$out" '"old":{"ms":'
+contains "and the answers agree" "$out" '"ok":true'
+contains "the old answer is plain HTTP" "$out" '"scheme":"http"'
+# Apache now sends the home page elsewhere; the copy (its files synced, not Apache's vhost) does not.
+since=$(docker exec "$C" systemctl show -p ActiveEnterTimestamp --value apache2)
+docker exec "$C" bash -c "sed -i 's|DirectoryIndex index.php|DirectoryIndex index.php\n    RedirectMatch 302 ^/\$ /cs/|' /etc/apache2/sites-available/blog.conf && systemctl reload apache2"
+tinker "$K->switchOver(); echo 'ok';" >/dev/null
+if await_phase 900 failed; then ok "the takeover stopped"; else bad "the takeover went on" "$(phase)"; fi
+err=$(tinker "echo $K->run()['error'];")
+contains "it says which site and why" "$err" "původní server vrací HTTP 302, panel HTTP 200"
+expect "in the comparison" "$(tinker "echo $K->run()['failed_in'];")" checking
+expect "Apache was never stopped" "$(docker exec "$C" systemctl show -p ActiveEnterTimestamp --value apache2)" "$since"
+contains "Apache serves the site meanwhile" "$(old_site)" "Server: Apache"
+docker exec "$C" bash -c "sed -i '/RedirectMatch 302/d' /etc/apache2/sites-available/blog.conf && systemctl reload apache2"
+end_scenario
+
 # ---------------------------------------------------------------- the takeover
 begin_scenario switch "the takeover: Apache stops, a last sync, the edge on 80 and 443"
 docker exec "$C" bash -c "mysql -e \"INSERT INTO blogdb.wp_posts (title) VALUES ('Po kopii')\"; echo second-upload >/var/www/blog/wp-content/uploads/a.txt"
 tinker "$K->switchOver(); echo 'ok';" >/dev/null
 if await_phase 900 done; then ok "taken over"; else bad "the takeover" "$(phase)"; fi
+expect "with nothing to warn about" "$(tinker "echo json_encode($K->run()['warnings']);")" '[]'
+down=$(tinker "echo $K->downtime();")
+if [[ $down =~ ^[0-9]+$ ]] && ((down < 120)); then ok "the sites were down for ${down} s"; else bad "the downtime" "$down"; fi
+out=$(tinker "echo json_encode($K->lastCheck());")
+contains "the site was asked again on 443" "$out" '"port":443'
+contains "and answers" "$out" '"ok":true'
 out=$(edge 443 /)
 contains "the edge serves the site on 443 with what changed after the copy" "$out" '"posts":["Ahoj z Apache","Po kopii"],"upload":"second-upload"'
 check "port 80 is the edge's (a redirect to HTTPS)" docker exec "$C" bash -c "[[ \$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: $BLOG' http://127.0.0.1/) == 308 ]]"

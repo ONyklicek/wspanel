@@ -5,6 +5,7 @@ namespace App\Services\Notify;
 use App\Actions\Mail\ManageMail;
 use App\Actions\Monitoring\ServerMetrics;
 use App\Actions\Server\ManageMirror;
+use App\Actions\Server\ManageTakeover;
 use App\Enums\SiteStatus;
 use App\Models\Certificate;
 use App\Models\CronJob;
@@ -61,6 +62,9 @@ class Alerts
                     }, (string) ($c->last_error ?? ($c->not_after ? __('platí do ').$c->not_after->format('j. n. Y') : '')));
             }
             foreach ($this->mirror() as $m) {
+                $add(...$m);
+            }
+            foreach ($this->takeover() as $m) {
                 $add(...$m);
             }
             // The server's own DNS (its name, the mail server, PTR, nameservers).
@@ -132,6 +136,26 @@ class Alerts
         }
 
         return $out;
+    }
+
+    /**
+     * Taking over this server's sites (Přenos webů → Tento server): a run
+     * that failed, or one whose step has not moved for a while.
+     *
+     * @return list<array{0: string, 1: null, 2: string, 3: string, 4: string}>
+     */
+    public function takeover(): array
+    {
+        $takeover = app(ManageTakeover::class);
+        $run = $takeover->run();
+        if (($run['phase'] ?? null) === 'failed') {
+            return [['takeover:failed:'.($run['beat'] ?? ''), null, 'danger', __('Převzetí provozu se nepodařilo'), (string) ($run['error'] ?? '')]];
+        }
+        if ($takeover->stuck()) {
+            return [['takeover:stuck:'.($run['phase'] ?? ''), null, 'danger', __('Převzetí provozu uvázlo'), __(ManageTakeover::PHASES[$run['phase']] ?? $run['phase'])]];
+        }
+
+        return [];
     }
 
     /** Messages that have been in Postfix's queue for over an hour (asked every few minutes, not every check). */

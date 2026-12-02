@@ -87,13 +87,16 @@ Then open **Server → Site transfer** in the panel, where a **This server** sec
    - The database gets a name of its own beside the original, such as `blogdb_2`.
    - A WordPress gets its `wp-config.php` pointed at the new database.
    - The original site keeps running as before.
-3. **Check the copy** on port `8444`: put the site's domain in your hosts file with the server's address and open `https://domain:8444`. You can **Sync again** at any time.
-4. **Take over:**
-   1. The original web server stops.
-   2. The sites sync one last time, so nothing written is lost. The sites are unavailable while it runs.
-   3. The panel takes over ports 80 and 443 and the sites obtain their certificates.
+3. **Check the copy** on port `8444`: put the site's domain in your hosts file with the server's address and open `https://domain:8444`. You can **Sync again** at any time. **Check the sites** asks every site at the original server and in the panel and shows both answers side by side (status code and response time).
+4. **Take over** runs in the background, in steps the page shows live:
+   1. **Sync:** the sites are copied again while the original server still serves them. The last sync then copies only what changed since.
+   2. **Comparison:** each site is asked at the original server and in the panel. If the copy answers worse (a server error, a page instead of a redirect, a missing page), the takeover ends here and nothing stops. The original server is asked over HTTPS when its certificate belongs to the domain, otherwise over HTTP on port 80.
+   3. **The original server stops.** From this step on the sites are unavailable.
+   4. **Last sync** of the changes, so nothing written is lost. If it fails or does not finish within 30 minutes, the original server starts again by itself.
+   5. **Ports 80 and 443 taken over.** If that fails, the agent brings the original server back itself. The sites obtain their certificates.
+   6. **Verification:** the sites are asked again on port 443. A site that does not answer is listed as a warning; rolling back is your call.
 
-   If the last sync fails, the original server starts again by itself.
+   After the takeover the panel shows how long the sites were unavailable. The run is kept in the database, so it survives a panel restart and a cleared cache. If a step is interrupted (the job queue dies), the panel undoes what it stopped. A takeover that fails or gets stuck shows up among the alerts.
 5. If anything does not work, **Roll back** starts the original web server again, with its own data. The copies stay in the panel and the takeover can be repeated.
 6. **Finish the takeover:** the original web server stays installed but stopped and disabled; uninstall it once you no longer need it. Port `8444` is closed in the firewall.
 

@@ -156,6 +156,7 @@ func Registry() map[string]Op {
 		{"takeover.switch", true, takeoverSwitch},
 		{"takeover.rollback", true, takeoverRollback},
 		{"takeover.finish", true, takeoverFinish},
+		{"takeover.check", false, takeoverCheck},
 		{"transfer.status", false, transferStatus},
 		{"transfer.offer", true, transferOfferOp},
 		{"transfer.revoke", true, transferRevoke},

@@ -2,9 +2,13 @@ package ops
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -188,6 +192,8 @@ func takeoverSwitch(ctx context.Context, env *Env, raw json.RawMessage) (any, er
 		_ = writeEdgePorts(env, st, true)
 		_ = reloadEdge(bctx, env)
 		for _, u := range st.Services {
+			_, _ = env.Exec.Run(bctx, "systemctl", "unmask", u)
+			_, _ = env.Exec.Run(bctx, "systemctl", "enable", u)
 			_, _ = env.Exec.Run(bctx, "systemctl", "start", u)
 		}
 		return cause
@@ -206,15 +212,21 @@ func takeoverSwitch(ctx context.Context, env *Env, raw json.RawMessage) (any, er
 	if err := takeoverEdgeListens(ctx, env, 443); err != nil {
 		return nil, back(err)
 	}
+	// Nothing starts them again (a reboot, a package upgrade): what cannot be
+	// masked is said, the switch stands.
+	warnings := []string{}
 	for _, u := range st.Services {
-		_, _ = env.Exec.Run(ctx, "systemctl", "disable", u)
-		_, _ = env.Exec.Run(ctx, "systemctl", "mask", u)
+		for _, verb := range []string{"disable", "mask"} {
+			if _, err := env.Exec.Run(ctx, "systemctl", verb, u); err != nil {
+				warnings = append(warnings, fmt.Sprintf("systemctl %s %s: %v", verb, u, err))
+			}
+		}
 	}
 	st.State, st.SwitchedAt = "switched", time.Now().UTC().Format(time.RFC3339)
 	if err := saveTakeover(env, st); err != nil {
-		return nil, err
+		return nil, back(err)
 	}
-	return map[string]any{"state": st.State, "services": st.Services}, nil
+	return map[string]any{"state": st.State, "services": st.Services, "warnings": warnings}, nil
 }
 
 // takeoverEdgeListens: the reload took the port (a reload that cannot bind
@@ -297,4 +309,146 @@ func takeoverFinish(ctx context.Context, env *Env, raw json.RawMessage) (any, er
 	// The port the copies were checked on closes again.
 	_, _ = env.Exec.Run(ctx, "ufw", "delete", "allow", strconv.Itoa(st.HTTPSPort)+"/tcp")
 	return map[string]any{"state": "none", "services": st.Services}, nil
+}
+
+// takeoverCheck (takeover.check): each site asked over HTTPS on this
+// server, the way a visitor asks it (its name in SNI and Host, no redirect
+// followed). Before the switch: through the edge on its own port and,
+// beside it, through the old web server on 443, so the two answers can be
+// compared before anything stops. After the switch: through the edge on 443.
+// Certificates are not checked: the copies have the panel's internal one
+// until the switch, and a public one may still be on its way after it.
+func takeoverCheck(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
+	var p struct {
+		Domains []string `json:"domains"`
+	}
+	if err := decode(raw, &p); err != nil {
+		return nil, err
+	}
+	st, err := loadTakeover(env)
+	if err != nil {
+		return nil, err
+	}
+	if st == nil {
+		return nil, protocol.Conflict("no takeover is under way")
+	}
+	if len(p.Domains) == 0 || len(p.Domains) > 500 {
+		return nil, protocol.Invalid("domains: 1 to 500")
+	}
+	for _, d := range p.Domains {
+		if _, _, err := loadSite(env, d); err != nil {
+			return nil, err
+		}
+	}
+	edge, old := 443, 0
+	if st.State == "pending" {
+		edge, old = st.HTTPSPort, 443
+	}
+	results := make([]map[string]any, len(p.Domains))
+	sem := make(chan struct{}, 8)
+	done := make(chan struct{})
+	for i, d := range p.Domains {
+		go func(i int, d string) {
+			sem <- struct{}{}
+			defer func() { <-sem; done <- struct{}{} }()
+			r := map[string]any{"domain": d, "panel": takeoverProbe(ctx, env, d, "https", edge)}
+			if old > 0 {
+				r["old"] = takeoverOldAnswer(ctx, env, d, old)
+			}
+			r["ok"], r["problem"] = takeoverVerdict(r["panel"].(map[string]any), r["old"])
+			results[i] = r
+		}(i, d)
+	}
+	for range p.Domains {
+		<-done
+	}
+	return map[string]any{"state": st.State, "port": edge, "sites": results}, nil
+}
+
+// takeoverOldAnswer: the old server's answer for the site. Over HTTPS when
+// it serves the site there (its certificate names it); a server that has
+// no HTTPS for the site answers 443 with another site's certificate and
+// page (its default vhost), so then it is asked over HTTP on port 80.
+func takeoverOldAnswer(ctx context.Context, env *Env, domain string, port int) map[string]any {
+	r := takeoverProbe(ctx, env, domain, "https", port)
+	if _, answered := r["status"]; answered && r["cert_match"] != false {
+		return r
+	}
+	h := takeoverProbe(ctx, env, domain, "http", 80)
+	if _, answered := h["status"]; !answered {
+		return r
+	}
+	return h
+}
+
+// takeoverProbe: one GET / of the site through 127.0.0.1:port.
+func takeoverProbe(ctx context.Context, env *Env, domain, scheme string, port int) map[string]any {
+	if env.Cfg.DryRun {
+		return map[string]any{"status": 200, "ms": 0, "scheme": scheme}
+	}
+	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	client := &http.Client{
+		Timeout: 10 * time.Second,
+		Transport: &http.Transport{
+			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				return (&net.Dialer{Timeout: 3 * time.Second}).DialContext(ctx, "tcp", addr)
+			},
+			TLSClientConfig:   &tls.Config{ServerName: domain, InsecureSkipVerify: true}, //nolint:gosec // see takeoverCheck
+			DisableKeepAlives: true,
+		},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, scheme+"://"+domain+"/", nil)
+	req.Header.Set("User-Agent", "wspanel-takeover-check")
+	start := time.Now()
+	resp, err := client.Do(req)
+	out := map[string]any{"ms": time.Since(start).Milliseconds(), "scheme": scheme}
+	if err != nil {
+		out["error"] = takeoverErr(err)
+		return out
+	}
+	defer resp.Body.Close()
+	out["status"] = resp.StatusCode
+	if resp.TLS != nil && len(resp.TLS.PeerCertificates) > 0 {
+		out["cert_match"] = resp.TLS.PeerCertificates[0].VerifyHostname(domain) == nil
+	}
+	if loc := resp.Header.Get("Location"); loc != "" {
+		out["location"] = loc
+	}
+	return out
+}
+
+// takeoverErr: the reason without Go's "Get "https://…": " prefix.
+func takeoverErr(err error) string {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		err = ue.Err
+	}
+	return err.Error()
+}
+
+// takeoverVerdict: the panel's copy answers (no server error), and as the
+// old server does: a page where it gives a page, a redirect where it
+// redirects. What the old server cannot answer is not held against the copy.
+func takeoverVerdict(panel map[string]any, oldAny any) (bool, string) {
+	ps, _ := panel["status"].(int)
+	if ps == 0 {
+		return false, fmt.Sprintf("the panel does not answer: %v", panel["error"])
+	}
+	if ps >= 500 {
+		return false, fmt.Sprintf("the panel answers HTTP %d", ps)
+	}
+	old, _ := oldAny.(map[string]any)
+	was, _ := old["status"].(int)
+	if was == 0 || was >= 500 {
+		return true, ""
+	}
+	// Plain HTTP sending the visitor to HTTPS says nothing of the site's page.
+	if loc, _ := old["location"].(string); old["scheme"] == "http" && was/100 == 3 && strings.HasPrefix(loc, "https://") {
+		return true, ""
+	}
+	if was/100 != ps/100 {
+		return false, fmt.Sprintf("the old server answers HTTP %d, the panel HTTP %d", was, ps)
+	}
+	return true, ""
 }

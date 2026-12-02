@@ -85,13 +85,78 @@
                         @endforeach
                     </dd>
                 </dl>
-                @if (in_array($run['phase'] ?? null, ['stopping', 'syncing', 'switching'], true))
-                    <p class="mt-3 flex items-center gap-2 text-sm">
-                        <x-wire::icon name="outline:arrow-path" class="h-4 w-4 animate-spin text-gray-400" />
-                        {{ match ($run['phase']) { 'stopping' => __('Zastavuje se původní server…'), 'syncing' => __('Poslední synchronizace webů…'), default => __('Panel přebírá porty 80 a 443…') } }}
-                    </p>
-                @elseif (($run['phase'] ?? null) === 'failed')
+                @php($phases = \App\Actions\Server\ManageTakeover::PHASES)
+                @php($phase = $run['phase'] ?? null)
+                @if (array_key_exists((string) $phase, $phases) || in_array($phase, ['done', 'failed'], true))
+                    @php($at = $phase === 'failed' ? ($run['failed_in'] ?? null) : $phase)
+                    @php($reached = $phase === 'done' ? count($phases) : (int) array_search($at, array_keys($phases), true))
+                    <ol class="mt-4 space-y-1.5 text-sm" data-wire="takeover-steps">
+                        @foreach (array_keys($phases) as $i => $key)
+                            <li class="flex items-center gap-2">
+                                @if ($i < $reached)
+                                    <x-wire::icon name="outline:check-circle" class="h-4 w-4 text-green-600" />
+                                @elseif ($i === $reached && $phase === 'failed')
+                                    <x-wire::icon name="outline:x-circle" class="h-4 w-4 text-red-600" />
+                                @elseif ($i === $reached)
+                                    <x-wire::icon name="outline:arrow-path" class="h-4 w-4 animate-spin text-primary-600" />
+                                @else
+                                    <span class="inline-block h-4 w-4 rounded-full border border-gray-300 dark:border-gray-600"></span>
+                                @endif
+                                <span @class(['text-gray-400' => $i > $reached, 'font-medium' => $i === $reached && $phase !== 'done'])>{{ __($phases[$key]) }}</span>
+                                @if (in_array($key, ['stopping', 'syncing', 'switching'], true))
+                                    <x-wire::badge color="gray" size="sm">{{ __('weby nedostupné') }}</x-wire::badge>
+                                @endif
+                            </li>
+                        @endforeach
+                    </ol>
+                    @if ($takeover['stuck'] ?? false)
+                        <p class="mt-2 text-sm text-red-600">{{ __('Krok se už dlouho nepohnul: zkontrolujte, že běží fronta úloh (systemctl status panel-queue).') }}</p>
+                    @endif
+                @endif
+                @if ($phase === 'failed')
                     <p class="mt-3 break-words text-sm text-red-600">{{ __('Převzetí se nepodařilo:') }} {{ $run['error'] ?? '' }}</p>
+                @elseif ($phase === 'done' && $takeover['downtime'] !== null)
+                    <p class="mt-3 text-sm text-gray-600 dark:text-gray-300">{{ __('Weby byly nedostupné :seconds s.', ['seconds' => $takeover['downtime']]) }}</p>
+                @endif
+                @foreach ($run['warnings'] ?? [] as $warning)
+                    <p class="mt-1 break-words text-sm text-amber-600">{{ $warning }}</p>
+                @endforeach
+                @if (! empty($takeover['check']['sites']))
+                    @php($check = $takeover['check'])
+                    <div class="mt-4 overflow-x-auto">
+                        <p class="mb-1 text-xs text-gray-500">{{ __('Kontrola webů :ago (panel na portu :port)', ['ago' => $this->ago($check['at'] ?? null), 'port' => $check['port'] ?? '']) }}</p>
+                        <table class="w-full text-left text-sm">
+                            <thead class="text-xs text-gray-500">
+                                <tr>
+                                    <th class="py-1 pr-3 font-normal">{{ __('Web') }}</th>
+                                    @if (($check['state'] ?? null) === 'pending')<th class="py-1 pr-3 font-normal">{{ __('Původní server') }}</th>@endif
+                                    <th class="py-1 pr-3 font-normal">{{ __('Panel') }}</th>
+                                    <th class="py-1 font-normal"></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach ($check['sites'] as $s)
+                                    <tr wire:key="check-{{ $s['domain'] }}" class="border-t border-gray-100 dark:border-gray-800">
+                                        <td class="py-1 pr-3 font-medium">{{ $s['domain'] }}</td>
+                                        @foreach (($check['state'] ?? null) === 'pending' ? ['old', 'panel'] : ['panel'] as $side)
+                                            @php($r = $s[$side] ?? [])
+                                            <td class="py-1 pr-3 font-mono text-xs" title="{{ $r['location'] ?? ($r['error'] ?? '') }}">
+                                                {{ isset($r['status']) ? 'HTTP '.$r['status'] : __('neodpovídá') }}{{ ($r['scheme'] ?? 'https') === 'http' ? ' (http)' : '' }}
+                                                <span class="text-gray-400">{{ isset($r['ms']) ? $r['ms'].' ms' : '' }}</span>
+                                            </td>
+                                        @endforeach
+                                        <td class="py-1">
+                                            @if ($s['ok'] ?? false)
+                                                <x-wire::badge color="success">{{ __('v pořádku') }}</x-wire::badge>
+                                            @else
+                                                <x-wire::badge color="danger" :title="\App\Actions\Server\ManageTakeover::problem($s)">{{ __('neodpovídá') }}</x-wire::badge>
+                                            @endif
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
                 @endif
                 @if ($takeover['state'] === 'pending')
                     <p class="mt-3 text-sm text-gray-600 dark:text-gray-300">{{ __('Weby dál běží na původním serveru. Načtěte weby tohoto serveru, zkopírujte je do panelu a zkontrolujte je na portu :port (např. https://domena::port s doménou v souboru hosts). Pak převezměte provoz.', ['port' => $takeover['https_port'] ?? '']) }}</p>
