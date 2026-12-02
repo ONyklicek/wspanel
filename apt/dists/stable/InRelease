@@ -4,35 +4,35 @@ Hash: SHA512
 Architectures: amd64 arm64
 Codename: stable
 Components: main
-Date: Sun, 29 Nov 2026 19:16:02 +0000
+Date: Wed, 02 Dec 2026 07:21:36 +0000
 Description: WSPanel, channel stable
 Label: WSPanel
 Origin: WSPanel
 Suite: stable
 MD5Sum:
- 36f83bb600ad3c942c5f153413c19e52             3318 main/binary-amd64/Packages
- 038dc9b9596a64bfae1658c5770e84be             1585 main/binary-amd64/Packages.gz
- 22fd4d0bda5d529221d2ccd1274933fa             3318 main/binary-arm64/Packages
- f874792e87e53bef2e9d680b90e7d748             1580 main/binary-arm64/Packages.gz
+ 0fc26ddf317707280b7522ca503ed354             3318 main/binary-amd64/Packages
+ d954112bc24129d015870bdaa7f79138             1577 main/binary-amd64/Packages.gz
+ 9a91539efe7d4516c44324affb6ecb66             3318 main/binary-arm64/Packages
+ 5d9e5b5a48ed6dd8fc15f3df8429e040             1584 main/binary-arm64/Packages.gz
 SHA1:
- bc16ca17492c2dc738e7f75262d265fd54ccae15             3318 main/binary-amd64/Packages
- ed0d200c039a9b4cfea1da86508e21287b8cc329             1585 main/binary-amd64/Packages.gz
- b35beebc81bb861cbba869e25a4a518ca41699a8             3318 main/binary-arm64/Packages
- 76b72bcfde18fc640d0185efbb3290496e8313e3             1580 main/binary-arm64/Packages.gz
+ ec0f363a07fcfe4237a66bf0dd1dce37ea471798             3318 main/binary-amd64/Packages
+ 702eff5b1eec269639e9e51c2457f2b20ed82c08             1577 main/binary-amd64/Packages.gz
+ c81c9abc8adf3afff5987bf4bb4f6e7a5f024c42             3318 main/binary-arm64/Packages
+ aa81d9e68e89510bb75794b73b00a9d2e987a829             1584 main/binary-arm64/Packages.gz
 SHA256:
- 41c0af4bf1ddf6d272e22607c6b5f8fc2369678882c9c383da52b80581341901             3318 main/binary-amd64/Packages
- 01d6a46f6ebc08511e5d1e91e966cd45a6bee5d60e2d9482e24a548a2aef74d5             1585 main/binary-amd64/Packages.gz
- 2246c85e9eefd979203713e1bce2f038b49fc16ca5b4042c7e4050c2f64cda4d             3318 main/binary-arm64/Packages
- 4c91e501d4588f5516bc6d4675831788fe000273f91025de8ae3e9aa17699e6d             1580 main/binary-arm64/Packages.gz
+ 93796672698955c8d7536ba0f5df1906507f5ea2a9c4100643a7a3dca9dd3156             3318 main/binary-amd64/Packages
+ ce72bda3554b02c3eec61603f6958816f6d5f63236239f0c5681d9d72aae236c             1577 main/binary-amd64/Packages.gz
+ b0511591f6264c5d589cf260a2a706740e11f56a9d15126c6521314498128cc0             3318 main/binary-arm64/Packages
+ 815cae06c8a74ec7ef76b927eb22c9e611b9483c3a34bec51d416911b25cb081             1584 main/binary-arm64/Packages.gz
 SHA512:
- 12db61284ffa25d16ccebf5a1e6874a9e81975d951797a144694ef6ed758c61e5facc96dbd0237651308d5af243acacced4c71e8a58ba01f80150d5067cde18f             3318 main/binary-amd64/Packages
- 394ae256431014e53b63e08c598c7f247269a6d15598bfda756e786c95396a0d459107554803a7f7ca3a110358dc1377989b14ed81cdc1a40f78d08e8e2838d5             1585 main/binary-amd64/Packages.gz
- f6e7e5ebb2bf3671b1bc13bc419bccb7985849d652f19a0991e92a09cfc855db869e86962a8aec5c01c5478e01cdf00e264a7400a69cd58f4bb8dd8b1fffc1b4             3318 main/binary-arm64/Packages
- 88c5b899d8565905fcf8a646ad05e72ae82281732615256f7fe997c7ff7c7a988cb244ffa80108c9c59ad42ce153de8dbecc0c06748f3b39f3c988d7abdb9880             1580 main/binary-arm64/Packages.gz
+ 2aa2bf22e611a7a5a4016b78261741dc2e0ea356e58ed1ed98d5887064372a55cff986bb1add2823f313b9b500174a8c3518ae29b7f65d7ada17e2bedba0ed87             3318 main/binary-amd64/Packages
+ 882684bb0d6b06eccbb34895bbe7af2c892783ab801fa2f1ca5f0ba5e7b79c90bf9b6408eea6363330285fd92038bc0503db4bfb03747401bec1ff7f9a262959             1577 main/binary-amd64/Packages.gz
+ 3800337b91539e2dc7ba945c83301ed74aa2531c54d67d07b2d8eb3c3ba4440d962797fc6f18f151c1469c8892fc8f441b83c5e130280a25a31513f991b5bb3b             3318 main/binary-arm64/Packages
+ 41055d060e4ff2760342afe0994cbf78215d98f67f579af2a4de5875e9af967539eaddf1e2b0ee451074fcebdc98095e49ba799a103b641361d981c022b9a121             1584 main/binary-arm64/Packages.gz
 -----BEGIN PGP SIGNATURE-----
 
-iHUEARYKAB0WIQRRUlZS68RmaWxHnp3uztGaBhAfHwUCawx58wAKCRDuztGaBhAf
-H8xuAP4nvjUcrtkFsEl+UzhoFIR9EBZns8KvzwuOhwkjYBRnbwEAh6g2V16pKmjZ
-o8I8QTh7t9ngBN3REGAY9RhxVbzADw8=
-=+k/u
+iHUEARYKAB0WIQRRUlZS68RmaWxHnp3uztGaBhAfHwUCaw/HAAAKCRDuztGaBhAf
+HwuUAPkBlvF6qBxsUDeByxlJv5mdlBlCDmU/ltyWX+Qd4Ey45AEA3Q3Jq65sp0YD
+feCdXZ9UKrvcwtomaisrC64+Jo+/6Q0=
+=igvw
 -----END PGP SIGNATURE-----
