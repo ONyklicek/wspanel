@@ -51,6 +51,24 @@ class SiteControlTest extends TestCase
         ]);
     }
 
+    public function test_the_overview_says_what_watches_and_tunes_the_site(): void
+    {
+        $site = $this->site(['php_isolated' => true, 'profile_period' => 20, 'trace_ratio' => 0, 'trace_slow' => 0, 'typesense_mb' => 128,
+            'xdebug_until' => now()->addMinutes(30), 'rollback_on_regression' => true]);
+        $this->agent->shouldReceive('call')->with('site.debug', ['domain' => 'app.example.com'])->andReturn(['slow_after' => 5]);
+
+        Livewire::test(ViewSite::class, ['record' => $site->id])
+            ->assertSee('Výkon a ladění')
+            ->assertSee('izolovaný (vlastní PHP-FPM)')
+            ->assertSee('zapnuto, vzorek každých 20 ms')
+            ->assertSeeInOrder(['Trasování', 'vypnuto'])
+            ->assertSee('zaznamenávají se nad 5 s')
+            ->assertSee('zapnutý do')
+            ->assertSee('zhoršený deploy se sám vrátí')
+            ->assertSee('Typesense 128 MB')
+            ->assertSee('sledují se, žádná otevřená');
+    }
+
     public function test_detail_page_shows_the_site(): void
     {
         $site = $this->site();

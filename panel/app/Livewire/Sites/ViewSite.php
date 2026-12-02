@@ -7,9 +7,12 @@ use App\Actions\Server\ManageMirror;
 use App\Actions\Sites\ManageDeploys;
 use App\Actions\Sites\ManagePhpSettings;
 use App\Actions\Sites\ManageSiteMirror;
+use App\Actions\Sites\ManageSitePhp;
 use App\Actions\Sites\ManageValkey;
 use App\Actions\Sites\ManageXhprof;
+use App\Actions\Sites\SiteDiagnostics;
 use App\Enums\Framework;
+use App\Enums\SiteMode;
 use App\Enums\SshAccess;
 use App\Livewire\Concerns\WatchesAgentTasks;
 use App\Livewire\Sites\Concerns\OffersActiveTabs;
@@ -17,6 +20,7 @@ use App\Models\Database;
 use App\Models\Deployment;
 use App\Models\MailDomain;
 use App\Models\Site;
+use App\Models\SiteErrorIssue;
 use App\Wire\Actions\Action;
 use App\Wire\Resources\DatabaseResource;
 use App\Wire\Resources\SiteResource;
@@ -148,11 +152,6 @@ class ViewSite extends ViewPage
                         : 'kopie na '.Site::query()->where('staging_of', $site->id)->value('domain'))
                     ->actions(($other = $site->staging_of !== null ? Site::query()->find($site->staging_of) : Site::query()->where('staging_of', $site->id)->first())
                         ? [Action::make('openStaging')->label($other->domain)->icon('outline:beaker')->color('gray')->size('sm')->url(SiteResource::url('view', $other))] : []),
-                TextEntry::make('xhprof')->label(__('Profilování (XHProf)'))
-                    ->visible(fn () => $site->xhprof !== null)
-                    ->state(fn () => ManageXhprof::describe($site))
-                    ->actions([Action::make('openXhgui')->label(__('Otevřít XHGui'))->icon('outline:chart-bar')->color('gray')->size('sm')
-                        ->url(ManageXhprof::viewerUrl($site), openInNewTab: true)]),
                 TextEntry::make('mail')->label(__('Pošta'))
                     ->state(fn () => ($site->mail_mode === 'capture' ? __('web: zachytává se v Mailpitu') : __('web odesílá'))
                         .($mailDomain ? __(' · schránky na :domain', ['domain' => $mailDomain->domain]) : ''))
@@ -164,7 +163,76 @@ class ViewSite extends ViewPage
                 TextEntry::make('deploy')->label(__('Poslední deploy'))
                     ->state(fn () => $deploy ? $deploy->statusLabel().' · '.$deploy->started_at?->diffForHumans() : __('zatím žádný')),
             ]),
+            $this->performance($site),
         ]);
+    }
+
+    /**
+     * What watches and tunes the site, each on or off at a glance with a link
+     * to where it is set: its PHP (isolated or shared, own extensions), the
+     * error, profiling, tracing and slow-request tools, Xdebug, the deploy
+     * watch and the services it has of its own.
+     */
+    private function performance(Site $site): Section
+    {
+        $classic = $site->mode === SiteMode::Classic;
+        $on = fn (bool $yes): string => $yes ? 'success' : 'gray';
+        $debug = $classic ? rescue(fn () => app(SiteDiagnostics::class)->status($site), [], report: false) : [];
+        $slowAfter = (int) ($debug['slow_after'] ?? 0);
+        $xdebugOn = $site->xdebug_until !== null && $site->xdebug_until->isFuture();
+        $errors = SiteErrorIssue::query()->where('site_id', $site->id)->where('status', 'open')->count();
+        $services = collect([
+            $site->meilisearch_mb !== null ? 'Meilisearch '.$site->meilisearch_mb.' MB' : null,
+            $site->typesense_mb !== null ? 'Typesense '.$site->typesense_mb.' MB' : null,
+            $site->opensearch ? 'OpenSearch' : null,
+            $site->rabbitmq ? 'RabbitMQ' : null,
+        ])->filter();
+
+        $link = fn (string $name, string $label, string $page, string $icon) => Action::make($name)->label($label)->icon($icon)->color('gray')->size('sm')->url(SiteResource::url($page, $site));
+
+        return Section::make('performance')->label(__('Výkon a ladění'))->icon('outline:bolt')->columns(2)
+            ->headerActions([
+                $link('openPerformance', __('Výkon a chyby'), 'errors', 'outline:chart-pie'),
+                $link('openSettings', __('Nastavení'), 'settings', 'outline:cog-6-tooth'),
+            ])
+            ->schema([
+                TextEntry::make('perf_php')->label('PHP-FPM')->visible($classic)
+                    ->state(fn () => $site->php_isolated ? __('izolovaný (vlastní PHP-FPM)') : __('sdílený s weby na PHP :v', ['v' => $site->php_version]))
+                    ->badge()->color($site->php_isolated ? 'success' : 'gray')
+                    ->helperText($site->php_isolated ? ManageSitePhp::describeLimits($site) : __('Vlastní instance s limity balíčku: Nastavení → Běh a PHP → Izolace.')),
+                TextEntry::make('perf_extensions')->label(__('Rozšíření PHP'))->visible($classic)
+                    ->state(fn () => ($site->php_extensions ?? []) === [] ? __('jen základní sada') : implode(', ', $site->php_extensions)),
+                TextEntry::make('perf_errors')->label(__('Chyby aplikace'))
+                    ->state(fn () => $errors === 0 ? __('sledují se, žádná otevřená') : __('otevřené: :n', ['n' => $errors]))
+                    ->badge()->color($errors === 0 ? 'success' : 'danger'),
+                TextEntry::make('perf_profiling')->label(__('Průběžné profilování'))->visible($classic)
+                    ->state(fn () => $site->profile_period > 0 ? __('zapnuto, vzorek každých :ms ms', ['ms' => $site->profile_period]) : __('vypnuto'))
+                    ->badge()->color($on($site->profile_period > 0)),
+                TextEntry::make('perf_tracing')->label(__('Trasování'))->visible($classic)
+                    ->state(fn () => match (true) {
+                        $site->trace_ratio > 0 && $site->trace_slow > 0 => __(':r % požadavků a každý pomalejší než :ms ms', ['r' => $site->trace_ratio, 'ms' => $site->trace_slow]),
+                        $site->trace_ratio > 0 => __(':r % požadavků', ['r' => $site->trace_ratio]),
+                        $site->trace_slow > 0 => __('požadavky pomalejší než :ms ms', ['ms' => $site->trace_slow]),
+                        default => __('vypnuto'),
+                    })
+                    ->badge()->color($on($site->trace_ratio > 0 || $site->trace_slow > 0)),
+                TextEntry::make('perf_slow')->label(__('Pomalé požadavky (slowlog)'))->visible($classic)
+                    ->state(fn () => isset($debug['slow_after']) ? ($slowAfter > 0 ? __('zaznamenávají se nad :s s', ['s' => $slowAfter]) : __('vypnuto')) : __('stav nezjištěn'))
+                    ->badge()->color($on($slowAfter > 0)),
+                TextEntry::make('perf_xdebug')->label('Xdebug')->visible($classic)
+                    ->state(fn () => $xdebugOn ? __('zapnutý do :time', ['time' => $site->xdebug_until->timezone(config('app.timezone'))->format('H:i')]) : __('vypnutý'))
+                    ->badge()->color($xdebugOn ? 'warning' : 'gray'),
+                TextEntry::make('perf_xhprof')->label('XHProf')->visible($classic && $site->xhprof !== null)
+                    ->state(fn () => ManageXhprof::describe($site))->badge()->color('success')
+                    ->actions([Action::make('openXhgui')->label(__('Otevřít XHGui'))->icon('outline:chart-bar')->color('gray')->size('sm')
+                        ->url(ManageXhprof::viewerUrl($site), openInNewTab: true)]),
+                TextEntry::make('perf_deploy_watch')->label(__('Hlídání deployů'))
+                    ->state(fn () => $site->rollback_on_regression ? __('zhoršený deploy se sám vrátí') : __('jen upozorní na zhoršení'))
+                    ->badge()->color($on((bool) $site->rollback_on_regression)),
+                TextEntry::make('perf_services')->label(__('Vyhledávání a fronty'))
+                    ->state(fn () => $services->isEmpty() ? __('žádné') : $services->join(' · '))
+                    ->badge()->color($on($services->isNotEmpty())),
+            ]);
     }
 
     /** One line about the site's Valkey: memory, keys, state. */

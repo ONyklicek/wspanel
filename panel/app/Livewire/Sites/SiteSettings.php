@@ -126,22 +126,21 @@ class SiteSettings extends ViewPage
                     TextEntry::make('auth')->label(__('Heslo na web'))->state(fn () => ($edge['auth_path'] ?? '') === '' ? __('bez hesla') : __('na :path (uživatel :user)', ['path' => $edge['auth_path'], 'user' => $edge['auth_user'] ?? '?'])),
                     TextEntry::make('allow_ips')->label(__('Povolené IP adresy'))->state(fn () => ($edge['allow_ips'] ?? []) === [] ? __('kdokoli') : implode(', ', $edge['allow_ips']).' · '.($edge['allow_path'] ?? '/')),
                 ]),
+            // Each button beside the value it changes: five in the heading did not fit beside it.
             Section::make('runtime')->label(__('Běh a PHP'))->icon('outline:cpu-chip')->columns(2)
-                ->headerActions(self::present([
-                    $this->open('setVersion', __('Verze'), $site, 'outline:arrow-path'),
-                    $this->open('switchMode', __('Režim'), $site, 'outline:arrows-right-left'),
-                    $this->open('phpSettings', __('PHP nastavení'), $site, 'outline:adjustments-horizontal'),
-                    $this->open('phpExtensions', __('Rozšíření PHP'), $site, 'outline:puzzle-piece'),
-                    $this->open('isolation', __('Izolace'), $site, 'outline:shield-check'),
-                ]))
                 ->schema([
-                    TextEntry::make('runtime')->label(__('Běží na'))->state(fn () => $site->runtimeLabel()),
-                    TextEntry::make('framework')->label(__('Typ aplikace'))->state(fn () => $site->framework->getLabel())->badge()->color('gray'),
-                    TextEntry::make('php_settings')->label(__('PHP nastavení'))->state(fn () => ManagePhpSettings::summary($site))->visible($php)->columnSpanFull(),
+                    TextEntry::make('runtime')->label(__('Běží na'))->state(fn () => $site->runtimeLabel())
+                        ->actions(self::present([$this->open('setVersion', __('Verze'), $site, 'outline:arrow-path')])),
+                    TextEntry::make('framework')->label(__('Typ aplikace'))->state(fn () => $site->framework->getLabel())->badge()->color('gray')
+                        ->actions(self::present([$this->open('switchMode', __('Režim'), $site, 'outline:arrows-right-left')])),
+                    TextEntry::make('php_settings')->label(__('PHP nastavení'))->state(fn () => ManagePhpSettings::summary($site))->visible($php)->columnSpanFull()
+                        ->actions(self::present([$this->open('phpSettings', __('Upravit'), $site, 'outline:adjustments-horizontal')])),
                     TextEntry::make('php_extensions')->label(__('Vlastní rozšíření PHP'))->visible($site->mode === SiteMode::Classic)
-                        ->state(fn () => ($site->php_extensions ?? []) === [] ? __('žádná (jen základní sada pro všechny weby)') : implode(', ', $site->php_extensions)),
+                        ->state(fn () => ($site->php_extensions ?? []) === [] ? __('žádná (jen základní sada pro všechny weby)') : implode(', ', $site->php_extensions))
+                        ->actions(self::present([$this->open('phpExtensions', __('Rozšíření'), $site, 'outline:puzzle-piece')])),
                     TextEntry::make('php_isolated')->label(__('PHP-FPM'))->visible($site->mode === SiteMode::Classic)
-                        ->state(fn () => $site->php_isolated ? __('vlastní (izolovaný)').' · '.ManageSitePhp::describeLimits($site) : __('sdílený pro PHP :v', ['v' => $site->php_version])),
+                        ->state(fn () => $site->php_isolated ? __('vlastní (izolovaný)').' · '.ManageSitePhp::describeLimits($site) : __('sdílený pro PHP :v', ['v' => $site->php_version]))
+                        ->actions(self::present([$this->open('isolation', __('Izolace'), $site, 'outline:shield-check')])),
                 ]),
             Section::make('webserver')->label(__('Pravidla webserveru'))->icon('outline:code-bracket')
                 ->headerActions(self::present([$this->open('webRules', __('Upravit pravidla'), $site)]))
@@ -151,34 +150,33 @@ class SiteSettings extends ViewPage
                         : __(':n řádků vlastních pravidel (Caddy)', ['n' => count(array_filter(explode("\n", trim((string) $site->web_rules))))])),
                 ]),
             Section::make('tools')->label(__('Výkon a ladění'))->icon('outline:bolt')->columns(2)
-                ->headerActions(self::present([
-                    $this->open('valkey', 'Valkey', $site, 'outline:server-stack'),
-                    $this->open('xhprof', 'XHProf', $site, 'outline:adjustments-horizontal'),
-                    $this->open('rabbitmq', 'RabbitMQ', $site, 'outline:queue-list'),
-                    $this->open('meilisearch', 'Meilisearch', $site, 'outline:magnifying-glass'),
-                    $this->open('typesense', 'Typesense', $site, 'outline:magnifying-glass'),
-                    $this->open('opensearch', 'OpenSearch', $site, 'outline:magnifying-glass-circle'),
-                    $site->xhprof !== null && $site->mode === SiteMode::Classic
-                        ? Action::make('xhgui')->label(__('Otevřít XHGui'))->icon('outline:chart-bar')->color('gray')->size('sm')->url(ManageXhprof::viewerUrl($site), openInNewTab: true)
-                        : null,
-                ]))
                 ->schema([
                     TextEntry::make('valkey')->label(__('Valkey (Redis)'))->state(fn () => $site->valkey === null ? __('vypnutý')
-                        : __(':mb MB, :policy', ['mb' => $site->valkey['maxmemory_mb'] ?? '?', 'policy' => $site->valkey['policy'] ?? '']).(($site->valkey['persist'] ?? false) ? __(' · ukládá na disk') : '')),
+                        : __(':mb MB, :policy', ['mb' => $site->valkey['maxmemory_mb'] ?? '?', 'policy' => $site->valkey['policy'] ?? '']).(($site->valkey['persist'] ?? false) ? __(' · ukládá na disk') : ''))
+                        ->actions(self::present([$this->open('valkey', __('Nastavit'), $site, 'outline:server-stack')])),
                     TextEntry::make('meilisearch')->label(__('Vyhledávání (Meilisearch)'))->visible(fn () => app(ManageMeilisearch::class)->installed())
-                        ->state(fn () => $site->meilisearch_mb !== null ? __('vlastní instance, :mb MB; adresa a klíč v .env', ['mb' => $site->meilisearch_mb]) : __('vypnuto')),
+                        ->state(fn () => $site->meilisearch_mb !== null ? __('vlastní instance, :mb MB; adresa a klíč v .env', ['mb' => $site->meilisearch_mb]) : __('vypnuto'))
+                        ->actions(self::present([$this->open('meilisearch', __('Nastavit'), $site, 'outline:magnifying-glass')])),
                     TextEntry::make('opensearch')->label(__('Vyhledávání (OpenSearch)'))->visible(fn () => app(ManageOpenSearch::class)->installed())
-                        ->state(fn () => $site->opensearch ? __('zapnuto, indexy :prefix*; údaje v .env', ['prefix' => $site->system_user.'.']) : __('vypnuto')),
+                        ->state(fn () => $site->opensearch ? __('zapnuto, indexy :prefix*; údaje v .env', ['prefix' => $site->system_user.'.']) : __('vypnuto'))
+                        ->actions(self::present([$this->open('opensearch', __('Nastavit'), $site, 'outline:magnifying-glass-circle')])),
                     TextEntry::make('typesense')->label(__('Vyhledávání (Typesense)'))->visible(fn () => app(ManageTypesense::class)->installed())
-                        ->state(fn () => $site->typesense_mb !== null ? __('vlastní instance, :mb MB; adresa a klíč v .env', ['mb' => $site->typesense_mb]) : __('vypnuto')),
+                        ->state(fn () => $site->typesense_mb !== null ? __('vlastní instance, :mb MB; adresa a klíč v .env', ['mb' => $site->typesense_mb]) : __('vypnuto'))
+                        ->actions(self::present([$this->open('typesense', __('Nastavit'), $site, 'outline:magnifying-glass')])),
                     TextEntry::make('rabbitmq')->label(__('Fronty (RabbitMQ)'))->visible(fn () => app(ManageRabbitMQ::class)->installed())
-                        ->state(fn () => $site->rabbitmq ? __('zapnuto, vlastní virtuální host; údaje v .env') : __('vypnuto')),
+                        ->state(fn () => $site->rabbitmq ? __('zapnuto, vlastní virtuální host; údaje v .env') : __('vypnuto'))
+                        ->actions(self::present([$this->open('rabbitmq', __('Nastavit'), $site, 'outline:queue-list')])),
                     TextEntry::make('xhprof')->label(__('Profilování (XHProf)'))->state(fn () => match (true) {
                         $site->mode !== SiteMode::Classic => __('jen v režimu Classic (PHP-FPM)'),
                         ! app(ManageXhprof::class)->installed() => __('modul není nainstalovaný (Server → Moduly)'),
                         $site->xhprof === null => __('vypnuté'),
                         default => ManageXhprof::describe($site).__(', výsledky v XHGui'),
-                    }),
+                    })->actions(self::present([
+                        $this->open('xhprof', __('Nastavit'), $site, 'outline:adjustments-horizontal'),
+                        $site->xhprof !== null && $site->mode === SiteMode::Classic
+                            ? Action::make('xhgui')->label(__('Otevřít XHGui'))->icon('outline:chart-bar')->color('gray')->size('sm')->url(ManageXhprof::viewerUrl($site), openInNewTab: true)
+                            : null,
+                    ])),
                 ]),
             Section::make('mounts')->label(__('Síťové disky'))->icon('outline:server-stack')
                 ->visible(fn () => $this->open('mountAdd', '', $site) !== null)
