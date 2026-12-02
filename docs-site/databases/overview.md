@@ -55,9 +55,21 @@ webu a heslo se nikde nezobrazí, panel ho nezná:
 
 | Typ webu | Proměnné v `.env` |
 |---|---|
-| Laravel, čisté PHP | `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` |
+| Laravel, čisté PHP | `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_SOCKET`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` |
 | Symfony | `DATABASE_URL` (včetně `serverVersion`) |
 | Node.js | `DATABASE_URL` |
+
+Weby v PHP (Laravel, Symfony, čisté PHP, WordPress) se ke sdílené MariaDB
+připojují přes její socket `/run/mysqld/mysqld.sock`, ne přes TCP: PHP se
+připojuje znovu při každém požadavku a přes socket je to rychlejší a nezůstávají
+po něm otevřené porty. Starší weby panel převede sám při aktualizaci, pokud v
+`.env` (nebo ve `wp-config.php`) mají stále `127.0.0.1:3306`, které tam zapsal.
+Nástroje přes SSH tunel se dál připojují na `127.0.0.1:3306`.
+
+Sdílená MariaDB má nastavení podle paměti serveru: 15 % RAM na cache dat a
+indexů, k tomu větší cache tabulek (desítky webů s vlastními tabulkami) a
+dočasných tabulek pro řazení a `GROUP BY`. Vlastní nastavení patří do souboru v
+`/etc/mysql/mariadb.conf.d/`, který se řadí za `60-wspanel.cnf`.
 
 **Databáze bez webu.** Heslo se zobrazí **jen jednou** hned po založení.
 Uložte si ho do správce hesel; pokud ho ztratíte, vygenerujte nové (viz

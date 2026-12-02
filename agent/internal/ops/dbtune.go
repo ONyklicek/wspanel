@@ -37,9 +37,23 @@ func mariadbTuning(poolMB int) string {
 # RAM (15 %%). Settings of your own: a file sorting after this one.
 [mysqld]
 innodb_buffer_pool_size = %dM
+# The redo log a quarter of the cache: writes are flushed in bigger batches
+# (the packaged 96 MB makes a busy shop's writes wait for checkpoints).
+innodb_log_file_size = %dM
 # Room for every site's PHP workers and queue workers at once.
 max_connections = 300
-`, poolMB)
+# Every site brings its tables (a Laravel app some 30, a WordPress with
+# plugins a hundred): with the packaged 400 definitions MariaDB keeps
+# opening and closing them once there are a dozen sites.
+table_definition_cache = 4000
+table_open_cache = 4000
+# GROUP BY, DISTINCT and sorting under a table's page stay in memory
+# (16 MB by default, then they go to the disk).
+tmp_table_size = 64M
+max_heap_table_size = 64M
+# SSD or NVMe storage: dirty pages are written out without holding back.
+innodb_io_capacity = 1000
+`, poolMB, min(max(poolMB/4, 96), 2048))
 }
 
 func postgresTuning(totalMB, sharedMB int) string {

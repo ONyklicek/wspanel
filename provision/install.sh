@@ -901,7 +901,7 @@ chmod 0600 /etc/panel-agent/agent.json
 # few seconds; afterwards only a change of the RAM restarts it again.
 mapfile -t DB_TUNED < <(/usr/sbin/panel-agent -config /etc/panel-agent/agent.json -tune-db)
 for unit in "${DB_TUNED[@]}"; do
-  log "Database server ${unit%.service}: memory sized for this server (restart)"
+  log "Database server ${unit%.service}: memory and caches sized for this server (restart)"
   systemctl restart "$unit"
 done
 # DB admin access: on Debian both engines authenticate root/postgres over the

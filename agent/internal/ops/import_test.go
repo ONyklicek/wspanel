@@ -46,6 +46,14 @@ func TestImportedWordPressGetsTheSitesDatabase(t *testing.T) {
 	}
 }
 
+func TestWordPressGetsTheSocketAfterTheHost(t *testing.T) {
+	cfg := "<?php\ndefine('DB_NAME', 'a');\ndefine('DB_USER', 'a');\ndefine('DB_PASSWORD', 'a');\ndefine('DB_HOST', '127.0.0.1');\n"
+	got := rewriteWPConfigDB(cfg, map[string]string{"DB_HOST": "localhost", "DB_PORT": "3306", "DB_SOCKET": "/run/mysqld/mysqld.sock", "DB_DATABASE": "b", "DB_USERNAME": "b", "DB_PASSWORD": "b"})
+	if !strings.Contains(got, "define('DB_HOST', 'localhost:/run/mysqld/mysqld.sock')") {
+		t.Errorf("wp-config:\n%s", got)
+	}
+}
+
 func TestImportedSQLRunsAsAnAccountOfThatDatabaseOnly(t *testing.T) {
 	env, dr := testEnv(t)
 	env.Cfg.ArtifactDir = t.TempDir()

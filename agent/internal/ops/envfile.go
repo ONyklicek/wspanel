@@ -106,7 +106,7 @@ func writeDBEnv(ctx context.Context, env *Env, l siteLayout, engine string, e db
 	if path == "" {
 		return fmt.Errorf("site %s has no env file", l.Domain)
 	}
-	c := e.conn()
+	c := siteConn(env, e, l.Framework)
 	port := strconv.Itoa(c.Port)
 	var keys []string
 	values := map[string]string{}
@@ -131,7 +131,7 @@ func writeDBEnv(ctx context.Context, env *Env, l siteLayout, engine string, e db
 		if engine == "postgresql" {
 			conn = "pgsql"
 		}
-		// DB_SOCKET: a dedicated instance's socket, emptied again for the shared server.
+		// DB_SOCKET: the server's socket (see siteConn), empty for TCP.
 		keys = []string{"DB_CONNECTION", "DB_HOST", "DB_PORT", "DB_SOCKET", "DB_DATABASE", "DB_USERNAME", "DB_PASSWORD"}
 		values = map[string]string{"DB_CONNECTION": conn, "DB_HOST": c.Host, "DB_PORT": port, "DB_SOCKET": c.Socket,
 			"DB_DATABASE": name, "DB_USERNAME": name, "DB_PASSWORD": pw}
@@ -143,7 +143,7 @@ func writeDBEnv(ctx context.Context, env *Env, l siteLayout, engine string, e db
 		var u string
 		var query []string
 		switch {
-		case c.Socket != "": // MariaDB instance: Doctrine and Django read unix_socket
+		case c.Socket != "": // MariaDB over its socket: Doctrine and Django read unix_socket
 			u = fmt.Sprintf("%s://%s:%s@localhost/%s", scheme, name, pw, name)
 			query = append(query, "unix_socket="+c.Socket)
 		case strings.HasPrefix(c.Host, "/"): // PostgreSQL instance: the socket directory as host

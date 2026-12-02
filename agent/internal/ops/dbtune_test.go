@@ -30,7 +30,8 @@ func TestTheSharedDatabaseServersAreSizedForTheServer(t *testing.T) {
 	if strings.Join(units, " ") != "mariadb.service postgresql.service" {
 		t.Errorf("to restart: %v", units)
 	}
-	if m := read(t, filepath.Join(env.Cfg.MariaDBConfDir, "60-wspanel.cnf")); !strings.Contains(m, "innodb_buffer_pool_size = 1200M") {
+	if m := read(t, filepath.Join(env.Cfg.MariaDBConfDir, "60-wspanel.cnf")); !strings.Contains(m, "innodb_buffer_pool_size = 1200M") ||
+		!strings.Contains(m, "innodb_log_file_size = 300M") || !strings.Contains(m, "table_definition_cache = 4000") || !strings.Contains(m, "tmp_table_size = 64M") {
 		t.Errorf("MariaDB's cache for 8 GB:\n%s", m)
 	}
 	if p := read(t, filepath.Join(pgConf, "60-wspanel.conf")); !strings.Contains(p, "shared_buffers = 800MB") || !strings.Contains(p, "random_page_cost = 1.1") {

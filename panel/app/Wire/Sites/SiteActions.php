@@ -638,12 +638,14 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
                 ];
                 $sections[] = Section::make('db')->label(__('Databáze'))->columns(2)->schema($db === null
                     ? [TextEntry::make('db_none')->label('')->state(fn () => __('Web zatím nemá databázi v .env (Další → Nová databáze ji vytvoří a zapíše).'))]
-                    : [
+                    : array_values(array_filter([
                         $entry('db_host', __('Server (host)'), ($db['host'] ?? '127.0.0.1').(($db['port'] ?? '') !== '' ? ':'.$db['port'] : '')),
+                        // PHP reaches the shared MariaDB over its socket; tools over an SSH tunnel use 127.0.0.1:3306.
+                        ($db['socket'] ?? '') !== '' ? $entry('db_socket', 'Socket', $db['socket']) : null,
                         $entry('db_name', __('Databáze'), $db['database'] ?? null),
                         $entry('db_user', __('Uživatel'), $db['username'] ?? null),
                         $entry('db_password', __('Heslo'), $db['password'] ?? null),
-                    ]);
+                    ])));
                 if (isset($c['valkey'])) {
                     $sections[] = Section::make('valkey')->label(__('Valkey (Redis)'))->columns(2)->schema(collect($c['valkey'])
                         ->map(fn ($v, $k) => $entry('valkey_'.strtolower($k), $k, (string) $v))->values()->all());

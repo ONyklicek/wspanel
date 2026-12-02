@@ -23,7 +23,7 @@ class SiteCredentialsTest extends TestCase
         parent::setUp();
         $agent = Mockery::mock(AgentClient::class);
         $agent->shouldReceive('call')->with('site.credentials', ['domain' => 'wp.example.com'])->andReturn([
-            'database' => ['host' => '127.0.0.1', 'port' => '3306', 'database' => 'wp_db', 'username' => 'wp_db', 'password' => 'Tajne-heslo-1'],
+            'database' => ['host' => 'localhost', 'port' => '3306', 'socket' => '/run/mysqld/mysqld.sock', 'database' => 'wp_db', 'username' => 'wp_db', 'password' => 'Tajne-heslo-1'],
             'valkey' => ['REDIS_HOST' => '/run/wspanel-valkey/web_wp_example_com/valkey.sock'],
         ]);
         $agent->shouldReceive('call')->andReturn([])->byDefault();
@@ -41,6 +41,7 @@ class SiteCredentialsTest extends TestCase
             ->assertSee('Tajne-heslo-1')
             ->assertSee('wp_db')
             ->assertSee('web_wp_example_com')
-            ->assertSee('valkey.sock');
+            ->assertSee('valkey.sock')
+            ->assertSee('/run/mysqld/mysqld.sock');
     }
 }

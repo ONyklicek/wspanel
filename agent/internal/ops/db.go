@@ -91,6 +91,26 @@ func (m mariadb) conn() dbConn {
 	return dbConn{Host: "127.0.0.1", Port: 3306}
 }
 
+// siteConn: how a site's code reaches its database. PHP connects anew on
+// every request, and to the shared MariaDB it goes over the socket: no TCP
+// handshake and no loopback port per connection (a busy site leaves
+// thousands in TIME_WAIT), and each query's round trip is shorter. The
+// owner's 'localhost' account is the one that admits it. Games (JDBC) and
+// Node or Python apps, whose drivers read a URL's socket each their own
+// way, keep TCP.
+func siteConn(env *Env, e dbEngine, framework string) dbConn {
+	c := e.conn()
+	if m, ok := e.(mariadb); ok && m.socket == "" && env.Cfg.MariaDBSocket != "" && phpFramework(framework) {
+		return dbConn{Host: "localhost", Port: c.Port, Socket: env.Cfg.MariaDBSocket}
+	}
+	return c
+}
+
+// phpFramework: the sites whose database driver is PHP's (mysqlnd).
+func phpFramework(framework string) bool {
+	return framework == "laravel" || framework == "symfony" || framework == "php"
+}
+
 // args: the client's connection options (an instance's socket).
 func (m mariadb) args(a ...string) []string {
 	if m.socket != "" {
@@ -566,6 +586,9 @@ func dbCreate(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 		}
 	}
 	c := e.conn()
+	if site != nil {
+		c = siteConn(env, e, site.Framework)
+	}
 	out := map[string]any{"engine": p.Engine, "name": p.Name, "user": p.Name, "host": c.Host, "port": c.Port}
 	if c.Socket != "" {
 		out["socket"] = c.Socket

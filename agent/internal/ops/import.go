@@ -250,7 +250,9 @@ func rewriteWPConfigDB(cfg string, db map[string]string) string {
 		return cfg
 	}
 	host := db["DB_HOST"]
-	if port := db["DB_PORT"]; port != "" && port != "3306" {
+	if sock := db["DB_SOCKET"]; sock != "" { // mysqli takes the socket after the host
+		host = "localhost:" + sock
+	} else if port := db["DB_PORT"]; port != "" && port != "3306" {
 		host += ":" + port
 	}
 	val := map[string]string{"DB_NAME": db["DB_DATABASE"], "DB_USER": db["DB_USERNAME"], "DB_PASSWORD": db["DB_PASSWORD"], "DB_HOST": host}

@@ -57,9 +57,22 @@ the site's `.env` and the password is never shown; the panel does not know it:
 
 | Site type | Variables in `.env` |
 |---|---|
-| Laravel, plain PHP | `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` |
+| Laravel, plain PHP | `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_SOCKET`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` |
 | Symfony | `DATABASE_URL` (including `serverVersion`) |
 | Node.js | `DATABASE_URL` |
+
+PHP sites (Laravel, Symfony, plain PHP, WordPress) reach the shared MariaDB
+over its socket `/run/mysqld/mysqld.sock` rather than TCP: PHP connects anew
+on every request, and over the socket that is faster and leaves no ports
+behind. The panel moves older sites over by itself on upgrade, as long as
+their `.env` (or `wp-config.php`) still holds the `127.0.0.1:3306` it wrote.
+Tools over an SSH tunnel keep connecting to `127.0.0.1:3306`.
+
+The shared MariaDB is sized for the server's memory: 15 % of the RAM for the
+data and index cache, plus larger caches of tables (dozens of sites with
+their own tables) and of temporary tables for sorting and `GROUP BY`. Settings
+of your own go into a file in `/etc/mysql/mariadb.conf.d/` that sorts after
+`60-wspanel.cnf`.
 
 **A database without a site.** The password is shown **only once**, right
 after the database is created. Keep it in a password manager; if you lose it,

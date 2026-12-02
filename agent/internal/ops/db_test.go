@@ -114,13 +114,39 @@ func TestDBCreateWritesSiteEnvAsSiteUser(t *testing.T) {
 			written = c.Stdin
 		}
 	}
-	for _, want := range []string{"APP_NAME=Shop\n", `DB_CONNECTION="mariadb"`, `DB_HOST="127.0.0.1"`, `DB_DATABASE="shop"`, `DB_USERNAME="shop"`, "# DB_HOST=old"} {
+	for _, want := range []string{"APP_NAME=Shop\n", `DB_CONNECTION="mariadb"`, `DB_HOST="localhost"`, `DB_SOCKET="/run/mysqld/mysqld.sock"`, `DB_DATABASE="shop"`, `DB_USERNAME="shop"`, "# DB_HOST=old"} {
 		if !strings.Contains(written, want) {
 			t.Errorf("env missing %q:\n%s", want, written)
 		}
 	}
 	if strings.Count(written, "DB_CONNECTION") != 1 {
 		t.Errorf("DB_CONNECTION must be replaced in place:\n%s", written)
+	}
+}
+
+// PHP reaches the shared MariaDB over its socket; games (JDBC) and Node or
+// Python apps keep TCP, and a dedicated instance its own socket.
+func TestSitesReachTheSharedMariaDBOverItsSocket(t *testing.T) {
+	env, _ := dbEnv(t)
+	for _, fw := range []string{"laravel", "symfony", "php"} {
+		if c := siteConn(env, mariadb{}, fw); c.Host != "localhost" || c.Socket != "/run/mysqld/mysqld.sock" {
+			t.Errorf("%s: %+v", fw, c)
+		}
+	}
+	for _, fw := range []string{"node", "next", "django", "python"} {
+		if c := siteConn(env, mariadb{}, fw); c.Host != "127.0.0.1" || c.Socket != "" {
+			t.Errorf("%s keeps TCP: %+v", fw, c)
+		}
+	}
+	if c := siteConn(env, mariadb{socket: "/run/x/mysqld.sock"}, "laravel"); c.Socket != "/run/x/mysqld.sock" {
+		t.Errorf("a dedicated instance keeps its socket: %+v", c)
+	}
+	if c := siteConn(env, postgres{}, "laravel"); c.Host != "127.0.0.1" || c.Socket != "" {
+		t.Errorf("PostgreSQL: %+v", c)
+	}
+	env.Cfg.MariaDBSocket = ""
+	if c := siteConn(env, mariadb{}, "laravel"); c.Host != "127.0.0.1" || c.Socket != "" {
+		t.Errorf("no socket configured: %+v", c)
 	}
 }
 

@@ -114,6 +114,8 @@ type Config struct {
 	// Database servers reachable from the internet (db.remote): engine config
 	// drop-ins, the TLS certificate MariaDB serves, and fail2ban jails.
 	MariaDBConfDir string `json:"mariadb_conf_dir"`
+	// The shared MariaDB's socket: PHP sites connect over it (empty: TCP).
+	MariaDBSocket  string `json:"mariadb_socket"`
 	PostgresEtcDir string `json:"postgres_etc_dir"` // contains <version>/main
 	DBTLSDir       string `json:"db_tls_dir"`
 	Fail2banDir    string `json:"fail2ban_dir"`
@@ -285,6 +287,7 @@ func Defaults() Config {
 		DBTokenDir:        "/run/wspanel-dbtools",
 		DBAccessTTLm:      30,
 		MariaDBConfDir:    "/etc/mysql/mariadb.conf.d",
+		MariaDBSocket:     "/run/mysqld/mysqld.sock",
 		PostgresEtcDir:    "/etc/postgresql",
 		DBTLSDir:          "/etc/wspanel-db-tls",
 		Fail2banDir:       "/etc/fail2ban",
