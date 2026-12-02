@@ -189,3 +189,37 @@ check "old releases are pruned" docker exec "$NEW" bash -c "(( \$(ls /srv/sites/
 out=$(tinker "$NEW" "\$t = App\\Models\\SiteTransfer::where('domain','$BLOG')->latest('id')->first(); $T->finish(\$t, true); echo \$t->fresh()->status;")
 expect "finished" "$out" done
 end_scenario
+
+# ---------------------------------------------------------------- pgvector
+begin_scenario vector "a Laravel project on PostgreSQL with pgvector"
+VEC=vec.firma.local
+docker exec -i "$OLD" bash -s >"$ARTIFACTS/old-postgres.log" 2>&1 <<'SETUP' && ok "PostgreSQL with pgvector there" || bad "PostgreSQL there" "$(tail -5 "$ARTIFACTS/old-postgres.log")"
+set -e
+apt-get install -y -q postgresql postgresql-17-pgvector
+pg_ctlcluster 17 main start || true
+for i in $(seq 1 30); do runuser -u postgres -- psql -tAc 'select 1' >/dev/null 2>&1 && break; sleep 1; done
+runuser -u postgres -- psql -q -c "CREATE ROLE vec LOGIN PASSWORD 'Vec-heslo-1'" -c "CREATE DATABASE vecdb OWNER vec"
+runuser -u postgres -- psql -q -d vecdb -c "CREATE EXTENSION vector" -c "CREATE TABLE items (id int PRIMARY KEY, embedding vector(3))" \
+  -c "INSERT INTO items VALUES (1, '[1,0,0]'), (2, '[0,1,0]'), (3, '[0.9,0.1,0]')" -c "CREATE INDEX items_hnsw ON items USING hnsw (embedding vector_l2_ops)" \
+  -c "ALTER TABLE items OWNER TO vec"
+mkdir -p /var/www/vec/public /var/www/vec/storage /var/www/vec/vendor
+echo '<?php // artisan' >/var/www/vec/artisan
+printf 'APP_NAME=Vectors\nDB_CONNECTION=pgsql\nDB_HOST=127.0.0.1\nDB_PORT=5432\nDB_DATABASE=vecdb\nDB_USERNAME=vec\nDB_PASSWORD=Vec-heslo-1\n' >/var/www/vec/.env
+echo '<?php echo "vec";' >/var/www/vec/public/index.php
+SETUP
+probe=$(tinker "$NEW" "echo json_encode($M->probeSite('$DIP', 22, 'root', '$VEC', '/var/www/vec/public'));")
+contains "the project's database from its .env" "$probe" '"databases":[{"engine":"postgresql","name":"vecdb"}]'
+tinker "$NEW" "\$p = $M->probeSite('$DIP', 22, 'root', '$VEC', '/var/www/vec/public'); $M->begin(['host' => '$DIP', 'port' => 22, 'user' => 'root'], \$p, ['$VEC'], ['clients' => false]); echo 'ok';" >/dev/null
+if await_status 600 "$VEC" synced; then bad "copied without pgvector here"; else ok "without pgvector here the copy stops"; fi
+contains "and says what to do" "$(field "$VEC" error)" "pgvector"
+tinker "$NEW" "app(App\\Actions\\Server\\ManagePgvector::class)->install(); echo 'ok';" >/dev/null
+eventually 600 "pgvector installed here" bash -c "docker exec $NEW php /opt/wspanel/dev/agent-call.php pgvector.status | grep -q '\"installed\":true'"
+tinker "$NEW" "$T->retry(App\\Models\\SiteTransfer::where('domain','$VEC')->latest('id')->first()); echo 'ok';" >/dev/null
+if await_status 900 "$VEC" synced; then ok "copied once pgvector is here"; else bad "the copy with pgvector" "$(field "$VEC" error)"; fi
+db=$(tinker "$NEW" "echo App\\Models\\Database::acrossClients()->where('engine','postgresql')->whereHas('site', fn (\$q) => \$q->where('domain','$VEC'))->value('name');")
+[[ -n $db ]] && ok "the database here: $db" || bad "the database here" "$db"
+expect "the nearest vectors through the HNSW index" "$(docker exec "$NEW" runuser -u postgres -- psql -tAq -d "$db" -c "SET enable_seqscan = off; SELECT id FROM items ORDER BY embedding OPERATOR(public.<->) '[1,0,0]' LIMIT 2" | tr '\n' ' ')" "1 3 "
+expect "the extension lives in public" "$(docker exec "$NEW" runuser -u postgres -- psql -tAq -d "$db" -c "SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'vector'")" public
+expect "the panel knows the database uses pgvector" "$(tinker "$NEW" "echo (int) App\\Models\\Database::acrossClients()->where('name','$db')->value('pgvector');")" 1
+check "the project's .env names the new database" docker exec "$NEW" grep -qE "^DB_DATABASE=\"?$db\"?$" /srv/sites/$VEC/shared/.env
+end_scenario

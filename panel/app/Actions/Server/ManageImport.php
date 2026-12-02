@@ -319,6 +319,9 @@ class ManageImport
     private function fixConfig(SiteTransfer $t): ?string
     {
         $out = $this->agent->call('import.fix_config', ['domain' => $t->domain]);
+        if ($t->site !== null) {
+            app(ManagePgvector::class)->syncSite($t->site);
+        }
         if (($out['wp_config'] ?? false) === true) {
             $t->note(__('WordPress: wp-config.php ukazuje na databázi tohoto serveru.'));
             $t->save();

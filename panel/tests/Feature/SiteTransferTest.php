@@ -109,7 +109,8 @@ class SiteTransferTest extends TestCase
             'package' => ['name' => 'Business', 'max_sites' => 10, 'max_databases' => 5],
             'databases' => [['engine' => 'mariadb', 'name' => 'c4_shop', 'instance' => null], ['engine' => 'mongodb', 'name' => 'c4_events', 'instance' => null]],
             'cron' => [['kind' => 'artisan', 'command' => 'backup:run', 'schedule' => '0 3 * * *']],
-            'workers' => [['worker' => 'queue', 'instance' => 'default']],
+            // An older source lists the site's own Valkey and Typesense among the workers.
+            'workers' => [['worker' => 'queue', 'instance' => 'default'], ['worker' => 'valkey', 'instance' => 'shop.example.com'], ['worker' => 'typesense', 'instance' => 'shop.example.com']],
         ];
     }
 
@@ -200,7 +201,7 @@ class SiteTransferTest extends TestCase
         $this->assertSame(['www.shop.example.com'], $edge['aliases']);
         $this->assertSame(['intl'], $this->paramsOf('site.php_extensions')[0]['extensions']);
         $this->assertSame(['intl'], $site->fresh()->php_extensions);
-        $this->assertSame('queue', $this->paramsOf('worker.create')[0]['worker']);
+        $this->assertSame(['queue'], array_column($this->paramsOf('worker.create'), 'worker'), 'a site service is no worker');
         $this->assertSame(['backup:run'], $this->paramsOf('cron.add')[0]['args']);
         $this->assertSame('main', $this->paramsOf('deploy.config')[0]['branch']);
 

@@ -69,14 +69,18 @@ class SyncServices
             $name === 'valkey-server' => ['type' => ServiceType::Valkey->value, 'instance' => null, 'worker' => null],
             isset(Service::SYSTEM_LABELS[$name]), (bool) preg_match('/^(wspanel-db-\d+|postgresql@\d+-wsd\d+)$/', $name) => ['type' => ServiceType::System->value, 'instance' => $unit, 'worker' => null],
             (bool) preg_match('/^php(\d\.\d)-fpm$/', $name, $m) => ['type' => ServiceType::PhpFpm->value, 'instance' => $m[1], 'worker' => null],
-            (bool) preg_match('/^wspanel-(web_[a-z0-9_-]+)-([a-z]+)(?:@[A-Za-z0-9._-]+)?$/', $name, $m) => self::workerFields($m[1], $m[2]),
+            (bool) preg_match('/^wspanel-(web_[a-z0-9_-]+)-([a-z]+)(?:@[A-Za-z0-9._-]+)?$/', $name, $m) => self::workerFields($m[1], $m[2], $unit),
             default => null,
         };
     }
 
     /** @return array<string, string|null> */
-    private static function workerFields(string $user, string $worker): array
+    private static function workerFields(string $user, string $worker, string $unit): array
     {
+        // A site's own search engine is a service of the site, not a worker (nor one of the package's workers).
+        if (array_key_exists($worker, Service::SITE_SERVICES)) {
+            return ['type' => ServiceType::System->value, 'instance' => $unit, 'worker' => null, '_user' => $user];
+        }
         $domain = Site::query()->where('system_user', $user)->value('domain');
         if ($worker === 'app' || $worker === 'appb') { // the site's own process in worker / node mode (appb: Node's second slot)
             return ['type' => ServiceType::App->value, 'instance' => $domain ?? $user, 'worker' => null, '_user' => $user];

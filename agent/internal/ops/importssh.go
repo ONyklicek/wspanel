@@ -511,6 +511,12 @@ func importPullFiles(ctx context.Context, env *Env, raw json.RawMessage) (any, e
 				return nil, fmt.Errorf(".env: %w", err)
 			}
 		}
+		// The copy is the source's storage/ as it was (--delete): what Laravel
+		// and the web tier's grant need of it is made again where it was missing.
+		if err := ensureShared(ctx, env, l); err != nil {
+			drop()
+			return nil, err
+		}
 	}
 	var logBuf strings.Builder
 	d := &deployment{env: env, l: l, release: rel, log: &logBuf, cfg: deployConfig{Keep: 3}}

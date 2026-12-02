@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Actions\Server\ManagePgvector;
 use App\Livewire\Databases\ViewDatabase;
 use App\Models\Database;
+use App\Models\Site;
 use App\Models\User;
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
@@ -63,5 +64,18 @@ class PgvectorTest extends TestCase
         } catch (AgentException) {
         }
         $this->assertTrue($db->fresh()->pgvector);
+    }
+
+    public function test_an_imported_database_that_brought_the_extension_is_marked(): void
+    {
+        $site = Site::acrossClients()->create(['domain' => 'vec.example.com', 'mode' => 'classic', 'framework' => 'laravel', 'php_version' => '8.4', 'status' => 'active']);
+        $vec = Database::acrossClients()->create(['engine' => 'postgresql', 'name' => 'c1_vec', 'site_id' => $site->id]);
+        $plain = Database::acrossClients()->create(['engine' => 'postgresql', 'name' => 'c1_plain', 'site_id' => $site->id, 'pgvector' => true]);
+        $this->agent->shouldReceive('call')->with('pgvector.status')->andReturn(['installed' => true, 'postgresql' => true, 'databases' => ['c1_vec']]);
+
+        app(ManagePgvector::class)->syncSite($site);
+
+        $this->assertTrue($vec->fresh()->pgvector);
+        $this->assertFalse($plain->fresh()->pgvector);
     }
 }

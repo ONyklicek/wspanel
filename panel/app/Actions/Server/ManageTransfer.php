@@ -22,6 +22,7 @@ use App\Jobs\TransferSiteJob;
 use App\Models\Client;
 use App\Models\Database;
 use App\Models\Package;
+use App\Models\Service;
 use App\Models\Site;
 use App\Models\SiteTransfer;
 use App\Models\User;
@@ -645,6 +646,10 @@ class ManageTransfer
         $site = $t->site;
         $have = $site->services()->whereNotNull('worker')->pluck('worker')->all();
         foreach ($t->blueprint['workers'] ?? [] as $w) {
+            // An older source counts the site's own Valkey and search engine among its workers: those come with their own steps.
+            if (! array_key_exists((string) $w['worker'], Service::WORKER_NAMES)) {
+                continue;
+            }
             if (! in_array($w['worker'], $have, true)) {
                 app(ManageWorkers::class)->create($site, (string) $w['worker']);
             }

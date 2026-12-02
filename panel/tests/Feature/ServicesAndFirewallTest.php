@@ -236,4 +236,19 @@ class ServicesAndFirewallTest extends TestCase
         $this->assertSame('Dovecot (schránky, IMAP/POP3)', $dovecot->label());
         $this->assertSame(['service' => 'system', 'unit' => 'dovecot.service'], $dovecot->agentParams());
     }
+
+    public function test_a_sites_own_valkey_and_search_engine_are_its_services_not_workers(): void
+    {
+        foreach (['valkey' => 'site-valkey', 'typesense' => 'site-search', 'meilisearch' => 'site-search'] as $kind => $service) {
+            $unit = "wspanel-web_x_cz-{$kind}.service";
+            $this->assertSame(ServiceType::System->value, SyncServices::parseUnit($unit)['type'], $kind);
+            $this->assertNull(SyncServices::parseUnit($unit)['worker']);
+            $s = new Service(['unit' => $unit, 'type' => 'system', 'instance' => $unit]);
+            $s->setRelation('site', new Site(['domain' => 'x.cz']));
+            $this->assertSame($service, $s->agentParams()['service']);
+            $this->assertSame('x.cz', $s->agentParams()['domain']);
+            $this->assertStringEndsWith(' · x.cz', $s->label());
+        }
+        $this->assertSame('worker', SyncServices::parseUnit('wspanel-web_x_cz-horizon@initial.service')['type']);
+    }
 }

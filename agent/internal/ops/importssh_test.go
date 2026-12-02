@@ -291,3 +291,28 @@ func TestTheSitesCredentialsAreReadAsTheAccountThere(t *testing.T) {
 		}
 	}
 }
+
+func TestAnImportedLaravelGetsItsStorageSkeletonBackAfterTheCopy(t *testing.T) {
+	env, dr := testEnv(t)
+	if _, err := call(t, env, siteCreate, map[string]string{"domain": "l.example.com", "framework": "laravel", "php_version": "8.4"}); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.MkdirAll(importDir(env), 0o700)
+	_ = os.WriteFile(importKnownHosts(env), []byte("old.example.com ssh-ed25519 AAAA\n"), 0o600)
+	if _, err := call(t, env, importPullFiles, map[string]any{"host": "old.example.com", "domain": "l.example.com", "path": "/var/www/app", "layout": "laravel"}); err != nil {
+		t.Fatal(err)
+	}
+	lines := callLines(dr)
+	storage, skeleton := -1, -1
+	for i, l := range lines {
+		if strings.Contains(l, "/usr/bin/rsync") && strings.Contains(l, "relay:/var/www/app/storage/") {
+			storage = i
+		}
+		if strings.Contains(l, "/usr/bin/install -d -m 0750") && strings.Contains(l, "/shared/storage/app/public") {
+			skeleton = i
+		}
+	}
+	if storage < 0 || skeleton < storage {
+		t.Errorf("storage/ copied at %d, its skeleton made at %d:\n%s", storage, skeleton, strings.Join(lines, "\n"))
+	}
+}

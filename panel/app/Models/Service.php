@@ -47,6 +47,9 @@ class Service extends Model
         'celerybeat' => 'Celery beat',
     ];
 
+    /** A site's own services beside its workers (wspanel-<site user>-<name>), as people know them. */
+    public const SITE_SERVICES = ['valkey' => 'Valkey', 'meilisearch' => 'Meilisearch', 'typesense' => 'Typesense'];
+
     /** The server's other services, as people know them. */
     public const SYSTEM_LABELS = [
         'panel-scheduler' => 'Plánovač panelu',
@@ -92,9 +95,21 @@ class Service extends Model
             ServiceType::PhpFpm => ['service' => 'php-fpm', 'version' => (string) $this->instance],
             ServiceType::Worker => ['service' => 'worker', 'domain' => (string) $this->instance, 'worker' => (string) $this->worker],
             ServiceType::App => ['service' => 'app', 'domain' => (string) $this->instance],
-            ServiceType::System => ['service' => 'system', 'unit' => (string) $this->unit],
+            ServiceType::System => match ($kind = $this->siteService()) {
+                null => ['service' => 'system', 'unit' => (string) $this->unit],
+                'valkey' => ['service' => 'site-valkey', 'domain' => (string) $this->site?->domain],
+                default => ['service' => 'site-search', 'domain' => (string) $this->site?->domain, 'worker' => $kind],
+            },
             default => ['service' => $this->type->value],
         };
+    }
+
+    /** Which of the site's own services this is (SITE_SERVICES), if it is one. */
+    public function siteService(): ?string
+    {
+        $name = preg_replace('/\.service$/', '', (string) $this->unit);
+
+        return preg_match('/^wspanel-web_[a-z0-9_-]+-('.implode('|', array_keys(self::SITE_SERVICES)).')$/', $name, $m) ? $m[1] : null;
     }
 
     private function systemLabel(): string
@@ -102,6 +117,9 @@ class Service extends Model
         $name = (string) preg_replace('/\.service$/', '', $this->unit);
         if (isset(self::SYSTEM_LABELS[$name])) {
             return __(self::SYSTEM_LABELS[$name]);
+        }
+        if (($kind = $this->siteService()) !== null) {
+            return self::SITE_SERVICES[$kind].($this->site ? " · {$this->site->domain}" : '');
         }
         // A site's dedicated database server.
         $engine = str_starts_with($name, 'postgresql@') ? 'PostgreSQL' : 'MariaDB';

@@ -9,7 +9,9 @@
 #   site answering on the new server from its copied data with the same
 #   database credentials, a second sync, the switch (the old server passes
 #   requests on, checking the new one's certificate), back to the source,
-#   switch again, finish.
+#   switch again, finish. The site has Typesense and its PostgreSQL database
+#   pgvector (an HNSW index): the new server gets its own Typesense instance
+#   (the site's .env pointing at it, also after a sync) and the vectors.
 #
 #   make agent-build && dev/transfer-e2e/run.sh [--keep] [--reuse]
 #
@@ -93,10 +95,24 @@ await_status() { # await_status SECS STATUS
 setup_cluster
 docker exec "$D" bash -c 'command -v curl >/dev/null || (apt-get update -q >/dev/null && apt-get install -y -q curl netcat-openbsd >/dev/null)'
 
+# ---------------------------------------------------------------- the optional modules
+begin_scenario modules "Typesense and pgvector installed on both servers (Server → Moduly)"
+for n in "$P" "$S"; do
+	tinker "$n" "app(App\\Actions\\Server\\ManageTypesense::class)->install(); echo 'ok';" >/dev/null
+done
+for n in "$P" "$S"; do
+	eventually 600 "Typesense on $n" bash -c "docker exec $n php /opt/wspanel/dev/agent-call.php typesense.status | grep -q '\"installed\":true'"
+	tinker "$n" "app(App\\Actions\\Server\\ManagePgvector::class)->install(); echo 'ok';" >/dev/null
+done
+for n in "$P" "$S"; do
+	eventually 600 "pgvector on $n" bash -c "docker exec $n php /opt/wspanel/dev/agent-call.php pgvector.status | grep -q '\"installed\":true'"
+done
+end_scenario
+
 # ---------------------------------------------------------------- the old server's site
 begin_scenario source "a site on the old server, set up through its panel"
 out=$(tinker "$P" "
-\$pkg = App\\Models\\Package::create(['name' => 'Business', 'max_sites' => 10, 'max_databases' => 5]);
+\$pkg = App\\Models\\Package::create(['name' => 'Business', 'max_sites' => 10, 'max_databases' => 5, 'max_typesense_mb' => 256]);
 \$c = app(\\App\\Actions\\Clients\\ManageClients::class)->create(['name' => 'Shop', 'email' => 'it@shop.firma.local', 'package_id' => \$pkg->id, 'login_email' => 'jana@shop.firma.local', 'login_password' => 'Jana-heslo-2026']);
 \$s = app(\\App\\Actions\\Sites\\CreateSite::class)->handle(['domain' => '$DOM', 'framework' => 'php', 'php_version' => '8.4', 'client_id' => \$c->id]);
 app(\\App\\Actions\\Databases\\ManageDatabases::class)->create('postgresql', 'shoppg', \$s); app(\\App\\Actions\\Databases\\ManageDatabases::class)->create('mariadb', 'shop', \$s);
@@ -124,6 +140,23 @@ on "$P" mariadb -uc1_shop "-p$pw" c1_shop -e "CREATE TABLE t (id INT AUTO_INCREM
 on "$P" runuser -u postgres -- psql -q -d c1_shoppg -c "CREATE TABLE t (v text); INSERT INTO t VALUES ('pg-seed'); ALTER TABLE t OWNER TO c1_shoppg;" >/dev/null && ok "PostgreSQL data" || bad "PostgreSQL data"
 VK_PW=$(on "$P" sed -n 's/^requirepass //p' /etc/panel-sites/valkey-auth/$USERNAME.conf)
 on "$P" bash -c "echo '$VK_PW' | runuser -u $USERNAME -- valkey-cli --askpass --no-auth-warning -s /run/wspanel-valkey/$USERNAME/valkey.sock SET greeting before" >/dev/null
+out=$(tinker "$P" "
+\$s = App\\Models\\Site::acrossClients()->where('domain', '$DOM')->first();
+app(\\App\\Actions\\Server\\ManageTypesense::class)->set(\$s, 128);
+app(\\App\\Actions\\Server\\ManagePgvector::class)->set(App\\Models\\Database::acrossClients()->where('name', 'c1_shoppg')->first(), true);
+echo 'ok '.\$s->fresh()->typesense_mb;
+")
+contains "Typesense for the site, pgvector for its PostgreSQL database" "$out" "ok 128"
+on "$P" runuser -u postgres -- psql -q -d c1_shoppg -c "CREATE TABLE items (id int PRIMARY KEY, embedding public.vector(3)); INSERT INTO items VALUES (1, '[1,0,0]'), (2, '[0,1,0]'), (3, '[0.9,0.1,0]');
+  CREATE INDEX items_hnsw ON items USING hnsw (embedding public.vector_l2_ops); ALTER TABLE items OWNER TO c1_shoppg;" >/dev/null && ok "vectors with an HNSW index" || bad "pgvector data"
+ts() { # ts NODE PATH [CURL ARGS]: the site's Typesense as the site's user, with the key from its .env
+	local node=$1 path=$2
+	shift 2
+	on "$node" bash -c "set -a; . <(grep '^TYPESENSE_' /srv/sites/$DOM/shared/.env); set +a; runuser -u $USERNAME -- curl -s --max-time 10 -H \"X-TYPESENSE-API-KEY: \$TYPESENSE_API_KEY\" \"\$TYPESENSE_URL$path\" $*"
+}
+ts "$P" /collections -X POST -d "'{\"name\":\"products\",\"fields\":[{\"name\":\"title\",\"type\":\"string\"}]}'" >/dev/null
+ts "$P" /collections/products/documents -X POST -d "'{\"id\":\"1\",\"title\":\"Modrá konvice\"}'" >/dev/null
+contains "the site's Typesense finds with a typo" "$(ts "$P" '/collections/products/documents/search?q=konvyce&query_by=title')" '"found":1'
 contains "the old server serves it" "$(page "$P" /)" '"host":"wsm-primary","rows":["seed"],"greeting":"before","file":"first","memory":"384M"'
 end_scenario
 
@@ -157,6 +190,15 @@ out=$(tinker "$S" "\$c = App\\Models\\Client::where('email','it@shop.firma.local
 [[ $out =~ ^Business\ login\ ([0-9]+)=([0-9]+)$ && ${BASH_REMATCH[1]} == "${BASH_REMATCH[2]}" ]] && ok "client, package and the client's login came along ($out)" || bad "client/login" "$out"
 contains "the cron job came along" "$(agent_out "$S" cron.list "{\"domain\":\"$DOM\"}")" "cron.php"
 check "its files belong to the site user" on "$S" bash -c "[[ \$(stat -c %U /srv/sites/$DOM/shared/note.txt) == $USERNAME ]]"
+expect "the nearest vector, through the HNSW index, on the new server" "$(on "$S" runuser -u postgres -- psql -tAq -d c1_shoppg -c "SET enable_seqscan = off; SELECT id FROM items ORDER BY embedding OPERATOR(public.<->) '[1,0,0]' LIMIT 2" | tr '\n' ' ')" "1 3 "
+contains "with the index" "$(on "$S" runuser -u postgres -- psql -tAq -d c1_shoppg -c "SELECT indexdef FROM pg_indexes WHERE indexname = 'items_hnsw'")" "USING hnsw"
+expect "the panel knows the database uses pgvector" "$(tinker "$S" "echo (int) App\\Models\\Database::acrossClients()->where('name','c1_shoppg')->value('pgvector');")" 1
+expect "the site has Typesense here too" "$(tinker "$S" "echo App\\Models\\Site::acrossClients()->where('domain','$DOM')->value('typesense_mb');")" 128
+contains "its own instance answers with the key in the site's .env" "$(ts "$S" /health)" '"ok":true'
+kp=$(on "$P" sed -n 's/^TYPESENSE_API_KEY=//p' /srv/sites/$DOM/shared/.env)
+ks=$(on "$S" sed -n 's/^TYPESENSE_API_KEY=//p' /srv/sites/$DOM/shared/.env)
+[[ -n $ks && $ks != "$kp" ]] && ok "a key of its own, not the old server's" || bad "the Typesense key" "old '$kp' new '$ks'"
+contains "its index is empty until the site fills it (scout:import)" "$(ts "$S" /collections)" '[]'
 end_scenario
 
 # ---------------------------------------------------------------- sync again
@@ -167,6 +209,8 @@ on "$P" bash -c "echo '$VK_PW' | runuser -u $USERNAME -- valkey-cli --askpass --
 tinker "$S" "app(App\\Actions\\Server\\ManageTransfer::class)->sync(App\\Models\\SiteTransfer::where('domain','$DOM')->latest('id')->first()); echo 'ok';" >/dev/null
 if await_status 600 synced; then ok "synced again"; else bad "the second sync" "$(transfer_field error)"; fi
 contains "the new data is on the new server" "$(page "$S" /)" '"rows":["seed","later"],"greeting":"after","file":"second"'
+contains "after the sync the site's .env still points at this server's Typesense" "$(ts "$S" /health)" '"ok":true'
+expect "and the vectors are still there" "$(on "$S" runuser -u postgres -- psql -tAq -d c1_shoppg -c 'SELECT count(*) FROM items')" 3
 end_scenario
 
 # ---------------------------------------------------------------- switch

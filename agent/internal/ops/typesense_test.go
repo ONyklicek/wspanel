@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -136,5 +137,55 @@ func TestARestoreLeavesOutOnlyThePgvectorExtensionsOwnEntries(t *testing.T) {
 		if pgVectorTOCRe.MatchString(line) != own {
 			t.Errorf("%q: %v", line, !own)
 		}
+	}
+}
+
+func TestARestoreThatNeedsPgvectorWhereItIsNotSaysSo(t *testing.T) {
+	for msg, missing := range map[string]bool{
+		`pg_restore: error: could not execute query: ERROR:  extension "vector" is not available`:                         true,
+		`ERROR:  could not open extension control file "/usr/share/postgresql/17/extension/vector.control": No such file`: true,
+		`ERROR:  type "public.vector" does not exist`:                                                                     true,
+		`ERROR:  relation "items" already exists`:                                                                         false,
+	} {
+		if pgVectorMissingRe.MatchString(msg) != missing {
+			t.Errorf("%q: %v", msg, !missing)
+		}
+	}
+}
+
+func TestASitesSearchEngineIsControlledAsItsOwnService(t *testing.T) {
+	env, dr := testEnv(t)
+	if _, err := call(t, env, siteCreate, map[string]string{"domain": "ts.example.com", "framework": "laravel", "php_version": "8.4"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call(t, env, serviceRestart, map[string]string{"service": "site-search", "domain": "ts.example.com", "worker": "typesense"}); code(err) != "not_found" {
+		t.Errorf("a site without Typesense: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(env.Cfg.SystemdDir, typesenseUnitName("web_ts_example_com")), []byte("[Unit]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call(t, env, serviceRestart, map[string]string{"service": "site-search", "domain": "ts.example.com", "worker": "typesense"}); err != nil {
+		t.Fatal(err)
+	}
+	if !ranLike(dr, "systemctl restart wspanel-web_ts_example_com-typesense.service") {
+		t.Errorf("restart: %v", callLines(dr))
+	}
+	if _, err := call(t, env, serviceRestart, map[string]string{"service": "site-search", "domain": "ts.example.com", "worker": "valkey"}); code(err) != "invalid_params" {
+		t.Errorf("not a search engine: %v", err)
+	}
+}
+
+func TestARestoreWithoutPgvectorHereSaysToInstallIt(t *testing.T) {
+	env, dr := testEnv(t)
+	env.Cfg.DryRun = false
+	dr.Responder = func(c executor.Call) (executor.Result, error) {
+		if c.Name == "pg_restore" {
+			return executor.Result{}, errorString(`pg_restore --clean: exit status 1: pg_restore: error: could not execute query: ERROR:  extension "vector" is not available`)
+		}
+		return executor.Result{}, nil
+	}
+	err := postgres{}.restore(context.Background(), env, "shop", strings.NewReader("PGDMP"))
+	if code(err) != "conflict" || !strings.Contains(err.Error(), "pgvector") {
+		t.Fatalf("%v", err)
 	}
 }

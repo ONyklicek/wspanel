@@ -5,6 +5,7 @@ namespace App\Actions\Server;
 use App\Enums\DatabaseEngine;
 use App\Models\AgentTask;
 use App\Models\Database;
+use App\Models\Site;
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
 use App\Support\AgentTasks;
@@ -76,5 +77,21 @@ class ManagePgvector
         $this->agent->call('db.pgvector', ['name' => $database->name, 'enabled' => $enabled]);
         $database->update(['pgvector' => $enabled]);
         Cache::forget('pgvector.status');
+    }
+
+    /**
+     * The site's PostgreSQL databases marked as the server finds them: a
+     * database copied in with its dump (an import) brings the extension along.
+     */
+    public function syncSite(Site $site): void
+    {
+        Cache::forget('pgvector.status');
+        if (! $this->installed()) {
+            return;
+        }
+        $using = (array) ($this->status()['databases'] ?? []);
+        foreach ($site->databases()->where('engine', DatabaseEngine::PostgreSql)->get() as $database) {
+            $database->update(['pgvector' => in_array($database->name, $using, true)]);
+        }
     }
 }

@@ -341,9 +341,26 @@ func (p postgres) restore(ctx context.Context, env *Env, name string, r io.Reade
 		_, err = env.Exec.Run(ctx, "pg_restore", args...)
 		return err
 	}
-	_, err = env.Exec.RunIO(ctx, r, io.Discard, "pg_restore", args...)
+	// pg_restore writes nothing but its errors (--dbname): kept to say why.
+	out := &tailBuffer{n: 4096}
+	_, err = env.Exec.RunIO(ctx, r, out, "pg_restore", args...)
+	if err == nil {
+		return nil
+	}
+	// Its errors come in the output or, from a confined executor, in the error itself.
+	msg := strings.TrimSpace(string(out.b))
+	if pgVectorMissingRe.MatchString(msg) || pgVectorMissingRe.MatchString(err.Error()) {
+		return protocol.Conflict("the database uses pgvector, which is not installed on this server: install it (Server → Moduly → pgvector) and retry")
+	}
+	if msg != "" {
+		return fmt.Errorf("%w: %s", err, msg)
+	}
 	return err
 }
+
+// pgVectorMissingRe: pg_restore failing on pgvector where it is not
+// installed (no extension to create, or a table of its type).
+var pgVectorMissingRe = regexp.MustCompile(`extension "vector"|vector\.control|type "(public\.)?vector" does not exist`)
 
 // pgVectorTOCRe: an archive's table-of-contents entries of pgvector's
 // extension itself (not of the tables using its type).

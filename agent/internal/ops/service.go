@@ -18,7 +18,7 @@ import (
 )
 
 // Services the agent may touch. Anything else is unknown.
-var serviceTypes = []string{"php-fpm", "proxy", "web", "mariadb", "postgresql", "mongodb", "worker", "app", "task", "site-valkey", "system"}
+var serviceTypes = []string{"php-fpm", "proxy", "web", "mariadb", "postgresql", "mongodb", "worker", "app", "task", "site-valkey", "site-search", "system"}
 
 // otherUnits: the server's other services the panel shows and may restart
 // (mail, DNS, the panel's scheduler…), each only when installed here.
@@ -54,7 +54,7 @@ func systemUnits(cfg config.Config) []string {
 }
 
 // siteServices take a domain; "worker" also a worker type, "task" a task id.
-var siteServices = []string{"worker", "app", "task", "site-valkey"}
+var siteServices = []string{"worker", "app", "task", "site-valkey", "site-search"}
 
 type serviceParams struct {
 	Service string `json:"service"`
@@ -72,8 +72,8 @@ func (p serviceParams) unit(cfg config.Config) (string, error) {
 	if p.Service != "php-fpm" && p.Version != "" {
 		return "", protocol.Invalid("version: only valid for php-fpm")
 	}
-	if p.Service != "worker" && p.Service != "task" && p.Worker != "" {
-		return "", protocol.Invalid("worker: only valid for service worker or task")
+	if p.Service != "worker" && p.Service != "task" && p.Service != "site-search" && p.Worker != "" {
+		return "", protocol.Invalid("worker: only valid for service worker, task or site-search")
 	}
 	if !slices.Contains(siteServices, p.Service) && p.Domain != "" {
 		return "", protocol.Invalid("domain: only valid for a site's services")
@@ -143,6 +143,18 @@ func (p serviceParams) unit(cfg config.Config) (string, error) {
 		name := "wspanel-" + validate.SiteUser(p.Domain) + "-valkey.service"
 		if !fsx.Exists(filepath.Join(cfg.SystemdDir, name)) {
 			return "", protocol.NotFound(p.Domain + " has no Valkey")
+		}
+		return name, nil
+	case "site-search": // the site's own Meilisearch or Typesense (worker: which)
+		if err := validate.Domain(p.Domain); err != nil {
+			return "", err
+		}
+		if err := validate.OneOf("worker", p.Worker, []string{"meilisearch", "typesense"}); err != nil {
+			return "", err
+		}
+		name := "wspanel-" + validate.SiteUser(p.Domain) + "-" + p.Worker + ".service"
+		if !fsx.Exists(filepath.Join(cfg.SystemdDir, name)) {
+			return "", protocol.NotFound(p.Domain + " has no " + p.Worker)
 		}
 		return name, nil
 	case "php-fpm":
