@@ -4,6 +4,7 @@ namespace App\Livewire\Sites;
 
 use App\Actions\Dns\ManageSiteDns;
 use App\Actions\Server\ManageMirror;
+use App\Actions\Sites\ManageCompression;
 use App\Actions\Sites\ManageDeploys;
 use App\Actions\Sites\ManagePhpSettings;
 use App\Actions\Sites\ManageSiteMirror;
@@ -229,6 +230,11 @@ class ViewSite extends ViewPage
                 TextEntry::make('perf_deploy_watch')->label(__('Hlídání deployů'))
                     ->state(fn () => $site->rollback_on_regression ? __('zhoršený deploy se sám vrátí') : __('jen upozorní na zhoršení'))
                     ->badge()->color($on((bool) $site->rollback_on_regression)),
+                TextEntry::make('perf_compression')->label(__('Komprese'))
+                    ->state(fn () => ManageCompression::describe($site))
+                    ->badge()->color(($site->edge_settings['compression'] ?? '') === 'off' ? 'gray' : 'success')
+                    ->actions([Action::make('measureCompression')->label(__('Změřit'))->icon('outline:scale')->color('gray')->size('sm')
+                        ->url(SiteResource::url('settings', $site, ['action' => 'compressionProbe']))]),
                 TextEntry::make('perf_services')->label(__('Vyhledávání a fronty'))
                     ->state(fn () => $services->isEmpty() ? __('žádné') : $services->join(' · '))
                     ->badge()->color($on($services->isNotEmpty())),

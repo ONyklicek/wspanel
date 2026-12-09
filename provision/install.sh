@@ -458,7 +458,7 @@ fi
 apt_update
 apt-get install -y -q --no-install-recommends \
   ca-certificates curl gnupg openssl acl sqlite3 unzip git rsync composer ufw nftables \
-  openssh-server fail2ban mc nano xz-utils iproute2 quota logrotate
+  openssh-server fail2ban mc nano xz-utils iproute2 quota logrotate brotli
 # Static files of the sites: nginx from Debian, run by its own unit as
 # panel-static (the package's nginx.service would take port 80 from the edge;
 # invoke-rc.d leaves a masked unit alone).

@@ -16,6 +16,7 @@ use App\Actions\Sites\CheckSiteHealth;
 use App\Actions\Sites\ControlSite;
 use App\Actions\Sites\DeleteSite;
 use App\Actions\Sites\ImportSite;
+use App\Actions\Sites\ManageCompression;
 use App\Actions\Sites\ManageEdge;
 use App\Actions\Sites\ManagePhpSettings;
 use App\Actions\Sites\ManageSiteMirror;
@@ -606,6 +607,96 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
     }
 
     /**
+     * Compression of the site's answers: the edge's level on the fly and, for
+     * a classic site, .br / .gz copies of its static files made at deploy.
+     * Saved with the rest of the edge settings (ManageEdge).
+     */
+    public static function compression(): Action
+    {
+        return Action::make('compression')
+            ->label(__('Komprese'))
+            ->icon('outline:arrows-pointing-in')
+            ->visible(fn (Site $record) => $record->isOperational())
+            ->modalHeading(fn (Site $record) => __('Komprese: :domain', ['domain' => $record->domain]))
+            ->modalDescription(__('Proxy před aplikací komprimuje text (HTML, CSS, JS, JSON, SVG) za běhu formátem zstd nebo gzip podle toho, co prohlížeč umí. Brotli posílá z hotových souborů .br, které předkomprese vytvoří.'))
+            ->modalWidth('2xl')
+            ->fillFormUsing(fn (Site $record) => array_intersect_key(ManageEdge::formData($record), array_flip(['compression', 'precompress'])))
+            ->form(fn (Site $record) => [
+                Radio::make('compression')->label(__('Komprese za běhu'))->required()->default('default')->rules([Options::rule()])
+                    ->options([
+                        'default' => __('Výchozí (zstd + gzip)'),
+                        'fast' => __('Rychlá (méně zátěže CPU)'),
+                        'strong' => __('Silnější (menší přenos, víc CPU)'),
+                        'off' => __('Vypnutá'),
+                    ])
+                    ->descriptions([
+                        'default' => __('Vhodná pro většinu webů.'),
+                        'fast' => __('Pro vytížený server s velkými odpověďmi API.'),
+                        'strong' => __('Pro pomalé linky návštěvníků; odpovědi jsou o pár procent menší.'),
+                        'off' => __('Když aplikace komprimuje sama. Předkomprimované soubory se posílají dál.'),
+                    ]),
+                Toggle::make('precompress')->label(__('Předkomprimovat statické soubory při deployi (.br a .gz)'))
+                    ->visible($record->mode === SiteMode::Classic)
+                    ->helperText(__('Textové soubory ve public/ nad 1 kB dostanou kopii Brotli (nejvyšší úroveň) a gzip. Kopie, které už udělal build, zůstanou. Po úpravě souborů přes SFTP spusťte Předkomprimovat znovu, jinak se posílá stará verze.')),
+            ])
+            ->modalSubmitActionLabel(__('Uložit'))
+            ->action(fn (Site $record, array $data) => self::attempt(__('Kompresi se nepodařilo uložit'), function () use ($record, $data) {
+                $before = $record->edge_settings ?? [];
+                app(ManageEdge::class)->set($record, array_merge(ManageEdge::formData($record), [
+                    'compression' => (string) ($data['compression'] ?? 'default'),
+                    'precompress' => (bool) ($data['precompress'] ?? false),
+                ]));
+                $record->refresh();
+                Toast::success(__('Komprese uložena'), ManageCompression::describe($record));
+                // Turned on: the current release gets its copies now; off: ours go.
+                if (($changed = ManageEdge::precompressChanged($record, $before)) !== null) {
+                    app(ManageCompression::class)->precompress($record, remove: ! $changed);
+                }
+            }));
+    }
+
+    /** The current release's copies made again (files edited over SFTP since the deploy). */
+    public static function precompress(): Action
+    {
+        return Action::make('precompress')->busyWhile('site.precompress')
+            ->label(__('Předkomprimovat znovu'))
+            ->icon('outline:arrow-path')
+            ->color('gray')
+            ->visible(fn (Site $record) => $record->isOperational() && $record->mode === SiteMode::Classic && (bool) ($record->edge_settings['precompress'] ?? false))
+            ->action(fn (Site $record) => self::attempt(__('Předkompresi se nepodařilo spustit'), fn () => app(ManageCompression::class)->precompress($record)));
+    }
+
+    /** What a visitor gets: the home page and its first stylesheet and script, measured through the proxy. */
+    public static function compressionProbe(): Action
+    {
+        return Action::make('compressionProbe')
+            ->label(__('Změřit kompresi'))
+            ->icon('outline:scale')
+            ->color('gray')
+            ->visible(fn (Site $record) => $record->isOperational())
+            ->modalHeading(fn (Site $record) => __('Komprese v praxi: :domain', ['domain' => $record->domain]))
+            ->modalDescription(__('Úvodní stránka a první styl a skript, které načítá, stažené přes proxy tohoto serveru jednou bez komprese a jednou jako prohlížeč (zstd, br, gzip).'))
+            ->modalWidth('3xl')
+            ->modalSubmitActionLabel(__('Zavřít'))
+            ->infolist(function (Site $record) {
+                try {
+                    $probes = app(ManageCompression::class)->probe($record);
+                } catch (AgentException $e) {
+                    return [TextEntry::make('error')->label(__('Chyba'))->state(fn () => $e->getMessage())];
+                }
+                if ($probes === []) {
+                    return [TextEntry::make('none')->hiddenLabel()->state(fn () => __('Nic k měření.'))];
+                }
+
+                return [
+                    TextEntry::make('setting')->label(__('Nastavení'))->state(fn () => ManageCompression::describe($record)),
+                    TextEntry::make('probes')->label(__('Výsledek'))->listWithLineBreaks()->bulleted()
+                        ->state(fn () => array_map(ManageCompression::describeProbe(...), $probes)),
+                ];
+            });
+    }
+
+    /**
      * What an application configured by hand needs (WordPress, an installer):
      * SFTP, database, Valkey and outgoing mail, read from the site's env file.
      */
@@ -1160,7 +1251,7 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
     public static function settings(): array
     {
         return [
-            self::edge(), self::tls(), self::ssh(), self::credentials(),
+            self::edge(), self::compression(), self::precompress(), self::compressionProbe(), self::tls(), self::ssh(), self::credentials(),
             self::setVersion(), self::switchMode(), self::pythonApp(), self::phpSettings(), self::webRules(),
             self::valkey(), self::xhprof(), self::phpExtensions(), self::isolation(), self::rabbitmq(), self::meilisearch(), self::typesense(), self::opensearch(), self::mountAdd(), self::mountRemove(), self::mountRemount(), self::staging(), self::import(),
             self::assignClient(), self::mirror(), self::disable(), self::enable(), self::delete(),

@@ -105,6 +105,7 @@ type siteLayout struct {
 	MovedUpstream string
 	MovedTrust    string
 	EdgeHosts     string // the site block's addresses: domain + aliases
+	Encode        string // the edge's encode directive ("" = no compression on the fly)
 	// WebHosts: the web tier's addresses of the site (http://, the edge
 	// terminates TLS): domain + aliases. The edge passes the Host header on
 	// unchanged, so the application sees the domain it was called on (a
@@ -256,8 +257,10 @@ func layout(cfg config.Config, st siteState) (siteLayout, error) {
 	}
 	l.EdgeHosts = st.Domain
 	l.WebHosts = "http://" + st.Domain
+	l.Encode = edgeEncode("")
 	if st.Edge != nil {
 		l.Edge = *st.Edge
+		l.Encode = edgeEncode(st.Edge.Compression)
 		if len(st.Edge.Aliases) > 0 {
 			l.EdgeHosts += ", " + strings.Join(st.Edge.Aliases, ", ")
 			l.WebHosts += ", http://" + strings.Join(st.Edge.Aliases, ", http://")

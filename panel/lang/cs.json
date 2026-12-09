@@ -100,5 +100,9 @@
     "Bez expirace": "Bez expirace",
     "Prefix": "Prefix",
     "Exporty": "Exporty",
-    "Smazat export :name?": "Smazat export :name?"
+    "Smazat export :name?": "Smazat export :name?",
+    "Komprese": "Komprese",
+    "Komprese: :domain": "Komprese: :domain",
+    "Komprese v praxi: :domain": "Komprese v praxi: :domain",
+    "zstd + gzip": "zstd + gzip"
 }

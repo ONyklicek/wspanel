@@ -76,6 +76,35 @@ once HTTPS works reliably on all of the site's domains.
 The server checks the configuration before applying it. An invalid one is not
 used and the previous state stays in force.
 
+## Compression {#compression}
+
+The proxy in front of the application compresses text answers (HTML, CSS,
+JavaScript, JSON, SVG, fonts) with **zstd** or **gzip**, whichever the browser
+supports. You set it in **Settings → Compression**:
+
+- **Compression on the fly:** *default* suits most sites. *Fast* puts less
+  load on the CPU (a busy server, large API answers). *Stronger* makes
+  transfers a few percent smaller. *Off* is for applications that compress
+  their own answers.
+- **Precompress static files at deploy** (classic sites only): at each
+  deploy, text files in `public/` larger than 1 kB get a `.br` copy (Brotli
+  at its best level) and a `.gz` copy. The server sends them as they are, so
+  visitors get Brotli and no request costs compression time. The panel never
+  overwrites `.br` and `.gz` files that the build made itself (Vite and
+  others). When you switch precompression off, the panel removes only its own
+  copies.
+
+::: warning Editing files by hand
+The copies are made at deploy. If you edit a file over SFTP, the server keeps
+sending the old copy. Click **Precompress again** afterwards: stale copies are
+made again and copies of deleted files go away.
+:::
+
+**Measure** fetches the home page and the first stylesheet and script it
+loads through the proxy, once without compression and once as a browser
+would. It shows the format used and how much was saved. The site overview
+shows the same under **Performance and debugging**.
+
 ## One site on several domains (Laravel `Route::domain`) {#one-site-on-several-domains}
 
 The site's additional domains (not redirected ones) are served by the same

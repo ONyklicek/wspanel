@@ -563,6 +563,17 @@ func (d *deployment) run(ctx context.Context) (string, error) {
 		}
 	}
 
+	// Compressed copies of the static text files, when the site wants them
+	// (a failure leaves the release served without them).
+	if l.Mode == "classic" && l.Edge.Precompress {
+		d.logf("\n==> Precompression (.br, .gz)\n")
+		if st, err := precompressRelease(ctx, d.env, l, d.release, false, d.log); err != nil {
+			d.logf("%v: the release is served without the copies\n", err)
+		} else {
+			d.logf("%d copies made, %d files %s -> %s\n", st.Made, st.Made+st.Kept, humanBytes(st.Orig), humanBytes(st.Packed))
+		}
+	}
+
 	// 4. Activate (privileged part, under the global lock).
 	previous, _ := currentRelease(l)
 	result := "success"

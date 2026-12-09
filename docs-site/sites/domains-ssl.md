@@ -74,6 +74,33 @@ HTTPS na všech doménách webu spolehlivě funguje.
 Konfiguraci před použitím ověří server. Neplatná se nepoužije a platí dál
 předchozí stav.
 
+## Komprese {#komprese}
+
+Proxy před aplikací komprimuje textové odpovědi (HTML, CSS, JavaScript, JSON,
+SVG, písma) formátem **zstd** nebo **gzip**, podle toho, co prohlížeč umí.
+Nastavuje se v **Nastavení → Komprese**:
+
+- **Komprese za běhu:** *výchozí* hodí se pro většinu webů. *Rychlá* méně
+  zatěžuje procesor (vytížený server, velké odpovědi API), *silnější* zmenší
+  přenos o pár procent víc. *Vypnutá* je pro aplikace, které komprimují samy.
+- **Předkomprimovat statické soubory při deployi** (jen weby v režimu
+  Classic): textové soubory ve `public/` nad 1 kB dostanou při každém deployi
+  kopii `.br` (Brotli na nejvyšší úrovni) a `.gz`. Server je posílá tak, jak
+  jsou, takže návštěvník dostane Brotli a procesor při požadavku nic
+  nekomprimuje. Soubory `.br` a `.gz`, které vytvořil už build (Vite a další),
+  panel nepřepisuje. Při vypnutí předkomprese panel odebere jen své kopie.
+
+::: warning Ruční úpravy souborů
+Kopie se dělají při deployi. Když soubor upravíte přes SFTP, server dál posílá
+starou kopii. Pak klikněte na **Předkomprimovat znovu**: zastaralé kopie se
+vytvoří znovu a kopie smazaných souborů zmizí.
+:::
+
+**Změřit** stáhne přes proxy úvodní stránku a první styl a skript, které
+načítá, jednou bez komprese a jednou jako prohlížeč. Ukáže použitý formát a
+kolik se ušetřilo. Stejný údaj je i v přehledu webu v sekci **Výkon a
+ladění**.
+
 ## Jeden web na více doménách (Laravel `Route::domain`) {#jeden-web-na-vice-domenach}
 
 Další domény webu (ne přesměrované) obslouží tatáž aplikace a ta vidí, na

@@ -40,6 +40,32 @@ type edgeSettings struct {
 	HSTS          bool           `json:"hsts,omitempty"`
 	Security      bool           `json:"security_headers,omitempty"`
 	Headers       []edgeHeader   `json:"headers,omitempty"`
+	// Compression of answers on the fly: "" = zstd and gzip at their default
+	// levels, "fast", "strong" or "off" (an app that compresses itself).
+	Compression string `json:"compression,omitempty"`
+	// Precompress: each deploy writes a .br and a .gz beside the text files
+	// of public/ (site.precompress), served as they are: Brotli at its best
+	// level without a CPU cost per request.
+	Precompress bool `json:"precompress,omitempty"`
+}
+
+// compressionLevels: what the panel may ask for.
+var compressionLevels = []string{"", "fast", "strong", "off"}
+
+// edgeEncode is the edge's encode directive for a site's setting; "" for none.
+// Caddy compresses with zstd and gzip only (Brotli is a plugin, and the edge
+// is the upstream build): a .br beside a file is sent by the web tier.
+func edgeEncode(level string) string {
+	switch level {
+	case "off":
+		return ""
+	case "fast":
+		return "encode {\n\t\tzstd fastest\n\t\tgzip 1\n\t}"
+	case "strong":
+		return "encode {\n\t\tzstd better\n\t\tgzip 7\n\t}"
+	default:
+		return "encode zstd gzip"
+	}
 }
 
 var (
@@ -228,6 +254,10 @@ func siteEdge(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 		}
 	}
 
+	if !slices.Contains(compressionLevels, in.Compression) {
+		return nil, protocol.Invalid("compression: fast, strong, off or empty")
+	}
+
 	prev := st
 	st.Edge = &in
 	if in.empty() {
@@ -264,7 +294,8 @@ func siteEdge(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 
 func (e edgeSettings) empty() bool {
 	return len(e.Aliases) == 0 && len(e.RedirectHosts) == 0 && len(e.Redirects) == 0 && e.AuthPath == "" &&
-		len(e.AllowIPs) == 0 && !e.HSTS && !e.Security && len(e.Headers) == 0
+		len(e.AllowIPs) == 0 && !e.HSTS && !e.Security && len(e.Headers) == 0 &&
+		e.Compression == "" && !e.Precompress
 }
 
 // edgePathMatcher is the matcher (for a named matcher block) of a protected

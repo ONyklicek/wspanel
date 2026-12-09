@@ -3,6 +3,7 @@
 namespace App\Actions\Sites;
 
 use App\Actions\Dns\ManageSiteDns;
+use App\Enums\SiteMode;
 use App\Models\Site;
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
@@ -16,6 +17,9 @@ use App\Support\Limits;
  */
 class ManageEdge
 {
+    /** Compression on the fly: the edge's encode levels (Caddy: zstd and gzip). */
+    public const COMPRESSION_LEVELS = ['default', 'fast', 'strong', 'off'];
+
     public function __construct(private readonly AgentClient $agent) {}
 
     /**
@@ -47,6 +51,9 @@ class ManageEdge
             'security_headers' => (bool) ($data['security_headers'] ?? false),
             'headers' => collect($data['headers'] ?? [])->filter(fn ($h) => filled($h['name'] ?? null))
                 ->map(fn ($h) => ['name' => trim((string) $h['name']), 'value' => trim((string) ($h['value'] ?? ''))])->values()->all(),
+            // '' = zstd and gzip at their default levels (stored as nothing).
+            'compression' => in_array($data['compression'] ?? '', self::COMPRESSION_LEVELS, true) && ($data['compression'] ?? '') !== 'default' ? (string) $data['compression'] : '',
+            'precompress' => $site->mode === SiteMode::Classic && (bool) ($data['precompress'] ?? false),
         ], fn ($v) => $v !== '' && $v !== [] && $v !== false);
         $payload['domain'] = $site->domain;
         foreach (array_diff(array_merge($payload['aliases'] ?? [], $payload['redirect_hosts'] ?? []), self::domains($site)) as $host) {
@@ -89,7 +96,17 @@ class ManageEdge
             'hsts' => (bool) ($e['hsts'] ?? false),
             'security_headers' => (bool) ($e['security_headers'] ?? false),
             'headers' => $e['headers'] ?? [],
+            'compression' => ($e['compression'] ?? '') ?: 'default',
+            'precompress' => (bool) ($e['precompress'] ?? false),
         ];
+    }
+
+    /** Whether saving turned the compressed copies on or off (then they are made or removed in the background). */
+    public static function precompressChanged(Site $site, array $before): ?bool
+    {
+        $now = (bool) ($site->edge_settings['precompress'] ?? false);
+
+        return $now === (bool) ($before['precompress'] ?? false) ? null : $now;
     }
 
     /** All domains the site answers on (main + aliases + redirecting ones). */

@@ -7,6 +7,7 @@ use App\Actions\Server\ManageMirror;
 use App\Actions\Server\ManageOpenSearch;
 use App\Actions\Server\ManageRabbitMQ;
 use App\Actions\Server\ManageTypesense;
+use App\Actions\Sites\ManageCompression;
 use App\Actions\Sites\ManagePhpSettings;
 use App\Actions\Sites\ManageSiteMirror;
 use App\Actions\Sites\ManageSiteMounts;
@@ -148,6 +149,15 @@ class SiteSettings extends ViewPage
                     TextEntry::make('web_rules')->hiddenLabel()->state(fn () => trim((string) $site->web_rules) === ''
                         ? __('Žádná vlastní pravidla (přepisy, hlavičky, omezení) nad rámec výchozích.')
                         : __(':n řádků vlastních pravidel (Caddy)', ['n' => count(array_filter(explode("\n", trim((string) $site->web_rules))))])),
+                ]),
+            Section::make('compression')->label(__('Komprese'))->icon('outline:arrows-pointing-in')
+                ->headerActions(self::present([
+                    $this->open('compression', __('Nastavit'), $site, 'outline:adjustments-horizontal'),
+                    $this->open('precompress', __('Předkomprimovat znovu'), $site, 'outline:arrow-path'),
+                    $this->open('compressionProbe', __('Změřit'), $site, 'outline:scale'),
+                ]))
+                ->schema([
+                    TextEntry::make('compression')->hiddenLabel()->state(fn () => ManageCompression::describe($site)),
                 ]),
             Section::make('tools')->label(__('Výkon a ladění'))->icon('outline:bolt')->columns(2)
                 ->schema([
