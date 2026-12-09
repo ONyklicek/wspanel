@@ -107,6 +107,7 @@ XML;
 
     public function test_the_command_empties_the_spool_and_prunes_old_reports(): void
     {
+        $this->travelTo('2026-11-10 12:00:00'); // the report covers 7 November 2026
         $domain = MailDomain::create(['domain' => 'firma.cz']);
         $old = DmarcReport::create(['mail_domain_id' => $domain->id, 'org_name' => 'x', 'report_id' => 'old',
             'begins_at' => now()->subDays(200), 'ends_at' => now()->subDays(199)]);
@@ -137,6 +138,7 @@ XML;
 
     public function test_the_mail_domain_page_shows_the_sources(): void
     {
+        $this->travelTo('2026-11-10 12:00:00'); // within the summary's days of the report
         $domain = MailDomain::create(['domain' => 'firma.cz']);
         app(DmarcReports::class)->receive($this->message($this->report(), 'text/xml', 'a.xml'));
         $this->actingAs(User::factory()->create());
