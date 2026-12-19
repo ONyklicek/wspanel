@@ -127,6 +127,7 @@ when you turn it on.
 | **Python (Django, Flask, FastAPI)** | Python sites; see [Node.js and Python](/en/sites/node-python) |
 | **PHP profiling (XHProf + XHGui)** | measuring how much time and memory the app's functions took |
 | **Game servers** | Minecraft and Factorio servers; see [Game servers](/en/games/overview) |
+| **Printing (CUPS)** | printing from sites and an office print server; see [Printing (CUPS)](/en/server/printing) |
 
 Database engines (MariaDB, PostgreSQL, MongoDB) are added in
 **Hosting → Databases → Servers**; see [Databases](/en/databases/overview).

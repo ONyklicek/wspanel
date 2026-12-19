@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"crypto/rand"
 	"crypto/sha512"
 	"crypto/subtle"
 	"strconv"
@@ -124,4 +125,16 @@ func sha512Crypt(p, s []byte, rounds int, custom bool) string {
 	}
 	enc(0, 0, prev[63], 2)
 	return out.String()
+}
+
+// sha512CryptHash: a new SHA512-CRYPT hash of password (default rounds,
+// random salt), as crypt(3) makes it.
+func sha512CryptHash(password string) string {
+	const alphabet = "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+	salt := make([]byte, 16)
+	_, _ = rand.Read(salt)
+	for i := range salt {
+		salt[i] = alphabet[int(salt[i])%len(alphabet)]
+	}
+	return sha512Crypt([]byte(password), salt, 5000, false)
 }

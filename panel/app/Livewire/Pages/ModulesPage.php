@@ -4,6 +4,7 @@ namespace App\Livewire\Pages;
 
 use App\Actions\Dns\ManageDnsServer;
 use App\Actions\Mail\ManageMailHosting;
+use App\Actions\Server\ManageCups;
 use App\Actions\Server\ManageKeyValue;
 use App\Actions\Server\ManageMeilisearch;
 use App\Actions\Server\ManageNode;
@@ -171,6 +172,12 @@ class ModulesPage extends Page
         return app(ManageRabbitMQ::class)->status();
     }
 
+    /** @return array{installed: bool, running?: bool, version?: string, printers?: int, sites?: int, shared?: bool} */
+    public function cups(): array
+    {
+        return app(ManageCups::class)->status();
+    }
+
     /** @return array{installed: bool, version?: string, sites?: int} */
     public function meilisearch(): array
     {
@@ -218,7 +225,7 @@ class ModulesPage extends Page
 
     protected function backgroundJobKeys(): array
     {
-        return ['mail-install', 'python', 'node', 'xhprof', 'dns', 'kv', 'rabbitmq', 'meilisearch', 'typesense', 'pgvector', 'opensearch'];
+        return ['mail-install', 'python', 'node', 'xhprof', 'dns', 'kv', 'rabbitmq', 'cups', 'meilisearch', 'typesense', 'pgvector', 'opensearch'];
     }
 
     /**
@@ -430,6 +437,21 @@ class ModulesPage extends Page
                 ->requiresConfirmation()
                 ->modalDescription(__('Odebere balíček pgvector. Jde jen tehdy, když ho žádná databáze nepoužívá.'))
                 ->action(fn () => $this->runModuleTask(fn () => app(ManagePgvector::class)->uninstall(), __('Odinstalace nejde'))),
+            Action::make('installCups')->busyWhile(['cups.install', 'cups.uninstall'])
+                ->label(__('Nainstalovat tisk (CUPS)'))
+                ->icon('outline:printer')
+                ->visible(fn () => ! isset($this->backgroundJobs['cups']) && ! app(ManageCups::class)->installed())
+                ->requiresConfirmation()
+                ->modalDescription(__('Tiskový server CUPS z balíčků Debianu, bez ovladačů (síťové tiskárny s IPP Everywhere je nepotřebují). Naslouchá jen na tomto serveru; sdílení do kancelářské sítě zapnete v Server → Tisk. Weby tisknou jen na tiskárny, které jim přidělíte.'))
+                ->action(fn () => $this->runModuleTask(fn () => app(ManageCups::class)->install(), __('Instalace selhala'))),
+            Action::make('uninstallCups')->busyWhile(['cups.install', 'cups.uninstall'])
+                ->label(__('Odinstalovat tisk (CUPS)'))
+                ->icon('outline:trash')
+                ->color('danger')
+                ->visible(fn () => ! isset($this->backgroundJobs['cups']) && app(ManageCups::class)->installed())
+                ->requiresConfirmation()
+                ->modalDescription(__('Odebere CUPS se všemi tiskárnami a frontami. Jde jen tehdy, když žádný web nemá přidělenou tiskárnu.'))
+                ->action(fn () => $this->runModuleTask(fn () => app(ManageCups::class)->uninstall(), __('Odinstalace nejde'))),
             Action::make('installXhprof')->busyWhile(['xhprof.install', 'xhprof.uninstall'])
                 ->label(__('Nainstalovat XHProf + XHGui'))
                 ->icon('outline:chart-bar')

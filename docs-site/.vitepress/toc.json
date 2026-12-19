@@ -288,6 +288,11 @@
         "en": "System, packages and modules"
       },
       {
+        "path": "printing",
+        "cs": "Tisk (CUPS)",
+        "en": "Printing (CUPS)"
+      },
+      {
         "path": "offsite-backups",
         "cs": "Zálohy mimo server",
         "en": "Off-site backups"

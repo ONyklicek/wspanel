@@ -378,6 +378,17 @@ func binaries(cfg config.Config) map[string]string {
 		"opensearch-setup":   "/usr/lib/wspanel/opensearch.sh", // install|--remove
 		"curl":               "/usr/bin/curl",                  // health and stats of a site's own services on 127.0.0.1
 		"rabbitmqctl":        "/usr/sbin/rabbitmqctl",
+		"cups-setup":         "/usr/lib/wspanel/cups.sh", // install|--remove
+		"lpadmin":            "/usr/sbin/lpadmin",
+		"lpinfo":             "/usr/sbin/lpinfo",
+		"lpstat":             "/usr/bin/lpstat",
+		"lpoptions":          "/usr/bin/lpoptions",
+		"lp":                 "/usr/bin/lp", // test page, hold/release of a job
+		"cancel":             "/usr/bin/cancel",
+		"cupsenable":         "/usr/sbin/cupsenable",
+		"cupsdisable":        "/usr/sbin/cupsdisable",
+		"cupsaccept":         "/usr/sbin/cupsaccept",
+		"cupsreject":         "/usr/sbin/cupsreject",
 		"valkey-setup":       "/usr/lib/wspanel/valkey.sh", // install|--remove
 		"redis-server":       "/usr/bin/redis-server",      // --version only
 		"rsync":              "/usr/bin/rsync",             // the mirror: --server --sender (checked) and the standby's pull

@@ -770,6 +770,7 @@ func siteDelete(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	removeNodeSlots(ctx, env, l)
 	_ = stopOwnFPM(ctx, env, l.User) // a site deleted while isolated or debugging
 	removeSiteRabbitMQ(ctx, env, l)
+	removeSitePrinting(ctx, env, p.Domain, l)
 	removeSiteMeilisearch(ctx, env, l)
 	removeSiteTypesense(ctx, env, l)
 	removeSiteOpenSearch(ctx, env, l)

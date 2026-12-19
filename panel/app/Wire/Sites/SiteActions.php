@@ -5,6 +5,7 @@ namespace App\Wire\Sites;
 use App\Actions\Clients\ManageClients;
 use App\Actions\Databases\ManageDatabases;
 use App\Actions\Databases\ManageDatabaseServers;
+use App\Actions\Server\ManageCups;
 use App\Actions\Server\ManageKeyValue;
 use App\Actions\Server\ManageMeilisearch;
 use App\Actions\Server\ManageMirror;
@@ -1121,6 +1122,35 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
             }));
     }
 
+    /**
+     * The CUPS printers the site may print to (as its own user, with lp) and
+     * its default one. Administrators give them; a client sees which.
+     */
+    public static function printing(): Action
+    {
+        return Action::make('printing')
+            ->label(__('Tisk'))
+            ->icon('outline:printer')
+            ->visible(fn (Site $record) => $record->isOperational() && Gate::allows('printing'))
+            ->modalHeading(fn (Site $record) => __('Tisk pro :domain', ['domain' => $record->domain]))
+            ->modalDescription(__('Aplikace tiskne jen na tiskárny zaškrtnuté zde; na jiné ji CUPS nepustí. Nejsnáz přes balíček rawilk/laravel-printing: panel mu do .env zapíše přihlášení k CUPS (CUPS_SERVER_*, s heslem jen pro tisk) a výchozí tiskárnu PRINTER_ID, a tisk jde i přímo z webového požadavku. Bez balíčku tiskne příkaz lp -d "$PRINTER" z workeru nebo plánovače (PHP-FPM příkazy spouštět nesmí). Postup je v příručce.'))
+            ->fillFormUsing(fn (Site $record) => ['printers' => array_values($record->printers ?? []), 'default' => ($record->printers ?? [])[0] ?? null])
+            ->form(fn () => [
+                CheckboxList::make('printers')->label(__('Tiskárny webu'))->live()
+                    ->options(fn () => collect(app(ManageCups::class)->printerNames())->mapWithKeys(fn ($n) => [$n => $n])->all()),
+                Select::make('default')->label(__('Výchozí tiskárna (PRINTER)'))
+                    ->options(fn ($get) => collect((array) $get('printers'))->mapWithKeys(fn ($n) => [$n => $n])->all())
+                    ->visible(fn ($get) => count((array) $get('printers')) > 1),
+            ])
+            ->modalSubmitActionLabel(__('Uložit'))
+            ->action(fn (Site $record, array $data) => self::attempt(__('Tisk se nepodařilo nastavit'), function () use ($record, $data) {
+                Gate::authorize('printing');
+                $printers = array_values(array_map('strval', (array) ($data['printers'] ?? [])));
+                app(ManageCups::class)->setSite($record, $printers, isset($data['default']) ? (string) $data['default'] : null);
+                Toast::success($printers === [] ? __('Web už netiskne') : __('Web tiskne na :printers', ['printers' => implode(', ', $printers)]));
+            }));
+    }
+
     /** A classic site in a PHP-FPM of its own, with its package's memory and CPU. */
     public static function isolation(): Action
     {
@@ -1253,7 +1283,7 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
         return [
             self::edge(), self::compression(), self::precompress(), self::compressionProbe(), self::tls(), self::ssh(), self::credentials(),
             self::setVersion(), self::switchMode(), self::pythonApp(), self::phpSettings(), self::webRules(),
-            self::valkey(), self::xhprof(), self::phpExtensions(), self::isolation(), self::rabbitmq(), self::meilisearch(), self::typesense(), self::opensearch(), self::mountAdd(), self::mountRemove(), self::mountRemount(), self::staging(), self::import(),
+            self::valkey(), self::xhprof(), self::phpExtensions(), self::isolation(), self::rabbitmq(), self::printing(), self::meilisearch(), self::typesense(), self::opensearch(), self::mountAdd(), self::mountRemove(), self::mountRemount(), self::staging(), self::import(),
             self::assignClient(), self::mirror(), self::disable(), self::enable(), self::delete(),
         ];
     }

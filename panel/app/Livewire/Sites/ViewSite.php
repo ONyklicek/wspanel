@@ -187,6 +187,7 @@ class ViewSite extends ViewPage
             $site->typesense_mb !== null ? 'Typesense '.$site->typesense_mb.' MB' : null,
             $site->opensearch ? 'OpenSearch' : null,
             $site->rabbitmq ? 'RabbitMQ' : null,
+            ($site->printers ?? []) !== [] ? __('Tisk: :printers', ['printers' => implode(', ', $site->printers)]) : null,
         ])->filter();
 
         $link = fn (string $name, string $label, string $page, string $icon) => Action::make($name)->label($label)->icon($icon)->color('gray')->size('sm')->url(SiteResource::url($page, $site));

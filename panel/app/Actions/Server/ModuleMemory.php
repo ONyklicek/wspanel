@@ -23,6 +23,7 @@ class ModuleMemory
         'dedicated' => ['wspanel-db-*'],
         'games' => ['wspanel-game-*'],
         'rabbitmq' => ['rabbitmq-server'],
+        'cups' => ['cups'],
         'meilisearch' => ['wspanel-*-meilisearch'],
         'typesense' => ['wspanel-*-typesense'],
         'opensearch' => ['opensearch'],

@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Sites;
 
+use App\Actions\Server\ManageCups;
 use App\Actions\Server\ManageMeilisearch;
 use App\Actions\Server\ManageMirror;
 use App\Actions\Server\ManageOpenSearch;
@@ -176,6 +177,10 @@ class SiteSettings extends ViewPage
                     TextEntry::make('rabbitmq')->label(__('Fronty (RabbitMQ)'))->visible(fn () => app(ManageRabbitMQ::class)->installed())
                         ->state(fn () => $site->rabbitmq ? __('zapnuto, vlastní virtuální host; údaje v .env') : __('vypnuto'))
                         ->actions(self::present([$this->open('rabbitmq', __('Nastavit'), $site, 'outline:queue-list')])),
+                    TextEntry::make('printers')->label(__('Tisk'))->visible(fn () => app(ManageCups::class)->installed())
+                        ->state(fn () => ($site->printers ?? []) === [] ? __('žádná tiskárna')
+                            : __('výchozí :default; povolené: :all', ['default' => $site->printers[0], 'all' => implode(', ', $site->printers)]))
+                        ->actions(self::present([$this->open('printing', __('Nastavit'), $site, 'outline:printer')])),
                     TextEntry::make('xhprof')->label(__('Profilování (XHProf)'))->state(fn () => match (true) {
                         $site->mode !== SiteMode::Classic => __('jen v režimu Classic (PHP-FPM)'),
                         ! app(ManageXhprof::class)->installed() => __('modul není nainstalovaný (Server → Moduly)'),

@@ -91,6 +91,8 @@ type siteState struct {
 	PHPExtensions []string `json:"php_extensions,omitempty"`
 	// RabbitMQ: the site's virtual host on the server's broker; nil = none.
 	RabbitMQ *rabbitConfig `json:"rabbitmq,omitempty"`
+	// Printing: the CUPS printers the site may use; nil = none.
+	Printing *printingConfig `json:"printing,omitempty"`
 	// Meilisearch: the site's own instance; nil = none. MeiliPort stays
 	// reserved for the site after it is switched off.
 	Meilisearch *meiliConfig `json:"meilisearch,omitempty"`

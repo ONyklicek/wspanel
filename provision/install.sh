@@ -771,6 +771,8 @@ groupadd -f wspanel-xdebug
 install -m 0755 "$HERE/mssql-odbc.sh" /usr/lib/wspanel/mssql-odbc.sh
 # RabbitMQ (Server → Moduly, on demand): a virtual host per site.
 install -m 0755 "$HERE/rabbitmq.sh" /usr/lib/wspanel/rabbitmq.sh
+# Printing, CUPS (Server → Moduly, on demand): printers for the sites.
+install -m 0755 "$HERE/cups.sh" /usr/lib/wspanel/cups.sh
 # Meilisearch (Server → Moduly, on demand): one instance per site.
 install -m 0755 "$HERE/meilisearch.sh" /usr/lib/wspanel/meilisearch.sh
 # Typesense (Server → Moduly, on demand): one instance per site.

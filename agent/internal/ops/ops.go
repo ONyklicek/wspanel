@@ -48,7 +48,7 @@ type Op struct {
 // asyncOps are long-running (dumps, restores): they answer with a job id and
 // the panel polls job.status.
 var asyncOps = map[string]bool{"db.backup": true, "db.restore": true, "db.instance_create": true, "db.instance_update": true, "engine.install": true, "deploy.run": true, "server.backup": true,
-	"php.extension": true, "php.extensions": true, "site.php_extensions": true, "site.observe": true, "php.extension_scope": true, "rabbitmq.install": true, "rabbitmq.uninstall": true, "meilisearch.install": true, "meilisearch.uninstall": true, "typesense.install": true, "typesense.uninstall": true, "pgvector.install": true, "pgvector.uninstall": true, "site.meilisearch": true, "opensearch.install": true, "opensearch.uninstall": true, "transfer.pull_files": true, "import.pull_files": true, "import.pull_db": true, "import.pull_kv": true, "transfer.pull_db": true, "transfer.pull_kv": true, "php.install": true, "php.remove": true, "node.install": true, "node.remove": true, "python.install": true, "python.upgrade": true, "site.backup": true, "site.restore": true,
+	"php.extension": true, "php.extensions": true, "site.php_extensions": true, "site.observe": true, "php.extension_scope": true, "rabbitmq.install": true, "rabbitmq.uninstall": true, "cups.install": true, "cups.uninstall": true, "cups.discover": true, "cups.printer_add": true, "cups.driver_install": true, "meilisearch.install": true, "meilisearch.uninstall": true, "typesense.install": true, "typesense.uninstall": true, "pgvector.install": true, "pgvector.uninstall": true, "site.meilisearch": true, "opensearch.install": true, "opensearch.uninstall": true, "transfer.pull_files": true, "import.pull_files": true, "import.pull_db": true, "import.pull_kv": true, "transfer.pull_db": true, "transfer.pull_kv": true, "php.install": true, "php.remove": true, "node.install": true, "node.remove": true, "python.install": true, "python.upgrade": true, "site.backup": true, "site.restore": true,
 	"offsite.upload": true, "offsite.fetch": true, "site.set_group": true, "mail.install": true, "mail.uninstall": true, "xhprof.install": true, "xhprof.uninstall": true, "dns.install": true, "dns.uninstall": true, "python.remove": true, "sys.upgrade": true, "pkg.install": true, "pkg.remove": true, "game.create": true, "game.update": true, "game.backup": true, "game.restore": true, "game.plugin_install": true, "game.mod_install": true, "game.modpack_install": true, "site.app_install": true, "site.pack": true, "site.copy_shared": true, "db.copy": true, "site.import": true, "mail.filters.set": true, "fw.geoblock": true, "site.mount": true, "redis.install": true, "redis.uninstall": true, "kv.install": true, "kv.uninstall": true, "mirror.promote": true, "mirror.switchover": true,
 	"kv.analyze": true, "site.precompress": true, "kv.bulk": true, "kv.export": true, "kv.import": true, "kv.migrate": true}
 
@@ -125,6 +125,22 @@ func Registry() map[string]Op {
 		{"php.extensions", true, phpExtensions},
 		{"site.php_extensions", true, sitePHPExtensions},
 		{"site.isolation", true, siteIsolation},
+		{"cups.install", true, cupsInstall},
+		{"cups.uninstall", true, cupsUninstall},
+		{"cups.status", false, cupsStatus},
+		{"cups.printers", false, cupsPrinters},
+		{"cups.discover", false, cupsDiscover},
+		{"cups.drivers", false, cupsDrivers},
+		{"cups.driver_install", true, cupsDriverInstall},
+		{"cups.printer_add", true, cupsPrinterAdd},
+		{"cups.printer_update", true, cupsPrinterUpdate},
+		{"cups.printer_state", true, cupsPrinterState},
+		{"cups.printer_remove", true, cupsPrinterRemove},
+		{"cups.printer_test", true, cupsPrinterTest},
+		{"cups.jobs", false, cupsJobs},
+		{"cups.job", true, cupsJobAction},
+		{"cups.sharing", true, cupsSharing},
+		{"site.printing", true, sitePrinting},
 		{"rabbitmq.install", true, rabbitInstall},
 		{"rabbitmq.uninstall", true, rabbitUninstall},
 		{"site.rabbitmq", true, siteRabbitMQ},

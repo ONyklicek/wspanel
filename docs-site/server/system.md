@@ -123,6 +123,7 @@ kdy ho zapnete.
 | **Python (Django, Flask, FastAPI)** | weby v Pythonu, viz [Node.js a Python](/sites/node-python) |
 | **Profilování PHP (XHProf + XHGui)** | měření, kolik času a paměti zabraly funkce aplikace |
 | **Herní servery** | servery Minecraftu a Factoria, viz [Herní servery](/games/overview) |
+| **Tisk (CUPS)** | tisk z webů a tiskový server kanceláře, viz [Tisk (CUPS)](/server/printing) |
 
 Databázové enginy (MariaDB, PostgreSQL, MongoDB) se přidávají v
 **Hosting → Databáze → Servery**, viz [Databáze](/databases/overview).

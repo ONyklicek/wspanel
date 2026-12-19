@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Actions\Server\ManageCups;
 use App\Actions\Sites\ManageSiteMounts;
 use App\Http\Middleware\SetLocale;
 use App\Mail\PhpMailTransport;
@@ -107,6 +108,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('games', fn (User $user): bool => Features::games());
         // Which games servers can run (game packages): the administrators, while the module is on.
         Gate::define('game-packages', fn (User $user): bool => $user->isAdmin() && Features::games());
+        // Printing (Server → Tisk): the administrators, while CUPS is installed.
+        Gate::define('printing', fn (User $user): bool => $user->isAdmin() && app(ManageCups::class)->installed());
         foreach ((array) config('wire-module-users.permissions') as $abilities) {
             foreach ((array) $abilities as $ability) {
                 Gate::define((string) $ability, fn (User $user): bool => $user->isAdmin());

@@ -134,6 +134,16 @@
         @endif
     </x-panel.card>
 
+    @php($cups = $this->cups())
+    <x-panel.card :actions="[$this->moduleAction('installCups'), $this->moduleAction('uninstallCups')]" :heading="__('Tisk (CUPS)')" :description="__('Tiskový server pro weby: aplikace tisknou faktury, štítky a doklady příkazem lp na tiskárny, které jim přidělíte. Tiskárny jde sdílet i do kancelářské sítě.')">
+        <x-slot:status><x-wire::badge :color="($cups['installed'] ?? false) ? (($cups['running'] ?? false) ? 'success' : 'danger') : 'gray'">{{ ($cups['installed'] ?? false) ? (($cups['running'] ?? false) ? __('běží') : __('neběží')) : __('nenainstalováno') }}</x-wire::badge></x-slot:status>
+        @if ($cups['installed'] ?? false)
+            <x-slot:buttons><x-wire::button size="sm" color="gray" outlined icon="outline:arrow-right" :href="\App\Livewire\Pages\PrintingPage::url()">{{ __('Tiskárny') }}</x-wire::button></x-slot:buttons>
+            <p class="text-sm text-gray-600 dark:text-gray-300">{{ __('Verze :v · tiskárny: :p · weby: :n', ['v' => $cups['version'] ?? '?', 'p' => $cups['printers'] ?? 0, 'n' => $cups['sites'] ?? 0]) }}@if ($cups['shared'] ?? false) · {{ __('sdílí se v síti') }}@endif</p>
+            @include('partials.module-memory', ['bytes' => $this->memory('cups'), 'unused' => false])
+        @endif
+    </x-panel.card>
+
     <x-panel.card :actions="[$this->moduleAction('installXhprof'), $this->moduleAction('uninstallXhprof')]" :heading="__('Profilování PHP (XHProf + XHGui)')" :description="__('Kolik času a paměti zabraly jednotlivé funkce aplikace, s přehledem v XHGui. Zapíná se u každého webu zvlášť (PHP-FPM); profily vidí jen ten, kdo vidí web.')">
         <x-slot:status><x-wire::badge :color="($this->xhprof()) ? 'success' : 'gray'">{{ ($this->xhprof()) ? __('nainstalováno') : __('nenainstalováno') }}</x-wire::badge></x-slot:status>
         <x-slot:footer>{{ __('Při instalaci:') }} <span class="font-mono">install.sh --xhprof=yes</span></x-slot:footer>
