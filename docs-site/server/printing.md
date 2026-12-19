@@ -155,7 +155,9 @@ zapněte sdílení a zadejte sítě kanceláře, například `192.168.1.0/24`. P
 ::: warning Upozornění
 Na sdílenou tiskárnu může tisknout kdokoli z povolených sítí a také každý
 web na serveru, stejně jako u běžného kancelářského tiskového serveru.
-Tiskárnu jen pro vybrané weby nesdílejte.
+Úlohy na sdílené tiskárně se nepřihlašují, takže je kdokoli z těchto sítí
+může i zrušit nebo pozdržet. Obsah tištěných dokumentů ze sítě nikdo
+nestáhne. Tiskárnu jen pro vybrané weby nesdílejte.
 :::
 
 ## Co panel nedělá

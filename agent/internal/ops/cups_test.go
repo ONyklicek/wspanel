@@ -195,6 +195,25 @@ func TestCupsdConfKeepsAdministrationOnThisHost(t *testing.T) {
 	if !strings.Contains(shared, "Port 631") || !strings.Contains(shared, "<Location />\n  Order allow,deny\n  Allow localhost\n  Allow 192.168.1.0/24\n</Location>") {
 		t.Fatalf("shared:\n%s", shared)
 	}
+	// On the default policy every limit on a job asks who is there: an
+	// unauthenticated limit would take the owner from requesting-user-name,
+	// which any site can write.
+	def := local[strings.Index(local, "<Policy default>"):strings.Index(local, "<Policy "+cupsPolicyLAN+">")]
+	for _, limit := range strings.Split(def, "<Limit ")[1:] {
+		if !strings.HasPrefix(limit, "All>") && !strings.Contains(limit, "AuthType Default") {
+			t.Errorf("default policy: <Limit %s without AuthType", strings.SplitN(limit, ">", 2)[0])
+		}
+	}
+	for _, op := range []string{"Cancel-Job", "Hold-Job", "CUPS-Get-Document", "Get-Jobs"} {
+		if !strings.Contains(def, op) {
+			t.Errorf("default policy: %s not limited", op)
+		}
+	}
+	// Nobody on the network fetches a job's documents.
+	lan := local[strings.Index(local, "<Policy "+cupsPolicyLAN+">"):]
+	if !strings.Contains(lan, "<Limit CUPS-Get-Document>\n    AuthType Default\n    Require user @SYSTEM") {
+		t.Errorf("LAN policy:\n%s", lan)
+	}
 	admin := shared[strings.Index(shared, "<Location /admin>"):]
 	admin = admin[:strings.Index(admin, "</Location>")]
 	if strings.Contains(admin, "192.168") {

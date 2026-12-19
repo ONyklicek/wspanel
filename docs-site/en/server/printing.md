@@ -162,7 +162,9 @@ Then:
 ::: warning Warning
 Anybody on the allowed networks may print to a shared printer, and so may
 every site on the server, as with any office print server. Do not share a
-printer meant for chosen sites only.
+printer meant for chosen sites only. Jobs on a shared printer are not
+signed in, so anybody on those networks may also cancel or hold them;
+nobody fetches the printed documents from the network.
 :::
 
 ## What the panel does not do

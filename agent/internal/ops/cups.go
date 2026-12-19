@@ -239,18 +239,40 @@ func cupsdConf(st cupsState) string {
 	b.WriteString("</Location>\n<Location /admin>\n  Order allow,deny\n  Allow localhost\n</Location>\n")
 	b.WriteString("<Location /admin/conf>\n  AuthType Default\n  Require user @SYSTEM\n  Order allow,deny\n  Allow localhost\n</Location>\n")
 	b.WriteString("<Location /admin/log>\n  AuthType Default\n  Require user @SYSTEM\n  Order allow,deny\n  Allow localhost\n</Location>\n")
-	policy := func(name string, create string) {
+	// Who acts on a job is the login, never the requesting-user-name a
+	// client writes itself: on the default policy every job operation, and
+	// reading jobs (whose titles are private to their owner), asks CUPS who
+	// is there (peer credentials on the socket, the site's printing password
+	// over 631). The LAN policy asks nobody, as an office printer does, so
+	// there the documents of a job stay CUPS's own: no one fetches them.
+	const jobOps = "Send-Document Send-URI Hold-Job Release-Job Restart-Job Purge-Jobs Set-Job-Attributes Create-Job-Subscription Renew-Subscription Cancel-Subscription Get-Notifications Reprocess-Job Cancel-Current-Job Suspend-Current-Job Resume-Job Cancel-My-Jobs Close-Job CUPS-Move-Job"
+	const system = "    AuthType Default\n    Require user @SYSTEM\n    Order deny,allow\n  </Limit>\n"
+	policy := func(name string, authenticated bool) {
+		auth := ""
+		if authenticated {
+			auth = "    AuthType Default\n"
+		}
+		create := auth
+		if authenticated {
+			create += "    Require valid-user\n"
+		}
 		b.WriteString("\n<Policy " + name + ">\n")
 		b.WriteString("  JobPrivateAccess default\n  JobPrivateValues default\n  SubscriptionPrivateAccess default\n  SubscriptionPrivateValues default\n")
 		b.WriteString("  <Limit Create-Job Print-Job Print-URI Validate-Job>\n" + create + "    Order deny,allow\n  </Limit>\n")
-		b.WriteString("  <Limit Send-Document Send-URI Hold-Job Release-Job Restart-Job Purge-Jobs Set-Job-Attributes Create-Job-Subscription Renew-Subscription Cancel-Subscription Get-Notifications Reprocess-Job Cancel-Current-Job Suspend-Current-Job Resume-Job Cancel-My-Jobs Close-Job CUPS-Move-Job CUPS-Get-Document>\n    Require user @OWNER @SYSTEM\n    Order deny,allow\n  </Limit>\n")
-		b.WriteString("  <Limit CUPS-Add-Modify-Printer CUPS-Delete-Printer CUPS-Add-Modify-Class CUPS-Delete-Class CUPS-Set-Default CUPS-Get-Devices>\n    AuthType Default\n    Require user @SYSTEM\n    Order deny,allow\n  </Limit>\n")
-		b.WriteString("  <Limit Pause-Printer Resume-Printer Enable-Printer Disable-Printer Pause-Printer-After-Current-Job Hold-New-Jobs Release-Held-New-Jobs Deactivate-Printer Activate-Printer Restart-Printer Shutdown-Printer Startup-Printer Promote-Job Schedule-Job-After Cancel-Jobs CUPS-Accept-Jobs CUPS-Reject-Jobs>\n    AuthType Default\n    Require user @SYSTEM\n    Order deny,allow\n  </Limit>\n")
-		b.WriteString("  <Limit Cancel-Job CUPS-Authenticate-Job>\n    Require user @OWNER @SYSTEM\n    Order deny,allow\n  </Limit>\n")
+		b.WriteString("  <Limit " + jobOps + ">\n" + auth + "    Require user @OWNER @SYSTEM\n    Order deny,allow\n  </Limit>\n")
+		b.WriteString("  <Limit Cancel-Job CUPS-Authenticate-Job>\n" + auth + "    Require user @OWNER @SYSTEM\n    Order deny,allow\n  </Limit>\n")
+		if authenticated {
+			b.WriteString("  <Limit CUPS-Get-Document>\n    AuthType Default\n    Require user @OWNER @SYSTEM\n    Order deny,allow\n  </Limit>\n")
+			b.WriteString("  <Limit Get-Jobs Get-Job-Attributes>\n    AuthType Default\n    Require valid-user\n    Order deny,allow\n  </Limit>\n")
+		} else {
+			b.WriteString("  <Limit CUPS-Get-Document>\n" + system)
+		}
+		b.WriteString("  <Limit CUPS-Add-Modify-Printer CUPS-Delete-Printer CUPS-Add-Modify-Class CUPS-Delete-Class CUPS-Set-Default CUPS-Get-Devices>\n" + system)
+		b.WriteString("  <Limit Pause-Printer Resume-Printer Enable-Printer Disable-Printer Pause-Printer-After-Current-Job Hold-New-Jobs Release-Held-New-Jobs Deactivate-Printer Activate-Printer Restart-Printer Shutdown-Printer Startup-Printer Promote-Job Schedule-Job-After Cancel-Jobs CUPS-Accept-Jobs CUPS-Reject-Jobs>\n" + system)
 		b.WriteString("  <Limit All>\n    Order deny,allow\n  </Limit>\n</Policy>\n")
 	}
-	policy("default", "    AuthType Default\n    Require valid-user\n")
-	policy(cupsPolicyLAN, "")
+	policy("default", true)
+	policy(cupsPolicyLAN, false)
 	return b.String()
 }
 
