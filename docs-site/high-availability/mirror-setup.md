@@ -118,7 +118,11 @@ nikoli adresa Windows hostitele.
 
 ## 5. Nastavte svědky a automatické přepnutí
 
-Na **obou** serverech otevřete **Zrcadlo → Nastavení**:
+Po spárování má stránka **Server → Zrcadlo** nahoře další tlačítka:
+**Nastavení**, **Plovoucí IP** a **Windows DNS**. Přehled je v [Kde se co
+nastavuje](/high-availability/mirror#kde-se-co-nastavuje).
+
+Na **obou** serverech otevřete **Server → Zrcadlo → Nastavení**:
 
 | Pole | Hodnota | Proč |
 |---|---|---|
@@ -131,13 +135,13 @@ Automatické přepnutí a jeho doba musí být na obou serverech stejné. Rozdí
 ukáže sekce **Nastavení obou serverů**.
 :::
 
-## 6. Nastavte plovoucí IP
+## 6. Nastavte plovoucí IP {#plovouci-ip}
 
-1. Na **obou** serverech otevřete **Zrcadlo → Plovoucí IP**:
+1. Na **obou** serverech otevřete **Server → Zrcadlo → Plovoucí IP**:
    - **Adresa:** `192.0.2.30`,
    - **Síťové rozhraní tohoto serveru:** **podle adresy (rozhraní, v jehož
      síti je)**.
-2. Zkontrolujte **Zrcadlo → Přepnutí**: na primáru je adresa **drží tento
+2. Zkontrolujte sekci **Přepnutí** na stránce **Server → Zrcadlo**: na primáru je adresa **drží tento
    server**, na zrcadle **drží druhý server**.
 3. Ve Windows DNS jednou ručně nasměrujte domény webů na plovoucí IP, např.
    záznam A `intranet.corp.example → 192.0.2.30`.
@@ -158,7 +162,7 @@ Je-li plovoucí IP nastavená, panel do Windows DNS zapisuje ji, takže se
 záznamy při přepnutí nemění.
 :::
 
-1. Na **každém** serveru otevřete **Zrcadlo → Windows DNS** a vyplňte:
+1. Na **každém** serveru otevřete **Server → Zrcadlo → Windows DNS** a vyplňte:
    - **Windows server (DNS):** `192.0.2.5`, **Port SSH:** `22`,
    - **Účet:** `wspanel-dns@corp.example`,
    - **Zóny:** `corp.example`,
@@ -198,11 +202,11 @@ kopií posílá zrcadlo.
 
 ### Plánované přepnutí
 
-1. V panelu primáru zvolte **Zrcadlo → Plánované přepnutí**. Zrcadlo
+1. V panelu primáru zvolte **Server → Zrcadlo → Plánované přepnutí**. Zrcadlo
    převezme provoz bez ztráty dat a `srv1` se stane jeho zrcadlem.
 2. Ověřte weby z počítače v LAN:
    - s plovoucí IP běží dál na `192.0.2.30` a na `srv2` ukazuje
-     **Zrcadlo → Přepnutí** stav **drží tento server**,
+     **Server → Zrcadlo → Přepnutí** stav **drží tento server**,
    - s Windows DNS vrátí `nslookup intranet.corp.example` adresu `192.0.2.20`.
 3. Stejným tlačítkem v panelu `srv2` přepněte zpět.
 

@@ -15,6 +15,24 @@ stejné síti a vidět na sebe. Zrcadlo spravujete v **Server → Zrcadlo**.
 
 Postup nastavení krok za krokem: [Návod: nastavení zrcadla](/high-availability/mirror-setup).
 
+## Kde se co nastavuje {#kde-se-co-nastavuje}
+
+Všechno je na stránce **Server → Zrcadlo**, v tlačítkách nahoře. Dokud
+server nemá roli v zrcadle, stránka nabízí jen **Nastavit jako primár**
+a **Připojit jako zrcadlo**. Ostatní tlačítka se objeví hned potom, už na
+primáru před připojením zrcadla.
+
+| Tlačítko | Co nastavuje | Kdy |
+|---|---|---|
+| **Nastavit jako primár** | adresa serveru a zrcadla, IP pro lokální DNS, veřejná IPv4 pro Cloudflare, port; ukáže párovací kód | jednou, na prvním serveru |
+| **Připojit jako zrcadlo** | adresa primáru, párovací kód, adresa tohoto serveru | jednou, na druhém serveru |
+| **Nastavení** | svědci, automatické přepnutí a jeho doba, interval synchronizace, IP pro lokální DNS, veřejná IPv4 pro Cloudflare | na obou serverech stejně |
+| **Plovoucí IP** | adresa, kterou drží aktivní server, a síťové rozhraní, viz [Plovoucí IP](#plovouci-ip) | na obou serverech stejně |
+| **Windows DNS** | řadič domény, účet a zóny pro přepis záznamů A, viz [Windows DNS](/high-availability/windows-dns) | jen bez plovoucí IP |
+| háky | skripty ve `/etc/wspanel/mirror/hooks/promote.d/`, viz [Přístup z internetu](#pristup-z-internetu) | volitelně |
+
+Co je nastavené, ukazuje sekce **Přepnutí** na stejné stránce.
+
 ## Každý server má vlastní panel
 
 Podobně jako u virtualizačních platforem jsou oddělené dvě vrstvy správy:
@@ -127,7 +145,7 @@ jméno poštovního serveru a jeho certifikát rozešly se záznamem MX
 a s nastavením poštovních klientů. Rozdíl ukáže sekce **Nastavení obou
 serverů** na stránce Zrcadlo.
 
-## Přepnutí v LAN: plovoucí IP
+## Přepnutí v LAN: plovoucí IP {#plovouci-ip}
 
 Když jsou oba servery ve stejné síti, je nejjednodušší **plovoucí IP**:
 jedna volná adresa v LAN (např. `192.0.2.30`), kterou vždy drží server, který
@@ -151,14 +169,27 @@ právě obsluhuje weby.
 - Vlastní adresy serverů (např. `192.0.2.10` a `192.0.2.20`) zůstávají.
   Zrcadlo se spojuje přes ně a panel každého serveru běží na nich.
 
-Plovoucí IP nastavíte na **obou** serverech stejně: **Zrcadlo → Plovoucí
-IP**. Panel před uložením ověří, že adresu nedrží jiné zařízení. Vyberte
-adresu mimo rozsah DHCP.
+### Nastavení plovoucí IP
+
+1. Vyberte volnou adresu ve stejné síti jako oba servery, **mimo rozsah
+   DHCP**, například `192.0.2.30`.
+2. Na **primáru** otevřete **Server → Zrcadlo** a nahoře zvolte **Plovoucí
+   IP**. Zadejte **Adresu**. **Síťové rozhraní tohoto serveru** nechte
+   **podle adresy**, pokud server nemá v té síti víc rozhraní.
+3. Totéž udělejte na **zrcadle**, se stejnou adresou.
+4. V sekci **Přepnutí** zkontrolujte, že na primáru je adresa **drží tento
+   server** a na zrcadle **drží druhý server**.
+5. Nasměrujte na plovoucí IP natrvalo DNS záznamy webů (A) a přesměrování
+   portů 80 a 443 na routeru.
+
+Panel před uložením ověří, že adresu nedrží jiné zařízení, a když ano,
+odmítne ji. Odebrání: **Odebrat plovoucí IP** na obou serverech, předtím
+přesměrujte DNS a router na adresu serveru.
 
 Kde servery nejsou ve stejné síti, přepíná se DNS: [Windows
 DNS](/high-availability/windows-dns), Cloudflare nebo vlastní skripty (háky).
 
-## Přístup z internetu
+## Přístup z internetu {#pristup-z-internetu}
 
 | Situace | Řešení |
 |---|---|

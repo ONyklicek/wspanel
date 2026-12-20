@@ -55,6 +55,15 @@ Ne, každý server má vlastní panel. Dva servery ale mohou tvořit
 **zrcadlo**: druhý server drží úplnou kopii prvního a při výpadku převezme
 provoz. Viz [Zrcadlo](/high-availability/mirror).
 
+### Jak nastavím plovoucí IP?
+
+Plovoucí IP patří k zrcadlu: drží ji vždy server, který právě obsluhuje
+weby. Na obou serverech otevřete **Server → Zrcadlo** a nahoře zvolte
+**Plovoucí IP**. Tlačítko se objeví, až má server roli v zrcadle (**Nastavit
+jako primár** nebo **Připojit jako zrcadlo**). Postup je v [Nastavení
+plovoucí IP](/high-availability/mirror#plovouci-ip), celé zrcadlo
+v [Návod: nastavení zrcadla](/high-availability/mirror-setup).
+
 ### V jakých jazycích je panel?
 
 V češtině a angličtině. Jazyk si volí každý uživatel sám v menu účtu

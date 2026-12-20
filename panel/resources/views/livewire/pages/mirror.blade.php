@@ -23,6 +23,17 @@
                     {{ __('Automatické přepnutí je vypnuté: povyšte zrcadlo tlačítkem Povýšit na primár, nebo na serveru příkazem') }} <code>sudo panel-agent -mirror-promote</code>.
                 @endif
             </x-wire::callout>
+        @elseif ($this->role() === '')
+            {{-- Before a role the page has two buttons only: say what comes after them. --}}
+            @php($guide = \App\Livewire\Pages\HelpPage::url(parameters: ['doc' => 'high-availability/mirror-setup']))
+            <x-wire::callout color="info" icon="outline:square-2-stack" :heading="__('Zrcadlo zatím není nastavené')">
+                <ol class="list-decimal space-y-1 ps-5">
+                    <li>{{ __('Na serveru, který obsluhuje weby, zvolte Nastavit jako primár. Panel ukáže párovací kód.') }}</li>
+                    <li>{{ __('Na druhém, prázdném serveru zvolte Připojit jako zrcadlo a zadejte kód.') }}</li>
+                    <li>{{ __('Pak se nahoře objeví Nastavení (svědci, automatické přepnutí), Plovoucí IP a Windows DNS. Nastavte je na obou serverech stejně.') }}</li>
+                </ol>
+                <a href="{{ $guide }}" class="mt-2 inline-block font-medium text-primary-600 hover:underline dark:text-primary-400" @wireNavigate($guide)>{{ __('Návod: nastavení zrcadla') }} →</a>
+            </x-wire::callout>
         @endif
 
         <div class="grid gap-6 lg:grid-cols-3">
@@ -109,6 +120,10 @@
                     </dd>
                 </dl>
                 <p class="mt-3 text-xs text-gray-500">{{ __('Bez panelu: sudo panel-agent -mirror-status, sudo panel-agent -mirror-promote') }}</p>
+                @if ($this->role() !== '')
+                    @php($where = \App\Livewire\Pages\HelpPage::url(parameters: ['doc' => 'high-availability/mirror']).'#'.(\App\Support\Handbook::lang() === 'cs' ? 'kde-se-co-nastavuje' : 'where-things-are-set'))
+                    <a href="{{ $where }}" class="mt-2 inline-block text-xs font-medium text-primary-600 hover:underline dark:text-primary-400" @wireNavigate($where)>{{ __('Kde se nastavuje plovoucí IP, svědci a DNS') }} →</a>
+                @endif
             </x-wire::section>
         </div>
 

@@ -16,6 +16,24 @@ the same network and able to reach each other. You manage the mirror in
 
 Step-by-step setup: [Guide: setting up a mirror](/en/high-availability/mirror-setup).
 
+## Where things are set {#where-things-are-set}
+
+Everything is on the **Server → Mirror** page, in the buttons at the top.
+Until the server has a role in a mirror, the page offers only **Set up as
+the primary** and **Join as the mirror**. The other buttons appear right
+after that, on the primary even before the mirror joins.
+
+| Button | What it sets | When |
+|---|---|---|
+| **Set up as the primary** | the server's and the mirror's addresses, the IP for the local DNS, the public IPv4 for Cloudflare, the port; shows the pairing code | once, on the first server |
+| **Join as the mirror** | the primary's address, the pairing code, this server's address | once, on the second server |
+| **Settings** | witnesses, automatic failover and its time, the sync interval, the IP for the local DNS, the public IPv4 for Cloudflare | the same on both servers |
+| **Floating IP** | the address the active server holds, and the network interface; see [Floating IP](#floating-ip) | the same on both servers |
+| **Windows DNS** | the domain controller, account and zones for rewriting A records; see [Windows DNS](/en/high-availability/windows-dns) | only without a floating IP |
+| hooks | scripts in `/etc/wspanel/mirror/hooks/promote.d/`; see [Access from the internet](#access-from-the-internet) | optional |
+
+The **Switch** section of the same page shows what is set.
+
 ## Each server has its own panel
 
 As with virtualisation platforms, management is split into two layers:
@@ -135,7 +153,7 @@ and certificate would no longer match the MX record and the mail clients'
 settings. Any difference shows in the **Both servers' settings** section of
 the Mirror page.
 
-## Failover in the LAN: the floating IP
+## Failover in the LAN: the floating IP {#floating-ip}
 
 When both servers are on the same network, the simplest option is a
 **floating IP**: one free address in the LAN (such as `192.0.2.30`) that is
@@ -160,15 +178,29 @@ always held by the server currently serving the sites.
 - The servers' own addresses (such as `192.0.2.10` and `192.0.2.20`) stay.
   The mirror connects through them, and each server's panel runs on them.
 
-Set the floating IP the same way on **both** servers: **Mirror → Floating
-IP**. Before saving, the panel checks that no other device holds the address.
-Choose an address outside the DHCP range.
+### Setting up the floating IP
+
+1. Pick a free address on the same network as both servers, **outside the
+   DHCP range**, such as `192.0.2.30`.
+2. On the **primary**, open **Server → Mirror** and choose **Floating IP**
+   at the top. Enter the **Address**. Leave **This server's network
+   interface** **by the address** unless the server has several interfaces
+   on that network.
+3. Do the same on the **mirror**, with the same address.
+4. In the **Switch** section, check that on the primary the address is
+   **held by this server** and on the mirror **held by the other server**.
+5. Point the sites' DNS records (A) and the router's forwarding of ports 80
+   and 443 at the floating IP, for good.
+
+Before saving, the panel checks that no other device holds the address and
+refuses it if one does. To remove it: **Remove the floating IP** on both
+servers, after pointing DNS and the router at a server's own address.
 
 Where the servers are not on the same network, failover switches DNS instead:
 [Windows DNS](/en/high-availability/windows-dns), Cloudflare, or your own
 scripts (hooks).
 
-## Access from the internet
+## Access from the internet {#access-from-the-internet}
 
 | Situation | Solution |
 |---|---|

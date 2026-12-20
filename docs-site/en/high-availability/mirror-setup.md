@@ -119,7 +119,11 @@ the LAN, not the Windows host's address.
 
 ## 5. Set up witnesses and automatic failover
 
-On **both** servers, open **Mirror → Settings**:
+Once paired, the **Server → Mirror** page has more buttons at the top:
+**Settings**, **Floating IP** and **Windows DNS**. The overview is in
+[Where things are set](/en/high-availability/mirror#where-things-are-set).
+
+On **both** servers, open **Server → Mirror → Settings**:
 
 | Field | Value | Why |
 |---|---|---|
@@ -132,13 +136,13 @@ Automatic failover and its time must be the same on both servers. Any
 difference shows in **Both servers' settings**.
 :::
 
-## 6. Set up the floating IP
+## 6. Set up the floating IP {#floating-ip}
 
-1. On **both** servers, open **Mirror → Floating IP**:
+1. On **both** servers, open **Server → Mirror → Floating IP**:
    - **Address:** `192.0.2.30`,
    - **This server's network interface:** **by the address (the interface
      whose network it is in)**.
-2. Check **Mirror → Switch**: on the primary the address is **held by this
+2. Check the **Switch** section of the **Server → Mirror** page: on the primary the address is **held by this
    server**, on the mirror **held by the other server**.
 3. In Windows DNS, point the site domains at the floating IP once, by hand,
    for example the A record `intranet.corp.example → 192.0.2.30`.
@@ -160,7 +164,7 @@ When a floating IP is set, the panel writes the floating IP into Windows DNS,
 so the records do not change on a switchover.
 :::
 
-1. On **each** server, open **Mirror → Windows DNS** and fill in:
+1. On **each** server, open **Server → Mirror → Windows DNS** and fill in:
    - **Windows server (DNS):** `192.0.2.5`, **SSH port:** `22`,
    - **Account:** `wspanel-dns@corp.example`,
    - **Zones:** `corp.example`,
@@ -201,11 +205,11 @@ Until it is promoted, the mirror's panel has its own database. Set up
 
 ### Planned switchover
 
-1. In the primary's panel, choose **Mirror → Planned switchover**. The mirror
+1. In the primary's panel, choose **Server → Mirror → Planned switchover**. The mirror
    takes over without data loss and `srv1` becomes its mirror.
 2. Check the sites from a computer in the LAN:
    - with a floating IP they keep running on `192.0.2.30`, and on `srv2`
-     **Mirror → Switch** shows **held by this server**,
+     **Server → Mirror → Switch** shows **held by this server**,
    - with Windows DNS, `nslookup intranet.corp.example` returns `192.0.2.20`.
 3. Switch back with the same button in `srv2`'s panel.
 

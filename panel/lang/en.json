@@ -4587,5 +4587,11 @@
     "zastavena": "stopped",
     "Čeká se na výstup aktualizace…": "Waiting for the update's output…",
     "Výstup poslední aktualizace": "Output of the last update",
-    "Výstup už není k dispozici.": "The output is no longer available."
+    "Výstup už není k dispozici.": "The output is no longer available.",
+    "Zrcadlo zatím není nastavené": "The mirror is not set up yet",
+    "Na serveru, který obsluhuje weby, zvolte Nastavit jako primár. Panel ukáže párovací kód.": "On the server that serves the sites, choose Set up as the primary. The panel shows a pairing code.",
+    "Na druhém, prázdném serveru zvolte Připojit jako zrcadlo a zadejte kód.": "On the second, empty server, choose Join as the mirror and enter the code.",
+    "Pak se nahoře objeví Nastavení (svědci, automatické přepnutí), Plovoucí IP a Windows DNS. Nastavte je na obou serverech stejně.": "Then Settings (witnesses, automatic failover), Floating IP and Windows DNS appear at the top. Set them the same on both servers.",
+    "Návod: nastavení zrcadla": "Guide: setting up a mirror",
+    "Kde se nastavuje plovoucí IP, svědci a DNS": "Where to set the floating IP, witnesses and DNS"
 }

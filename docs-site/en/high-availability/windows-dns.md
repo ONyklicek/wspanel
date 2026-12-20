@@ -48,7 +48,7 @@ other zones, replication. The domain controller does not restart.
 1. Check that the zones are **stored in Active Directory**: DNS Manager →
    zone → Properties → Type: "Active Directory-Integrated". Only for such
    zones can rights be granted on a single zone.
-2. On **each** mirror server, open **Mirror → Windows DNS** and fill in
+2. On **each** mirror server, open **Server → Mirror → Windows DNS** and fill in
    **Windows server (DNS)**, **SSH port** `22`, **Account**
    `wspanel-dns@corp.example` and **Zones**. The panel shows **This server's
    public key**. Copy the keys of both servers.
@@ -216,7 +216,7 @@ Print the fingerprint you will compare in the panel in the next step:
 
 ## Verification
 
-On **each** mirror server, in **Mirror → Windows DNS**:
+On **each** mirror server, in **Server → Mirror → Windows DNS**:
 
 1. **Verify the Windows host:** the panel shows the domain controller's host
    key fingerprint. It must match the output of step 7 (or of the script).

@@ -55,7 +55,19 @@ class MirrorTest extends TestCase
     {
         $this->state('');
 
-        $this->get('/mirror')->assertOk()->assertSee('Jak zrcadlo funguje')->assertSee('mimo zrcadlo');
+        $this->get('/mirror')->assertOk()->assertSee('Jak zrcadlo funguje')->assertSee('mimo zrcadlo')
+            // What comes after the two buttons, and where the guide is.
+            ->assertSee('Zrcadlo zatím není nastavené')->assertSee('Plovoucí IP a Windows DNS')
+            ->assertSee('doc=high-availability%2Fmirror-setup', false)
+            ->assertDontSee('#kde-se-co-nastavuje', false);
+    }
+
+    public function test_a_server_in_a_mirror_points_to_where_things_are_set(): void
+    {
+        $this->state('primary');
+
+        $this->get('/mirror')->assertOk()->assertDontSee('Zrcadlo zatím není nastavené')
+            ->assertSee('doc=high-availability%2Fmirror#kde-se-co-nastavuje', false);
     }
 
     public function test_setting_up_the_primary_shows_the_pairing_code(): void

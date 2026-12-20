@@ -47,7 +47,7 @@ zóny, replikace. Řadič domény se nerestartuje.
 1. Ověřte, že zóny jsou **uložené v Active Directory**: DNS Manager →
    zóna → Properties → Type: „Active Directory-Integrated“. Jen u takových
    zón jde dát práva na jednu zónu.
-2. Na **každém** serveru zrcadla otevřete **Zrcadlo → Windows DNS**
+2. Na **každém** serveru zrcadla otevřete **Server → Zrcadlo → Windows DNS**
    a vyplňte **Windows server (DNS)**, **Port SSH** `22`, **Účet**
    `wspanel-dns@corp.example` a **Zóny**. Panel ukáže **veřejný klíč
    tohoto serveru**. Zkopírujte si klíče obou serverů.
@@ -213,7 +213,7 @@ Vypište otisk, který v dalším kroku porovnáte v panelu:
 
 ## Ověření {#overeni}
 
-Na **každém** serveru zrcadla v **Zrcadlo → Windows DNS**:
+Na **každém** serveru zrcadla v **Server → Zrcadlo → Windows DNS**:
 
 1. **Ověřit hostitele Windows:** panel ukáže otisk klíče řadiče domény.
    Musí se shodovat s výpisem z kroku 7 (nebo ze skriptu).

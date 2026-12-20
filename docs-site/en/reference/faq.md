@@ -58,6 +58,15 @@ No, every server has its own panel. Two servers can, however, form a
 **mirror**: the second server keeps a full copy of the first and takes
 over when it fails. See [Mirror](/en/high-availability/mirror).
 
+### How do I set up a floating IP?
+
+The floating IP belongs to the mirror: whichever server serves the sites
+holds it. On both servers open **Server → Mirror** and choose **Floating
+IP** at the top. The button appears once the server has a role in a mirror
+(**Set up as the primary** or **Join as the mirror**). The steps are in
+[Setting up the floating IP](/en/high-availability/mirror#floating-ip), the
+whole mirror in [Guide: setting up a mirror](/en/high-availability/mirror-setup).
+
 ### Which languages is the panel in?
 
 Czech and English. Every user picks their own language in the account menu
