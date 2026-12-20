@@ -54,6 +54,8 @@ var (
 	vipConfirmPeer func(context.Context, *Env) (*helloInfo, error)
 	vipPeerMAC     = peerHostAnswers
 	arpAnnounce    = arpAnnounceRaw
+	// vipFindIface: vipIface (tests have no LAN interface).
+	vipFindIface = vipIface
 )
 
 // vipIface: the interface whose IPv4 network holds ip, and that network's prefix.
@@ -318,23 +320,50 @@ func mirrorVIPSet(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 	if err := decode(raw, &p); err != nil {
 		return nil, err
 	}
-	ip := net.ParseIP(p.Address).To4()
-	if ip == nil || !ip.IsGlobalUnicast() {
-		return nil, protocol.Invalid("address: an IPv4 address in the LAN")
-	}
 	st := currentMirror(env)
 	if st.Role == roleNone {
 		return nil, protocol.Conflict("this server is not in a mirror")
 	}
-	for _, own := range []string{st.Address, st.LANAddress} {
-		if own != "" && net.ParseIP(own).Equal(ip) {
+	peer := ""
+	if st.Peer != nil {
+		peer = st.Peer.Address
+	}
+	v, err := vipCheck(p.Address, p.Interface, peer, st.Address, st.LANAddress)
+	if err != nil {
+		return nil, err
+	}
+	// The other node may hold it (it is the primary and set it up first).
+	if !vipHeld(v) {
+		if err := vipFree(v, func(string) bool {
+			them, herr := helloPeer(ctx, env)
+			return herr == nil && them.VIP == v.Address
+		}); err != nil {
+			return nil, err
+		}
+	}
+	st, err = vipStore(ctx, env, v)
+	if err != nil {
+		return nil, err
+	}
+	return mirrorPublic(st), nil
+}
+
+// vipCheck: address (and interface) as a floating IP of this node: an IPv4
+// host address in one of its networks, neither its own nor the peer's.
+func vipCheck(address, iface, peer string, own ...string) (*mirrorVIP, error) {
+	ip := net.ParseIP(strings.TrimSpace(address)).To4()
+	if ip == nil || !ip.IsGlobalUnicast() {
+		return nil, protocol.Invalid("address: an IPv4 address in the LAN")
+	}
+	for _, o := range own {
+		if o != "" && net.ParseIP(o).Equal(ip) {
 			return nil, protocol.Invalid("address: this is this server's own address; the floating IP is a free address of its own")
 		}
 	}
-	if st.Peer != nil && net.ParseIP(st.Peer.Address).Equal(ip) {
+	if peer != "" && net.ParseIP(peer).Equal(ip) {
 		return nil, protocol.Invalid("address: this is the other server's address; the floating IP is a free address of its own")
 	}
-	iface, prefix, err := vipIface(p.Interface, ip)
+	name, prefix, err := vipFindIface(iface, ip)
 	if err != nil {
 		return nil, err
 	}
@@ -351,25 +380,31 @@ func mirrorVIPSet(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 	// A host address of its own (/32): never the LAN's primary address
 	// (were the server's own address removed, a /24 secondary would be
 	// promoted to it and become the source of the mirror's traffic).
-	v := &mirrorVIP{Address: ip.String(), Prefix: 32, Interface: iface}
-	// Nobody else may hold it: a printer's address taken over would break
-	// both. The other node may (it is the primary and set it up first).
-	if !vipHeld(v) {
-		mac, err := arpProbe(iface, ip)
-		if err != nil {
-			return nil, fmt.Errorf("checking whether %s is free: %w", ip, err)
-		}
-		if mac != "" {
-			if them, herr := helloPeer(ctx, env); herr != nil || them.VIP != v.Address {
-				return nil, protocol.Conflict(fmt.Sprintf("address: %s is in use by another device (MAC %s); choose a free address in the LAN (outside the DHCP range)", ip, mac))
-			}
-		}
+	return &mirrorVIP{Address: ip.String(), Prefix: 32, Interface: name}, nil
+}
+
+// vipFree: nobody else answers for the address (a printer's address taken
+// over would break both); peerHolds says whether the device answering is
+// the other node (nil: nobody may).
+func vipFree(v *mirrorVIP, peerHolds func(mac string) bool) error {
+	ip := net.ParseIP(v.Address)
+	mac, err := arpProbe(v.Interface, ip)
+	if err != nil {
+		return fmt.Errorf("checking whether %s is free: %w", v.Address, err)
 	}
+	if mac != "" && (peerHolds == nil || !peerHolds(mac)) {
+		return protocol.Conflict(fmt.Sprintf("address: %s is in use by another device (MAC %s); choose a free address in the LAN (outside the DHCP range)", v.Address, mac))
+	}
+	return nil
+}
+
+// vipStore: v as this node's floating IP, letting go of the old one.
+func vipStore(ctx context.Context, env *Env, v *mirrorVIP) (*mirrorState, error) {
 	// The new setting and letting go of the old address together: the loop
 	// must not take the old one again in between.
 	vipMu.Lock()
-	old := st.VIP
-	st, err = updateMirror(env, func(s *mirrorState) error {
+	old := currentMirror(env).VIP
+	st, err := updateMirror(env, func(s *mirrorState) error {
 		if s.Role == roleNone {
 			return protocol.Conflict("this server is not in a mirror")
 		}
@@ -385,7 +420,7 @@ func mirrorVIPSet(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 	}
 	reconcileVIP(ctx, env)
 	mirrorWake()
-	return mirrorPublic(st), nil
+	return st, nil
 }
 
 // mirrorVIPRemove: no floating IP (this node lets go of it).

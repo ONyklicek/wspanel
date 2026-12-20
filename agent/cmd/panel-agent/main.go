@@ -51,6 +51,8 @@ func main() {
 	mirrorPromote := flag.Bool("mirror-promote", false, "promote this standby to the mirror's primary now (when its panel is not reachable) and exit; root only")
 	mirrorForce := flag.Bool("mirror-force", false, "with -mirror-promote: also when the primary runs another version or a replica is still being seeded (incomplete data)")
 	mirrorStatus := flag.Bool("mirror-status", false, "print the mirror's state as JSON and exit")
+	mirrorVIP := flag.String("mirror-vip", "", "set this node's floating IP (an IPv4 address in the LAN; \"off\" removes it) and exit; set the same address on both nodes")
+	mirrorVIPIface := flag.String("mirror-vip-interface", "", "with -mirror-vip: the interface (default: the one whose network holds the address)")
 	mirrorBootGate := flag.Bool("mirror-boot-gate", false, "internal: the edge's ExecStartPre at a boot: a mirror's primary keeps its sites off until the agent hears from the standby")
 	phpPin := flag.Bool("php-pin", false, "write the apt pin that keeps PHP newer than the newest set up (the agent's, or one of the versions given as arguments) off the server, print that version, and exit (install.sh)")
 	tuneDB := flag.Bool("tune-db", false, "size the shared database servers' memory for this server's RAM, print the units to restart, and exit (install.sh)")
@@ -80,8 +82,8 @@ func main() {
 		}
 		return
 	}
-	if *mirrorPromote || *mirrorStatus {
-		if err := runMirrorCLI(*cfgPath, *mirrorPromote, *mirrorForce); err != nil {
+	if *mirrorPromote || *mirrorStatus || *mirrorVIP != "" {
+		if err := runMirrorCLI(*cfgPath, mirrorCLI{promote: *mirrorPromote, force: *mirrorForce, vip: *mirrorVIP, vipIface: *mirrorVIPIface}); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
@@ -585,9 +587,15 @@ func runRecoveryKey(cfgPath string, importing bool) error {
 	return nil
 }
 
+// mirrorCLI: what -mirror-* asked for.
+type mirrorCLI struct {
+	promote, force bool
+	vip, vipIface  string // "off": remove the floating IP
+}
+
 // runMirrorCLI: the mirror from root's shell, for when no panel answers.
-// Promoting goes through the running agent (it owns the mirror's loop).
-func runMirrorCLI(cfgPath string, promote, force bool) error {
+// Everything goes through the running agent (it owns the mirror's loop).
+func runMirrorCLI(cfgPath string, want mirrorCLI) error {
 	cfg, err := config.Load(cfgPath)
 	if err != nil {
 		return err
@@ -625,18 +633,48 @@ func runMirrorCLI(cfgPath string, promote, force bool) error {
 		}
 		return res.Output, nil
 	}
+	if want.vip != "" {
+		if want.vip == "off" {
+			out, err := call("mirror.vip_remove", nil)
+			if err != nil {
+				return err
+			}
+			if out["changed"] == true {
+				fmt.Println("the floating IP is removed: this node let go of it (remove it on the other node too)")
+			} else {
+				fmt.Println("this node has no floating IP")
+			}
+			return nil
+		}
+		params := map[string]any{"address": want.vip}
+		if want.vipIface != "" {
+			params["interface"] = want.vipIface
+		}
+		out, err := call("mirror.vip_set", params)
+		if err != nil {
+			return err
+		}
+		if v, ok := out["vip"].(map[string]any); ok {
+			held := "the primary takes it"
+			if v["held"] == true {
+				held = "this node holds it now"
+			}
+			fmt.Printf("floating IP %v on %v (%s); set the same address on the other node\n", v["address"], v["interface"], held)
+		}
+		return nil
+	}
 	st, err := call("mirror.status", nil)
 	if err != nil {
 		return err
 	}
-	if !promote {
+	if !want.promote {
 		b, _ := json.MarshalIndent(st, "", "  ")
 		fmt.Println(string(b))
 		return nil
 	}
 	id, _ := st["node_id"].(string)
 	params := map[string]any{"confirm": id}
-	if force {
+	if want.force {
 		params["allow_version_mismatch"], params["allow_unseeded"] = true, true
 	}
 	out, err := call("mirror.promote", params)

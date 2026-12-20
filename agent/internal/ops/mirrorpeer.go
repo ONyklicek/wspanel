@@ -332,7 +332,7 @@ func peerJoin(_ context.Context, env *Env, _ *tls.Conn, raw json.RawMessage) (an
 		st.Peer, st.Pairing = &peer, nil
 		out = map[string]any{
 			"ca": string(ca), "cert": string(cert), "epoch": st.Epoch, "recovery_key": hex.EncodeToString(key),
-			"repl": st.Repl, "version": Version,
+			"repl": st.Repl, "version": Version, "vip": vipConfigured(st),
 			"primary": mirrorPeer{NodeID: st.NodeID, Name: st.Name, Address: st.Address, Port: st.Port, PublicIPv4: st.PublicIPv4},
 		}
 		return nil

@@ -133,7 +133,7 @@ systemd timers, the installer and the administrator:
 | `-server-backup-manifest`, `-server-restore`, `-server-restore-data` | server restore (key in `WSPANEL_RECOVERY_KEY`) |
 | `-recovery-key`, `-import-recovery-key` | the administrator, as root only |
 | `-python-install`, `-php-pin`, `-tune-db` | the installer |
-| `-mirror-promote [-mirror-force]`, `-mirror-status` | the administrator (through the running agent) |
+| `-mirror-promote [-mirror-force]`, `-mirror-status`, `-mirror-vip <address\|off> [-mirror-vip-interface <interface>]` | the administrator (through the running agent) |
 | `-mirror-pipe`, `-mirror-boot-gate`, `-fileop`, `-mount-bind`, `-probe-bind` | internal, called by the agent or systemd |
 | `-version` | anyone |
 

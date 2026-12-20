@@ -4593,5 +4593,11 @@
     "Na druhém, prázdném serveru zvolte Připojit jako zrcadlo a zadejte kód.": "On the second, empty server, choose Join as the mirror and enter the code.",
     "Pak se nahoře objeví Nastavení (svědci, automatické přepnutí), Plovoucí IP a Windows DNS. Nastavte je na obou serverech stejně.": "Then Settings (witnesses, automatic failover), Floating IP and Windows DNS appear at the top. Set them the same on both servers.",
     "Návod: nastavení zrcadla": "Guide: setting up a mirror",
-    "Kde se nastavuje plovoucí IP, svědci a DNS": "Where to set the floating IP, witnesses and DNS"
+    "Kde se nastavuje plovoucí IP, svědci a DNS": "Where to set the floating IP, witnesses and DNS",
+    "Plovoucí IP (nepovinné)": "Floating IP (optional)",
+    "Volná adresa v LAN, kterou bude držet server obsluhující weby. Zrcadlo ji při párování převezme samo. Jde nastavit i později.": "A free LAN address held by whichever server is serving the sites. The mirror takes it over by itself when it pairs. It can also be set later.",
+    "Rozhraní pro plovoucí IP": "Interface for the floating IP",
+    "Plovoucí IP není nastavená": "The floating IP is not set",
+    "Plovoucí IP přijde z primáru, pokud ji má nastavenou. Rozhraní vyberte jen tehdy, když jich má server víc ve stejné síti.": "The floating IP comes from the primary if it has one. Choose an interface only if this server has several in the same network.",
+    "Plovoucí IP :ip převzata z primáru.": "Floating IP :ip taken over from the primary."
 }

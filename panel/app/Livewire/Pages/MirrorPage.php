@@ -193,11 +193,20 @@ class MirrorPage extends Page
                     TextInput::make('lan_address')->label(__('IP pro lokální DNS (výchozí: adresa výše)'))->rules(['nullable', 'ip']),
                     TextInput::make('public_ipv4')->label(__('Veřejná IPv4 (pro Cloudflare, nepovinné)'))->default(fn () => self::publicIpv4())->rules(['nullable', 'ipv4']),
                     TextInput::make('port')->label(__('Port zrcadla'))->integer()->default(7443)->rules(['nullable', 'integer', 'between:1024,65535']),
+                    TextInput::make('vip')->label(__('Plovoucí IP (nepovinné)'))->placeholder('192.168.1.30')->rules(['nullable', 'ipv4'])
+                        ->helperText(__('Volná adresa v LAN, kterou bude držet server obsluhující weby. Zrcadlo ji při párování převezme samo. Jde nastavit i později.')),
+                    Select::make('vip_interface')->label(__('Rozhraní pro plovoucí IP'))
+                        ->options(fn () => $m()->interfaces())
+                        ->placeholder(__('podle adresy (rozhraní, v jehož síti je)'))
+                        ->visible(fn ($get) => filled($get('vip'))),
                 ])
                 ->action(function (array $data) use ($m) {
                     try {
                         $out = $m()->init($data);
                         Toast::secret(__('Párovací kód pro zrcadlo (platí hodinu)'), (string) $out['code']);
+                        if (! empty($out['warning'])) {
+                            Toast::warning(__('Plovoucí IP není nastavená'), (string) $out['warning']);
+                        }
                     } catch (AgentException $e) {
                         Toast::error(__('Zrcadlo se nepodařilo nastavit'), $e->getMessage());
                     }
@@ -220,6 +229,10 @@ class MirrorPage extends Page
                     TextInput::make('local_port')->label(__('Port zrcadla na tomto serveru'))->integer()->default(7443)->rules(['nullable', 'integer', 'between:1024,65535']),
                     TextInput::make('lan_address')->label(__('IP pro lokální DNS, až bude primárem'))->rules(['nullable', 'ip']),
                     TextInput::make('public_ipv4')->label(__('Veřejná IPv4 (pro Cloudflare, nepovinné)'))->default(fn () => self::publicIpv4())->rules(['nullable', 'ipv4']),
+                    Select::make('vip_interface')->label(__('Rozhraní pro plovoucí IP'))
+                        ->options(fn () => $m()->interfaces())
+                        ->placeholder(__('podle adresy (rozhraní, v jehož síti je)'))
+                        ->helperText(__('Plovoucí IP přijde z primáru, pokud ji má nastavenou. Rozhraní vyberte jen tehdy, když jich má server víc ve stejné síti.')),
                 ])
                 // Dialing the primary and the pairing exchange: in the background.
                 ->action(fn (array $data) => $this->queueBackgroundJob('mirror', ['title' => __('Připojení jako zrcadlo'), 'done' => __('Připojeno jako zrcadlo')],

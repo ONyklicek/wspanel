@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Server\ManageMirror;
 use App\Actions\Sites\CreateSite;
 use App\Enums\DnsProvider;
 use App\Livewire\Pages\MirrorPage;
@@ -79,6 +80,38 @@ class MirrorTest extends TestCase
 
         $this->pageAction(Livewire::test(MirrorPage::class), 'init', ['address' => '192.168.1.10', 'peer_address' => '192.168.1.20'])
             ->assertHasNoErrors()->assertNotified('Párovací kód');
+    }
+
+    public function test_the_primary_gets_its_floating_ip_with_the_mirror(): void
+    {
+        $this->state('');
+        $this->agent->shouldReceive('call')->with('mirror.interfaces')->andReturn([['name' => 'eth0', 'addresses' => ['192.168.1.10/24']]]);
+        $this->agent->shouldReceive('call')->once()
+            ->with('mirror.init', ['address' => '192.168.1.10', 'peer_address' => '192.168.1.20', 'port' => 7443, 'vip' => '192.168.1.30', 'vip_interface' => 'eth0'])
+            ->andReturn(['code' => 'WSPM1-ABC-DEF', 'expires' => now()->addHour()->toIso8601String(), 'warning' => 'the floating IP 192.168.1.30 is not set (busy)']);
+
+        $this->pageAction(Livewire::test(MirrorPage::class), 'init', ['address' => '192.168.1.10', 'peer_address' => '192.168.1.20', 'vip' => '192.168.1.30', 'vip_interface' => 'eth0'])
+            ->assertHasNoErrors()->assertNotified('Párovací kód')->assertNotified('Plovoucí IP není nastavená');
+    }
+
+    public function test_the_floating_ip_at_the_init_needs_an_ipv4_address(): void
+    {
+        $this->state('');
+        $this->agent->shouldNotReceive('call')->with('mirror.init', Mockery::any());
+
+        $this->pageAction(Livewire::test(MirrorPage::class), 'init', ['address' => '192.168.1.10', 'peer_address' => '192.168.1.20', 'vip' => 'fe80::1'])
+            ->assertHasErrors();
+    }
+
+    public function test_joining_says_the_floating_ip_came_along(): void
+    {
+        $this->agent->shouldReceive('call')->once()
+            ->with('mirror.join', ['primary' => '192.168.1.10', 'code' => 'WSPM1-ABC-DEF', 'address' => '192.168.1.20', 'vip_interface' => 'eth1'])
+            ->andReturn(['role' => 'standby', 'vip' => '192.168.1.30']);
+
+        $out = app(ManageMirror::class)->joinQueued(['primary' => '192.168.1.10', 'code' => 'WSPM1-ABC-DEF', 'address' => '192.168.1.20', 'vip_interface' => 'eth1', 'lan_address' => '']);
+
+        $this->assertStringContainsString('192.168.1.30', $out['body']);
     }
 
     public function test_joining_needs_a_well_formed_code(): void

@@ -131,7 +131,7 @@ systemd, instalátor a správce:
 | `-server-backup-manifest`, `-server-restore`, `-server-restore-data` | obnova serveru (klíč v `WSPANEL_RECOVERY_KEY`) |
 | `-recovery-key`, `-import-recovery-key` | správce, jen jako root |
 | `-python-install`, `-php-pin`, `-tune-db` | instalátor |
-| `-mirror-promote [-mirror-force]`, `-mirror-status` | správce (přes běžícího agenta) |
+| `-mirror-promote [-mirror-force]`, `-mirror-status`, `-mirror-vip <adresa\|off> [-mirror-vip-interface <rozhraní>]` | správce (přes běžícího agenta) |
 | `-mirror-pipe`, `-mirror-boot-gate`, `-fileop`, `-mount-bind`, `-probe-bind` | interní, volá je agent nebo systemd |
 | `-version` | kdokoli |
 

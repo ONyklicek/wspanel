@@ -58,8 +58,10 @@ provoz. Viz [Zrcadlo](/high-availability/mirror).
 ### Jak nastavím plovoucí IP?
 
 Plovoucí IP patří k zrcadlu: drží ji vždy server, který právě obsluhuje
-weby. Na obou serverech otevřete **Server → Zrcadlo** a nahoře zvolte
-**Plovoucí IP**. Tlačítko se objeví, až má server roli v zrcadle (**Nastavit
+weby. Nejsnáz ji zadáte už při párování, v poli **Plovoucí IP** formuláře
+**Nastavit jako primár**; zrcadlo ji převezme samo. Dodatečně ji nastavíte
+na obou serverech v **Server → Zrcadlo → Plovoucí IP**, nebo příkazem
+`sudo panel-agent -mirror-vip <adresa>`. Tlačítko se objeví, až má server roli v zrcadle (**Nastavit
 jako primár** nebo **Připojit jako zrcadlo**). Postup je v [Nastavení
 plovoucí IP](/high-availability/mirror#plovouci-ip), celé zrcadlo
 v [Návod: nastavení zrcadla](/high-availability/mirror-setup).

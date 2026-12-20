@@ -25,8 +25,8 @@ after that, on the primary even before the mirror joins.
 
 | Button | What it sets | When |
 |---|---|---|
-| **Set up as the primary** | the server's and the mirror's addresses, the IP for the local DNS, the public IPv4 for Cloudflare, the port; shows the pairing code | once, on the first server |
-| **Join as the mirror** | the primary's address, the pairing code, this server's address | once, on the second server |
+| **Set up as the primary** | the server's and the mirror's addresses, the IP for the local DNS, the public IPv4 for Cloudflare, the port, the floating IP (optional); shows the pairing code | once, on the first server |
+| **Join as the mirror** | the primary's address, the pairing code, this server's address, the interface for the floating IP (the address comes from the primary) | once, on the second server |
 | **Settings** | witnesses, automatic failover and its time, the sync interval, the IP for the local DNS, the public IPv4 for Cloudflare | the same on both servers |
 | **Floating IP** | the address the active server holds, and the network interface; see [Floating IP](#floating-ip) | the same on both servers |
 | **Windows DNS** | the domain controller, account and zones for rewriting A records; see [Windows DNS](/en/high-availability/windows-dns) | only without a floating IP |
@@ -180,6 +180,14 @@ always held by the server currently serving the sites.
 
 ### Setting up the floating IP
 
+The simplest way is to enter it when pairing: the **Floating IP** field in
+the **Set up as the primary** form. The mirror takes it over by itself when it
+joins, on its own interface in the same network. If the mirror cannot take it
+(it is not on that network), the pairing still goes through and the panel
+tells you to set it on the mirror by hand.
+
+Later, or to change it:
+
 1. Pick a free address on the same network as both servers, **outside the
    DHCP range**, such as `192.0.2.30`.
 2. On the **primary**, open **Server → Mirror** and choose **Floating IP**
@@ -280,9 +288,15 @@ place.
 On the mirror, from the command line:
 
 ```sh
-sudo panel-agent -mirror-status     # mirror status
+sudo panel-agent -mirror-status     # mirror status, the floating IP included
 sudo panel-agent -mirror-promote    # promote to primary
+sudo panel-agent -mirror-vip 192.0.2.30   # the floating IP (on both servers)
+sudo panel-agent -mirror-vip off          # remove the floating IP
 ```
+
+The floating IP is checked the same way as in the panel. Choose the interface
+with `-mirror-vip-interface eth1`; the default is the one whose network holds
+the address.
 
 With `-mirror-force` it promotes even with a different WSPanel version or an
 incomplete replica.

@@ -219,11 +219,13 @@ func addrIPs(addrs ...string) []net.IP {
 // code the standby pairs with.
 func mirrorInit(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 	var p struct {
-		Address     string `json:"address"`      // this server, as the standby dials it
-		PeerAddress string `json:"peer_address"` // the standby (its connections come from there)
-		LANAddress  string `json:"lan_address"`  // this server for local DNS (default: address)
-		PublicIPv4  string `json:"public_ipv4"`
-		Port        int    `json:"port"`
+		Address      string `json:"address"`      // this server, as the standby dials it
+		PeerAddress  string `json:"peer_address"` // the standby (its connections come from there)
+		LANAddress   string `json:"lan_address"`  // this server for local DNS (default: address)
+		PublicIPv4   string `json:"public_ipv4"`
+		Port         int    `json:"port"`
+		VIP          string `json:"vip"`           // the floating IP (optional; the standby takes it over)
+		VIPInterface string `json:"vip_interface"` // default: the one whose network holds it
 	}
 	if err := decode(raw, &p); err != nil {
 		return nil, err
@@ -251,6 +253,21 @@ func mirrorInit(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	}
 	if p.Port < 1024 || p.Port > 65535 || slices.Contains(env.Cfg.ProtectedPorts, p.Port) {
 		return nil, protocol.Invalid("port: 1024-65535, not a port the server uses")
+	}
+	// The floating IP is checked before anything changes: a wrong one is
+	// the form's error, not a half-made mirror.
+	var vip *mirrorVIP
+	if strings.TrimSpace(p.VIP) != "" {
+		v, err := vipCheck(p.VIP, p.VIPInterface, peerAddr, addr, lan)
+		if err != nil {
+			return nil, protocol.Invalid("vip: " + strings.TrimPrefix(err.Error(), "address: "))
+		}
+		if !vipHeld(v) {
+			if err := vipFree(v, nil); err != nil {
+				return nil, protocol.Conflict("vip: " + strings.TrimPrefix(err.Error(), "address: "))
+			}
+		}
+		vip = v
 	}
 	var code string
 	st, err := updateMirror(env, func(st *mirrorState) error {
@@ -288,8 +305,19 @@ func mirrorInit(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	if err := mirrorFirewall(ctx, env, peerAddr, st.Port, true); err != nil {
 		return nil, err
 	}
-	mirrorWake()
-	return map[string]any{"role": st.Role, "node_id": st.NodeID, "code": code, "expires": st.Pairing.Expires, "port": st.Port}, nil
+	out := map[string]any{"role": st.Role, "node_id": st.NodeID, "code": code, "expires": st.Pairing.Expires, "port": st.Port}
+	if vip != nil {
+		// The mirror is made and the code issued: a floating IP that does
+		// not take is a warning (it can be set again), not a failed init.
+		if _, err := vipStore(ctx, env, vip); err != nil {
+			out["warning"] = "the floating IP " + vip.Address + " is not set (" + err.Error() + "): set it again under Plovoucí IP"
+		} else {
+			out["vip"] = vip.Address
+		}
+	} else {
+		mirrorWake()
+	}
+	return out, nil
 }
 
 // mirrorPairingCode: a fresh code (the old one stops working).
@@ -319,13 +347,14 @@ func mirrorPairingCode(_ context.Context, env *Env, raw json.RawMessage) (any, e
 // mirrorJoin pairs this (fresh) server as the standby of a primary.
 func mirrorJoin(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 	var p struct {
-		Primary    string `json:"primary"`     // address of the primary
-		Port       int    `json:"port"`        // its mirror port
-		Code       string `json:"code"`        // from the primary's Zrcadlo page
-		Address    string `json:"address"`     // this server, as the primary dials it (Docker: the Windows host's IP)
-		LANAddress string `json:"lan_address"` // this server for local DNS once it is primary
-		PublicIPv4 string `json:"public_ipv4"`
-		LocalPort  int    `json:"local_port"` // this server's mirror port (published by Docker)
+		Primary      string `json:"primary"`     // address of the primary
+		Port         int    `json:"port"`        // its mirror port
+		Code         string `json:"code"`        // from the primary's Zrcadlo page
+		Address      string `json:"address"`     // this server, as the primary dials it (Docker: the Windows host's IP)
+		LANAddress   string `json:"lan_address"` // this server for local DNS once it is primary
+		PublicIPv4   string `json:"public_ipv4"`
+		LocalPort    int    `json:"local_port"`    // this server's mirror port (published by Docker)
+		VIPInterface string `json:"vip_interface"` // this server's interface for the primary's floating IP (default: by its network)
 	}
 	if err := decode(raw, &p); err != nil {
 		return nil, err
@@ -387,6 +416,7 @@ func mirrorJoin(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 		RecoveryKey string     `json:"recovery_key"`
 		Repl        mirrorRepl `json:"repl"`
 		Version     string     `json:"version"`
+		VIP         string     `json:"vip"` // the primary's floating IP ("" none)
 	}
 	err = peerRoundTrip(conn, "join", map[string]any{
 		"secret": hex.EncodeToString(secret), "csr": string(csr),
@@ -409,10 +439,24 @@ func mirrorJoin(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	}
 	ans.Primary.Address = primary // as this node reached it
 	ans.Primary.Port = p.Port
+	// The primary's floating IP, on this node's own interface. The code is
+	// used up by now: an address this node cannot take is a warning, the
+	// pairing stands (the address is set here by hand then).
+	var vip *mirrorVIP
+	var warnings []string
+	if ans.VIP != "" {
+		v, verr := vipCheck(ans.VIP, p.VIPInterface, primary, addr, lan)
+		if verr != nil {
+			warnings = append(warnings, "the primary's floating IP "+ans.VIP+" does not fit this server ("+strings.TrimPrefix(verr.Error(), "address: ")+"): set it here under Plovoucí IP")
+		} else {
+			vip = v
+		}
+	}
 	st, err := updateMirror(env, func(st *mirrorState) error {
 		st.Role, st.NodeID, st.Name, st.Epoch, st.Since = roleStandby, nodeID, name, ans.Epoch, time.Now().UTC()
 		st.Address, st.LANAddress, st.PublicIPv4, st.Port = addr, lan, p.PublicIPv4, p.LocalPort
 		st.Peer, st.Repl = &ans.Primary, ans.Repl
+		st.VIP = vip
 		return nil
 	})
 	if err != nil {
@@ -423,8 +467,14 @@ func mirrorJoin(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	}
 	mirrorWake()
 	out := map[string]any{"role": st.Role, "primary": st.Peer, "epoch": st.Epoch}
+	if vip != nil {
+		out["vip"] = vip.Address
+	}
 	if ans.Version != Version {
-		out["warning"] = fmt.Sprintf("the primary runs WSPanel %s, this server %s: upgrade the older one", ans.Version, Version)
+		warnings = append(warnings, fmt.Sprintf("the primary runs WSPanel %s, this server %s: upgrade the older one", ans.Version, Version))
+	}
+	if len(warnings) > 0 {
+		out["warning"] = strings.Join(warnings, "; ")
 	}
 	return out, nil
 }

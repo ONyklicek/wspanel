@@ -98,7 +98,9 @@ kořenové certifikační autority).
 1. V panelu **primáru** (`https://srv1.corp.example`) otevřete
    **Server → Zrcadlo** a zvolte **Nastavit jako primár**:
    - **Adresa tohoto serveru (jak ho uvidí zrcadlo):** `192.0.2.10`,
-   - **Adresa zrcadla (odkud se bude připojovat):** `192.0.2.20`.
+   - **Adresa zrcadla (odkud se bude připojovat):** `192.0.2.20`,
+   - **Plovoucí IP (nepovinné):** `192.0.2.30`, volná adresa v LAN mimo
+     rozsah DHCP (viz [krok 6](#plovouci-ip)).
 
    Panel ukáže **párovací kód**. Platí hodinu a jen jednou; nový získáte
    tlačítkem **Nový párovací kód**.
@@ -107,6 +109,9 @@ kořenové certifikační autority).
    - **Adresa primáru:** `192.0.2.10`,
    - **Párovací kód:** kód z primáru,
    - **Adresa tohoto serveru (jak ho uvidí primár):** `192.0.2.20`.
+
+   Plovoucí IP zrcadlo převezme z primáru samo. **Rozhraní pro plovoucí IP**
+   vyberte jen tehdy, když má server v té síti víc rozhraní.
 3. Počkejte na první synchronizaci. Na zrcadle musí být v tabulce **Kopie**
    všechny vrstvy **v pořádku**. Jak dlouho to trvá, závisí na velikosti
    webů a databází.
@@ -137,10 +142,15 @@ ukáže sekce **Nastavení obou serverů**.
 
 ## 6. Nastavte plovoucí IP {#plovouci-ip}
 
-1. Na **obou** serverech otevřete **Server → Zrcadlo → Plovoucí IP**:
+1. Pokud jste plovoucí IP zadali při párování (krok 4), je nastavená na obou
+   serverech a tento bod přeskočte. Jinak na **obou** serverech otevřete
+   **Server → Zrcadlo → Plovoucí IP**:
    - **Adresa:** `192.0.2.30`,
    - **Síťové rozhraní tohoto serveru:** **podle adresy (rozhraní, v jehož
      síti je)**.
+
+   Bez panelu to jde i z příkazové řádky, na každém serveru:
+   `sudo panel-agent -mirror-vip 192.0.2.30`.
 2. Zkontrolujte sekci **Přepnutí** na stránce **Server → Zrcadlo**: na primáru je adresa **drží tento
    server**, na zrcadle **drží druhý server**.
 3. Ve Windows DNS jednou ručně nasměrujte domény webů na plovoucí IP, např.

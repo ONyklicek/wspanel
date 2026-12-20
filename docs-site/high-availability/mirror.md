@@ -24,8 +24,8 @@ primáru před připojením zrcadla.
 
 | Tlačítko | Co nastavuje | Kdy |
 |---|---|---|
-| **Nastavit jako primár** | adresa serveru a zrcadla, IP pro lokální DNS, veřejná IPv4 pro Cloudflare, port; ukáže párovací kód | jednou, na prvním serveru |
-| **Připojit jako zrcadlo** | adresa primáru, párovací kód, adresa tohoto serveru | jednou, na druhém serveru |
+| **Nastavit jako primár** | adresa serveru a zrcadla, IP pro lokální DNS, veřejná IPv4 pro Cloudflare, port, plovoucí IP (nepovinně); ukáže párovací kód | jednou, na prvním serveru |
+| **Připojit jako zrcadlo** | adresa primáru, párovací kód, adresa tohoto serveru, rozhraní pro plovoucí IP (adresu převezme z primáru) | jednou, na druhém serveru |
 | **Nastavení** | svědci, automatické přepnutí a jeho doba, interval synchronizace, IP pro lokální DNS, veřejná IPv4 pro Cloudflare | na obou serverech stejně |
 | **Plovoucí IP** | adresa, kterou drží aktivní server, a síťové rozhraní, viz [Plovoucí IP](#plovouci-ip) | na obou serverech stejně |
 | **Windows DNS** | řadič domény, účet a zóny pro přepis záznamů A, viz [Windows DNS](/high-availability/windows-dns) | jen bez plovoucí IP |
@@ -171,6 +171,13 @@ právě obsluhuje weby.
 
 ### Nastavení plovoucí IP
 
+Nejjednodušší je zadat ji už při párování: pole **Plovoucí IP** ve formuláři
+**Nastavit jako primár**. Zrcadlo ji při připojení převezme samo, na svém
+rozhraní v téže síti. Když ji zrcadlo převzít nemůže (není v té síti),
+spárování proběhne a panel upozorní, ať ji na zrcadle nastavíte ručně.
+
+Dodatečně, nebo když ji chcete změnit:
+
 1. Vyberte volnou adresu ve stejné síti jako oba servery, **mimo rozsah
    DHCP**, například `192.0.2.30`.
 2. Na **primáru** otevřete **Server → Zrcadlo** a nahoře zvolte **Plovoucí
@@ -266,9 +273,14 @@ Soubory těch webů zůstanou na místě.
 Na zrcadle v příkazové řádce:
 
 ```sh
-sudo panel-agent -mirror-status     # stav zrcadla
+sudo panel-agent -mirror-status     # stav zrcadla, včetně plovoucí IP
 sudo panel-agent -mirror-promote    # povýšení na primár
+sudo panel-agent -mirror-vip 192.0.2.30   # plovoucí IP (na obou serverech)
+sudo panel-agent -mirror-vip off          # odebrání plovoucí IP
 ```
+
+Plovoucí IP se ověřuje stejně jako v panelu. Rozhraní zvolíte přepínačem
+`-mirror-vip-interface eth1`, výchozí je to, v jehož síti adresa je.
 
 S volbou `-mirror-force` povýší i přes jinou verzi WSPanelu nebo neúplnou
 repliku.

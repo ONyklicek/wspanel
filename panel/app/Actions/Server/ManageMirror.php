@@ -124,8 +124,8 @@ class ManageMirror
     }
 
     /**
-     * @param  array{address: string, peer_address: string, lan_address?: string, public_ipv4?: string, port?: int}  $data
-     * @return array{code: string, expires: string}
+     * @param  array{address: string, peer_address: string, lan_address?: string, public_ipv4?: string, port?: int, vip?: string, vip_interface?: string}  $data
+     * @return array{code: string, expires: string, vip?: string, warning?: string}
      *
      * @throws AgentException
      */
@@ -141,7 +141,7 @@ class ManageMirror
     }
 
     /**
-     * @param  array{primary: string, port?: int, code: string, address: string, lan_address?: string, public_ipv4?: string, local_port?: int}  $data
+     * @param  array{primary: string, port?: int, code: string, address: string, lan_address?: string, public_ipv4?: string, local_port?: int, vip_interface?: string}  $data
      *
      * @throws AgentException
      */
@@ -250,7 +250,12 @@ class ManageMirror
     {
         $out = $this->join($data);
 
-        return ['message' => __('Připojeno jako zrcadlo'), 'body' => (string) ($out['warning'] ?? __('První synchronizace začíná.'))];
+        $body = (string) ($out['warning'] ?? __('První synchronizace začíná.'));
+        if (! empty($out['vip']) && empty($out['warning'])) {
+            $body .= ' '.__('Plovoucí IP :ip převzata z primáru.', ['ip' => $out['vip']]);
+        }
+
+        return ['message' => __('Připojeno jako zrcadlo'), 'body' => $body];
     }
 
     /**

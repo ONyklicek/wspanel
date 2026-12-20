@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"wspanel/agent/internal/executor"
+	"wspanel/agent/internal/protocol"
 )
 
 func TestARPFrames(t *testing.T) {
@@ -224,5 +225,97 @@ func TestFloatingIPConflictNeedsThePeersWord(t *testing.T) {
 				t.Fatalf("stepped down %v, want %v", got, c.down)
 			}
 		})
+	}
+}
+
+// fakeLAN: vipFindIface as if this machine had wsptest0 in 192.168.222.0/24.
+func fakeLAN(t *testing.T) *bool {
+	t.Helper()
+	off := false
+	find := vipFindIface
+	vipFindIface = func(name string, ip net.IP) (string, int, error) {
+		_, lan, _ := net.ParseCIDR("192.168.222.0/24")
+		if off || !lan.Contains(ip) || (name != "" && name != "wsptest0") {
+			return "", 0, protocol.Invalid("address: " + ip.String() + " is in none of this server's networks")
+		}
+		return "wsptest0", 24, nil
+	}
+	t.Cleanup(func() { vipFindIface = find })
+	return &off
+}
+
+// The floating IP given at the init goes to the standby with the pairing.
+func TestPairingCarriesTheFloatingIP(t *testing.T) {
+	fakeLAN(t)
+	vipFakes(t, "")
+	primary, _ := testEnv(t)
+	standby, _ := testEnv(t)
+	out, err := call(t, primary, mirrorInit, map[string]any{"address": "127.0.0.1", "peer_address": "127.0.0.2", "vip": "192.168.222.10"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	init := out.(map[string]any)
+	if init["vip"] != "192.168.222.10" || init["warning"] != nil {
+		t.Fatalf("init %v", init)
+	}
+	if v := currentMirror(primary).VIP; v == nil || v.Address != "192.168.222.10" || v.Prefix != 32 || v.Interface != "wsptest0" {
+		t.Fatalf("primary's vip %+v", v)
+	}
+	port := servePeerOn(t, primary)
+	out, err = call(t, standby, mirrorJoin, map[string]any{"primary": "127.0.0.1", "port": port, "code": init["code"], "address": "127.0.0.1", "lan_address": "192.168.222.6"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j := out.(map[string]any); j["vip"] != "192.168.222.10" || j["warning"] != nil {
+		t.Fatalf("join %v", j)
+	}
+	if v := currentMirror(standby).VIP; v == nil || v.Address != "192.168.222.10" || v.Interface != "wsptest0" {
+		t.Fatalf("standby's vip %+v", v)
+	}
+}
+
+// A floating IP the standby cannot take does not undo the pairing (the code
+// is used up): the join warns and the address is set there by hand.
+func TestJoinWarnsAboutAFloatingIPThatDoesNotFit(t *testing.T) {
+	off := fakeLAN(t)
+	vipFakes(t, "")
+	primary, _ := testEnv(t)
+	standby, _ := testEnv(t)
+	out, err := call(t, primary, mirrorInit, map[string]any{"address": "127.0.0.1", "peer_address": "127.0.0.2", "vip": "192.168.222.10"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := servePeerOn(t, primary)
+	*off = true // the standby is in another network
+	out, err = call(t, standby, mirrorJoin, map[string]any{"primary": "127.0.0.1", "port": port, "code": out.(map[string]any)["code"], "address": "127.0.0.1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w, _ := out.(map[string]any)["warning"].(string); !strings.Contains(w, "192.168.222.10") || !strings.Contains(w, "set it here") {
+		t.Fatalf("warning %q", w)
+	}
+	if s := currentMirror(standby); s.Role != roleStandby || s.VIP != nil {
+		t.Fatalf("standby %+v", s)
+	}
+}
+
+// A wrong floating IP stops the init before anything changes.
+func TestInitRefusesAFloatingIPInUse(t *testing.T) {
+	fakeLAN(t)
+	vipFakes(t, "00:11:22:33:44:55")
+	env, _ := testEnv(t)
+	for vip, want := range map[string]string{
+		"192.168.222.10": "in use by another device",
+		"192.168.222.0":  "broadcast address",
+		"192.168.222.6":  "the other server's address",
+		"10.9.9.9":       "none of this server's networks",
+	} {
+		_, err := call(t, env, mirrorInit, map[string]any{"address": "127.0.0.1", "peer_address": "192.168.222.6", "vip": vip})
+		if err == nil || !strings.Contains(err.Error(), want) || !strings.HasPrefix(err.Error(), "vip: ") {
+			t.Errorf("%s: %v, want %q", vip, err, want)
+		}
+	}
+	if st := currentMirror(env); st.Role != roleNone {
+		t.Fatalf("role %q after a refused init", st.Role)
 	}
 }

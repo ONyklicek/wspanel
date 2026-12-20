@@ -99,7 +99,9 @@ Certification Authorities).
 1. In the **primary's** panel (`https://srv1.corp.example`), open
    **Server → Mirror** and choose **Set up as the primary**:
    - **This server's address (as the mirror sees it):** `192.0.2.10`,
-   - **The mirror's address (where it connects from):** `192.0.2.20`.
+   - **The mirror's address (where it connects from):** `192.0.2.20`,
+   - **Floating IP (optional):** `192.0.2.30`, a free LAN address outside
+     the DHCP range (see [step 6](#floating-ip)).
 
    The panel shows a **Pairing code**. It is valid for an hour and only once;
    get a new one with **New pairing code**.
@@ -108,6 +110,10 @@ Certification Authorities).
    - **The primary's address:** `192.0.2.10`,
    - **Pairing code:** the code from the primary,
    - **This server's address (as the primary sees it):** `192.0.2.20`.
+
+   The mirror takes the floating IP over from the primary by itself. Choose
+   an **Interface for the floating IP** only if the server has several
+   interfaces on that network.
 3. Wait for the first sync. On the mirror, every layer in the **Copies**
    table must be **OK**. How long that takes depends on the size of the sites
    and databases.
@@ -138,10 +144,15 @@ difference shows in **Both servers' settings**.
 
 ## 6. Set up the floating IP {#floating-ip}
 
-1. On **both** servers, open **Server → Mirror → Floating IP**:
+1. If you entered the floating IP when pairing (step 4), it is set on both
+   servers; skip this point. Otherwise, on **both** servers, open
+   **Server → Mirror → Floating IP**:
    - **Address:** `192.0.2.30`,
    - **This server's network interface:** **by the address (the interface
      whose network it is in)**.
+
+   Without the panel it also works from the command line, on each server:
+   `sudo panel-agent -mirror-vip 192.0.2.30`.
 2. Check the **Switch** section of the **Server → Mirror** page: on the primary the address is **held by this
    server**, on the mirror **held by the other server**.
 3. In Windows DNS, point the site domains at the floating IP once, by hand,
