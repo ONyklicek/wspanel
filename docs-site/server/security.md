@@ -185,6 +185,8 @@ knihovnám.
 - **Nainstalovat bezpečnostní** nainstaluje jen bezpečnostní aktualizace,
   **Nainstalovat vše** všechny. Jednotlivé balíčky můžete také zaškrtnout
   a aktualizovat zvlášť.
+- Během instalace stránka ukazuje živý výpis apt. Po dokončení ho najdete
+  pod **Výstup poslední aktualizace** (den po aktualizaci).
 - **Automatické bezpečnostní aktualizace** je nainstalují samy každý den.
 - Konfigurační soubory, které panel upravil, aktualizace nepřepíše.
 

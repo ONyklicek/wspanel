@@ -12,6 +12,7 @@ use App\Support\PanelRelease;
 use App\Support\Toast;
 use App\Wire\Actions\Action;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use NyonCode\WireForms\Components\Radio;
 use NyonCode\WireForms\Components\TextInput;
@@ -54,10 +55,68 @@ class UpdatesPage extends Page
     /** Show only security updates in the list. */
     public bool $securityOnly = false;
 
+    /** What the last package upgrade was (its title), while its log is kept. */
+    public ?string $sysLogTitle = null;
+
+    /** A hash of the log the browser has (the log itself never rides the snapshot). */
+    public string $sysLogSeen = '';
+
+    /** @var list<string>|null the package upgrade's log, read once a request */
+    protected ?array $sysLogLines = null;
+
+    /** The cache entry naming the last package upgrade's run (its log in the journal). */
+    private const SYS_RUN = 'updates.sys-upgrade-run';
+
     public function mount(): void
     {
         $this->load();
         $this->loadUpgrade();
+        $this->loadSysLog();
+    }
+
+    /** Which package upgrade's log there is to show (its title), if any. */
+    public function loadSysLog(): void
+    {
+        $run = Cache::get(self::SYS_RUN);
+        $this->sysLogTitle = is_array($run) ? (string) ($run['title'] ?? '') : null;
+        $this->sysLogLines = null;
+    }
+
+    /**
+     * The output of the running (or last) package upgrade: apt's lines, which
+     * the agent reads from the journal of the upgrade's unit.
+     *
+     * @return list<string>
+     */
+    public function sysLog(): array
+    {
+        if ($this->sysLogLines !== null) {
+            return $this->sysLogLines;
+        }
+        $run = Cache::get(self::SYS_RUN);
+        if (! is_array($run) || ! is_string($run['run'] ?? null)) {
+            return $this->sysLogLines = [];
+        }
+        try {
+            return $this->sysLogLines = self::readableLog(app(ManageUpdates::class)->upgradeLog($run['run']));
+        } catch (AgentException) {
+            // The agent restarts while it upgrades itself: the next poll reads it again.
+            return $this->sysLogLines = [];
+        }
+    }
+
+    /** Polled while the upgrade runs: new output goes to the browser as an event. */
+    public function pollSysLog(): void
+    {
+        $lines = $this->sysLog();
+        $hash = md5(implode("\n", $lines));
+        if ($lines !== [] && $hash !== $this->sysLogSeen) {
+            $this->sysLogSeen = $hash;
+            // The agent sends the log's tail, not a part after an offset: the
+            // browser redraws it, staying where the reader scrolled to.
+            $this->dispatch('sys-upgrade-log', content: implode("\n", $lines), reset: true, keep: true);
+        }
+        $this->skipRender();
     }
 
     public function load(bool $refresh = false): void
@@ -78,6 +137,7 @@ class UpdatesPage extends Page
     protected function backgroundJobFinished(string $key, bool $ok): void
     {
         if ($key === 'sys-upgrade') {
+            $this->loadSysLog();
             $this->selected = [];
             $this->upgradingNames = [];
             // The list anew after an upgrade (apt-get update): in the background too.
@@ -125,8 +185,12 @@ class UpdatesPage extends Page
             default => count($packages) === 1 ? __('Aktualizace :name', ['name' => $packages[0]])
                 : Lang::count(count($packages), 'Aktualizace :count balíčku', 'Aktualizace :count balíčků', 'Aktualizace :count balíčků'),
         };
+        $run = bin2hex(random_bytes(8));
         try {
-            $job = app(ManageUpdates::class)->upgrade($what === 'security', $what === 'packages' ? $packages : []);
+            $job = app(ManageUpdates::class)->upgrade($what === 'security', $what === 'packages' ? $packages : [], $run);
+            Cache::put(self::SYS_RUN, ['run' => $run, 'title' => $title], now()->addDay());
+            $this->sysLogTitle = $title;
+            $this->sysLogSeen = '';
             $this->upgradingNames = match ($what) {
                 'all' => $this->upgradableNames(),
                 'security' => array_values(array_map(fn (array $p) => (string) $p['name'], array_filter($this->updates['packages'] ?? [], fn (array $p) => (bool) ($p['security'] ?? false)))),

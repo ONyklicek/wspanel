@@ -27,8 +27,8 @@ Panel sám novou verzi neinstaluje. Kdy aktualizovat, rozhodujete vy.
 
 1. Otevřete **Zabezpečení → Aktualizace**.
 2. U nového vydání klikněte na **Aktualizovat na** *verze* a potvrďte.
-3. Stránka ukazuje průběh. Panel se během aktualizace restartuje a po
-   dokončení se stránka obnoví sama.
+3. Stránka ukazuje průběh i živý výpis aktualizace. Panel se během
+   aktualizace restartuje a po dokončení se stránka obnoví sama.
 
 Před aktualizací se uloží stav panelu, ke kterému se můžete vrátit (viz
 [Návrat na předchozí verzi](#navrat-na-predchozi-verzi)). Když se

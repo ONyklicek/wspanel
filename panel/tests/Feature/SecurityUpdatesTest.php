@@ -79,16 +79,45 @@ class SecurityUpdatesTest extends TestCase
             'reboot_required' => false, 'auto_security' => false,
         ]);
         // Only names from the list of updates reach the agent.
-        $this->agent->shouldReceive('call')->once()->with('sys.upgrade', ['packages' => ['curl']])->andReturn(['job_id' => 'j1']);
+        $run = null;
+        $this->agent->shouldReceive('call')->once()->with('sys.upgrade', Mockery::on(function (array $p) use (&$run) {
+            $run = $p['run'] ?? null;
+
+            return ($p['packages'] ?? null) === ['curl'] && is_string($run) && preg_match('/^[0-9a-f]{16}$/', $run) === 1;
+        }))->andReturn(['job_id' => 'j1']);
         $this->agent->shouldReceive('call')->with('job.status', ['id' => 'j1'])->andReturn(['status' => 'running'], ['status' => 'done']);
+        // apt's output, as the agent reads it from the journal of the run.
+        $this->agent->shouldReceive('call')->with('sys.upgrade_log', Mockery::on(function (array $p) use (&$run) {
+            return $p['run'] === $run;
+        }))
+            ->andReturn(['log' => ["\e[1mReading package lists...\e[0m", 'Unpacking curl (8.14.1-2+deb13u2) ...']]);
 
         $page = Livewire::test(UpdatesPage::class)
             ->set('selected', ['curl', 'nginx; rm'])->call('upgradeSelected')
             ->assertSee('běží na pozadí')->assertSet('upgradingNames', ['curl'])
+            ->assertSeeHtml('wire:poll.2s="pollSysLog"')
             ->call('upgradeOne', 'libssl3t64')->assertNotified(); // one upgrade at a time
 
+        // New output goes to the browser as an event, once, without colours.
+        $page->call('pollSysLog')->assertDispatched('sys-upgrade-log', content: "Reading package lists...\nUnpacking curl (8.14.1-2+deb13u2) ...", reset: true, keep: true);
+        $page->call('pollSysLog')->assertNotDispatched('sys-upgrade-log');
+
         $page->call('pollBackgroundJobs')->assertSee('běží na pozadí')
-            ->call('pollBackgroundJobs')->assertDontSee('běží na pozadí')->assertSet('selected', [])->assertSet('upgradingNames', []);
+            ->call('pollBackgroundJobs')->assertDontSee('běží na pozadí')->assertSet('selected', [])->assertSet('upgradingNames', [])
+            ->assertSee('Výstup poslední aktualizace')->assertSee('Unpacking curl');
+    }
+
+    public function test_the_panel_upgrade_status_carries_its_log(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $this->agent->shouldReceive('call')->with('panel.upgrade_status')
+            ->andReturn(['state' => 'running', 'version' => '1.27.0', 'log' => ["\e[32m==> Downloading\e[0m", '###### 42.0%', 'Installing the panel']]);
+
+        $this->getJson(route('updates.upgrade-status'))->assertOk()
+            ->assertJson(['state' => 'running', 'version' => '1.27.0', 'log' => ['==> Downloading', 'Installing the panel']]);
+
+        $client = Client::factory()->create();
+        $this->actingAs(User::factory()->forClient($client)->create())->getJson(route('updates.upgrade-status'))->assertForbidden();
     }
 
     public function test_the_switch_of_automatic_updates_turns_while_it_runs(): void

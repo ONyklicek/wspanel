@@ -16,6 +16,7 @@ use App\Http\Controllers\OpenWebmailController;
 use App\Http\Controllers\XhguiAuthController;
 use App\Http\Middleware\SetLocale;
 use App\Livewire\Pages\HelpPage;
+use App\Livewire\Pages\UpdatesPage;
 use App\Models\Site;
 use App\Support\PanelRelease;
 use Illuminate\Support\Facades\Route;
@@ -26,10 +27,13 @@ Route::get('/auth/check', ForwardAuthController::class)->name('auth.check');
 Route::middleware(['web', 'auth'])->group(function () {
     // The panel upgrade's state, polled by Zabezpečení → Aktualizace while the
     // panel restarts (a plain request: Livewire would show its error dialog).
-    Route::get('/updates/upgrade-status', fn (ManageUpdates $updates) => response()->json(
-        rescue(fn () => array_intersect_key($updates->panelUpgradeStatus(), array_flip(['state', 'version'])), ['state' => 'unknown'], report: false)
-        + ['current' => PanelRelease::current()],
-    ))->middleware('can:admin')->name('updates.upgrade-status');
+    // With its log, which the page redraws on every poll.
+    Route::get('/updates/upgrade-status', function (ManageUpdates $updates) {
+        $status = rescue(fn () => array_intersect_key($updates->panelUpgradeStatus(), array_flip(['state', 'version', 'log'])), ['state' => 'unknown'], report: false);
+        $status['log'] = UpdatesPage::readableLog(array_map('strval', (array) ($status['log'] ?? [])));
+
+        return response()->json($status + ['current' => PanelRelease::current()]);
+    })->middleware('can:admin')->name('updates.upgrade-status');
     Route::get('/backups/{backup}/download', DownloadBackupController::class)->name('backups.download');
     Route::get('/sites/{site}/backups/{file}', DownloadSiteBackupController::class)
         ->where('file', '[A-Za-z0-9._-]+\\.tar\\.gz')

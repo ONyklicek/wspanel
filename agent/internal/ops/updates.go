@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"wspanel/agent/internal/executor"
 	"wspanel/agent/internal/fsx"
 	"wspanel/agent/internal/protocol"
 )
@@ -76,9 +75,16 @@ func sysUpgrade(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	var p struct {
 		SecurityOnly bool     `json:"security_only,omitempty"`
 		Packages     []string `json:"packages,omitempty"` // only these (already installed) packages
+		Run          string   `json:"run,omitempty"`      // the panel's id of this run: sys.upgrade_log follows it
 	}
 	if err := decode(raw, &p); err != nil {
 		return nil, err
+	}
+	if p.Run == "" {
+		p.Run = fmt.Sprintf("%016x", time.Now().UnixNano())
+	}
+	if !upgradeRunRe.MatchString(p.Run) {
+		return nil, protocol.Invalid("run: 16 to 32 hex digits")
 	}
 	if len(p.Packages) > 0 && p.SecurityOnly {
 		return nil, protocol.Invalid("packages or security_only")
@@ -91,44 +97,88 @@ func sysUpgrade(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 			return nil, protocol.Invalid(fmt.Sprintf("packages: %q is not a package name", n))
 		}
 	}
-	var (
-		res executor.Result
-		err error
-	)
+	var err error
 	keepConf := []string{"-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold", "-o", "DPkg::Lock::Timeout=300"}
 	if len(p.Packages) > 0 {
 		// --only-upgrade: a name that is not installed is skipped, never installed.
 		args := append([]string{"install", "-y", "-q", "--only-upgrade", "--no-install-recommends"}, keepConf...)
-		res, err = upgradeRun(ctx, env, "/usr/bin/apt-get", append(append(args, "--"), p.Packages...)...)
+		err = upgradeRun(ctx, env, p.Run, "/usr/bin/apt-get", append(append(args, "--"), p.Packages...)...)
 	} else if p.SecurityOnly {
 		if !env.Cfg.DryRun {
 			if _, err := aptRun(ctx, env, "--no-install-recommends", "install", "unattended-upgrades"); err != nil {
 				return nil, err
 			}
 		}
-		res, err = upgradeRun(ctx, env, "/usr/bin/unattended-upgrade", "-v")
+		err = upgradeRun(ctx, env, p.Run, "/usr/bin/unattended-upgrade", "-v")
 	} else {
 		// Keep changed config files (a package's new default never overwrites ours).
-		res, err = upgradeRun(ctx, env, "/usr/bin/apt-get", append(append([]string{"-y", "-q"}, keepConf...), "dist-upgrade")...)
+		err = upgradeRun(ctx, env, p.Run, "/usr/bin/apt-get", append(append([]string{"-y", "-q"}, keepConf...), "dist-upgrade")...)
 	}
+	log := strings.Join(upgradeLog(ctx, env, p.Run, 200), "\n")
 	if err != nil {
+		if log != "" {
+			return nil, fmt.Errorf("%w\n%s", err, tail(log, 2000))
+		}
 		return nil, err
 	}
-	return map[string]any{"upgraded": true, "reboot_required": fsx.Exists("/run/reboot-required"), "log": tail(res.Stdout, 4000)}, nil
+	return map[string]any{"upgraded": true, "reboot_required": fsx.Exists("/run/reboot-required"), "log": tail(log, 4000)}, nil
+}
+
+// upgradeRunRe: the id of one run of sys.upgrade, its journal entries' WSPANEL_RUN.
+var upgradeRunRe = regexp.MustCompile(`^[0-9a-f]{16,32}$`)
+
+// upgradeLog: the last lines one run of sys.upgrade wrote, from the journal
+// (its unit writes there, so the log outlives the agent's restart).
+func upgradeLog(ctx context.Context, env *Env, run string, lines int) []string {
+	// _TRANSPORT=stdout: the upgrade's own output, not systemd's lines about its unit.
+	res, err := env.Exec.Run(ctx, "journalctl", "WSPANEL_RUN="+run, "_TRANSPORT=stdout", "-o", "cat", "-n", fmt.Sprint(lines), "--no-pager", "-q")
+	out := []string{}
+	if err != nil {
+		return out
+	}
+	for _, l := range strings.Split(strings.TrimRight(res.Stdout, "\n"), "\n") {
+		// dpkg redraws its progress with \r ("Reading database ... 5%\r... 10%"): what the terminal ends up showing.
+		if i := strings.LastIndex(strings.TrimRight(l, "\r"), "\r"); i >= 0 {
+			l = l[i+1:]
+		}
+		if l = strings.TrimRight(l, "\r"); l != "" {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// sysUpgradeLog: what a run of sys.upgrade has written so far, for the
+// panel to show live while it runs.
+func sysUpgradeLog(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
+	var p struct {
+		Run string `json:"run"`
+	}
+	if err := decode(raw, &p); err != nil {
+		return nil, err
+	}
+	if !upgradeRunRe.MatchString(p.Run) {
+		return nil, protocol.Invalid("run: 16 to 32 hex digits")
+	}
+	return map[string]any{"log": upgradeLog(ctx, env, p.Run, 300)}, nil
 }
 
 // upgradeRun runs an upgrade in a transient unit of its own: an upgrade of
 // the server takes minutes (no executor default timeout, only the job's), and
 // it may upgrade wspanel-agent, whose restart stops everything in the agent's
 // cgroup. dpkg killed half-way leaves the system half-configured; in its own
-// unit it finishes even when the agent restarts under it.
-func upgradeRun(ctx context.Context, env *Env, bin string, args ...string) (executor.Result, error) {
+// unit it finishes even when the agent restarts under it. Its output goes to
+// the journal tagged with the run (WSPANEL_RUN), not through the agent: the
+// panel reads it there while the upgrade runs.
+func upgradeRun(ctx context.Context, env *Env, run, bin string, args ...string) error {
 	unit := fmt.Sprintf("wspanel-upgrade-%d", time.Now().UnixNano())
-	full := append([]string{"--wait", "--pipe", "--collect", "--quiet", "--service-type=exec",
+	full := append([]string{"--wait", "--collect", "--quiet", "--service-type=exec",
 		"--unit=" + unit, "--description=WSPanel: server update",
+		"--property=LogExtraFields=WSPANEL_RUN=" + run, "--property=LogRateLimitIntervalSec=0",
 		"--setenv=DEBIAN_FRONTEND=noninteractive", "--setenv=PATH=/usr/sbin:/usr/bin:/sbin:/bin",
 		"--", bin}, args...)
-	return env.Exec.RunIO(ctx, nil, nil, "systemd-run", full...)
+	_, err := env.Exec.RunIO(ctx, nil, nil, "systemd-run", full...)
+	return err
 }
 
 // sysAutoUpdates switches the daily automatic security updates.

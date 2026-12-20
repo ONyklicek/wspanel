@@ -195,6 +195,8 @@ because of a new kernel or libraries.
 - **Install security updates** installs only security updates, **Install
   all** installs everything. You can also tick single packages and update
   them on their own.
+- While they install, the page shows apt's live output. Afterwards it is
+  under **Output of the last update** (for a day after the update).
 - **Automatic security updates** install them by themselves every day.
 - Updates do not overwrite configuration files the panel changed.
 

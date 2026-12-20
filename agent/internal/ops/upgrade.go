@@ -99,8 +99,8 @@ func panelUpgradeStatus(ctx context.Context, env *Env, raw json.RawMessage) (any
 					out["version"] = m[2]
 				}
 			}
-			if len(lines) > 60 {
-				lines = lines[len(lines)-60:]
+			if len(lines) > 200 {
+				lines = lines[len(lines)-200:]
 			}
 			out["log"] = lines
 		}

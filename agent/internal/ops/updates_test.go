@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -67,13 +68,16 @@ func TestFail2banListsBansAndUnbansOnlyAnAddress(t *testing.T) {
 
 func TestUpgradeTakesChosenPackagesOnly(t *testing.T) {
 	env, dr := testEnv(t)
-	if _, err := call(t, env, sysUpgrade, map[string]any{"packages": []string{"curl", "libssl3t64:amd64"}}); err != nil {
+	if _, err := call(t, env, sysUpgrade, map[string]any{"packages": []string{"curl", "libssl3t64:amd64"}, "run": "0123456789abcdef"}); err != nil {
 		t.Fatal(err)
 	}
 	found := false
 	for _, c := range dr.Calls() {
 		// In a unit of its own (systemd-run): the agent's restart does not stop it.
-		if c.Name == "systemd-run" && strings.Contains(strings.Join(c.Args, " "), "--wait --pipe") &&
+		// Its output goes to the journal under the run's id, not through the agent.
+		if c.Name == "systemd-run" && strings.Contains(strings.Join(c.Args, " "), "--wait --collect") &&
+			!strings.Contains(strings.Join(c.Args, " "), "--pipe") &&
+			strings.Contains(strings.Join(c.Args, " "), "--property=LogExtraFields=WSPANEL_RUN=0123456789abcdef") &&
 			strings.Contains(strings.Join(c.Args, " "), "-- /usr/bin/apt-get install -y -q --only-upgrade") && strings.HasSuffix(strings.Join(c.Args, " "), "-- curl libssl3t64:amd64") {
 			found = true
 		}
@@ -85,9 +89,36 @@ func TestUpgradeTakesChosenPackagesOnly(t *testing.T) {
 		{"packages": []string{"-oAPT::x=1"}},
 		{"packages": []string{"curl; rm"}},
 		{"packages": []string{"curl"}, "security_only": true},
+		{"packages": []string{"curl"}, "run": "x; reboot"},
 	} {
 		if _, err := call(t, env, sysUpgrade, bad); code(err) != "invalid_params" {
 			t.Errorf("%v: %v", bad, err)
+		}
+	}
+}
+
+func TestUpgradeLogReadsTheRunFromTheJournal(t *testing.T) {
+	env, dr := testEnv(t)
+	dr.Responder = func(c executor.Call) (executor.Result, error) {
+		if c.Name == "journalctl" {
+			return executor.Result{Stdout: "Reading package lists...\n(Reading database ... 5%\r(Reading database ... 100%\r(Reading database ... 42 files installed.)\n\nSetting up curl ...\n"}, nil
+		}
+		return executor.Result{}, nil
+	}
+	out, err := call(t, env, sysUpgradeLog, map[string]any{"run": "0123456789abcdef"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprint(out.(map[string]any)["log"]); got != "[Reading package lists... (Reading database ... 42 files installed.) Setting up curl ...]" {
+		t.Errorf("log: %s", got)
+	}
+	last := dr.Calls()[len(dr.Calls())-1]
+	if last.Name != "journalctl" || !strings.HasPrefix(strings.Join(last.Args, " "), "WSPANEL_RUN=0123456789abcdef _TRANSPORT=stdout -o cat") {
+		t.Errorf("call: %+v", last)
+	}
+	for _, bad := range []string{"", "abc", "0123456789abcdef --all", "_SYSTEMD_UNIT=sshd"} {
+		if _, err := call(t, env, sysUpgradeLog, map[string]any{"run": bad}); code(err) != "invalid_params" {
+			t.Errorf("%q must be refused: %v", bad, err)
 		}
 	}
 }

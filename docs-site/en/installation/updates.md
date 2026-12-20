@@ -29,8 +29,9 @@ upgrade.
 
 1. Open **Security → Updates**.
 2. Next to the new release, click **Upgrade to** *version* and confirm.
-3. The page shows the progress. The panel restarts during the upgrade,
-   and the page reloads by itself when it is done.
+3. The page shows the progress with the upgrade's live output. The panel
+   restarts during the upgrade, and the page reloads by itself when it is
+   done.
 
 Before the upgrade, the panel's state is saved so that you can go back to
 it (see [Going back to the previous version](#going-back-to-the-previous-version)).

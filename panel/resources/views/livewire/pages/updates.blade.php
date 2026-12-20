@@ -23,28 +23,32 @@
     @php($upState = $upgrade['state'] ?? 'none')
     <x-wire::section heading="WSPanel" :description="__('Panel, agent a jejich služby. Aktualizace ponechá nastavení, účty, weby i data; panel je při ní pár minut nedostupný, weby jen na několik sekund.')">
         @if ($upState === 'running')
-            {{-- Polled with plain requests: during the upgrade the panel restarts. --}}
-            <div x-data="{ down: false }" x-init="setInterval(async () => {
+            {{-- During the upgrade the panel restarts: plain requests, not Livewire. --}}
+            {{-- Polled with plain requests every 2 s, the log redrawn each time. --}}
+            <div x-data="{ down: false, log: @js($upgrade['log'] ?? []) }" x-init="setInterval(async () => {
                     try {
                         const r = await fetch(@js(route('updates.upgrade-status')), { cache: 'no-store', headers: { Accept: 'application/json' } });
                         if (! r.ok) { down = true; return; }
                         const s = await r.json();
+                        down = false;
+                        if (Array.isArray(s.log) && s.log.length) { log = s.log; }
                         if (s.state !== 'running') { window.location.reload(); }
                     } catch (e) { down = true; }
-                }, 5000)">
+                }, 2000)">
                 <x-wire::callout color="info" :heading="__('Probíhá aktualizace na :version', ['version' => $upgrade['version'] ?? '…'])">
                     <p x-show="! down">{{ __('Stahuje se a instaluje nové vydání. Stránka se po dokončení obnoví sama.') }}</p>
                     <p x-show="down" x-cloak>{{ __('Panel se právě restartuje, chvíli nebude odpovídat. Stránka se obnoví sama.') }}</p>
-                    @if (($upgrade['log'] ?? []) !== [])
-                        <pre class="mt-2 max-h-48 overflow-auto rounded-lg bg-gray-950 p-2 text-xs text-gray-100">{{ implode("\n", array_slice($upgrade['log'], -12)) }}</pre>
-                    @endif
+                    <pre x-ref="log" x-show="log.length" x-text="log.join('\n')"
+                        x-effect="log; $nextTick(() => { const el = $refs.log; if (el.dataset.free !== '1') el.scrollTop = el.scrollHeight })"
+                        @scroll="$el.dataset.free = ($el.scrollHeight - $el.scrollTop - $el.clientHeight > 8) ? '1' : '0'"
+                        style="max-height: calc(20lh + 1.5rem)" class="mt-2 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-gray-950 p-3 font-mono text-xs leading-5 text-gray-100"></pre>
                 </x-wire::callout>
             </div>
         @elseif ($upState === 'failed')
             <x-wire::callout color="danger" :heading="__('Aktualizace na :version se nepodařila', ['version' => $upgrade['version'] ?? '?'])">
                 <p>{{ __('Panel běží dál na předchozí verzi, nebo se vraťte příkazem na serveru: sudo wspanel-rollback') }}</p>
                 @if (($upgrade['log'] ?? []) !== [])
-                    <pre class="mt-2 max-h-64 overflow-auto rounded-lg bg-gray-950 p-2 text-xs text-gray-100">{{ implode("\n", array_slice($upgrade['log'], -30)) }}</pre>
+                    <pre x-data x-init="$el.scrollTop = $el.scrollHeight" style="max-height: calc(20lh + 1.5rem)" class="mt-2 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-gray-950 p-3 font-mono text-xs leading-5 text-gray-100">{{ implode("\n", array_slice($upgrade['log'], -100)) }}</pre>
                 @endif
             </x-wire::callout>
         @elseif ($upState === 'done' && ($upgrade['version'] ?? null) === \App\Support\PanelRelease::current())
@@ -110,6 +114,20 @@
             </div>
             <x-wire::button size="sm" color="gray" outlined wire:click="refresh" wire:loading.attr="disabled" wire:target="refresh" :disabled="isset($backgroundJobs['updates-refresh'])"><x-panel.spinner target="refresh" icon="outline:arrow-path" :busy="isset($backgroundJobs['updates-refresh'])" />{{ __('Zkontrolovat znovu') }}</x-wire::button>
         </div>
+
+        @if ($busy)
+            {{-- apt's output, live: the agent reads it from the journal of the upgrade's unit. --}}
+            <div wire:poll.2s="pollSysLog" class="border-b border-gray-200 px-4 py-3 sm:px-6 dark:border-gray-700">
+                <p class="mb-2 text-sm font-medium">{{ $sysLogTitle }}</p>
+                @include('partials.live-log', ['event' => 'sys-upgrade-log', 'initial' => implode("\n", $this->sysLog()), 'empty' => __('Čeká se na výstup aktualizace…'),
+                    'lines' => 20, 'class' => 'overflow-auto whitespace-pre-wrap break-all rounded-lg bg-gray-950 p-3 font-mono text-xs leading-5 text-gray-100'])
+            </div>
+        @elseif ($sysLogTitle !== null)
+            <details x-data @toggle="$el.open && $nextTick(() => { const p = $el.querySelector('pre'); p.scrollTop = p.scrollHeight })" class="border-b border-gray-200 px-4 py-3 text-sm sm:px-6 dark:border-gray-700">
+                <summary class="cursor-pointer text-gray-600 dark:text-gray-300">{{ __('Výstup poslední aktualizace') }}@if ($sysLogTitle !== '') ({{ $sysLogTitle }})@endif</summary>
+                <pre style="max-height: calc(20lh + 1.5rem)" class="mt-2 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-gray-950 p-3 font-mono text-xs leading-5 text-gray-100">{{ implode("\n", $this->sysLog()) ?: __('Výstup už není k dispozici.') }}</pre>
+            </details>
+        @endif
 
         @if ($packages->isNotEmpty())
             <div class="flex flex-wrap items-center gap-3 border-b border-gray-100 px-4 py-3 sm:px-6 dark:border-white/5">

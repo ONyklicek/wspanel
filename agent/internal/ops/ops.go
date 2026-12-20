@@ -292,6 +292,7 @@ func Registry() map[string]Op {
 		{"site.import", true, siteImport},
 		{"sys.updates", false, sysUpdates},
 		{"sys.upgrade", true, sysUpgrade},
+		{"sys.upgrade_log", false, sysUpgradeLog},
 		{"sys.auto_updates", true, sysAutoUpdates},
 		{"sys.auto_reboot", true, sysAutoReboot},
 		{"sys.reboot", true, sysReboot},

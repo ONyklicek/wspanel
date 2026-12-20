@@ -26,18 +26,32 @@ class ManageUpdates
      * Starts installing updates: all, the security ones, or only the named
      * packages. An agent job; the caller follows it.
      *
+     * $run names the run, so that upgradeLog() can follow it while it runs.
+     *
      * @param  list<string>  $packages
      * @return array<string, mixed> the job (job_id)
      *
      * @throws AgentException
      */
-    public function upgrade(bool $securityOnly = false, array $packages = []): array
+    public function upgrade(bool $securityOnly = false, array $packages = [], ?string $run = null): array
     {
         return $this->agent->call('sys.upgrade', match (true) {
             $packages !== [] => ['packages' => array_values($packages)],
             $securityOnly => ['security_only' => true],
             default => [],
-        });
+        } + ($run !== null ? ['run' => $run] : []));
+    }
+
+    /**
+     * What a run of upgrade() has written so far (apt's output).
+     *
+     * @return list<string>
+     *
+     * @throws AgentException
+     */
+    public function upgradeLog(string $run): array
+    {
+        return array_values(array_map('strval', $this->agent->call('sys.upgrade_log', ['run' => $run])['log'] ?? []));
     }
 
     /** @throws AgentException */

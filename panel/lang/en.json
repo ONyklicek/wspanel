@@ -4584,5 +4584,8 @@
     "Odeslal": "Sent by",
     "Vytisknout znovu": "Print again",
     "Tisk (CUPS)": "Printing (CUPS)",
-    "zastavena": "stopped"
+    "zastavena": "stopped",
+    "Čeká se na výstup aktualizace…": "Waiting for the update's output…",
+    "Výstup poslední aktualizace": "Output of the last update",
+    "Výstup už není k dispozici.": "The output is no longer available."
 }
