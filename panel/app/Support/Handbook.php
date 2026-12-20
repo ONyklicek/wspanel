@@ -41,6 +41,8 @@ final class Handbook
         'vytizeni' => 'server/monitoring',
         'bezpecnost' => 'server/security',
         'reseni-problemu' => 'reference/troubleshooting',
+        'sites/migration' => 'migration/backup-import',
+        'sites/transfer' => 'migration/wspanel',
     ];
 
     private const CONTAINERS = ['tip', 'info', 'warning', 'danger', 'details'];

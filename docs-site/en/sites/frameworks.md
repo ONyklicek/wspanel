@@ -65,8 +65,8 @@ only its own site folder. Plugins that need either will not work
 ([PHP](/en/sites/php)).
 :::
 
-Moving a finished site from cPanel or another host is covered in
-[Moving from another host](/en/sites/migration).
+Moving a finished site from cPanel, another panel or a server without a
+panel is covered in [Moving to WSPanel](/en/migration/overview).
 
 ## Laravel
 

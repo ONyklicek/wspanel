@@ -64,8 +64,8 @@ jen adresář svého webu. Pluginy, které to vyžadují, nebudou fungovat
 ([PHP](/sites/php)).
 :::
 
-Přesun hotového webu z cPanelu nebo jiného hostingu popisuje
-[Přesun z jiného hostingu](/sites/migration).
+Přesun hotového webu z cPanelu, jiného panelu nebo serveru bez panelu
+popisuje [Migrace na WSPanel](/migration/overview).
 
 ## Laravel
 

@@ -59,6 +59,43 @@
     ]
   },
   {
+    "base": "migration",
+    "cs": "Migrace",
+    "en": "Migration",
+    "pages": [
+      {
+        "path": "overview",
+        "cs": "Migrace na WSPanel",
+        "en": "Moving to WSPanel"
+      },
+      {
+        "path": "wspanel",
+        "cs": "Z jiného serveru WSPanel",
+        "en": "From another WSPanel server"
+      },
+      {
+        "path": "other-panel",
+        "cs": "Z jiného panelu",
+        "en": "From another panel"
+      },
+      {
+        "path": "no-panel",
+        "cs": "Ze serveru bez panelu",
+        "en": "From a server without a panel"
+      },
+      {
+        "path": "takeover",
+        "cs": "Převzetí na stejném serveru",
+        "en": "Taking over on the same server"
+      },
+      {
+        "path": "backup-import",
+        "cs": "Import zálohy webu",
+        "en": "Importing a site backup"
+      }
+    ]
+  },
+  {
     "base": "sites",
     "cs": "Weby",
     "en": "Sites",
@@ -117,16 +154,6 @@
         "path": "staging",
         "cs": "Staging",
         "en": "Staging"
-      },
-      {
-        "path": "migration",
-        "cs": "Přesun z jiného hostingu",
-        "en": "Moving from another host"
-      },
-      {
-        "path": "transfer",
-        "cs": "Přenos mezi servery WSPanel",
-        "en": "Moving between WSPanel servers"
       },
       {
         "path": "tools",

@@ -2,9 +2,9 @@
 description: Přesun webu z jiného hostingu do WSPanelu – import zálohy z cPanelu nebo archivu souborů včetně databází.
 ---
 
-# Přesun z jiného hostingu
+# Import zálohy webu
 
-Web z jiného hostingu, třeba WordPress z cPanelu, přenesete importem zálohy. Panel rozbalí soubory do nového webu, každou databázi ze zálohy nahraje do nové databáze a WordPressu rovnou nastaví přístup k ní.
+Web z jiného hostingu, třeba WordPress z cPanelu, přenesete importem zálohy. Hodí se, když k původnímu serveru nemáte přístup přes SSH, jen zálohu. S přístupem přes SSH je pohodlnější [přenos z jiného panelu](/migration/other-panel): přenese více webů najednou a umí je před přepnutím znovu synchronizovat. Panel rozbalí soubory do nového webu, každou databázi ze zálohy nahraje do nové databáze a WordPressu rovnou nastaví přístup k ní.
 
 Import je určený pro weby typu **Čisté PHP** (WordPress, vlastní skripty). Laravel a Symfony přenesete deployem z Gitu, viz [Převod existujícího projektu](/deploy/existing-project).
 
@@ -61,6 +61,8 @@ Soubor musí ležet přímo ve složce `tmp/` webu a do pole se zadává jen jeh
 Aplikace nejspíš čte přístup k databázi z jiného souboru než `wp-config.php`. Doplňte údaje z **Přístupové údaje** ručně ve správci souborů.
 
 ## Související
+
+- [Migrace na WSPanel](/migration/overview)
 
 - [Založení webu](/sites/create)
 - [Soubory, SSH a SFTP](/sites/files)

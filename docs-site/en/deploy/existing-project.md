@@ -165,7 +165,7 @@ $u = App\Models\User::forceCreate([
 ```
 
 Adjust the columns to your application. Alternatively, bring the database over
-from the old server, see [Moving from another host](/en/sites/migration).
+from the old server, see [Moving to WSPanel](/en/migration/overview).
 
 ## 6. Workers
 

@@ -157,7 +157,7 @@ $u = App\Models\User::forceCreate([
 ```
 
 Sloupce upravte podle své aplikace. Druhou možností je přenést databázi ze
-starého serveru, viz [Přesun z jiného hostingu](/sites/migration).
+starého serveru, viz [Migrace na WSPanel](/migration/overview).
 
 ## 6. Workery
 

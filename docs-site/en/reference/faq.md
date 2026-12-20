@@ -103,14 +103,15 @@ and also through the file manager right in the panel. Every site has its
 own user, and the files always stay editable. See
 [Files, SSH and SFTP](/en/sites/files).
 
-### How do I move sites from cPanel or another host?
+### How do I move sites from cPanel, another panel or a server without a panel?
 
-Create the site, upload a full cPanel backup (`cpmove-<account>.tar.gz`)
-or an archive of the files into its `tmp/` folder, and choose the import
-in the site's settings. The panel unpacks the files, creates databases from
-the dumps and, for WordPress, updates `wp-config.php`. The import does not
-carry mail over: create the mailboxes again and move the messages with a
-mail program. See [Moving from another host](/en/sites/migration).
+With SSH access to the old server, open **Server → Site transfer → From
+another server (SSH)**. The panel recognises cPanel, Plesk, DirectAdmin,
+HestiaCP, ISPConfig and servers without a panel, and moves the chosen sites
+or the whole server with their databases. The panel can also be installed
+on the very server the sites run on and take them over in place. Without
+SSH, import a backup (`cpmove-<account>.tar.gz` or an archive of files)
+into a site. Every option is in [Moving to WSPanel](/en/migration/overview).
 
 ### How do I deploy apps?
 

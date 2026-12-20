@@ -2,9 +2,9 @@
 description: Moving a site from another host to WSPanel – importing a cPanel backup or an archive of the site's files, databases included.
 ---
 
-# Moving from another host
+# Importing a site backup
 
-Move a site from another host, such as a WordPress from cPanel, by importing its backup. The panel unpacks the files into a new site, loads each database from the backup into a new database and sets up WordPress's access to it straight away.
+Move a site from another host, such as a WordPress from cPanel, by importing its backup. This suits a host you can reach only through a backup, without SSH. With SSH access a [transfer from another panel](/en/migration/other-panel) is easier: it moves several sites at once and can sync them again before the switch. The panel unpacks the files into a new site, loads each database from the backup into a new database and sets up WordPress's access to it straight away.
 
 The import is meant for **Plain PHP** sites (WordPress, your own scripts). Move Laravel and Symfony with a deploy from Git; see [Bringing an existing project](/en/deploy/existing-project).
 
@@ -61,6 +61,8 @@ The file must be directly in the site's `tmp/` folder, and you enter only its na
 The app probably reads its database access from a file other than `wp-config.php`. Fill in the details from **Credentials** by hand in the file manager.
 
 ## Related
+
+- [Moving to WSPanel](/en/migration/overview)
 
 - [Creating a site](/en/sites/create)
 - [Files, SSH and SFTP](/en/sites/files)

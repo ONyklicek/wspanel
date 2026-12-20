@@ -98,14 +98,15 @@ a také přes správce souborů přímo v panelu. Každý web má vlastního
 uživatele a soubory zůstávají vždy upravitelné. Viz
 [Soubory, SSH a SFTP](/sites/files).
 
-### Jak převedu weby z cPanelu nebo jiného hostingu?
+### Jak převedu weby z cPanelu, jiného panelu nebo serveru bez panelu?
 
-Založte web, nahrajte do jeho složky `tmp/` plnou zálohu z cPanelu
-(`cpmove-<účet>.tar.gz`) nebo archiv souborů a v nastavení webu zvolte
-import. Panel rozbalí soubory, založí databáze ze záloh a u WordPressu
-upraví `wp-config.php`. Poštu import nepřenáší: schránky založte znovu
-a zprávy přeneste poštovním programem. Viz
-[Přesun z jiného hostingu](/sites/migration).
+Máte-li ke starému serveru přístup přes SSH, otevřete **Server → Přenos
+webů → Z jiného serveru (SSH)**. Panel rozpozná cPanel, Plesk, DirectAdmin,
+HestiaCP, ISPConfig i server bez panelu a přenese vybrané weby nebo celý
+server i s databázemi. Panel jde nainstalovat i přímo na server, kde weby
+běží, a převzít je na místě. Bez SSH naimportujte do webu zálohu
+(`cpmove-<účet>.tar.gz` nebo archiv souborů). Všechny možnosti popisuje
+[Migrace na WSPanel](/migration/overview).
 
 ### Jak nasazuji aplikace?
 
