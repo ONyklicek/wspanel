@@ -76,6 +76,29 @@ Herní servery používají porty 20000 až 40000, kromě 27000–27999 (vyhraze
 pro RCON) a portů známých služeb. Proto Counter-Strike 2 začíná na portu
 28015 místo obvyklého 27015.
 
+### Další porty pro pluginy a módy
+
+Některé pluginy a módy otevírají vlastní port: webová mapa (BlueMap,
+Dynmap), hlasový chat (Simple Voice Chat) nebo server resource packu. Herní
+server smí otevřít jen porty, které má povolené, jinak plugin v logu ohlásí
+`Operation not permitted`. Samotné pravidlo ve firewallu nestačí.
+
+1. Na stránce serveru klikněte na **Další porty**.
+2. Přidejte port a protokol, které má plugin v nastavení (webové mapy
+   používají TCP, hlasový chat obvykle UDP).
+3. Nechte zapnuté **Běžící server hned restartovat** a potvrďte.
+
+Panel port povolí serveru a otevře ho ve firewallu. Když ho odeberete nebo
+server smažete, zase ho zavře; vaše vlastní pravidlo pro ten port nechá být.
+
+Když systém nějakému pluginu port odmítne, panel to pozná z logu a na stránce
+serveru nabídne **Povolit a restartovat**. Port i protokol odhaduje z textu
+chyby, před potvrzením je proto zkontrolujte.
+
+Administrátor může povolit port od 1025 výš kromě portů panelu a známých
+služeb, klient jen z rozsahu herních portů. Jeden server může mít nejvýš 20
+dalších portů.
+
 ### Paměť a procesor
 
 U Minecraftu je **Paměť** velikost haldy Javy. Na pár hráčů stačí 2048 MB,

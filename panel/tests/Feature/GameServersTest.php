@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Games\ManageGameServers;
 use App\Enums\Game;
 use App\Livewire\Games\GameConsole;
 use App\Livewire\Games\GameDatabases;
@@ -52,6 +53,60 @@ class GameServersTest extends TestCase
         ])->byDefault();
         $this->app->instance(AgentClient::class, $this->agent);
         $this->actingAs(User::factory()->create());
+    }
+
+    public function test_further_ports_are_saved_and_a_running_server_restarts(): void
+    {
+        Features::setGames(true);
+        $server = $this->portServer();
+        $this->agent->shouldReceive('call')->with('game.list', Mockery::any())->andReturn(['servers' => [['id' => $server->id, 'state' => 'active']]]);
+        $ports = [['port' => 8163, 'proto' => 'tcp'], ['port' => 24454, 'proto' => 'tcp'], ['port' => 24454, 'proto' => 'udp']];
+        $this->agent->shouldReceive('call')->once()->with('game.set_ports', ['id' => $server->id, 'ports' => $ports])->andReturn(['ports' => $ports]);
+        $this->agent->shouldReceive('call')->once()->with('game.action', ['id' => $server->id, 'action' => 'restart'])->andReturn([]);
+
+        $this->pageAction(Livewire::test(ViewGameServer::class, ['record' => $server->id]), 'ports', [
+            'ports' => [['port' => 8163, 'proto' => 'tcp'], ['port' => 24454, 'proto' => 'both']], 'restart' => true,
+        ])->assertHasNoErrors();
+        $this->assertSame($ports, $server->refresh()->extra_ports);
+    }
+
+    public function test_a_port_a_plugin_was_refused_is_offered_and_allowed(): void
+    {
+        Features::setGames(true);
+        $server = $this->portServer(['extra_ports' => [['port' => 8100, 'proto' => 'tcp']]]);
+        $this->agent->shouldReceive('call')->with('game.ports', ['id' => $server->id])
+            ->andReturn(['refused' => [['port' => 8163, 'proto' => 'tcp']]], ['refused' => []]);
+        $ports = [['port' => 8100, 'proto' => 'tcp'], ['port' => 8163, 'proto' => 'tcp']];
+        $this->agent->shouldReceive('call')->once()->with('game.set_ports', ['id' => $server->id, 'ports' => $ports])->andReturn(['ports' => $ports]);
+
+        Livewire::test(ViewGameServer::class, ['record' => $server->id])
+            ->call('loadRefusedPorts')->assertSee('8163/TCP')
+            ->call('allowRefusedPorts')->assertDontSee('8163/TCP');
+        $this->assertSame($ports, $server->refresh()->extra_ports);
+    }
+
+    public function test_a_client_opens_only_ports_of_the_games_range(): void
+    {
+        Features::setGames(true);
+        $client = Client::factory()->create();
+        $server = $this->portServer(['extra_ports' => [['port' => 8100, 'proto' => 'tcp']]]);
+        $server->forceFill(['client_id' => $client->id])->save();
+        $this->actingAs(User::factory()->create(['role' => 'client', 'client_id' => $client->id]));
+        $games = app(ManageGameServers::class);
+        $given = ['port' => 8100, 'proto' => 'tcp'];
+        $voice = ['port' => 24454, 'proto' => 'udp'];
+        $this->agent->shouldReceive('call')->once()->with('game.set_ports', ['id' => $server->id, 'ports' => [$given, $voice]])->andReturn(['ports' => [$given, $voice]]);
+
+        $games->setPorts($server, [$given, $voice]);
+        $this->expectException(AgentException::class);
+        $games->setPorts($server, [$given, $voice, ['port' => 8163, 'proto' => 'tcp']]);
+    }
+
+    /** @param  array<string, mixed>  $with */
+    private function portServer(array $with = []): GameServer
+    {
+        return GameServer::create(['name' => 'Survival', 'game' => 'minecraft', 'flavor' => 'paper', 'version' => '1.21.10',
+            'port' => 25565, 'memory_mb' => 2048, 'cpu_percent' => 0, 'status' => 'active', ...$with]);
     }
 
     public function test_the_module_is_off_until_switched_on(): void

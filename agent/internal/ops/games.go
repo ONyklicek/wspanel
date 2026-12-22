@@ -52,8 +52,10 @@ type gameState struct {
 	// The firewall rule is the panel's (a rule the admin had for the port
 	// before stays, and stays on delete).
 	OwnsFirewall bool `json:"owns_firewall,omitempty"`
-	SFTP         bool `json:"sftp,omitempty"`          // SFTP into its home
-	SFTPPassword bool `json:"sftp_password,omitempty"` // with a password (else keys only)
+	// What its plugins and mods listen on besides the game (gameports.go).
+	ExtraPorts   []gamePort `json:"extra_ports,omitempty"`
+	SFTP         bool       `json:"sftp,omitempty"`          // SFTP into its home
+	SFTPPassword bool       `json:"sftp_password,omitempty"` // with a password (else keys only)
 	// Settings: a native game's own (its package declares them); secrets too,
 	// so never in what the panel is shown.
 	Settings map[string]string `json:"settings,omitempty"`
@@ -695,7 +697,7 @@ func gamePortFree(env *Env, port int, proto string, except int) error {
 		proto = "tcp"
 	}
 	for _, g := range allGames(env) {
-		if g.ID != except && (g.Port == port || g.RconPort == port) {
+		if g.ID != except && g.usesPort(port) {
 			return protocol.Conflict(fmt.Sprintf("port %d is used by game server %d", port, g.ID))
 		}
 	}
@@ -815,7 +817,7 @@ func gameExecStart(env *Env, g gameState) string {
 }
 
 // writeGameUnit: the sandboxed unit with the package's limits; it binds only
-// the game's port and RCON.
+// the game's port, RCON and the further ports it was given.
 func writeGameUnit(ctx context.Context, env *Env, g gameState) error {
 	home := gameHome(env, g.ID)
 	memMax := gameUnitMemoryMB(env, g)
@@ -832,6 +834,9 @@ func writeGameUnit(ctx context.Context, env *Env, g gameState) error {
 	}
 	if g.RconPort > 0 {
 		extra = append(extra, "SocketBindAllow=tcp:"+strconv.Itoa(g.RconPort))
+	}
+	for _, p := range g.ExtraPorts {
+		extra = append(extra, "SocketBindAllow="+p.Proto+":"+strconv.Itoa(p.Port))
 	}
 	if engine == "minecraft" {
 		// Netty tests IPv6 by binding a throwaway socket to [::1]:0. Denied,
@@ -1865,7 +1870,7 @@ func gameRestore(ctx context.Context, env *Env, raw json.RawMessage) (any, error
 	return map[string]any{"restored": p.File}, nil
 }
 
-// gameDelete: the unit, the firewall rule, the user, the home; the backups
+// gameDelete: the unit, the firewall rules, the user, the home; the backups
 // too unless keep_backups.
 func gameDelete(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 	var p struct {
@@ -1889,6 +1894,9 @@ func gameDelete(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	// when it carries the panel's comment for this server.
 	if g.OwnsFirewall || ufwHasGameRule(ctx, env, g) {
 		_, _ = env.Exec.Run(ctx, "ufw", "delete", "allow", fmt.Sprintf("%d/%s", g.Port, gameProto(env, g)))
+	}
+	for _, p := range g.ExtraPorts {
+		closeGamePort(ctx, env, p)
 	}
 	if !env.Cfg.DryRun {
 		_ = killAllProcesses(ctx, env, g.user())

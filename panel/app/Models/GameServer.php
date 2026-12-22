@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $version
  * @property ?string $build
  * @property int $port
+ * @property ?list<array{port: int, proto: string}> $extra_ports what its plugins and mods listen on themselves
  * @property int $memory_mb
  * @property int $cpu_percent
  * @property string $status installing | active | failed
@@ -30,11 +31,11 @@ class GameServer extends Model
 {
     use OwnedByClient;
 
-    protected $fillable = ['name', 'game', 'flavor', 'version', 'build', 'port', 'memory_mb', 'cpu_percent', 'status', 'error', 'sftp', 'sftp_keys', 'sftp_password'];
+    protected $fillable = ['name', 'game', 'flavor', 'version', 'build', 'port', 'extra_ports', 'memory_mb', 'cpu_percent', 'status', 'error', 'sftp', 'sftp_keys', 'sftp_password'];
 
     protected function casts(): array
     {
-        return ['game' => Game::class, 'port' => 'integer', 'memory_mb' => 'integer', 'cpu_percent' => 'integer', 'sftp' => 'boolean', 'sftp_password' => 'boolean'];
+        return ['game' => Game::class, 'port' => 'integer', 'extra_ports' => 'array', 'memory_mb' => 'integer', 'cpu_percent' => 'integer', 'sftp' => 'boolean', 'sftp_password' => 'boolean'];
     }
 
     public function flavorLabel(): string

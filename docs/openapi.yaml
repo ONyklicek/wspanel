@@ -79,6 +79,10 @@ components:
         status: { type: string, enum: [installing, active, failed] }
         address: { type: string, description: what players connect to }
         port: { type: integer }
+        extra_ports:
+          type: array
+          description: further ports its plugins and mods listen on
+          items: { type: object, properties: { port: { type: integer }, proto: { type: string, enum: [tcp, udp] } } }
         memory_mb: { type: integer }
         cpu_percent: { type: integer }
     GamePackage:

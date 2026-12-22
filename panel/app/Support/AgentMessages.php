@@ -113,6 +113,8 @@ final class AgentMessages
             '/^port (\d+) is used by game server (\d+)$/' => 'Port $1 už používá jiný herní server.',
             '/^port (\d+)\/(tcp|udp) is in use$/' => 'Port $1/$2 už na serveru něco používá.',
             '/^port: (\d+) is the panel\'s$/' => 'Port $1 používá panel, zvolte jiný.',
+            '/^port: (\d+) is this server\'s own already$/' => 'Port $1 už server má jako svůj hlavní nebo pro konzoli.',
+            '/^ports: at most (\d+)$/' => 'Nejvýš $1 dalších portů.',
             '/^port: 1025 to 65535$/' => 'Port musí být 1025 až 65535.',
             '/^port: game servers use (\d+) to (\d+).*$/' => 'Herní servery používají porty $1 až $2 (mimo 27000–27999 pro RCON).',
             '/^game server (\d+) does not exist$/' => 'Herní server na serveru neexistuje.',

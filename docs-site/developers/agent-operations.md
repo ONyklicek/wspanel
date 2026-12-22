@@ -25,7 +25,7 @@ i panel. Veřejné rozhraní pro integrace je [REST API](/reference/api).
 | `kv.*`, `valkey.*`, `redis.*` | 21 | Valkey a Redis pro weby, prohlížeč klíčů, hromadné operace, migrace | `valkey.go`, `redis.go`, `kvbrowse.go`, `kvbulk.go`, `kvmigrate.go` |
 | `mail.*` | 24 | odchozí pošta a DKIM, poštovní hosting, schránky, aliasy, filtry, externí schránky, fronta | `mail.go`, `mailhost.go`, `mailfetch.go` |
 | `dns.*` | 9 | zóny a záznamy PowerDNS, sekundární servery, DNSSEC | `dns.go`, `dnsextra.go` |
-| `game.*`, `games.*` | 39 | herní servery a katalog balíčků | `games.go`, `gamenative.go`, `gamepkgs.go`, `gamecatalog.go`… |
+| `game.*`, `games.*` | 41 | herní servery a katalog balíčků | `games.go`, `gamenative.go`, `gamepkgs.go`, `gamecatalog.go`… |
 | `mirror.*` | 18 | zrcadlo a vysoká dostupnost | `mirror*.go`, `windns.go` |
 | `sys.*` | 22 | prostředky, metriky, aktualizace, restart, hostname, čas, swap, disky, síť, procesy, logy | `system.go`, `sys.go`, `updates.go`, `syslog.go`, `procs*.go` |
 | `php.*`, `node.*`, `python.*` | – | instalace a odebrání verzí runtimů, nastavení PHP | `phpversions.go`, `phpsettings.go`, `node.go`, `python.go` |
@@ -155,6 +155,8 @@ Pokud operace mění systém způsobem, který jednotkový test nepostihne
 | `games.package_install` | `id` | `{"installed": <balíček>}` |
 | `games.package_upload` | `manifest` (JSON manifestu jako řetězec) | `{"installed": <balíček>}` |
 | `games.package_remove` | `id` | `{"removed": "<id>"}` |
+| `game.ports` | `id` | `{"ports": [{port, proto}], "refused": [{port, proto}]}`; `refused` jsou porty, které podle logu od posledního startu systém odmítl |
+| `game.set_ports` | `id`, `ports` (celý seznam `{port, proto}`) | přepíše unitu a firewall; běžící server může nový port otevřít až po restartu |
 | `game.options` | `id` | volby hry s enginem `native`: `{"settings": […], "values": {…}, "secrets": {"<klíč>": true}}` |
 | `game.set_options` | `id`, `values`, `secrets`, `clear`, `restart` | uloží volby; prázdné tajné ponechá, `clear` je odebere |
 

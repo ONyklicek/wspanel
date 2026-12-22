@@ -146,7 +146,8 @@ class ManageGameServers
     /** The game's own port when free, else the next one in the games' range. */
     public function freePort(Game $game): int
     {
-        $taken = GameServer::acrossClients()->pluck('port')->all();
+        $taken = GameServer::acrossClients()->get(['port', 'extra_ports'])
+            ->flatMap(fn (GameServer $s) => [$s->port, ...array_column($s->extra_ports ?? [], 'port')])->all();
         for ($p = $game->defaultPort(); in_array($p, $taken, true) || ! self::portAllowed($p); $p++);
 
         return $p;
@@ -305,6 +306,52 @@ class ManageGameServers
         $this->limits->assertGameCpu($server->client, (int) ($data['cpu_percent'] ?? 0));
         $this->agent->call('game.settings', ['id' => $server->id, 'name' => $data['name'], 'memory_mb' => $memory, 'cpu_percent' => (int) ($data['cpu_percent'] ?? 0)]);
         $server->update(['name' => $data['name'], 'memory_mb' => $memory, 'cpu_percent' => (int) ($data['cpu_percent'] ?? 0)]);
+    }
+
+    /**
+     * Ports the server's plugins and mods wanted since it started and were
+     * refused, as the agent reads them from its log (a guess to confirm).
+     *
+     * @return list<array{port: int, proto: string}>
+     *
+     * @throws AgentException
+     */
+    public function refusedPorts(GameServer $server): array
+    {
+        return self::portList((array) ($this->agent->call('game.ports', ['id' => $server->id])['refused'] ?? []));
+    }
+
+    /**
+     * The server's further ports, the whole list: allowed to the server and
+     * opened in the firewall. A running server may use a new one after its
+     * restart. A client opens only ports of the games' range, as for the
+     * game itself; one the administrator gave the server stays.
+     *
+     * @param  list<array{port: int, proto: string}>  $ports
+     *
+     * @throws AgentException
+     */
+    public function setPorts(GameServer $server, array $ports): void
+    {
+        $ports = self::portList($ports);
+        if (CurrentClient::restricted()) {
+            foreach ($ports as $p) {
+                if (! self::portAllowed($p['port']) && ! in_array($p, self::portList($server->extra_ports ?? []), true)) {
+                    throw new AgentException('invalid_params', __('Port :port není v rozsahu herních portů 20000 až 40000 (mimo 27000–27999). Nastavte pluginu jiný, nebo požádejte správce serveru.', ['port' => $p['port']]));
+                }
+            }
+        }
+        $out = $this->agent->call('game.set_ports', ['id' => $server->id, 'ports' => $ports]);
+        $server->update(['extra_ports' => self::portList((array) ($out['ports'] ?? $ports)) ?: null]);
+    }
+
+    /**
+     * @param  array<mixed>  $ports
+     * @return list<array{port: int, proto: string}>
+     */
+    private static function portList(array $ports): array
+    {
+        return array_values(array_map(fn ($p) => ['port' => (int) $p['port'], 'proto' => (string) $p['proto']], $ports));
     }
 
     /**

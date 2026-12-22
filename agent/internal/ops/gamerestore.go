@@ -117,6 +117,13 @@ func rebuildGame(ctx context.Context, env *Env, g gameState, backup string, star
 				return err
 			}
 		}
+		for _, p := range g.ExtraPorts {
+			if p.OwnsFirewall {
+				if _, err := openGamePort(ctx, env, g, p); err != nil {
+					return err
+				}
+			}
+		}
 		if start {
 			_, err := env.Exec.Run(ctx, "systemctl", "enable", "--now", g.unit())
 			return err

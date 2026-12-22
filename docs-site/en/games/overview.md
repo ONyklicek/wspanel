@@ -80,6 +80,30 @@ Game servers use ports 20000 to 40000, except 27000–27999 (reserved for
 RCON) and the ports of well-known services. That is why Counter-Strike 2
 starts at port 28015 instead of the usual 27015.
 
+### Additional ports for plugins and mods
+
+Some plugins and mods open a port of their own: a web map (BlueMap, Dynmap),
+voice chat (Simple Voice Chat) or a resource pack server. A game server may
+open only the ports it was allowed; otherwise the plugin reports
+`Operation not permitted` in the log. A firewall rule alone is not enough.
+
+1. On the server's page, click **Additional ports**.
+2. Add the port and protocol from the plugin's settings (web maps use TCP,
+   voice chat usually UDP).
+3. Leave **Restart a running server now** on and confirm.
+
+The panel allows the port for the server and opens it in the firewall. It is
+closed again when you remove it or delete the server; a rule of your own for
+that port is left alone.
+
+When the system refuses a port to a plugin, the panel notices it in the log
+and offers **Allow and restart** on the server's page. The port and protocol
+are guessed from the error's text, so check them before you confirm.
+
+An administrator can allow ports from 1025 up, except those of the panel and
+well-known services; a client only ports of the game range. A server can have
+at most 20 additional ports.
+
 ### Memory and CPU
 
 For Minecraft, **Memory** is the size of the Java heap. 2048 MB is enough for

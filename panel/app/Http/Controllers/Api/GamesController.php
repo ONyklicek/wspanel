@@ -111,7 +111,7 @@ class GamesController
     {
         return [
             'id' => $s->id, 'name' => $s->name, 'game' => $s->game->value, 'flavor' => $s->flavor, 'version' => $s->version,
-            'build' => $s->build, 'status' => $s->status, 'address' => $s->address(), 'port' => $s->port,
+            'build' => $s->build, 'status' => $s->status, 'address' => $s->address(), 'port' => $s->port, 'extra_ports' => $s->extra_ports ?? [],
             'memory_mb' => $s->memory_mb, 'cpu_percent' => $s->cpu_percent,
         ];
     }

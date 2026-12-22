@@ -8,6 +8,18 @@
 
     @livewire(\App\Livewire\Games\GameServerStatus::class, ['server' => $server->getKey()], key('game-status-'.$server->getKey()))
 
+    <div wire:init="loadRefusedPorts">
+        @if ($refusedPorts !== [])
+            @php($wanted = collect($refusedPorts)->map(fn ($p) => $p['port'].'/'.strtoupper($p['proto']))->implode(', '))
+            <x-wire::callout color="warning" :heading="__('Plugin nebo mód nesměl otevřít port :ports', ['ports' => $wanted])">
+                <p>{{ __('Server smí otevřít jen porty, které má povolené. Podle logu si o tenhle port něco na serveru řeklo a systém ho odmítl. Pokud ho plugin má používat, povolte ho: otevře se i ve firewallu.') }}</p>
+                <div class="mt-3">
+                    <x-wire::button size="sm" wire:click="allowRefusedPorts" wire:confirm="{{ __('Povolit :ports a restartovat server? Port bude dostupný z internetu a hráči se na chvíli odpojí.', ['ports' => $wanted]) }}" wire:loading.attr="disabled" wire:target="allowRefusedPorts" data-testid="game-allow-ports"><x-panel.spinner target="allowRefusedPorts" icon="outline:signal" />{{ __('Povolit a restartovat') }}</x-wire::button>
+                </div>
+            </x-wire::callout>
+        @endif
+    </div>
+
     @livewire(\App\Livewire\Games\GameConsole::class, ['server' => $server->getKey()], key('game-console-'.$server->getKey()))
 
     <x-wire::section wire:init="loadBackups" :heading="__('Zálohy')" :description="__('Data serveru (svět, nastavení, pluginy či módy), každou noc a kdykoli tlačítkem; se zapnutými zálohami mimo server se kopírují i tam. Na serveru se uchovává posledních 10 záloh. Obnova vrátí data do stavu zálohy, server se na chvíli zastaví.')">

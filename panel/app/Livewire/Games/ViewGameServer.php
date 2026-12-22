@@ -18,9 +18,12 @@ use App\Wire\Actions\Action;
 use App\Wire\Resources\GameServerResource;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Model;
+use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use NyonCode\WireCore\Core\Resources\Navigation\NavigationItem;
 use NyonCode\WireCore\Infolists\Infolist;
 use NyonCode\WireForms\Components\Radio;
+use NyonCode\WireForms\Components\Repeater;
 use NyonCode\WireForms\Components\Select;
 use NyonCode\WireForms\Components\Textarea;
 use NyonCode\WireForms\Components\TextInput;
@@ -40,6 +43,10 @@ class ViewGameServer extends ViewPage
 
     /** @var list<array{file: string, size: int, modified: string}> */
     public array $offsite = [];
+
+    /** @var list<array{port: int, proto: string}> ports a plugin wanted and was refused */
+    #[Locked]
+    public array $refusedPorts = [];
 
     public function mount(mixed $record = null): void
     {
@@ -86,6 +93,44 @@ class ViewGameServer extends ViewPage
     public function refreshStatus(): void
     {
         $this->dispatch('game-refresh');
+    }
+
+    /** Plugins open their ports while the server starts: asked again once it runs. */
+    #[On('game-state-changed')]
+    public function loadRefusedPorts(): void
+    {
+        if (in_array($this->server()->status, ['installing', 'failed'], true)) {
+            return;
+        }
+        $this->refusedPorts = rescue(fn () => app(ManageGameServers::class)->refusedPorts($this->server()), [], report: false);
+    }
+
+    /** One click: what the plugins wanted is allowed and the server restarted. */
+    public function allowRefusedPorts(): void
+    {
+        $this->savePorts([...($this->server()->extra_ports ?? []), ...$this->refusedPorts], restart: true);
+    }
+
+    /** @param  list<array{port: int, proto: string}>  $ports */
+    private function savePorts(array $ports, bool $restart): void
+    {
+        $games = app(ManageGameServers::class);
+        try {
+            $games->setPorts($this->server(), $ports);
+        } catch (AgentException $e) {
+            Toast::error(__('Porty se nepodařilo uložit'), $e->getMessage());
+
+            return;
+        }
+        $server = $this->server()->refresh();
+        $running = ($games->liveState($server)['state'] ?? '') === 'active';
+        if ($running && $restart) {
+            AgentTasks::queue('game.restart', GameServerStatus::controlText($server->name, 'restart'), ManageGameServers::class, 'control', [$server, 'restart'], $server);
+        } else {
+            Toast::success(__('Porty uloženy'), $running ? __('Nové porty začnou platit po restartu serveru.') : null);
+        }
+        $this->loadRefusedPorts();
+        $this->refreshStatus();
     }
 
     public function loadBackups(): void
@@ -149,6 +194,27 @@ class ViewGameServer extends ViewPage
                         Toast::error(__('Nastavení se nepodařilo uložit'), $e->getMessage());
                     }
                     $this->refreshStatus();
+                }),
+            Action::make('ports')->label(__('Další porty'))->icon('outline:signal')->color('gray')
+                ->modalHeading(__('Další porty'))
+                ->modalDescription(fn () => __('Pro pluginy a módy, které samy otevírají port: webová mapa, hlasový chat, server resource packu. Port se povolí serveru a otevře ve firewallu. Hlavní port :port sem nepatří.', ['port' => $server()->port]))
+                ->modalWidth('2xl')
+                ->fillFormUsing(fn () => ['ports' => self::portRows($server()->extra_ports ?? []), 'restart' => true])
+                ->form([
+                    Repeater::make('ports')->label(__('Porty'))->table()->addButtonLabel(__('Přidat port'))->schema([
+                        TextInput::make('port')->label(__('Port'))->integer()->placeholder('8100')->required()->rules(['required', 'integer', 'between:1025,65535']),
+                        Select::make('proto')->label(__('Protokol'))->options(['tcp' => 'TCP', 'udp' => 'UDP', 'both' => 'TCP + UDP'])->default('tcp')->required()->rules(['in:tcp,udp,both']),
+                    ]),
+                    Toggle::make('restart')->label(__('Běžící server hned restartovat'))->helperText(__('Nový port může server otevřít až po restartu.')),
+                ])
+                ->action(function (array $data) {
+                    $ports = [];
+                    foreach ((array) ($data['ports'] ?? []) as $row) {
+                        foreach ($row['proto'] === 'both' ? ['tcp', 'udp'] : [$row['proto']] as $proto) {
+                            $ports[] = ['port' => (int) $row['port'], 'proto' => $proto];
+                        }
+                    }
+                    $this->savePorts($ports, (bool) ($data['restart'] ?? false));
                 }),
             Action::make('sftp')->label('SFTP')->icon('outline:folder-arrow-down')->color('gray')
                 ->modalHeading(fn () => __('SFTP pro :name', ['name' => $server()->name]))
@@ -215,7 +281,7 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
                 }),
             Action::make('delete')->busyWhile(fn () => RunningTasks::has('game.delete', $this->server()))->label(__('Smazat'))->icon('outline:trash')->color('danger')
                 ->requiresConfirmation()
-                ->modalDescription(__('Server se zastaví a smaže i se světem a zálohami. Port se ve firewallu zavře.'))
+                ->modalDescription(__('Server se zastaví a smaže i se světem a zálohami. Jeho porty se ve firewallu zavřou.'))
                 // Stopping it (the world is saved) and removing it: in the background, the list meanwhile.
                 ->action(function () use ($server) {
                     AgentTasks::queue('game.delete', ['title' => __('Mazání :name', ['name' => $server()->name]), 'done' => __('Herní server smazán')],
@@ -223,6 +289,18 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
                     $this->redirect(GameServerResource::url('index'));
                 }),
         ], primary: null);
+    }
+
+    /**
+     * The form's rows: a port open for both protocols is one row.
+     *
+     * @param  list<array{port: int, proto: string}>  $ports
+     * @return list<array{port: int, proto: string}>
+     */
+    private static function portRows(array $ports): array
+    {
+        return collect($ports)->groupBy('port')
+            ->map(fn ($same, $port) => ['port' => (int) $port, 'proto' => $same->count() > 1 ? 'both' : $same->first()['proto']])->values()->all();
     }
 
     public function render(): View

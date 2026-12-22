@@ -26,7 +26,7 @@ panel changes in the same commit. The public interface for integrations is the
 | `kv.*`, `valkey.*`, `redis.*` | 21 | Valkey and Redis for sites, the key browser, bulk operations, migration | `valkey.go`, `redis.go`, `kvbrowse.go`, `kvbulk.go`, `kvmigrate.go` |
 | `mail.*` | 24 | outgoing mail and DKIM, mail hosting, mailboxes, aliases, filters, external mailboxes, the queue | `mail.go`, `mailhost.go`, `mailfetch.go` |
 | `dns.*` | 9 | PowerDNS zones and records, secondary servers, DNSSEC | `dns.go`, `dnsextra.go` |
-| `game.*`, `games.*` | 39 | game servers and the package catalogue | `games.go`, `gamenative.go`, `gamepkgs.go`, `gamecatalog.go`… |
+| `game.*`, `games.*` | 41 | game servers and the package catalogue | `games.go`, `gamenative.go`, `gamepkgs.go`, `gamecatalog.go`… |
 | `mirror.*` | 18 | the mirror and high availability | `mirror*.go`, `windns.go` |
 | `sys.*` | 22 | resources, metrics, updates, reboot, hostname, time, swap, disks, network, processes, logs | `system.go`, `sys.go`, `updates.go`, `syslog.go`, `procs*.go` |
 | `php.*`, `node.*`, `python.*` | – | installing and removing runtime versions, PHP settings | `phpversions.go`, `phpsettings.go`, `node.go`, `python.go` |
@@ -158,6 +158,8 @@ If the operation changes the system in a way a unit test cannot cover
 | `games.package_install` | `id` | `{"installed": <package>}` |
 | `games.package_upload` | `manifest` (the manifest's JSON as a string) | `{"installed": <package>}` |
 | `games.package_remove` | `id` | `{"removed": "<id>"}` |
+| `game.ports` | `id` | `{"ports": [{port, proto}], "refused": [{port, proto}]}`; `refused` are ports the system refused since the last start, read from the log |
+| `game.set_ports` | `id`, `ports` (the whole list of `{port, proto}`) | rewrites the unit and the firewall; a running server can open a new port after its restart |
 | `game.options` | `id` | options of a game with the `native` engine: `{"settings": […], "values": {…}, "secrets": {"<key>": true}}` |
 | `game.set_options` | `id`, `values`, `secrets`, `clear`, `restart` | stores the options; empty secrets are kept, `clear` removes them |
 

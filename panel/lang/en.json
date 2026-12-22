@@ -4599,5 +4599,20 @@
     "Rozhraní pro plovoucí IP": "Interface for the floating IP",
     "Plovoucí IP není nastavená": "The floating IP is not set",
     "Plovoucí IP přijde z primáru, pokud ji má nastavenou. Rozhraní vyberte jen tehdy, když jich má server víc ve stejné síti.": "The floating IP comes from the primary if it has one. Choose an interface only if this server has several in the same network.",
-    "Plovoucí IP :ip převzata z primáru.": "Floating IP :ip taken over from the primary."
+    "Plovoucí IP :ip převzata z primáru.": "Floating IP :ip taken over from the primary.",
+    "Port :port není v rozsahu herních portů 20000 až 40000 (mimo 27000–27999). Nastavte pluginu jiný, nebo požádejte správce serveru.": "Port :port is outside the game port range 20000 to 40000 (except 27000–27999). Set another one in the plugin, or ask the server's administrator.",
+    "Porty se nepodařilo uložit": "The ports could not be saved",
+    "Porty uloženy": "Ports saved",
+    "Nové porty začnou platit po restartu serveru.": "New ports take effect after the server restarts.",
+    "Další porty": "Additional ports",
+    "Pro pluginy a módy, které samy otevírají port: webová mapa, hlasový chat, server resource packu. Port se povolí serveru a otevře ve firewallu. Hlavní port :port sem nepatří.": "For plugins and mods that open a port of their own: a web map, voice chat, a resource pack server. The port is allowed for the server and opened in the firewall. The main port :port does not belong here.",
+    "Porty": "Ports",
+    "Přidat port": "Add port",
+    "Běžící server hned restartovat": "Restart a running server now",
+    "Nový port může server otevřít až po restartu.": "The server can open a new port only after a restart.",
+    "Server se zastaví a smaže i se světem a zálohami. Jeho porty se ve firewallu zavřou.": "The server is stopped and deleted with its world and backups. Its ports are closed in the firewall.",
+    "Plugin nebo mód nesměl otevřít port :ports": "A plugin or mod was not allowed to open port :ports",
+    "Server smí otevřít jen porty, které má povolené. Podle logu si o tenhle port něco na serveru řeklo a systém ho odmítl. Pokud ho plugin má používat, povolte ho: otevře se i ve firewallu.": "The server may open only the ports it was allowed. According to the log, something on the server asked for this port and the system refused it. If the plugin should use it, allow it: it is opened in the firewall too.",
+    "Povolit :ports a restartovat server? Port bude dostupný z internetu a hráči se na chvíli odpojí.": "Allow :ports and restart the server? The port will be reachable from the internet and players are disconnected for a moment.",
+    "Povolit a restartovat": "Allow and restart"
 }

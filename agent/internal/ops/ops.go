@@ -326,6 +326,8 @@ func Registry() map[string]Op {
 		{"game.create", false, gameCreate}, // async; locks Mutate only for the privileged steps
 		{"game.options", false, gameOptions},
 		{"game.set_options", true, gameSetOptions},
+		{"game.ports", false, gamePorts},
+		{"game.set_ports", true, gameSetPorts},
 		{"game.action", true, gameAction},
 		{"game.resources", false, gameResources},
 		{"game.set_resources", true, gameSetResources},
