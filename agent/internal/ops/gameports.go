@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"os"
 	"os/user"
 	"regexp"
 	"slices"
@@ -41,7 +42,7 @@ func (g gameState) usesPort(port int) bool {
 }
 
 // extraPortFree: whether the server may have the port as a further one.
-func extraPortFree(ctx context.Context, env *Env, g gameState, p gamePort) error {
+func extraPortFree(env *Env, g gameState, p gamePort) error {
 	switch {
 	case p.Proto != "tcp" && p.Proto != "udp":
 		return protocol.Invalid("proto: tcp or udp")
@@ -60,7 +61,7 @@ func extraPortFree(ctx context.Context, env *Env, g gameState, p gamePort) error
 			return protocol.Conflict(fmt.Sprintf("port %d is used by game server %d", p.Port, o.ID))
 		}
 	}
-	if env.Cfg.DryRun || portIsFree(p) || gameListens(ctx, env, g, p) {
+	if env.Cfg.DryRun || portIsFree(p) || gameListens(g, p) {
 		return nil
 	}
 	return protocol.Conflict(fmt.Sprintf("port %s is in use", p.rule()))
@@ -82,27 +83,38 @@ func portIsFree(p gamePort) bool {
 	return ln.Close() == nil
 }
 
-var ssUID = regexp.MustCompile(`\buid:(\d+)`)
-
 // gameListens: whether every socket on the port is the server's own (an
 // administrator allowed it in the unit by hand before the panel could).
-func gameListens(ctx context.Context, env *Env, g gameState, p gamePort) bool {
+func gameListens(g gameState, p gamePort) bool {
 	u, err := user.Lookup(g.user())
 	if err != nil {
 		return false
 	}
-	res, err := env.Exec.Run(ctx, "ss", "-H", "-l", "-n", "-e", "--"+p.Proto, "sport", "=", ":"+strconv.Itoa(p.Port))
-	return err == nil && socketsOwnedBy(res.Stdout, u.Uid)
+	table := ""
+	for _, f := range []string{p.Proto, p.Proto + "6"} {
+		b, err := os.ReadFile("/proc/net/" + f)
+		if err != nil && !os.IsNotExist(err) { // no IPv6: no table of it
+			return false
+		}
+		table += string(b) + "\n"
+	}
+	return socketsOwnedBy(table, p, u.Uid)
 }
 
-func socketsOwnedBy(ss, uid string) bool {
+// socketsOwnedBy reads the kernel's socket tables (/proc/net/tcp and the
+// like): sl, local address:port in hex, remote, state, …, uid.
+func socketsOwnedBy(table string, p gamePort, uid string) bool {
 	found := false
-	for _, line := range strings.Split(strings.TrimSpace(ss), "\n") {
-		if line == "" {
+	for _, line := range strings.Split(table, "\n") {
+		f := strings.Fields(line)
+		if len(f) < 8 || p.Proto == "tcp" && f[3] != "0A" { // 0A: listening
 			continue
 		}
-		// ss leaves the uid out for root's sockets.
-		if m := ssUID.FindStringSubmatch(line); m == nil || m[1] != uid {
+		_, hex, _ := strings.Cut(f[1], ":")
+		if n, err := strconv.ParseUint(hex, 16, 16); err != nil || int(n) != p.Port {
+			continue
+		}
+		if f[7] != uid {
 			return false
 		}
 		found = true
@@ -158,7 +170,7 @@ func gameSetPorts(ctx context.Context, env *Env, raw json.RawMessage) (_ any, er
 			next = append(next, old.ExtraPorts[i])
 			continue
 		}
-		if err := extraPortFree(ctx, env, g, want); err != nil {
+		if err := extraPortFree(env, g, want); err != nil {
 			return nil, err
 		}
 		added = append(added, len(next))

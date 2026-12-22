@@ -115,8 +115,25 @@ func TestRefusedPortsAreReadFromTheLog(t *testing.T) {
 }
 
 func TestSocketsOwnedBy(t *testing.T) {
-	own := "LISTEN 0 50 *:8163 *:* uid:998 ino:1 sk:1 cgroup:/x v6only:0 <->\n"
-	if !socketsOwnedBy(own, "998") || socketsOwnedBy(own+"LISTEN 0 50 0.0.0.0:8163 0.0.0.0:* ino:2 sk:2 <->\n", "998") || socketsOwnedBy("", "998") {
-		t.Error("only the server's own sockets count")
+	const head = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+	row := func(port, state, uid string) string {
+		return "   0: 00000000:" + port + " 00000000:0000 " + state + " 00000000:00000000 00:00000000 00000000   " + uid + "        0 1234 1\n"
+	}
+	tcp, udp := gamePort{Port: 8163, Proto: "tcp"}, gamePort{Port: 8163, Proto: "udp"} // 0x1FE3
+	own := head + row("1FE3", "0A", "998") + row("0016", "0A", "0")
+	for name, c := range map[string]struct {
+		table string
+		port  gamePort
+		want  bool
+	}{
+		"its own":              {own, tcp, true},
+		"another's beside it":  {own + row("1FE3", "0A", "0"), tcp, false},
+		"nobody's":             {head, tcp, false},
+		"a client connection":  {head + row("1FE3", "01", "998"), tcp, false},
+		"udp has no listening": {head + row("1FE3", "07", "998"), udp, true},
+	} {
+		if got := socketsOwnedBy(c.table, c.port, "998"); got != c.want {
+			t.Errorf("%s: %v", name, got)
+		}
 	}
 }
