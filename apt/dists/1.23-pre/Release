@@ -1,28 +1,28 @@
 Architectures: amd64 arm64
 Codename: 1.23-pre
 Components: main
-Date: Sun, 20 Dec 2026 15:51:41 +0000
+Date: Tue, 22 Dec 2026 19:51:31 +0000
 Description: WSPanel, channel 1.23-pre
 Label: WSPanel
 Origin: WSPanel
 Suite: 1.23-pre
 MD5Sum:
  fc4ad4c9e88a58c8c8d8d21a5b10a3e8             3318 main/binary-amd64/Packages
- abf1b82bbddc063980a780b6607965a5             1588 main/binary-amd64/Packages.gz
+ 925413ceaf248ced471ccb422ea371e9             1588 main/binary-amd64/Packages.gz
  4ff86079e8b90414dbbd985a13f49376             3318 main/binary-arm64/Packages
- b8b498d9276356796989c9111a1abccc             1586 main/binary-arm64/Packages.gz
+ d3d33185cc37e84496077add40c3d970             1586 main/binary-arm64/Packages.gz
 SHA1:
  f90f9949ba7a350c413256405049bb7aaf21c336             3318 main/binary-amd64/Packages
- 8325a05a9701ba8c8a0978a04a2d28d55657bddd             1588 main/binary-amd64/Packages.gz
+ a0b046e465df25c5b19b2c2a249ffd8fe0aeb4d5             1588 main/binary-amd64/Packages.gz
  d9c13f8efa43ced4e2dab19796f13c5c3d2b4368             3318 main/binary-arm64/Packages
- e06e91424d8c983637f6e72139c9e5a2d7d0adf8             1586 main/binary-arm64/Packages.gz
+ fc8d11b8ec2a8b5e82f0aa9b34b0234dbccc67bb             1586 main/binary-arm64/Packages.gz
 SHA256:
  e34ab36e334e04720fbd44eebaa587a4502beb1f730ad300d7cd09d06351b03d             3318 main/binary-amd64/Packages
- e8546d479b2679a18e4f19119eb569a56bb8c78c26d75614731ed2296a57e43c             1588 main/binary-amd64/Packages.gz
+ daace711bcb37c3e960155ca78522e00e2544d73b22f843fb174f5a25ec57773             1588 main/binary-amd64/Packages.gz
  27f15bc14eb34d1ed08374c744c1df7b24f0b6066d70dfe673baa3f2605015c3             3318 main/binary-arm64/Packages
- 48e39fb668fdfef8ac9e38c73f74dd8fe55faad7564e6f7cfe8cc877dd84b2f7             1586 main/binary-arm64/Packages.gz
+ c5324f2680e5aed0d1df8f5fde4b6af77634725b7c3a14e692f7b5fb9c783234             1586 main/binary-arm64/Packages.gz
 SHA512:
  e4309075c0c9a95b5e2a542c3c3f3d82b65ef77a45b7b16f4db2b51fec5e6bb5af4c849478364fdafc80ee50eea9c99e05ff6daa8c3eb2ba380a266343016e45             3318 main/binary-amd64/Packages
- 10495bf3e324dcb11c90fec499ffb5b533dcf33d35ce45e858a8a05cd1ea2216ae75f701525b5d0516e3c312c8efc5abd41979538d7ade64873a096b58fc5944             1588 main/binary-amd64/Packages.gz
+ c3c7cf5e98993bb242576a86611652d0b30dfbd5fd2e766f86db92514919f193ca65a9377573c2d0f9e5f02c24eebe5afe6ce49e5207d8c3dbf23faf7d5e27cc             1588 main/binary-amd64/Packages.gz
  a07772027ed0fce9e62f2d35a5ce9051e91b39006b2585f0934786d40df3dd7ba7ba56717c32a3e1ee392456358cb5c6f7277285efb8a3e7ea569b69aec62d26             3318 main/binary-arm64/Packages
- 9ca5a1a244dac9fdff377c9cdd6bf7cb1ab1e0b47e7fd16cdf46408e0a74397e882b4ab02b2ebc1512d1d60caefc86063f3476e0dbc9bafea569d1b6b9691107             1586 main/binary-arm64/Packages.gz
+ 417f9cdf4d8fa03f2a389487de95755bdc06ca281c10343d3063dbefeb9b00c6693c4e15bec5edfb7025406fd1cca639efc64b24d24a8831c6b0d66b63391f8e             1586 main/binary-arm64/Packages.gz
