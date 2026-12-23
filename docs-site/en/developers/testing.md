@@ -137,6 +137,25 @@ servers are saved as images; reinstalled only after a change to the agent,
 state of both servers, the agents' journals, the network, units and DNS.
 Docker needs at least 25 GB of space.
 
+### A rolling upgrade of the mirror
+
+```sh
+dev/mirror-e2e/run.sh --from=1.28.0 --bundle=dist/wspanel-….tar.gz
+```
+
+It installs the published version on both servers, pairs them and upgrades
+them to the bundle in the handbook's order: the mirror first, then the primary
+(the `rolling-upgrade` scenario, about 10 minutes). Meanwhile it asks PHP-FPM,
+Worker, Node and Python sites through the floating IP without a pause. None may
+go 3 s without an answer or return an error; six connections per site closed
+while the edge proxy loads a new configuration are allowed. While the versions
+differ, changes on the primary must still reach the mirror. No write confirmed
+during the primary's upgrade may be lost. In the end the primary dies and the
+mirror must take over by itself.
+
+With `--only=a,b` other scenarios run after the upgrade too. Without `--from`
+the scenario does not run, and the release workflow does not include it.
+
 ## Release test
 
 `dev/release-smoke.sh` installs a bundle on a clean Debian 13 with every

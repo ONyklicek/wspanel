@@ -133,6 +133,24 @@ servery se uloží jako image; znovu se instaluje jen po změně agenta,
 serverů, journal agentů, síť, jednotky a DNS. Docker potřebuje aspoň 25 GB
 místa.
 
+### Postupný upgrade zrcadla
+
+```sh
+dev/mirror-e2e/run.sh --from=1.28.0 --bundle=dist/wspanel-….tar.gz
+```
+
+Na oba servery nainstaluje vydanou verzi, spáruje je a upgraduje na balíček
+v pořadí z příručky: nejdřív zrcadlo, pak primár (scénář `rolling-upgrade`,
+asi 10 minut). Webů PHP-FPM, Worker, Node a Python se přitom bez přestávky
+ptá přes plovoucí IP. Žádný nesmí být 3 s bez odpovědi ani vrátit chybu;
+povolených je šest spojení na web zavřených při načtení nové konfigurace
+edge proxy. Dokud se verze liší, musí změny z primáru dál docházet na
+zrcadlo. Žádný zápis potvrzený během upgradu primáru se nesmí ztratit.
+Nakonec primár spadne a zrcadlo musí provoz převzít samo.
+
+S `--only=a,b` běží po upgradu i další scénáře. Bez `--from` se scénář
+nespouští a ve vydávacím workflow není.
+
 ## Test vydání
 
 `dev/release-smoke.sh` nainstaluje bundle na čistý Debian 13 se všemi moduly

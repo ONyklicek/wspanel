@@ -9,6 +9,10 @@
 # into them (the agent binary, provision/ and panel/), and later runs start
 # from those.
 image_key() {
+	if [[ -n $FROM ]]; then
+		echo "from-$FROM"
+		return
+	fi
 	{
 		shasum -a 256 "$ROOT/build/panel-agent-linux-$ARCH" | cut -d' ' -f1
 		git -C "$ROOT" ls-files -s provision panel dev/Dockerfile
@@ -29,13 +33,26 @@ run_node() { # run_node NAME IP IMAGE
 }
 
 install_node() { # install_node NAME: each node its own panel domain
+	if [[ -n $FROM ]]; then
+		install_release "$1"
+		return
+	fi
 	docker exec "$1" /opt/wspanel/provision/install.sh --db=mariadb,postgres --php=8.4 --panel-domain="$1.firma.local" \
 		--agent-bin=/opt/wspanel/build/panel-agent-linux-"$ARCH" --panel-source=/opt/wspanel/panel --local-certs \
 		--mail=capture --allow-unenforced-socket-bind >"$ARTIFACTS/$1-install.log" 2>&1
 }
 
+# The published release $FROM, as its administrator installs it. Services may
+# start and restart (Debian's Docker images forbid it with policy-rc.d).
+install_release() { # install_release NODE
+	docker exec "$1" bash -c "rm -f /usr/sbin/policy-rc.d; apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q gpgv &&
+		curl -fsSL --retry 8 --retry-delay 10 --retry-all-errors https://github.com/${SMOKE_REPO:-ONyklicek/wspanel}/releases/download/v$FROM/get.sh |
+		env WSPANEL_VERSION=$FROM bash -s -- --yes --db=mariadb,postgres --php=8.4 --python=3.13 --panel-domain=$1.firma.local --local-certs \
+			--mail=capture --allow-unenforced-socket-bind --admin-email=admin@smoke.test" >"$ARTIFACTS/$1-install.log" 2>&1
+}
+
 prepare_windns() {
-	docker exec "$D" bash -c 'apt-get update -q >/dev/null && apt-get install -y -q openssh-server jq curl iproute2 iputils-ping >/dev/null'
+	docker exec "$D" bash -c 'apt-get update -q >/dev/null && apt-get install -y -q openssh-server jq curl iproute2 iputils-ping python3 >/dev/null'
 }
 
 setup_cluster() {

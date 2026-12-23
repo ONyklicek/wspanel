@@ -18,6 +18,10 @@
 #   --reuse        keep the installed servers as images and start from them
 #                  next time (re-installed when the agent, provision/ or
 #                  panel/ change; also MIRROR_REUSE=1)
+#   --from=1.28.0 --bundle=dist/wspanel-1.29.0-linux-amd64.tar.gz
+#                  both servers get that published release instead of this
+#                  tree and are upgraded to the bundle one after the other
+#                  (the rolling-upgrade scenario; more with --only)
 #
 # Results: var/mirror-e2e/<time>/ (junit.xml, the installers' logs, and the
 # diagnostics of every failed scenario: both nodes' mirror status, the
@@ -38,13 +42,17 @@ source "$HERE/scenarios.sh"
 KEEP=${MIRROR_KEEP:-0}
 REUSE=${MIRROR_REUSE:-0}
 ONLY=""
+FROM="" # a published release to start from ("" = this tree)
+BUNDLE=""
 for arg in "$@"; do
 	case $arg in
 	--only=*) ONLY=${arg#*=} ;;
 	--keep) KEEP=1 ;;
 	--reuse) REUSE=1 ;;
+	--from=*) FROM=${arg#*=} ;;
+	--bundle=*) BUNDLE=${arg#*=} ;;
 	--list)
-		for s in "${CORE[@]}" "${SCENARIOS[@]}"; do printf '  %-24s %s\n' "$s" "$(describe "$s")"; done
+		for s in "${CORE[@]}" rolling-upgrade "${SCENARIOS[@]}"; do printf '  %-24s %s\n' "$s" "$(describe "$s")"; done
 		exit 0
 		;;
 	-h | --help)
@@ -54,6 +62,14 @@ for arg in "$@"; do
 	*) die "unknown option: $arg (see --help)" ;;
 	esac
 done
+
+if [[ -n $FROM$BUNDLE ]]; then
+	[[ $FROM =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ && -f $BUNDLE ]] || die "--from=VERSION and --bundle=FILE go together (see --help)"
+	# The other scenarios, when asked for, run on the upgraded servers.
+	SCENARIOS=(rolling-upgrade "${SCENARIOS[@]}")
+	ONLY=rolling-upgrade${ONLY:+,$ONLY}
+fi
+[[ -n $FROM || ",$ONLY," != *,rolling-upgrade,* ]] || die "rolling-upgrade needs --from and --bundle (see --help)"
 
 SELECTED=()
 if [[ -n $ONLY ]]; then
@@ -75,7 +91,7 @@ free_gb=$(docker run --rm "$IMAGE" df -BG --output=avail / 2>/dev/null | tail -1
 host_gb=$(df -g "$ROOT" 2>/dev/null | awk 'NR==2 {print $4}')
 [[ -z $free_gb || $free_gb -ge 25 ]] || die "only ${free_gb} GB free for Docker (25 GB needed): docker image prune, docker builder prune"
 [[ -z $host_gb || $host_gb -ge 10 ]] || die "only ${host_gb} GB free on this disk (10 GB needed)"
-[[ -x $ROOT/build/panel-agent-linux-$ARCH ]] || die "build the agent first: make agent-build"
+[[ -n $FROM || -x $ROOT/build/panel-agent-linux-$ARCH ]] || die "build the agent first: make agent-build"
 RUN=$(date -u +%Y%m%dT%H%M%SZ)
 ARTIFACTS=$ROOT/var/mirror-e2e/$RUN
 mkdir -p "$ARTIFACTS"
