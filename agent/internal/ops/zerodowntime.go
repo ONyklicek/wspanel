@@ -164,7 +164,9 @@ func (d *deployment) startSlot(ctx context.Context, release string) (*slotSwitch
 		if err != nil {
 			return err
 		}
-		nl = nl.pinned(release)
+		if !d.followCurrent {
+			nl = nl.pinned(release)
+		}
 		sw.from, sw.slot, sw.old, sw.new = st, next.Slot, cur, nl
 		// The slot may still be finishing requests of the release before.
 		cancelDrain(nl.AppUnit)
@@ -351,8 +353,7 @@ func (d *deployment) awaitDrain(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	st.Slot = map[bool]string{true: "", false: "b"}[st.Slot == "b"]
-	idle, err := layout(d.env.Cfg, st)
+	idle, err := layout(d.env.Cfg, otherSlot(st))
 	if err != nil {
 		return
 	}
@@ -413,16 +414,17 @@ func unixConnections(table, path string) int {
 
 // DrainIdleSlots: at the agent's start, slots left running by a switch the
 // previous agent did not see to its end finish and stop.
-func DrainIdleSlots(ctx context.Context, env *Env) {
+func DrainIdleSlots(ctx context.Context, env *Env, logf func(string, ...any)) {
 	if env.Cfg.DryRun {
 		return
 	}
 	_ = withMutate(env, func() error {
+		settleSlots(ctx, env, logf) // first: which one is idle
 		for _, st := range allSiteStates(env.Cfg) {
 			if st.Mode != "worker" && !validate.AppMode(st.Mode) {
 				continue
 			}
-			st.Slot = map[bool]string{true: "", false: "b"}[st.Slot == "b"]
+			st = otherSlot(st)
 			idle, err := layout(env.Cfg, st)
 			if err != nil || !fsx.Exists(idle.AppUnitFile) || idle.AppUnit == appUnitNameB(idle.User) && st.Mode != "worker" && st.PortB == 0 {
 				continue

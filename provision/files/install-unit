@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# install-unit <new unit file> <installed unit file>
+#
+# Installs one of WSPanel's own systemd units. The installer restarts a
+# running service when its unit file is newer than the service; a restart of
+# the edge refuses every site's visitors until its requests in flight end.
+# When only settings differ that systemd applies to a running service with
+# daemon-reload (limits of a stop, memory limits, how it is reloaded) or
+# comments, the installed file keeps its time: no restart for them.
+set -euo pipefail
+new=${1:?new unit} dst=${2:?installed unit}
+# What the running process was started with: everything else needs a restart.
+startup() { grep -vE '^[[:space:]]*([#;]|$)|^(Description|Documentation|TimeoutStopSec|TimeoutStartSec|ExecReload|Restart|RestartSec|MemoryMin|MemoryLow|MemoryHigh|MemoryMax)=' "$1" || true; }
+if [[ -f $dst ]] && ! cmp -s "$new" "$dst" && [[ "$(startup "$new")" == "$(startup "$dst")" ]]; then
+  tmp="$(mktemp "$dst.XXXXXX")"
+  trap 'rm -f "$tmp"' EXIT
+  install -m 0644 "$new" "$tmp"
+  touch -r "$dst" "$tmp"
+  mv -f "$tmp" "$dst"
+else
+  install -C -m 0644 "$new" "$dst"
+fi

@@ -982,11 +982,11 @@ if [[ $LOCAL_CERTS -eq 1 ]]; then
   sed -i 's|^\temail .*|\tlocal_certs|' /etc/panel-proxy/Caddyfile
 fi
 cp "$HERE/files/web-Caddyfile.tmpl" /etc/panel-web/Caddyfile
-install -C -m 0644 "$HERE/files/panel-proxy.service" /etc/systemd/system/panel-proxy.service
-install -C -m 0644 "$HERE/files/panel-web.service" /etc/systemd/system/panel-web.service
+bash "$HERE/files/install-unit" "$HERE/files/panel-proxy.service" /etc/systemd/system/panel-proxy.service
+bash "$HERE/files/install-unit" "$HERE/files/panel-web.service" /etc/systemd/system/panel-web.service
 install -d -m 0755 /etc/panel-static
 install -C -m 0644 "$HERE/files/static-nginx.conf" /etc/panel-static/nginx.conf
-install -C -m 0644 "$HERE/files/panel-static.service" /etc/systemd/system/panel-static.service
+bash "$HERE/files/install-unit" "$HERE/files/panel-static.service" /etc/systemd/system/panel-static.service
 install -m 0644 "$HERE/files/panel-pool.conf" "/etc/php/$PANEL_PHP/fpm/pool.d/panel.conf"
 
 # ---------------------------------------------------------------- panel app

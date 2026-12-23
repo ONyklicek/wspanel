@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"wspanel/agent/internal/config"
 	"wspanel/agent/internal/fsx"
 )
 
@@ -59,6 +60,31 @@ var renewFPM = func(ctx context.Context, env *Env, l siteLayout, keep string, lo
 	}
 	logf("PHP-FPM: %d processes finish their request and make room for new ones (no reload, no other site is touched)\n", n)
 	return nil
+}
+
+// refreshFPM makes the site's PHP pick up its release: its own processes
+// anew, or a reload of PHP-FPM when they cannot be told, above all because
+// the pool does not run yet (a site restored onto a new server: its pool file
+// is there, PHP-FPM has not read it).
+func refreshFPM(ctx context.Context, env *Env, l siteLayout, keep string, logf func(string, ...any)) {
+	if renewFPM(ctx, env, l, keep, logf) == nil {
+		return
+	}
+	if err := validateFPM(ctx, env, l.PHPVersion); err != nil {
+		logf("PHP-FPM is not reloaded: %v\n", err)
+		return
+	}
+	units := []string{config.ForVersion(env.Cfg.FPMUnit, l.PHPVersion)}
+	if l.OwnFPM {
+		units = append(units, ownUnit(l.User))
+	}
+	for _, u := range units {
+		if _, err := env.Exec.Run(ctx, "systemctl", "reload-or-restart", u); err != nil {
+			logf("reload %s: %v\n", u, err)
+			continue
+		}
+		logf("reloaded %s\n", u)
+	}
 }
 
 func retireOpcache(ctx context.Context, env *Env, l siteLayout, keep string) (string, error) {

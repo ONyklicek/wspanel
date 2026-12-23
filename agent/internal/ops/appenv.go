@@ -362,7 +362,7 @@ func refreshAppConfig(ctx context.Context, env *Env, l siteLayout) {
 		// the configuration it compiled before. The site's own processes start
 		// afresh, no other site waits for a reload.
 		if l.OpcacheProduction && l.Mode == "classic" && l.PHPVersion != "" {
-			_ = renewFPM(bg, env, l, "", func(string, ...any) {})
+			refreshFPM(bg, env, l, "", func(string, ...any) {})
 		}
 		_ = artisan("queue:restart")
 	})
