@@ -15,7 +15,7 @@ SCENARIOS=(
 	wrong-role guard floating-ip windns settings source-guard
 	partition witness-down standby-down flapping agent-restart reboot
 	switchover-under-load failover-under-load failover-and-back fenced-reboot power-cut isolation promotion-race
-	switchover-incomplete switchover-cycles root-write-on-standby site-domains deleted-site game-servers site-local version unpair
+	switchover-incomplete switchover-cycles app-slots root-write-on-standby site-domains deleted-site game-servers site-local version unpair
 )
 
 describe() {
@@ -39,6 +39,7 @@ describe() {
 	fenced-reboot) echo "a fenced node rebooted stays fenced: no sites, read-only, no floating IP" ;;
 	power-cut) echo "both nodes lose power, only the primary comes back: it serves after the failover time" ;;
 	switchover-cycles) echo "five switchovers in a row, the copy identical after each" ;;
+	app-slots) echo "worker, Node and Python sites: the slot that serves comes along in a switchover, back and in a failover" ;;
 	site-domains) echo "one Laravel site on two domains: the app routes by the domain it was called on, also after a switchover" ;;
 	root-write-on-standby) echo "a root session writes on the standby's replica: detected, seeded again, kept in a dump" ;;
 	failover-and-back) echo "the primary fails, the standby takes over, the old one returns, rejoins, switch back" ;;
@@ -461,6 +462,84 @@ scenario_switchover_cycles() {
 		wait_synced "$from"
 		assert_consistent "$to" "$from"
 	done
+}
+
+# Sites with a process of their own have two slots and the edge reads the
+# serving one from a file: both must be right on whichever node serves.
+APPS="wk nd py"
+app_get() { docker exec "$D" curl -sk --max-time 5 --resolve "$1.firma.local:443:$2" "https://$1.firma.local/"; } # app_get SITE IP
+app_answers() { [[ $(app_get "$1" "$2") == "$1-app" ]]; }
+app_slot() { docker exec "$1" jq -r '.slot // "" | if . == "" then "a" else . end' "/var/lib/panel-agent/sites/$2.firma.local.json"; }
+app_units() { docker exec "$1" bash -c "systemctl list-units --state=active --no-legend --plain 'wspanel-web_$2_firma_local-app*' | awk '{print \$1}'"; }
+app_unit_is() { [[ $(app_units "$1" "$2") == "$3" ]]; }
+apps_serve_on() { # apps_serve_on NODE SLOT WHEN
+	local n unit up
+	for n in $APPS; do
+		unit="wspanel-web_${n}_firma_local-app.service"
+		[[ $2 == b ]] && unit="wspanel-web_${n}_firma_local-appb.service"
+		eventually 120 "$3: $n is served through the floating IP" app_answers "$n" "$VIP"
+		expect "$3: $n keeps its slot" "$(app_slot "$1" "$n")" "$2"
+		# The slot left behind finishes first; then one process is left.
+		eventually 60 "$3: $n runs in that slot only" app_unit_is "$1" "$n" "$unit"
+		up=$(docker exec "$1" cat "/etc/panel-proxy/sites/$n.firma.local.upstream")
+		check "$3: $n's address for the edge is that slot's ($up)" docker exec "$1" grep -rqF -- "${up#127.0.0.1:}" "/etc/systemd/system/$unit" "/etc/panel-sites/"
+	done
+}
+apps_restart() { # apps_restart NODE: each goes through its other slot
+	local n o
+	for n in $APPS; do
+		o=$(agent_out "$1" site.restart "{\"domain\":\"$n.firma.local\"}")
+		contains "$n restarts through its other slot" "$o" "zero-downtime"
+	done
+}
+
+scenario_app_slots() {
+	local o n
+	o=$(agent_out "$P" node.install '{"version":"24"}'); log "Node: ${o:0:120}"
+	o=$(agent_out "$P" python.install '{"version":"3.13"}'); log "Python: ${o:0:120}"
+	agent "$P" site.create '{"domain":"wk.firma.local","mode":"worker","framework":"laravel"}' >/dev/null && ok "a worker site" || bad "site.create wk"
+	agent "$P" site.create '{"domain":"nd.firma.local","mode":"node","framework":"node","node_version":"24"}' >/dev/null && ok "a Node site" || bad "site.create nd"
+	agent "$P" site.create '{"domain":"py.firma.local","mode":"python","framework":"python","python_version":"3.13"}' >/dev/null && ok "a Python site" || bad "site.create py"
+	on_i "$P" runuser -u web_wk_firma_local -- tee /srv/sites/wk.firma.local/current/public/frankenphp-worker.php >/dev/null <<'PHP'
+<?php while (frankenphp_handle_request(function () { echo 'wk-app'; })) {}
+PHP
+	on_i "$P" runuser -u web_nd_firma_local -- tee /srv/sites/nd.firma.local/current/server.js >/dev/null <<'JS'
+require('http').createServer((q, r) => r.end('nd-app')).listen(process.env.PORT, process.env.HOST)
+JS
+	on_i "$P" runuser -u web_py_firma_local -- tee /srv/sites/py.firma.local/current/app.py >/dev/null <<'PY'
+import os
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+class H(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200); self.send_header("Content-Length", "6"); self.end_headers(); self.wfile.write(b"py-app")
+ThreadingHTTPServer((os.environ["HOST"], int(os.environ["PORT"])), H).serve_forever()
+PY
+	agent "$P" site.restart '{"domain":"wk.firma.local"}' >/dev/null 2>&1 # its first start: nothing ran before
+	[[ $(app_slot "$P" wk) == b ]] && agent "$P" site.restart '{"domain":"wk.firma.local"}' >/dev/null 2>&1
+	apps_restart "$P"
+	apps_serve_on "$P" b "on the primary"
+
+	wait_synced "$S"
+	for n in $APPS; do expect "the standby runs no process of $n" "$(app_units "$S" "$n")" ""; done
+	o=$(agent_out "$P" mirror.switchover)
+	contains "a switchover with the sites in slot b" "$o" '"switched":true'
+	apps_serve_on "$S" b "after the switchover"
+	for n in $APPS; do expect "the old primary runs no process of $n" "$(app_units "$P" "$n")" ""; done
+
+	# The other slot from here on: what the old primary has on disk is old.
+	apps_restart "$S"
+	apps_serve_on "$S" a "restarted on the new primary"
+	wait_synced "$P"
+	o=$(agent_out "$S" mirror.switchover)
+	contains "and back with the sites in slot a" "$o" '"switched":true'
+	apps_serve_on "$P" a "after the way back"
+
+	apps_restart "$P"
+	apps_serve_on "$P" b "before the outage"
+	wait_synced "$S"
+	docker kill "$P" >/dev/null && ok "the primary dies"
+	eventually $((FAILOVER * 3 + 60)) "the standby takes over" is_role "$S" primary
+	apps_serve_on "$S" b "after the failover"
 }
 
 scenario_root_write_on_standby() {
