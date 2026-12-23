@@ -205,6 +205,8 @@ for round in 1 2; do
   out=$(tinker '$j = app(App\Services\Agent\AgentClient::class)->call("deploy.run", ["domain" => "dj.localhost", "artifact" => "dj'"$round"'.tar.gz"]); echo json_encode(app(App\Services\Agent\AgentJobs::class)->await($j["job_id"], 900));')
   [[ $out == *'"status":"success"'* ]] || { on 'tail -40 "$(ls -t /var/log/panel-agent/deploys/dj.localhost-*.log 2>/dev/null | head -1)"' >&2 || true; fail "Django deploy $round: $out"; }
   on 'curl -sk --resolve dj.localhost:443:127.0.0.1 https://dj.localhost/ | grep -qx "django ok"' || fail "the Django site does not answer after deploy $round"
+  # The slot before finishes its requests (a few seconds without any), then stops.
+  for _ in $(seq 30); do [[ "$(on 'systemctl list-units --state=active --no-legend "wspanel-web_dj_localhost-app*.service" | wc -l')" == 1 ]] && break; sleep 1; done
   slots+=("$(on 'systemctl list-units --state=active --no-legend "wspanel-web_dj_localhost-app*.service" | awk "{print \$1}"')")
   if [[ $round == 1 ]]; then # Celery from the project package, after the first release has its .venv
     for w in celery celerybeat; do

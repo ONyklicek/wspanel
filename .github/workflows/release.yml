@@ -114,6 +114,10 @@ jobs:
           - arch: amd64
             runner: ubuntu-24.04
             via: upgrade
+          # The same way there and back while its sites are being asked.
+          - arch: amd64
+            runner: ubuntu-24.04
+            via: upgrade-under-load
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
@@ -133,6 +137,17 @@ jobs:
           prev=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // empty')
           if [[ -z "$prev" ]]; then echo "no published release yet: nothing to upgrade from"; exit 0; fi
           SMOKE_REPO="${GITHUB_REPOSITORY}" dev/release-smoke.sh --from "${prev#v}" dist/wspanel-*-linux-${{ matrix.arch }}.tar.gz
+      - name: Upgrade and rollback while the sites are being asked
+        if: matrix.via == 'upgrade-under-load'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # A runner has few CPUs: what counts is that nobody is refused.
+          MAX_WAIT: "10"
+          MAX_DROPPED: "10"
+        run: |
+          prev=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // empty')
+          if [[ -z "$prev" ]]; then echo "no published release yet: nothing to upgrade from"; exit 0; fi
+          SMOKE_REPO="${GITHUB_REPOSITORY}" dev/upgrade-under-load.sh --from "${prev#v}" dist/wspanel-*-linux-${{ matrix.arch }}.tar.gz
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: matrix.via == 'apt'
         with:

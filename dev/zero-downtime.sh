@@ -118,7 +118,11 @@ async def index(slow: int = 0):
 PY
 	else
 		cp -r /opt/wspanel/dev/deploy-test-app "$W/$s"; echo "<?php $ANSWER" >"$W/$s/public/index.php"
-		echo "<?php while (frankenphp_handle_request(function () { $ANSWER })) {}" >"$W/$s/public/frankenphp-worker.php"
+		# As Octane's: the application is loaded once, from APP_BASE_PATH.
+		cat >"$W/$s/public/frankenphp-worker.php" <<'PHP'
+<?php $v = trim(file_get_contents($_SERVER["APP_BASE_PATH"]."/VERSION"));
+while (frankenphp_handle_request(function () use ($v) { if ($v === "v3") { http_response_code(500); } sleep((int) ($_GET["slow"] ?? 0)); echo $v; })) {}
+PHP
 	fi
 	chown -R git:git "$W/$s"; runuser -u git -- git -C "$W/$s" init -q -b main
 done
@@ -150,6 +154,9 @@ under_load() { # under_load NAME SECONDS -> deploy status in $STATUS, results in
 	done
 	expect "20 s requests of all sites and of their neighbour finished" "$(field "$W/$1.json" "sorted(set(d['slow'].values()))")" "[200]"
 }
+
+# dev/upgrade-under-load.sh takes the sites and the functions, and goes on itself.
+if [[ -n "${ZD_ONLY_SETUP:-}" ]]; then return 0; fi
 
 echo "== First release"
 release v1; expect "v1 deployed" "$(deploy)" "success"

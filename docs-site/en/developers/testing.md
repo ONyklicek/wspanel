@@ -12,6 +12,7 @@ description: "Testing WSPanel: the agent, the panel, end to end on the dev serve
 | end-to-end | `make dev-e2e` | ~10 min | the whole stack on a real Debian |
 | mirror | `make mirror-e2e` | ~1 h | high availability, 31 scenarios |
 | release | `make release-smoke VERSION=…` | 10–15 min | installing and upgrading a package on a clean system |
+| upgrade | `dev/upgrade-under-load.sh` | ~15 min | an upgrade and a rollback while the sites are being asked |
 
 ## Agent
 
@@ -151,6 +152,27 @@ dev/release-smoke.sh --apt <directory with .deb files>      # installation throu
 
 The release workflow runs it four times: the bundle on amd64 and arm64, apt,
 and an upgrade from the previous release.
+
+### An upgrade under load
+
+```sh
+dev/upgrade-under-load.sh --from 1.28.0 dist/wspanel-….tar.gz
+```
+
+It puts six sites (PHP-FPM, FrankenPHP worker, Node, Python, Flask and
+FastAPI) on the published version and asks them without a pause. Meanwhile it
+upgrades, deploys, deploys a broken release, runs `wspanel-rollback`, deploys
+with the old version, and upgrades and goes back once more. After each step
+every site must answer with the release deployed last. During an upgrade and a
+rollback no connection may be refused, no answer may be an error and none may
+take 3 s (`MAX_WAIT`). When the edge proxy loads a new configuration, it closes
+a few connections it has just accepted; four per site are allowed
+(`MAX_DROPPED`). The release workflow runs it too.
+
+`provision/files/install-unit` installs the units `panel-proxy`, `panel-web`
+and `panel-static`: when only settings change that systemd applies to a
+running service (`TimeoutStopSec`, memory limits), the service is not
+restarted.
 
 ## Simulations
 
