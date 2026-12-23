@@ -227,10 +227,10 @@ aplikace nasazená.
 
 **Restartovat** (**Další → Restartovat**):
 
-- **Classic:** PHP-FPM se plynule znovu načte, rozpracované požadavky doběhnou
-  a vyprázdní se OPcache. Bez výpadku.
-- **Worker, Node a Python:** proces aplikace se zastaví a znovu spustí, web je
-  pár sekund nedostupný.
+- **Classic:** PHP procesy webu dokončí rozdělané požadavky a nahradí je nové,
+  OPcache webu se vyprázdní. Bez výpadku a bez vlivu na ostatní weby.
+- **Worker, Node a Python:** nový proces naběhne vedle starého a převezme
+  nové požadavky, až když odpovídá; starý doběhne. Bez výpadku.
 - Volba **Restartovat i workery (fronty, Horizon, Reverb…)** restartuje
   i workery. Hodí se po změně `.env`.
 

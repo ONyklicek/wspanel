@@ -42,26 +42,7 @@ func setupBackend(ctx context.Context, env *Env, l siteLayout, rb *undo) (bool, 
 		if _, err := env.Exec.Run(ctx, "systemd-tmpfiles", "--create", l.TmpfilesFile); err != nil {
 			return false, err
 		}
-		cfg, err := render("instance.caddy.tmpl", l)
-		if err != nil {
-			return false, err
-		}
-		group, err := lookupGroupOwner(env, l.User)
-		if err != nil {
-			return false, err
-		}
-		if err := env.FS.MkdirAll(env.Cfg.SiteConfigDir, 0o755, fsx.Root); err != nil {
-			return false, err
-		}
-		// Readable by the site's group (the instance runs as the site user), not writable.
-		if err := env.FS.WriteFile(l.InstanceConfig, cfg, 0o640, group); err != nil {
-			return false, err
-		}
-		rb.add(func() { _ = os.Remove(l.InstanceConfig) })
-		if err := validateCaddy(ctx, env, "worker instance", l.InstanceConfig); err != nil {
-			return false, err
-		}
-		fallthrough
+		return installApp(ctx, env, l, rb)
 
 	case "node", "python":
 		if l.Mode == "python" {
@@ -69,11 +50,7 @@ func setupBackend(ctx context.Context, env *Env, l siteLayout, rb *undo) (bool, 
 				return false, err
 			}
 		}
-		data, entry, err := appUnitData(env, l)
-		if err != nil {
-			return false, err
-		}
-		return installUnit(ctx, env, l.AppUnitFile, data, entry, rb)
+		return installApp(ctx, env, l, rb)
 	}
 	return false, protocol.Invalid("mode " + l.Mode)
 }
@@ -107,11 +84,11 @@ func teardownBackend(ctx context.Context, env *Env, l siteLayout, mode, next str
 				return err
 			}
 		}
-		if !validate.AppMode(next) {
-			removeNodeSlots(ctx, env, l)
-		}
+		removeSlots(ctx, env, l, next)
 		if mode == "worker" {
-			_ = os.Remove(l.InstanceConfig)
+			for _, slot := range []string{"", "-b"} {
+				_ = os.Remove(filepath.Join(env.Cfg.SiteConfigDir, l.User+slot+".Caddyfile"))
+			}
 			_ = os.Remove(l.TmpfilesFile)
 			_ = os.RemoveAll(l.RunDir)
 		}
@@ -203,7 +180,30 @@ func removeCaddyBlock(ctx context.Context, env *Env, file, unit string, validate
 }
 
 func writeEdge(ctx context.Context, env *Env, l siteLayout, rb *undo) error {
+	if err := writeUpstream(env, l, rb); err != nil {
+		return err
+	}
 	return writeCaddyBlock(ctx, env, "edge-site.caddy.tmpl", l, l.EdgeFile, env.Cfg.ProxyUnit, validateEdge, rb)
+}
+
+// writeUpstream says where the edge finds the site's process. The file is
+// replaced in one step: a request reads the old address or the new one.
+func writeUpstream(env *Env, l siteLayout, rb *undo) error {
+	if l.UpstreamFile == "" {
+		return nil
+	}
+	old, readErr := os.ReadFile(l.UpstreamFile)
+	if err := env.FS.WriteFile(l.UpstreamFile, []byte(l.Upstream), 0o644, fsx.Root); err != nil {
+		return err
+	}
+	rb.add(func() {
+		if readErr == nil {
+			_ = env.FS.WriteFile(l.UpstreamFile, old, 0o644, fsx.Root)
+		} else {
+			_ = os.Remove(l.UpstreamFile)
+		}
+	})
+	return nil
 }
 
 // lookupGroupOwner: root as owner, the user's primary group as group.

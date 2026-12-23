@@ -94,6 +94,11 @@ i poštovní hosting, DNS, správce souborů, zálohy včetně falešného S3, k
 a balíčky, Valkey a Redis, deploy bez výpadku, staging, import z cPanelu,
 REST API a CLI a nakonec úklid po smazání.
 
+Deploy bez výpadku měří `dev/zero-downtime.sh` (součást e2e, jde spustit
+i samostatně v kontejneru, asi 2 minuty): nasazuje web v režimu Classic, Worker
+i Node pod stálou zátěží, s 20s požadavky v běhu a pak s rozbitým releasem.
+Žádný požadavek nesmí selhat ani čekat.
+
 ## Zrcadlo end-to-end
 
 ```sh

@@ -92,7 +92,7 @@ func siteUnitFile(user, base string) bool {
 func siteConfigFiles(cfg config.Config, st siteState) []string {
 	var out []string
 	if l, err := layout(cfg, st); err == nil {
-		out = append(out, l.EdgeFile, l.WebFile, l.PoolFile, l.AppUnitFile, l.InstanceConfig, l.TmpfilesFile)
+		out = append(out, l.EdgeFile, l.UpstreamFile, l.WebFile, l.PoolFile, l.AppUnitFile, l.InstanceConfig, l.TmpfilesFile)
 	}
 	out = append(out, filepath.Join(filepath.Dir(cfg.ProxySitesDir), "sites-fenced", st.Domain+".caddy"))
 	for _, v := range cfg.PHPVersions {

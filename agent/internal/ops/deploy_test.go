@@ -97,6 +97,7 @@ func TestDeployLaravelPipeline(t *testing.T) {
 	dr := env.Exec.(*executor.DryRun)
 	dr.Responder = fakeRepo([]string{"composer.json", "package.json", "package-lock.json", "artisan"}, "")
 	before := len(dr.Calls())
+	renewed := recordRenewals(t)
 	out, err := call(t, env, deployRun, map[string]string{"domain": "app.example.com"})
 	if err != nil {
 		t.Fatal(err)
@@ -136,8 +137,9 @@ func TestDeployLaravelPipeline(t *testing.T) {
 			reloaded = true
 		}
 	}
-	if !switched || !reloaded {
-		t.Errorf("switched=%v reloaded=%v", switched, reloaded)
+	// The site's own processes start afresh; the FPM all sites share is left alone.
+	if !switched || reloaded || len(*renewed) != 1 || (*renewed)[0] != rec.ID {
+		t.Errorf("switched=%v reloaded=%v renewed=%v", switched, reloaded, *renewed)
 	}
 	h, _ := call(t, env, deployHistory, map[string]string{"domain": "app.example.com"})
 	if d := h.(map[string]any)["deploys"].([]deployRecord); len(d) != 1 || d[0].Status != "success" {
@@ -503,6 +505,52 @@ func TestDeployLaravelWithoutStorageInTheRepositoryCopiesNothing(t *testing.T) {
 	for _, c := range dr.Calls()[before:] {
 		if strings.Contains(strings.Join(c.Args, " "), "/usr/bin/cp -R --update=none") {
 			t.Fatalf("copied a storage/ the repository does not have: %s", c)
+		}
+	}
+}
+
+// A site without a package cache: every step gets an empty private folder,
+// what earlier deploys left is deleted and Composer's credentials are not.
+func TestDeployWithoutPackageCache(t *testing.T) {
+	for _, off := range []bool{false, true} {
+		env := deployEnv(t, "laravel")
+		if _, err := call(t, env, deployConfigure, map[string]any{"domain": "app.example.com", "repo": "git@github.com:acme/app.git", "branch": "main",
+			"assets": true, "keep": 5, "no_package_cache": off}); err != nil {
+			t.Fatal(err)
+		}
+		dr := env.Exec.(*executor.DryRun)
+		dr.Responder = fakeRepo([]string{"composer.json", "package.json", "package-lock.json", "artisan"}, "")
+		before := len(dr.Calls())
+		if _, err := call(t, env, deployRun, map[string]string{"domain": "app.example.com"}); err != nil {
+			t.Fatal(err)
+		}
+		tmp := env.Cfg.SitesRoot + "/app.example.com/tmp"
+		deleted := false
+		for _, c := range dr.Calls()[before:] {
+			a := strings.Join(c.Args, " ")
+			if strings.Contains(a, "/usr/bin/rm -rf -- "+tmp) {
+				deleted = true
+				if !strings.HasSuffix(a, "-- "+tmp+"/composer/cache "+tmp+"/npm "+tmp+"/uv") {
+					t.Errorf("deleted: %s", a)
+				}
+			}
+			if c.Name != "systemd-run" {
+				continue
+			}
+			if !strings.Contains(a, "--setenv=COMPOSER_HOME="+tmp+"/composer ") {
+				t.Errorf("step without Composer's credentials: %s", a)
+			}
+			for _, v := range []string{"COMPOSER_CACHE_DIR=/var/tmp/composer", "npm_config_cache=/var/tmp/npm", "UV_CACHE_DIR=/var/tmp/uv"} {
+				if strings.Contains(a, "--setenv="+v+" ") != off {
+					t.Errorf("off=%v, %s: %s", off, v, a)
+				}
+			}
+			if strings.Contains(a, "npm_config_cache="+tmp+"/npm ") == off {
+				t.Errorf("off=%v: %s", off, a)
+			}
+		}
+		if deleted != off {
+			t.Errorf("off=%v: old cache deleted: %v", off, deleted)
 		}
 	}
 }

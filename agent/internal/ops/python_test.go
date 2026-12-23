@@ -118,7 +118,7 @@ func TestPythonModeSite(t *testing.T) {
 			t.Errorf("unit missing %q:\n%s", want, unit)
 		}
 	}
-	if edge := read(t, filepath.Join(env.Cfg.ProxySitesDir, "p.example.com.caddy")); !strings.Contains(edge, "reverse_proxy 127.0.0.1:") {
+	if edge := read(t, filepath.Join(env.Cfg.ProxySitesDir, "p.example.com.upstream")); !strings.HasPrefix(edge, "127.0.0.1:") {
 		t.Errorf("edge:\n%s", edge)
 	}
 

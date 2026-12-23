@@ -232,9 +232,9 @@ class SiteDeploy extends ViewPage
             }
             $steps[] = ['Cache', 'asset-map:compile a cache:warmup pro prod.'];
         }
-        $steps[] = [__('Přepnutí'), __('current/ se atomicky přepne na nový release. ').($site->mode === SiteMode::Classic ? __('PHP-FPM se plynule znovu načte.') : __('Proces aplikace se restartuje.')).__(' Workery se restartují s novým kódem.')];
+        $steps[] = [__('Přepnutí'), __('current/ se atomicky přepne na nový release. ').($site->mode === SiteMode::Classic ? __('PHP procesy webu dokončí rozdělané požadavky, nové už běží na novém releasu; ostatních webů se to netýká.') : __('Nový release naběhne vedle starého; až odpovídá, jdou na něj nové požadavky a starý proces doběhne a skončí.')).__(' Workery se restartují s novým kódem.')];
         $steps[] = [__('Kontrola'), ($c['auto_rollback'] ?? false)
-            ? __('Panel ověří, že web odpovídá. Když ne, vrátí předchozí release.')
+            ? __('Panel release vyzkouší dřív, než se dostane k návštěvníkům. Když neodpovídá, web zůstane na předchozím.')
             : __('Panel ověří, že web odpovídá (automatický rollback je vypnutý).')];
         $steps[] = [__('Úklid'), __('Zůstane posledních ').($c['keep'] ?? 5).__(' releasů pro okamžitý rollback.')];
 
@@ -428,7 +428,7 @@ class SiteDeploy extends ViewPage
             ->color('gray')
             ->modalHeading(__('Nastavení deploye'))
             ->modalWidth('2xl')
-            ->fillFormUsing(fn () => ['commands' => implode("\n", $this->config['commands'] ?? []), 'env_from_deploy' => (bool) ($this->config['env_from_deploy'] ?? false), 'maintenance' => (bool) ($this->config['maintenance'] ?? false), 'extensions_auto' => ! ($this->config['manual_extensions'] ?? false)]
+            ->fillFormUsing(fn () => ['commands' => implode("\n", $this->config['commands'] ?? []), 'env_from_deploy' => (bool) ($this->config['env_from_deploy'] ?? false), 'maintenance' => (bool) ($this->config['maintenance'] ?? false), 'extensions_auto' => ! ($this->config['manual_extensions'] ?? false), 'no_package_cache' => (bool) ($this->config['no_package_cache'] ?? false)]
                 + ($this->config ?? ['repo' => '', 'branch' => 'main', 'migrate' => true, 'assets' => true, 'auto_rollback' => true, 'keep' => 5])
                 + ['opcache_production' => $this->opcacheProduction, 'rollback_on_regression' => $site->rollback_on_regression])
             ->form([
@@ -458,6 +458,9 @@ class SiteDeploy extends ViewPage
                     ->label(__('Doinstalovat rozšíření PHP, která vyžaduje composer.json'))
                     ->helperText(__('Před composer install přečte ext-* z composer.json a composer.lock a chybějící rozšíření nainstaluje pro verzi PHP webu. Ladicí rozšíření (Xdebug…) a ovladače MSSQL přidává jen správce v Server → PHP.'))
                     ->visible($site->mode === SiteMode::Classic),
+                Toggle::make('no_package_cache')
+                    ->label(__('Stahovat balíčky pokaždé znovu (bez cache)'))
+                    ->helperText(__('Composer, npm a uv si mezi deployi nic nenechají ve složce tmp webu. Šetří místo na disku, deploy ale trvá déle a potřebuje dostupný Packagist, GitHub a npm. Platí i pro příkazy v konzoli webu. Přihlašovací údaje Composeru zůstanou.')),
                 Toggle::make('auto_rollback')->label(__('Když nový release neodpovídá, vrátit předchozí')),
                 Toggle::make('rollback_on_regression')
                     ->label(__('Když deploy výrazně zhorší web, vrátit předchozí release'))

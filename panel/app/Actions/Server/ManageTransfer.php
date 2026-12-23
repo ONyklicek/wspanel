@@ -560,6 +560,7 @@ class ManageTransfer
                 'assets' => (bool) ($deploy['assets'] ?? false), 'auto_rollback' => (bool) ($deploy['auto_rollback'] ?? false), 'keep' => (int) ($deploy['keep'] ?? 5),
                 'commands' => $deploy['commands'] ?? [], 'env_from_deploy' => (bool) ($deploy['env_from_deploy'] ?? false),
                 'maintenance' => (bool) ($deploy['maintenance'] ?? false), 'extensions_auto' => ! ($deploy['manual_extensions'] ?? false),
+                'no_package_cache' => (bool) ($deploy['no_package_cache'] ?? false),
             ]);
             if (filled($deploy['repo'] ?? null)) {
                 $t->note(__('Nasazovací klíč je na tomto serveru nový: přidejte ho do repozitáře (Nasazení → Klíč).'));

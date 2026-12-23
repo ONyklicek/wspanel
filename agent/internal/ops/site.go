@@ -36,11 +36,13 @@ type siteLayout struct {
 
 	OpcacheProduction bool
 	Disabled          bool
+	NoPackageCache    bool   // Composer, npm and uv keep no cache between runs
 	FPMChildren       int    // classic: pm.max_children
 	TLS               string // effective: auto | internal | custom
 	TLSDirective      string // edge "tls …" line, empty for auto
 	MailMode          string // effective: send | capture
 	SendmailPath      string // PHP mail() for this mode
+	AppDir            string // what the app process runs from: current, or a release (see pinned)
 	Home              string
 
 	// classic
@@ -82,6 +84,7 @@ type siteLayout struct {
 	InstanceConfig string // worker: FrankenPHP Caddyfile
 	RunDir         string // worker: socket dir, group = edge proxy
 	AppSocket      string
+	AdminSocket    string // worker: FrankenPHP's admin API
 	TmpfilesFile   string
 	WorkerFile     string
 	WorkerIndex    string
@@ -118,6 +121,9 @@ type siteLayout struct {
 
 	EdgeFile string // TLS edge site block
 	Upstream string // where the edge forwards to
+	// UpstreamFile holds Upstream of a site with its own process: the edge
+	// reads it for each request, so a slot switch needs no reload.
+	UpstreamFile string
 }
 
 // DisableFunctions is the single list applied to every PHP-FPM pool (sites
@@ -128,7 +134,7 @@ const DisableFunctions = "exec,passthru,shell_exec,system,proc_open,popen,pcntl_
 
 func appUnitName(user string) string { return "wspanel-" + user + "-app.service" }
 
-// appUnitNameB is a Node site's second slot (zero-downtime deploys).
+// appUnitNameB is the second slot of a site with its own process (zero-downtime deploys).
 func appUnitNameB(user string) string { return "wspanel-" + user + "-appb.service" }
 
 func layout(cfg config.Config, st siteState) (siteLayout, error) {
@@ -148,6 +154,7 @@ func layout(cfg config.Config, st siteState) (siteLayout, error) {
 
 		OpcacheProduction: st.OpcacheProduction,
 		Disabled:          st.Disabled,
+		NoPackageCache:    st.Deploy != nil && st.Deploy.NoPackageCache,
 		Xhprof:            st.Xhprof != nil && st.Mode == "classic",
 		XhprofRatio:       xhprofRatio(st),
 		StatusSocket:      filepath.Join(cfg.FPMStatusDir, user+".sock"),
@@ -159,6 +166,7 @@ func layout(cfg config.Config, st siteState) (siteLayout, error) {
 		FPMChildren:       defaultFPMChildren,
 		User:              user,
 		Home:              filepath.Join(cfg.SitesRoot, st.Domain),
+		AppDir:            filepath.Join(cfg.SitesRoot, st.Domain, "current"),
 
 		WebFile:          filepath.Join(cfg.WebSitesDir, st.Domain+".caddy"),
 		XhguiDir:         cfg.XhguiDir,
@@ -218,6 +226,7 @@ func layout(cfg config.Config, st siteState) (siteLayout, error) {
 	}
 	l.SendmailPath = sendmailPath(cfg, l)
 	l.AppSocket = filepath.Join(l.RunDir, "http.sock")
+	l.AdminSocket = filepath.Join(l.RunDir, "admin.sock")
 	if st.Mode == "classic" && st.PHPVersion != "" {
 		l.Socket = filepath.Join(cfg.FPMSocketDir, "php"+st.PHPVersion+"-"+user+".sock")
 		l.PoolFile = filepath.Join(config.ForVersion(cfg.FPMPoolDir, st.PHPVersion), user+".conf")
@@ -234,8 +243,17 @@ func layout(cfg config.Config, st siteState) (siteLayout, error) {
 	case "classic":
 		l.Upstream = "unix/" + cfg.WebSocket
 	case "worker":
+		// The slot that serves now: its sockets, its config, its unit.
+		if st.Slot == "b" {
+			l.AppSocket = filepath.Join(l.RunDir, "http-b.sock")
+			l.AdminSocket = filepath.Join(l.RunDir, "admin-b.sock")
+			l.InstanceConfig = filepath.Join(cfg.SiteConfigDir, user+"-b.Caddyfile")
+			l.AppUnit = appUnitNameB(user)
+			l.AppUnitFile = filepath.Join(cfg.SystemdDir, appUnitNameB(user))
+		}
 		l.Upstream = "unix/" + l.AppSocket
-		_, l.WorkerFile, l.WorkerEnv = workerEntry(st.Framework, l.Home)
+		l.UpstreamFile = filepath.Join(cfg.ProxySitesDir, st.Domain+".upstream")
+		_, l.WorkerFile, l.WorkerEnv = workerEntry(st.Framework, l.AppDir)
 		l.WorkerIndex = workerIndex(st.Framework)
 	case "node", "python":
 		// The slot that serves now: its port, its unit.
@@ -245,6 +263,7 @@ func layout(cfg config.Config, st siteState) (siteLayout, error) {
 			l.AppUnitFile = filepath.Join(cfg.SystemdDir, appUnitNameB(user))
 		}
 		l.Upstream = "127.0.0.1:" + strconv.Itoa(l.Port)
+		l.UpstreamFile = filepath.Join(cfg.ProxySitesDir, st.Domain+".upstream")
 	}
 	if !fsx.Within(cfg.SitesRoot, l.Home) {
 		return l, protocol.Invalid("domain resolves outside sites root")
@@ -762,12 +781,13 @@ func siteDelete(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	if err := removeCaddyBlock(ctx, env, l.EdgeFile, env.Cfg.ProxyUnit, validateEdge); err != nil {
 		return nil, err
 	}
+	_ = os.Remove(filepath.Join(env.Cfg.ProxySitesDir, p.Domain+".upstream"))
 	// Workers and tasks must stop before their user disappears. (Backups of
 	// the site stay; only their schedule goes.)
 	if err := removeSiteBackupSchedule(ctx, env, l.User); err != nil {
 		return nil, err
 	}
-	removeNodeSlots(ctx, env, l)
+	removeSlots(ctx, env, l, "")
 	_ = stopOwnFPM(ctx, env, l.User) // a site deleted while isolated or debugging
 	removeSiteRabbitMQ(ctx, env, l)
 	removeSitePrinting(ctx, env, p.Domain, l)

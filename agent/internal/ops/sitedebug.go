@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -59,10 +60,17 @@ func ensureFPMDirs(env *Env) error {
 func fcgiGet(ctx context.Context, socket string, params map[string]string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
+	_, body, err := fcgiDo(ctx, socket, params)
+	return body, err
+}
+
+// fcgiDo is the request itself, bounded by ctx only; it returns the HTTP
+// status (the Status header, 200 without one) and the body.
+func fcgiDo(ctx context.Context, socket string, params map[string]string) (int, []byte, error) {
 	var d net.Dialer
 	conn, err := d.DialContext(ctx, "unix", socket)
 	if err != nil {
-		return nil, err
+		return 0, nil, err
 	}
 	defer conn.Close()
 	if dl, ok := ctx.Deadline(); ok {
@@ -99,32 +107,39 @@ func fcgiGet(ctx context.Context, socket string, params map[string]string) ([]by
 	req.Write(record(4, nil))
 	req.Write(record(5, nil)) // STDIN
 	if _, err := conn.Write(req.Bytes()); err != nil {
-		return nil, err
+		return 0, nil, err
 	}
 	var out bytes.Buffer
 	r := bufio.NewReader(conn)
 	for {
 		h := make([]byte, 8)
 		if _, err := io.ReadFull(r, h); err != nil {
-			return nil, err
+			return 0, nil, err
 		}
 		n, pad := int(h[4])<<8|int(h[5]), int(h[6])
 		body := make([]byte, n+pad)
 		if _, err := io.ReadFull(r, body); err != nil {
-			return nil, err
+			return 0, nil, err
 		}
 		switch h[1] {
 		case 6: // STDOUT
 			if out.Len()+n > 4<<20 {
-				return nil, errors.New("fastcgi: answer too large")
+				return 0, nil, errors.New("fastcgi: answer too large")
 			}
 			out.Write(body[:n])
 		case 3: // END_REQUEST
-			resp := out.Bytes()
+			resp, status := out.Bytes(), 200
 			if i := bytes.Index(resp, []byte("\r\n\r\n")); i >= 0 {
+				for _, h := range strings.Split(string(resp[:i]), "\r\n") {
+					if k, v, _ := strings.Cut(h, ":"); strings.EqualFold(k, "Status") {
+						if f := strings.Fields(v); len(f) > 0 {
+							status, _ = strconv.Atoi(f[0])
+						}
+					}
+				}
 				resp = resp[i+4:]
 			}
-			return resp, nil
+			return status, resp, nil
 		}
 	}
 }

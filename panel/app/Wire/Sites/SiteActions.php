@@ -153,8 +153,8 @@ final class SiteActions
             ->visible(fn (Site $record) => $record->isOperational() && $record->enabled)
             ->modalHeading(fn (Site $record) => "Restartovat {$record->domain}?")
             ->modalDescription(fn (Site $record) => $record->mode === SiteMode::Classic
-                ? __('PHP-FPM se plynule znovu načte (rozpracované požadavky doběhnou) a vyprázdní se OPcache. Bez výpadku.')
-                : __('Proces aplikace se zastaví a znovu spustí. Web bude pár sekund nedostupný.'))
+                ? __('PHP procesy webu dokončí rozdělané požadavky a nahradí je nové, OPcache webu se vyprázdní. Bez výpadku a bez vlivu na ostatní weby.')
+                : __('Nový proces naběhne vedle starého a převezme nové požadavky, až když odpovídá; starý doběhne. Bez výpadku.'))
             ->form([Toggle::make('workers')->label(__('Restartovat i workery (fronty, Horizon, Reverb…)'))->default(true)])
             ->modalSubmitActionLabel(__('Restartovat'))
             // The app process and workers may take a while to stop: the queue worker waits, not the modal.

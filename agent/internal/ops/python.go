@@ -152,7 +152,7 @@ func pythonWorkers() int { return max(2, min(runtime.NumCPU(), 4)) }
 // start, and the command: the release's own virtualenv interpreter (which a
 // Python site always has, see ensurePythonVenv), the server as a module.
 func pythonEntry(l siteLayout) (entry string, argv []string) {
-	py := filepath.Join(l.Home, "current", ".venv", "bin", "python")
+	py := filepath.Join(l.AppDir, ".venv", "bin", "python")
 	port := strconv.Itoa(l.Port)
 	workers := strconv.Itoa(pythonWorkers())
 	switch l.Framework {
@@ -194,7 +194,7 @@ func pythonServer(framework string) string {
 }
 
 func pythonUnitData(env *Env, l siteLayout) (unitData, string, error) {
-	d := unitData{User: l.User, Home: l.Home, StopTimeout: 30}
+	d := unitData{User: l.User, Home: l.Home, WorkDir: l.AppDir, StopTimeout: 30}
 	bin, ok := pythonVersions(env.Cfg)[l.PythonVersion]
 	if !ok {
 		return d, "", protocol.Invalid("python_version: Python " + l.PythonVersion + " is not installed")
@@ -204,8 +204,8 @@ func pythonUnitData(env *Env, l siteLayout) (unitData, string, error) {
 	d.ExecStart = strings.Join(argv, " ")
 	port := strconv.Itoa(l.Port)
 	d.Environment = []string{
-		"PATH=" + filepath.Join(l.Home, "current", ".venv", "bin") + ":" + filepath.Dir(bin) + ":/usr/bin:/bin",
-		"VIRTUAL_ENV=" + filepath.Join(l.Home, "current", ".venv"),
+		"PATH=" + filepath.Join(l.AppDir, ".venv", "bin") + ":" + filepath.Dir(bin) + ":/usr/bin:/bin",
+		"VIRTUAL_ENV=" + filepath.Join(l.AppDir, ".venv"),
 		"PYTHONUNBUFFERED=1", "PYTHONDONTWRITEBYTECODE=1",
 		"HOST=127.0.0.1", "PORT=" + port,
 	}
@@ -219,7 +219,7 @@ func pythonUnitData(env *Env, l siteLayout) (unitData, string, error) {
 // would make `uv pip` aim at the shared interpreter instead of the .venv.
 func pythonBuildEnv(env *Env, l siteLayout, dir string) ([]string, error) {
 	return []string{
-		"UV_PYTHON_DOWNLOADS=never", "UV_CACHE_DIR=" + l.Home + "/tmp/uv",
+		"UV_PYTHON_DOWNLOADS=never",
 		"UV_PROJECT_ENVIRONMENT=" + dir + "/.venv", "VIRTUAL_ENV=" + dir + "/.venv",
 		"UV_NO_PROGRESS=1", "UV_NO_CONFIG=1", "PYTHONDONTWRITEBYTECODE=1",
 		// The packages' bytecode is compiled once in the build, not by

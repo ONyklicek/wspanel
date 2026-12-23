@@ -233,10 +233,11 @@ app has been deployed.
 
 **Restart** (**More → Restart**):
 
-- **Classic:** PHP-FPM reloads gracefully, requests in progress finish and
-  OPcache is cleared. No downtime.
-- **Worker, Node and Python:** the app process stops and starts again; the
-  site is unavailable for a few seconds.
+- **Classic:** the site's PHP processes finish the requests they have and new
+  ones replace them; the site's OPcache is cleared. No downtime, no effect on
+  other sites.
+- **Worker, Node and Python:** a new process starts beside the old one and
+  takes new requests only once it answers; the old one finishes. No downtime.
 - **Restart the workers too (queues, Horizon, Reverb…)** restarts the workers
   as well. Useful after changing the `.env`.
 

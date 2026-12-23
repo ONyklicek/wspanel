@@ -56,6 +56,7 @@ class ManageDeploys
             'env_from_deploy' => (bool) ($config['env_from_deploy'] ?? false),
             'maintenance' => (bool) ($config['maintenance'] ?? false),
             'manual_extensions' => ! (bool) ($config['extensions_auto'] ?? true),
+            'no_package_cache' => (bool) ($config['no_package_cache'] ?? false),
         ]);
     }
 
