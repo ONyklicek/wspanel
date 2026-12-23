@@ -88,7 +88,8 @@ do `shared/`.
 | **Spouštět migrace (artisan migrate --force)** | u Symfony **Spouštět Doctrine migrace** |
 | **Buildit assety (npm ci + npm run build)** | build frontendu na serveru |
 | **Stránka údržby během migrací** | návštěvníci uvidí „Probíhá údržba“ od migrací do chvíle, kdy nový release odpovídá |
-| **Když nový release neodpovídá, vrátit předchozí** | automatický rollback po neúspěšné kontrole |
+| **Stahovat balíčky pokaždé znovu (bez cache)** | Composer, npm a uv si nenechají cache ve složce `tmp` webu; stará se smaže při dalším deployi. Deploy trvá déle a potřebuje dostupné zdroje balíčků. Platí i pro příkazy v konzoli webu, ne pro vlastní práci přes SSH. |
+| **Když nový release neodpovídá, vrátit předchozí** | release, který neodpovídá, se nepustí k návštěvníkům; když selže až po přepnutí, web se vrátí na předchozí. Vypnuto: web v režimu Classic se přepne i tak. |
 | **Držet releasů** | kolik verzí nechat na disku pro rychlý rollback (2 až 10) |
 | **Vlastní příkazy po deployi (artisan)** | u Symfony `bin/console`, viz níže |
 | **Konfigurace z deploye má přednost (.env z CI / GitHub Secrets)** | viz [.env z CI](/deploy/ci#env-z-github-secrets) |
@@ -99,10 +100,19 @@ do `shared/`.
 - **Build vedle běžícího webu.** Composer, npm, migrace, optimalizace a vlastní
   příkazy proběhnou dřív, než se cokoli přepne. Návštěvníci mezitím dostávají
   starou verzi.
-- **Režim Classic (PHP-FPM).** FPM se plynule znovu načte. Rozdělané požadavky
-  se dokončí (až 10 s), nové počkají ve frontě, žádný se nezahodí.
-- **Režim Worker (FrankenPHP / Octane).** Server běží dál a vymění jen své PHP
-  workery, nové načtou nový release.
+- **Zkouška před přepnutím.** Panel nový release nejdřív sám vyzkouší. Když
+  neodpovídá nebo vrací chybu 5xx, k návštěvníkům se vůbec nedostane a web běží
+  dál na předchozím.
+- **Režim Classic (PHP-FPM).** Nové požadavky jdou hned na nový release. PHP
+  procesy webu dokončí požadavek, který mají, a skončí; pro nové požadavky se
+  spustí nové. FPM se nenačítá znovu, takže na deploy nečeká žádný jiný web
+  a ani dlouhý požadavek se neutne.
+- **Režim Worker (FrankenPHP / Octane), Node a Python.** Web má dva sloty. Nový
+  release naběhne ve volném, a teprve když odpovídá, pošle na něj proxy nové
+  požadavky. Starý proces doběhne (nejvýš 5 minut) a skončí. Během přepnutí
+  běží oba, počítejte s pamětí pro dva.
+- **Soubory předchozího buildu.** Kdo má stránku otevřenou z doby před deployem,
+  dostane ještě den její CSS a JavaScript (Laravel s Vite, Symfony, Next.js).
 - **Workery (fronty, Horizon, Messenger, Pulse).** Každý release má vlastní
   instanci workeru:
   - nová instance s novým kódem se spustí hned a bere nové úlohy,
@@ -132,8 +142,8 @@ ručně, například přes SSH příkazem `php artisan migrate:rollback`.
 :::
 
 Automatický rollback (volba **Když nový release neodpovídá, vrátit předchozí**)
-funguje stejně: když nový release po přepnutí vrací chybu 5xx, `current` se
-vrátí na předchozí verzi.
+release, který neodpovídá nebo vrací chybu 5xx, k návštěvníkům vůbec nepustí.
+Když selže až po přepnutí, `current` se vrátí na předchozí verzi.
 
 ## Hlídání deployů
 

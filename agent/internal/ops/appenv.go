@@ -14,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"wspanel/agent/internal/config"
 	"wspanel/agent/internal/fsx"
 	"wspanel/agent/internal/protocol"
 )
@@ -350,19 +349,20 @@ func refreshAppConfig(ctx context.Context, env *Env, l siteLayout) {
 		bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), appRefreshTimeout)
 		defer cancel()
 		php := filepath.Join(env.Cfg.ToolsDir, l.User, "php")
+		release, _ := currentRelease(l)
+		views := laravelViewEnv(bg, env, l, release)
 		artisan := func(cmd string) error {
-			_, err := env.Exec.Run(bg, "systemd-run", append(sandboxRunArgs(env, l, dir, nil), php, "artisan", cmd)...)
+			_, err := env.Exec.Run(bg, "systemd-run", append(sandboxRunArgs(env, l, dir, views), php, "artisan", cmd)...)
 			return err
 		}
 		if err := artisan("config:cache"); err != nil {
 			_ = asUser(bg, env, l.User, "/usr/bin/rm", "-f", "--", cached)
 		}
 		// Production OPcache does not look at files again: it would keep serving
-		// the configuration it compiled before. FPM's reload starts it afresh.
+		// the configuration it compiled before. The site's own processes start
+		// afresh, no other site waits for a reload.
 		if l.OpcacheProduction && l.Mode == "classic" && l.PHPVersion != "" {
-			if validateFPM(bg, env, l.PHPVersion) == nil {
-				_, _ = env.Exec.Run(bg, "systemctl", "reload", config.ForVersion(env.Cfg.FPMUnit, l.PHPVersion))
-			}
+			_ = renewFPM(bg, env, l, "", func(string, ...any) {})
 		}
 		_ = artisan("queue:restart")
 	})

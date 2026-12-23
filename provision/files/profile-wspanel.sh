@@ -6,6 +6,6 @@ if [ -d "$_wspanel_bin" ]; then
 	PATH="$_wspanel_bin:$PATH"
 	export PATH
 	export COMPOSER_HOME="$HOME/tmp/composer"
-	export npm_config_cache="$HOME/tmp/npm"
+	export npm_config_cache="${npm_config_cache:-$HOME/tmp/npm}"
 fi
 unset _wspanel_bin

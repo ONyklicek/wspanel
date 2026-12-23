@@ -124,6 +124,10 @@ func renderEdges(ctx context.Context, env *Env) (int, error) {
 		if err != nil {
 			return 0, err
 		}
+		var rb undo
+		if err := writeUpstream(env, l, &rb); err != nil {
+			return 0, err
+		}
 		files = append(files, renderedFile{l.EdgeFile, block})
 	}
 	return applyRendered(ctx, env, files, validateEdge, env.Cfg.ProxyUnit)

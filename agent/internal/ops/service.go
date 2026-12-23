@@ -92,10 +92,10 @@ func (p serviceParams) unit(cfg config.Config) (string, error) {
 			return "", err
 		}
 		name := appUnitName(validate.SiteUser(p.Domain))
-		// Node: the slot that serves now (the other one is idle or finishing).
+		// The slot that serves now (the other one is idle or finishing).
 		if b, err := os.ReadFile(siteStatePath(cfg, p.Domain)); err == nil {
 			var st siteState
-			if json.Unmarshal(b, &st) == nil && st.Slot == "b" && st.PortB > 0 {
+			if json.Unmarshal(b, &st) == nil && st.Slot == "b" && (st.PortB > 0 || st.Mode == "worker") {
 				name = appUnitNameB(validate.SiteUser(p.Domain))
 			}
 		}

@@ -4,6 +4,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -51,6 +52,9 @@ type deployConfig struct {
 	// ManualExtensions: the PHP extensions composer requires are not
 	// installed by the deploy (it only names the missing ones).
 	ManualExtensions bool `json:"manual_extensions,omitempty"`
+	// NoPackageCache: Composer, npm and uv download every package again
+	// instead of keeping a cache in the site's tmp/ (see packageCacheEnv).
+	NoPackageCache bool `json:"no_package_cache,omitempty"`
 }
 
 var deployCommandRe = regexp.MustCompile(`^[a-z][a-z0-9:_-]{0,63}( [A-Za-z0-9=:_.,/@-]{1,100}){0,8}$`)
@@ -389,7 +393,7 @@ func deployRun(ctx context.Context, env *Env, raw json.RawMessage) (any, error) 
 		return nil, err
 	}
 	defer logf.Close()
-	d := &deployment{env: env, l: l, cfg: *st.Deploy, release: release, log: logf, ref: p.Ref, artifact: p.Artifact, commit: p.Commit}
+	d := &deployment{env: env, l: l, cfg: *st.Deploy, release: release, log: logf, ref: p.Ref, artifact: p.Artifact, commit: p.Commit, unlocked: true}
 	if p.Artifact != "" {
 		defer os.Remove(filepath.Join(env.Cfg.ArtifactDir, p.Artifact))
 	}
@@ -403,7 +407,12 @@ func deployRun(ctx context.Context, env *Env, raw json.RawMessage) (any, error) 
 		d.logf("\n✗ deploy failed: %v\n", err)
 	case result == "rolled_back":
 		rec.Status, rec.Error = "rolled_back", "the new release did not answer; switched back"
-		d.logf("\n↩ rolled back to the previous release\n")
+		if d.refused != "" {
+			rec.Error = "the new release did not answer; visitors never left the previous one"
+			d.logf("\n↩ the new release was not put into service (%s); visitors never left the previous one\n", d.refused)
+		} else {
+			d.logf("\n↩ rolled back to the previous release\n")
+		}
 	default:
 		rec.Status = "success"
 		d.logf("\n✓ deployed %s (%s)\n", release, shortCommit(d.commit))
@@ -433,8 +442,11 @@ type deployment struct {
 	artifact string // pre-built release from CI: no git, no composer/npm
 	// maintenance: this deploy put the maintenance page up
 	maintenance bool
-	// newFailed: the new release's process never answered (Node: visitors stayed on the old one)
-	newFailed bool
+	// unlocked: the steps take the agent's lock themselves (a deploy); an
+	// operation that runs under it already leaves this off.
+	unlocked bool
+	// refused: why the new release was not let to visitors
+	refused string
 }
 
 func (d *deployment) logf(format string, a ...any) { fmt.Fprintf(d.log, format, a...) }
@@ -476,14 +488,41 @@ func sandboxRunArgs(e *Env, l siteLayout, workdir string, env []string) []string
 		"-p", "InaccessiblePaths=-/etc/panel-agent -/var/lib/panel-agent -/var/log/panel-agent -/var/lib/panel-proxy -/etc/panel-proxy",
 		"-p", "RuntimeMaxSec=1800",
 		"--setenv=HOME=" + l.Home, "--setenv=PATH=" + tools + ":/usr/local/bin:/usr/bin:/bin",
-		"--setenv=COMPOSER_HOME=" + l.Home + "/tmp/composer", "--setenv=npm_config_cache=" + l.Home + "/tmp/npm",
+		"--setenv=COMPOSER_HOME=" + l.Home + "/tmp/composer",
 		"--setenv=COMPOSER_NO_INTERACTION=1", "--setenv=CI=1",
 		"--setenv=GIT_SSH_COMMAND=ssh -i " + l.Home + "/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=" + l.Home + "/.ssh/known_hosts",
 	}
-	for _, v := range env {
+	for _, v := range append(packageCacheEnv(l), env...) {
 		args = append(args, "--setenv="+v)
 	}
 	return append(args, "--")
+}
+
+// packageCacheEnv: where a sandboxed command's Composer, npm and uv keep what
+// they download. Normally the site's tmp/, reused by the next deploy. A site
+// that wants no cache gets the unit's private /var/tmp, empty at the start
+// and gone with the unit. Not Composer's own "off" (/dev/null): its git
+// driver refuses to work without a cache folder. Not /tmp: it may be in RAM.
+func packageCacheEnv(l siteLayout) []string {
+	if l.NoPackageCache {
+		return []string{"COMPOSER_CACHE_DIR=/var/tmp/composer", "npm_config_cache=/var/tmp/npm",
+			// Another filesystem than the release's: uv cannot hardlink from it.
+			"UV_CACHE_DIR=/var/tmp/uv", "UV_LINK_MODE=copy"}
+	}
+	return []string{"npm_config_cache=" + l.Home + "/tmp/npm", "UV_CACHE_DIR=" + l.Home + "/tmp/uv"}
+}
+
+// dropPackageCache deletes what earlier deploys left in the site's cache once
+// it wants none. Only the caches: tmp/composer also holds auth.json.
+func (d *deployment) dropPackageCache(ctx context.Context) {
+	if !d.l.NoPackageCache {
+		return
+	}
+	d.logf("package cache is off: every package is downloaded again\n")
+	tmp := filepath.Join(d.l.Home, "tmp")
+	if err := asUser(ctx, d.env, d.l.User, "/usr/bin/rm", "-rf", "--", filepath.Join(tmp, "composer", "cache"), filepath.Join(tmp, "npm"), filepath.Join(tmp, "uv")); err != nil {
+		d.logf("deleting the old package cache: %v\n", err)
+	}
 }
 
 func (d *deployment) exists(rel string) bool {
@@ -497,6 +536,8 @@ func (d *deployment) npm() string { return filepath.Join(d.env.Cfg.ToolsDir, d.l
 func (d *deployment) run(ctx context.Context) (string, error) {
 	l, dir := d.l, d.dir()
 	cleanup := func() { _ = asUser(context.WithoutCancel(ctx), d.env, l.User, "/usr/bin/rm", "-rf", "--", dir) }
+
+	d.dropPackageCache(ctx)
 
 	// 1. Source.
 	switch {
@@ -563,6 +604,9 @@ func (d *deployment) run(ctx context.Context) (string, error) {
 		}
 	}
 
+	previous, _ := currentRelease(l)
+	d.keepOldAssets(ctx, previous)
+
 	// Compressed copies of the static text files, when the site wants them
 	// (a failure leaves the release served without them).
 	if l.Mode == "classic" && l.Edge.Precompress {
@@ -574,19 +618,55 @@ func (d *deployment) run(ctx context.Context) (string, error) {
 		}
 	}
 
-	// 4. Activate (privileged part, under the global lock).
-	previous, _ := currentRelease(l)
+	// 4. Try the release while visitors still get the old one.
+	var slot *slotSwitch
+	if ownProcess(l) {
+		d.logf("\n==> Starting the new release beside the old one\n")
+		d.awaitDrain(ctx)
+		var err error
+		if slot, err = d.startSlot(ctx, d.release); errors.Is(err, errNotAnswering) {
+			d.refused = err.Error()
+			return "rolled_back", nil
+		} else if err != nil {
+			return "", err
+		}
+	} else if ok, why := tryClassic(ctx, d); !ok {
+		if d.cfg.AutoRollback && previous != "" {
+			d.refused = why
+			return "rolled_back", nil
+		}
+		d.logf("the new release does not answer (%s); it goes live all the same: going back automatically is off\n", why)
+	}
+
+	// 5. Activate (privileged part, under the global lock).
 	result := "success"
 	err := withMutate(d.env, func() error {
+		// The step above has the lock's rules in its own hands; from here on
+		// it is held.
+		d.unlocked = false
+		defer func() { d.unlocked = true }()
 		if l.Mode == "classic" {
 			if err := grantWebAccess(ctx, d.env, l, d.release); err != nil {
 				return err
 			}
 		}
 		if err := d.switchTo(ctx, d.release); err != nil {
+			if slot != nil {
+				d.dropSlot(ctx, slot)
+			}
 			return err
 		}
-		d.restartServices(ctx)
+		if slot != nil {
+			if err := d.commitSlot(ctx, slot); err != nil {
+				if previous != "" {
+					_ = d.switchTo(ctx, previous)
+				}
+				return err
+			}
+		} else {
+			_ = renewFPM(ctx, d.env, d.l, d.release, d.logf)
+		}
+		rotateWorkers(ctx, d.env, d.l, d.logf)
 		if ok, why := d.healthy(ctx); !ok {
 			d.logf("\nthe new release does not answer: %s\n", why)
 			if d.cfg.AutoRollback && previous != "" && previous != d.release {
@@ -603,7 +683,7 @@ func (d *deployment) run(ctx context.Context) (string, error) {
 		return "", err
 	}
 
-	// 5. Old releases.
+	// 6. Old releases.
 	d.prune(ctx)
 	return result, nil
 }
@@ -703,6 +783,10 @@ func (d *deployment) build(ctx context.Context) error {
 	}
 	switch l.Framework {
 	case "laravel":
+		if err := asUser(ctx, d.env, l.User, "/usr/bin/install", "-d", "-m", "0750", "--", laravelViewDir(l, d.release)); err != nil {
+			d.logf("a folder for the release's compiled views: %v\n", err)
+		}
+		views := laravelViewEnv(ctx, d.env, l, d.release)
 		d.maintenanceForMigrations(ctx)
 		if d.artifact != "" {
 			// Caches built on the CI runner name its paths and its packages;
@@ -712,7 +796,7 @@ func (d *deployment) build(ctx context.Context) error {
 			}
 		}
 		if d.cfg.Migrate {
-			if err := d.step(ctx, "Migrations", dir, nil, php, "artisan", "migrate", "--force"); err != nil {
+			if err := d.step(ctx, "Migrations", dir, views, php, "artisan", "migrate", "--force"); err != nil {
 				return err
 			}
 		}
@@ -723,14 +807,14 @@ func (d *deployment) build(ctx context.Context) error {
 				return err
 			}
 		}
-		if err := d.step(ctx, "Storage link", dir, nil, php, "artisan", "storage:link", "--force"); err != nil {
+		if err := d.step(ctx, "Storage link", dir, views, php, "artisan", "storage:link", "--force"); err != nil {
 			return err
 		}
-		if err := d.step(ctx, "Optimize", dir, nil, php, "artisan", "optimize"); err != nil {
+		if err := d.step(ctx, "Optimize", dir, views, php, "artisan", "optimize"); err != nil {
 			return err
 		}
 		for _, cmd := range d.cfg.Commands {
-			if err := d.step(ctx, "artisan "+cmd, dir, nil, append([]string{php, "artisan"}, strings.Fields(cmd)...)...); err != nil {
+			if err := d.step(ctx, "artisan "+cmd, dir, views, append([]string{php, "artisan"}, strings.Fields(cmd)...)...); err != nil {
 				return err
 			}
 		}
@@ -758,6 +842,30 @@ func (d *deployment) build(ctx context.Context) error {
 	}
 	return nil
 }
+
+// laravelViewDir: a release's own compiled Blade templates. In the shared
+// storage/ they were the running site's too, and a deploy's `artisan
+// optimize` empties that folder: a page rendered in that moment failed.
+func laravelViewDir(l siteLayout, release string) string {
+	return filepath.Join(l.Home, "releases", release, "bootstrap", "cache", "views")
+}
+
+// laravelViewEnv tells artisan about that folder; `optimize` writes it into
+// the release's cached configuration, which the site then runs with. An app
+// that names a folder of its own keeps it, and a release from before this
+// keeps the shared one.
+func laravelViewEnv(ctx context.Context, env *Env, l siteLayout, release string) []string {
+	dir := laravelViewDir(l, release)
+	if l.Framework != "laravel" || (!env.Cfg.DryRun && !fsx.Exists(dir)) {
+		return nil
+	}
+	if content, err := readSiteFile(ctx, env, l, filepath.Join(l.Home, "shared", ".env")); err != nil || viewPathRe.MatchString(content) {
+		return nil
+	}
+	return []string{"VIEW_COMPILED_PATH=" + dir}
+}
+
+var viewPathRe = regexp.MustCompile(`(?m)^\s*(export\s+)?VIEW_COMPILED_PATH=`)
 
 // maintenanceForMigrations puts the maintenance page up before migrations
 // when the site asked for it.
@@ -822,73 +930,42 @@ func (d *deployment) switchTo(ctx context.Context, release string) error {
 	return nil
 }
 
-// restartServices makes the site pick up the release: graceful FPM reload
-// (OPcache, realpath cache), restart of the app (worker / Node keep code in
-// memory) and of the site's workers. Errors are logged, not fatal: the
-// health check decides.
+// restartServices makes the site pick up the release `current` points at (a
+// rollback, a restore): new PHP-FPM processes, or the app through its other
+// slot, and the site's workers. Errors are logged, not fatal: the health
+// check decides.
 func (d *deployment) restartServices(ctx context.Context) {
-	l := d.l
-	var units []string
-	switch l.Mode {
-	case "classic":
-		unit := strings.ReplaceAll(d.env.Cfg.FPMUnit, "{version}", l.PHPVersion)
-		if _, err := d.env.Exec.Run(ctx, "systemctl", "reload", unit); err != nil {
-			d.logf("reload %s: %v\n", unit, err)
+	switch {
+	case d.l.Mode == "classic":
+		// Nothing compiled before is kept: a restored release may have been
+		// edited, or carry other files under the same names.
+		_ = renewFPM(ctx, d.env, d.l, "", d.logf)
+	case d.l.Disabled:
+		// Written for the release it starts with once the site is enabled.
+		if err := d.reinstallApp(ctx); err != nil {
+			d.logf("%s: %v\n", d.l.AppUnit, err)
 		}
-	case "worker":
-		// Without dropping connections: the server stays, its PHP workers restart.
-		if ok, err := gracefulWorkerRestart(ctx, d.env, l); ok {
-			d.logf("PHP workers restarted in place (no connection dropped)\n")
-		} else {
-			if err != nil {
-				d.logf("graceful worker restart: %v; restarting the process\n", err)
-			}
-			restarted := false
-			if fresh, rerr := render("instance.caddy.tmpl", l); rerr == nil {
-				if cur, _ := os.ReadFile(l.InstanceConfig); string(cur) != string(fresh) {
-					// Brings the admin socket (next deploys restart in place); restarts the unit.
-					if err := applyPHPRuntime(ctx, d.env, l); err != nil {
-						d.logf("instance config: %v\n", err)
-					} else {
-						restarted = true
-					}
-				}
-			}
-			if !restarted {
-				units = append(units, l.AppUnit)
-			}
-		}
-	case "node", "python":
-		if l.Disabled {
-			units = append(units, l.AppUnit)
-			break
-		}
-		switched, err := d.blueGreenNode(ctx)
-		if err != nil {
-			d.logf("zero-downtime switch: %v; restarting the process\n", err)
-			units = append(units, d.l.AppUnit)
-		} else if !switched {
-			d.newFailed = true
-		}
+		_, _ = d.env.Exec.Run(ctx, "systemctl", "disable", "--now", d.l.AppUnit)
 	default:
-		units = append(units, l.AppUnit)
-	}
-	for _, u := range units {
-		if _, err := d.env.Exec.Run(ctx, "systemctl", "restart", u); err != nil {
-			d.logf("restart %s: %v\n", u, err)
-		} else {
-			d.logf("restarted %s\n", u)
+		if err := d.blueGreen(ctx); err != nil {
+			d.logf("zero-downtime switch: %v; restarting the process\n", err)
+			if err := d.reinstallApp(ctx); err != nil {
+				d.logf("restart %s: %v\n", d.l.AppUnit, err)
+			}
 		}
 	}
 	// Workers: the new release's instances start, old ones finish their jobs.
-	rotateWorkers(ctx, d.env, l, d.logf)
+	rotateWorkers(ctx, d.env, d.l, d.logf)
+}
+
+// reinstallApp writes the serving slot's process for `current` and restarts it.
+func (d *deployment) reinstallApp(ctx context.Context) error {
+	var rb undo
+	_, err := installApp(ctx, d.env, d.l, &rb)
+	return err
 }
 
 func (d *deployment) healthy(ctx context.Context) (bool, string) {
-	if d.newFailed {
-		d.newFailed = false
-		return false, "the new release's process did not start answering"
-	}
 	var last string
 	for i := 0; i < 10; i++ { // apps need a moment to start after a restart
 		res := probeSite(ctx, d.env, d.l)
@@ -964,15 +1041,33 @@ func deployRollback(ctx context.Context, env *Env, raw json.RawMessage) (any, er
 	}
 	var logBuf strings.Builder
 	d := &deployment{env: env, l: l, cfg: cfg, release: target, log: &logBuf}
-	if l.Mode == "classic" {
-		if err := grantWebAccess(ctx, env, l, target); err != nil {
+	if ownProcess(l) && !l.Disabled {
+		slot, err := d.startSlot(ctx, target)
+		if errors.Is(err, errNotAnswering) {
+			return nil, protocol.Conflict("release " + target + " does not answer; visitors stay on " + current)
+		} else if err != nil {
 			return nil, err
 		}
+		if err := d.switchTo(ctx, target); err != nil {
+			d.dropSlot(ctx, slot)
+			return nil, err
+		}
+		if err := d.commitSlot(ctx, slot); err != nil {
+			_ = d.switchTo(ctx, current)
+			return nil, err
+		}
+		rotateWorkers(ctx, env, d.l, d.logf)
+	} else {
+		if l.Mode == "classic" {
+			if err := grantWebAccess(ctx, env, l, target); err != nil {
+				return nil, err
+			}
+		}
+		if err := d.switchTo(ctx, target); err != nil {
+			return nil, err
+		}
+		d.restartServices(ctx)
 	}
-	if err := d.switchTo(ctx, target); err != nil {
-		return nil, err
-	}
-	d.restartServices(ctx)
 	ok, why := d.healthy(ctx)
 	return map[string]any{"current": target, "previous": current, "healthy": ok, "health_error": why, "log": logBuf.String()}, nil
 }

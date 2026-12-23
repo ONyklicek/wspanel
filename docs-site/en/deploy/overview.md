@@ -92,7 +92,8 @@ repository or in `shared/`.
 | **Run migrations (artisan migrate --force)** | **Run Doctrine migrations** for Symfony |
 | **Build assets (npm ci + npm run build)** | builds the frontend on the server |
 | **Maintenance page during migrations** | visitors see a maintenance page from the migrations until the new release answers |
-| **When a new release does not answer, go back to the previous one** | automatic rollback after a failed check |
+| **Download packages again every time (no cache)** | Composer, npm and uv keep no cache in the site's `tmp` folder; the old one is deleted by the next deploy. A deploy takes longer and needs the package sources to be reachable. Applies to commands in the site's console too, not to your own work over SSH. |
+| **When a new release does not answer, go back to the previous one** | a release that does not answer is not shown to visitors; if it fails after the switch, the site goes back to the previous one. Off: a Classic site switches all the same. |
 | **Keep releases** | how many versions to keep on disk for a quick rollback (2 to 10) |
 | **Custom commands after the deploy (artisan)** | `bin/console` for Symfony, see below |
 | **The deploy's configuration wins (.env from CI / GitHub Secrets)** | see [.env from CI](/en/deploy/ci#env-from-github-secrets) |
@@ -103,10 +104,20 @@ repository or in `shared/`.
 - **The build runs beside the live site.** Composer, npm, migrations,
   optimisation and custom commands all finish before anything is switched.
   Visitors get the old version in the meantime.
-- **Classic mode (PHP-FPM).** FPM reloads gracefully. Requests in progress
-  finish (up to 10 s), new ones wait in the queue, none is dropped.
-- **Worker mode (FrankenPHP / Octane).** The server keeps running and replaces
-  only its PHP workers; the new ones load the new release.
+- **Tried before the switch.** The panel asks the new release first. One that
+  does not answer or returns a 5xx never reaches visitors; the site stays on
+  the previous release.
+- **Classic mode (PHP-FPM).** New requests go to the new release at once. The
+  site's PHP processes finish the request they have and exit; new ones start
+  for new requests. FPM is not reloaded, so no other site waits for a deploy
+  and a long request is not cut off.
+- **Worker mode (FrankenPHP / Octane), Node and Python.** The site has two
+  slots. The new release starts in the free one, and only when it answers does
+  the proxy send new requests there. The old process finishes (5 minutes at
+  most) and stops. Both run during the switch, so allow memory for two.
+- **Files of the previous build.** A visitor with a page open from before the
+  deploy still gets its CSS and JavaScript for a day (Laravel with Vite,
+  Symfony, Next.js).
 - **Workers (queues, Horizon, Messenger, Pulse).** Each release has its own
   worker instance:
   - the new instance with the new code starts at once and takes new jobs,
@@ -136,8 +147,9 @@ by hand, for example over SSH with `php artisan migrate:rollback`.
 :::
 
 Automatic rollback (the option **When a new release does not answer, go back
-to the previous one**) works the same way: when a new release answers with a
-5xx error after the switch, `current` goes back to the previous version.
+to the previous one**) keeps a release that does not answer or returns a
+5xx error away from visitors. If it fails only after the switch, `current` goes
+back to the previous version.
 
 ## Deploy watch
 

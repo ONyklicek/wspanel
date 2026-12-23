@@ -15,7 +15,7 @@ ExecStartPre=-+/usr/sbin/panel-agent -mirror-boot-gate
 ExecStart=/usr/bin/frankenphp run --config /etc/panel-proxy/Caddyfile --adapter caddyfile
 ExecReload=/usr/bin/frankenphp reload --config /etc/panel-proxy/Caddyfile --adapter caddyfile --address unix//run/panel-proxy/admin.sock --force
 Restart=on-failure
-TimeoutStopSec=15s
+TimeoutStopSec=10s
 LimitNOFILE=1048576
 # Every site depends on it: under memory pressure the kernel keeps it in RAM
 # (MemoryLow) and kills it last (OOMScoreAdjust), never a swapped-out edge

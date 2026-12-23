@@ -378,7 +378,7 @@ func TestAnEnvChangeReachesALaravelAppWithCachedConfiguration(t *testing.T) {
 		t.Errorf("after the change: %q, want the cache written again and the workers restarted", got)
 	}
 
-	// Production OPcache keeps what it compiled: FPM reloads to see the new cache.
+	// Production OPcache keeps what it compiled: the site's processes start afresh to see the new cache.
 	st, _, err := loadSite(env, "cc.example.com")
 	if err != nil {
 		t.Fatal(err)
@@ -387,15 +387,11 @@ func TestAnEnvChangeReachesALaravelAppWithCachedConfiguration(t *testing.T) {
 	if err := saveSiteState(env, st); err != nil {
 		t.Fatal(err)
 	}
-	before := len(dr.Calls())
+	renewed := recordRenewals(t)
 	if _, err := call(t, env, envSet, map[string]string{"domain": "cc.example.com", "content": "APP_NAME=z\n"}); err != nil {
 		t.Fatal(err)
 	}
-	var reloaded bool
-	for _, c := range dr.Calls()[before:] {
-		reloaded = reloaded || (c.Name == "systemctl" && strings.Join(c.Args, " ") == "reload php8.4-fpm.service")
-	}
-	if !reloaded {
-		t.Error("production OPcache keeps the old configuration: FPM was not reloaded")
+	if len(*renewed) != 1 || (*renewed)[0] != "" {
+		t.Errorf("production OPcache keeps the old configuration: the site's PHP processes were not renewed (%v)", *renewed)
 	}
 }

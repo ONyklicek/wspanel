@@ -162,7 +162,8 @@ func siteExec(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 	if fi, err := os.Stat(workdir); err != nil || !fi.IsDir() {
 		workdir = l.Home
 	}
-	args := append(sandboxRunArgs(env, l, workdir, nil), argv...)
+	release, _ := currentRelease(l)
+	args := append(sandboxRunArgs(env, l, workdir, laravelViewEnv(ctx, env, l, release)), argv...)
 	go func() {
 		defer logFile.Close()
 		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Minute)

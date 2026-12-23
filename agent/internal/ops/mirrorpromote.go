@@ -678,6 +678,12 @@ func restoreFencedEdges(env *Env, keep map[string]bool) {
 		}
 		_ = os.Rename(f, dst)
 	}
+	// The slot each site's edge block reads, as the site's state has it.
+	for _, st := range allSiteStates(env.Cfg) {
+		if l, err := layout(env.Cfg, st); err == nil && fsx.Exists(l.EdgeFile) {
+			_ = writeUpstream(env, l, &undo{})
+		}
+	}
 }
 
 // moveFile: a rename, or (another filesystem: the agent's state directory
@@ -740,7 +746,7 @@ func pruneStaleSites(env *Env, current []string, rep *RestoreReport) {
 		}
 		files := []string{siteStatePath(env.Cfg, st.Domain)}
 		if l, err := layout(env.Cfg, st); err == nil {
-			files = append(files, l.EdgeFile, l.WebFile, l.PoolFile, l.AppUnitFile, l.InstanceConfig, l.TmpfilesFile)
+			files = append(files, l.EdgeFile, l.UpstreamFile, l.WebFile, l.PoolFile, l.AppUnitFile, l.InstanceConfig, l.TmpfilesFile)
 		}
 		dir := filepath.Join(aside, st.Domain)
 		_ = env.FS.MkdirAll(dir, 0o700, fsx.Root)

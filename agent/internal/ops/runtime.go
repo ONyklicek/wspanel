@@ -236,16 +236,16 @@ func workerPHPVersion(ctx context.Context, env *Env) (string, error) {
 // workerEntry: the file that must exist before the instance can start, the
 // worker script (absolute: FrankenPHP resolves relative paths against the
 // process cwd, not the php_server root), and extra worker env, per framework.
-func workerEntry(framework, home string) (entry, script string, envs []string) {
+func workerEntry(framework, dir string) (entry, script string, envs []string) {
 	switch framework {
 	case "laravel": // Laravel Octane (php artisan octane:install --server=frankenphp); routed via workerIndex
-		return "public/frankenphp-worker.php", home + "/current/public/frankenphp-worker.php", []string{
-			"APP_BASE_PATH " + home + "/current",
-			"APP_PUBLIC_PATH " + home + "/current/public",
+		return "public/frankenphp-worker.php", dir + "/public/frankenphp-worker.php", []string{
+			"APP_BASE_PATH " + dir,
+			"APP_PUBLIC_PATH " + dir + "/public",
 			"LARAVEL_OCTANE 1",
 		}
 	default: // symfony >= 7.4: native FrankenPHP runtime
-		return "vendor/autoload_runtime.php", home + "/current/public/index.php", nil
+		return "vendor/autoload_runtime.php", dir + "/public/index.php", nil
 	}
 }
 
@@ -285,10 +285,10 @@ type unitData struct {
 
 // appUnitData renders the long-running app process of worker and node sites.
 func appUnitData(env *Env, l siteLayout) (unitData, string, error) {
-	d := unitData{User: l.User, Home: l.Home, StopTimeout: 30}
+	d := unitData{User: l.User, Home: l.Home, WorkDir: l.AppDir, StopTimeout: 30}
 	switch l.Mode {
 	case "worker":
-		entry, _, _ := workerEntry(l.Framework, l.Home)
+		entry, _, _ := workerEntry(l.Framework, l.AppDir)
 		d.Description = "WSPanel worker-mode (FrankenPHP) app for " + l.Domain
 		d.RunDir = l.RunDir
 		d.ExecStart = env.Cfg.FrankenPHPBin + " run --config " + l.InstanceConfig + " --adapter caddyfile"
@@ -357,7 +357,7 @@ func installUnit(ctx context.Context, env *Env, path string, data unitData, entr
 	if _, err = env.Exec.Run(ctx, "systemctl", "enable", name); err != nil {
 		return false, err
 	}
-	if !fsx.Exists(filepath.Join(data.Home, "current", entry)) {
+	if !fsx.Exists(filepath.Join(data.WorkDir, entry)) {
 		if existed {
 			_, _ = env.Exec.Run(ctx, "systemctl", "stop", name)
 		}

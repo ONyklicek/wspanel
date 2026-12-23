@@ -149,17 +149,18 @@ func TestNodeSwitchesSlotsWithoutAGap(t *testing.T) {
 	st0, l, _ := loadSite(env, "n.example.com")
 	before := len(dr.Calls())
 	d := &deployment{env: env, l: l, log: &strings.Builder{}}
-	switched, err := d.blueGreenNode(t.Context())
-	if err != nil || !switched {
-		t.Fatalf("switch: %v %v", switched, err)
+	if err := d.blueGreen(t.Context()); err != nil {
+		t.Fatalf("switch: %v", err)
 	}
 	st, nl, _ := loadSite(env, "n.example.com")
 	if st.Slot != "b" || st.PortB == 0 || st.PortB == st0.Port || nl.Port != st.PortB {
 		t.Fatalf("state after the switch: %+v", st)
 	}
-	edge, _ := os.ReadFile(filepath.Join(env.Cfg.ProxySitesDir, "n.example.com.caddy"))
-	if !strings.Contains(string(edge), "reverse_proxy 127.0.0.1:"+itoa(st.PortB)) {
-		t.Errorf("the edge must send visitors to the new slot:\n%s", edge)
+	if got := read2(t, nl.UpstreamFile); got != "127.0.0.1:"+itoa(st.PortB) {
+		t.Errorf("the edge must send visitors to the new slot, got %q", got)
+	}
+	if edge := read2(t, nl.EdgeFile); !strings.Contains(edge, "{file."+nl.UpstreamFile+"}") {
+		t.Errorf("the edge must read the slot from the file:\n%s", edge)
 	}
 	var seq []string
 	for _, c := range dr.Calls()[before:] {
@@ -169,14 +170,13 @@ func TestNodeSwitchesSlotsWithoutAGap(t *testing.T) {
 	}
 	got := strings.Join(seq, "\n")
 	start := strings.Index(got, "start wspanel-web_n_example_com-appb.service")
-	reload := strings.Index(got, "reload panel-proxy")
 	stopOld := strings.Index(got, "stop --no-block wspanel-web_n_example_com-app.service")
-	if start < 0 || stopOld < 0 || start > stopOld || (reload >= 0 && reload > stopOld) {
-		t.Errorf("new slot first, then the edge, then the old slot:\n%s", got)
+	if start < 0 || stopOld < 0 || start > stopOld || strings.Contains(got, "reload panel-proxy") {
+		t.Errorf("new slot first, then the old slot, and no reload of the edge:\n%s", got)
 	}
 	// And back on the next one.
 	d = &deployment{env: env, l: nl, log: &strings.Builder{}}
-	if ok, err := d.blueGreenNode(t.Context()); err != nil || !ok {
+	if err := d.blueGreen(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if st, _, _ := loadSite(env, "n.example.com"); st.Slot != "" {
@@ -190,7 +190,7 @@ func TestServiceAppTargetsTheServingSlot(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, l, _ := loadSite(env, "n2.example.com")
-	if ok, err := (&deployment{env: env, l: l, log: &strings.Builder{}}).blueGreenNode(t.Context()); err != nil || !ok {
+	if err := (&deployment{env: env, l: l, log: &strings.Builder{}}).blueGreen(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	unit, err := serviceParams{Service: "app", Domain: "n2.example.com"}.unit(env.Cfg)

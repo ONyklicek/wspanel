@@ -94,6 +94,11 @@ mail hosting, DNS, the file manager, backups including a fake S3, clients and
 packages, Valkey and Redis, zero-downtime deploys, staging, import from
 cPanel, the REST API and CLI, and finally the clean-up after deletion.
 
+`dev/zero-downtime.sh` measures zero-downtime deploys (part of the e2e run, also
+runs on its own in the container, about 2 minutes): it deploys a Classic, a
+Worker and a Node site under constant load, with 20 s requests running, and then
+a broken release. No request may fail or wait.
+
 ## Mirror end-to-end
 
 ```sh

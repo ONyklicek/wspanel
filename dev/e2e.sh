@@ -109,7 +109,7 @@ while (frankenphp_handle_request(function () use (&$n) {
     echo "worker.localhost request #{$n} php ".PHP_VERSION.' user '.posix_getpwuid(posix_geteuid())['name']."\n";
 })) {}
 PHP
-php 'app(App\Actions\Services\SyncServices::class)->handle(); app(App\Actions\Services\ControlService::class)->handle(App\Models\Service::where("unit","wspanel-web_worker_localhost-app.service")->sole(), "restart");' >/dev/null
+php "$(site worker.localhost) app(App\\Actions\\Sites\\ControlSite::class)->restart(\$s);" >/dev/null
 sleep 2
 first=$(https worker.localhost /a)
 second=$(https worker.localhost /b)
@@ -487,7 +487,7 @@ php 'app(App\Actions\Sites\ManagePhpSettings::class)->set(App\Models\Site::where
 expect "defaults come back" "$(https other.localhost /ini.php)" "256M|UTC"
 rm -f "$docroot/ini.php"
 php '$s = App\Models\Site::where("domain","worker.localhost")->first(); if ($s) app(App\Actions\Sites\ManagePhpSettings::class)->set($s, ["memory_limit" => "512M", "worker_threads" => "3"]);' >/dev/null
-contains "worker site gets php_ini and its worker count" "$(cat /etc/panel-sites/web_worker_localhost.Caddyfile)" "php_ini memory_limit 512M"
+contains "worker site gets php_ini and its worker count" "$(cat /etc/panel-sites/web_worker_localhost*.Caddyfile)" "php_ini memory_limit 512M"
 php '$s = App\Models\Site::where("domain","worker.localhost")->first(); if ($s) app(App\Actions\Sites\ManagePhpSettings::class)->set($s, []);' >/dev/null
 contains "PHP status lists FrankenPHP's extensions" "$(php 'echo json_encode(app(App\Actions\Server\ManagePhp::class)->status()["frankenphp"]);')" '"pdo_mysql"'
 expect "an extension installs" "$(php 'echo App\Support\AgentTasks::wait(app(App\Actions\Server\ManagePhp::class)->extension("8.4", "tidy", "install"), 300)->status;' | tail -1)" "done"
@@ -894,14 +894,12 @@ fi
 
 # ----------------------------------------------------------------------------
 section "Zero downtime"
-if [[ -S /run/wspanel-sites/web_worker_localhost/admin.sock ]]; then
-	rm -f "$W/codes"
-	(for i in $(seq 1 200); do code worker.localhost / >>"$W/codes"; echo >>"$W/codes"; done) &
-	sleep 0.5
-	curl -s --unix-socket /run/wspanel-sites/web_worker_localhost/admin.sock -X POST http://localhost/frankenphp/workers/restart >/dev/null
-	wait
-	expect "worker mode: PHP workers restart without a failed request" "$(grep -v '^$' "$W/codes" | sort -u | tr '\n' ' ')" "200 "
-fi
+rm -f "$W/codes"
+(for i in $(seq 1 200); do code worker.localhost / >>"$W/codes"; echo >>"$W/codes"; done) &
+sleep 0.3
+php "$(site worker.localhost) app(App\\Actions\\Sites\\ControlSite::class)->restart(\$s);" >/dev/null
+wait
+expect "worker mode: a restart goes through the other slot, no failed request" "$(grep -v '^$' "$W/codes" | sort -u | tr '\n' ' ')" "200 "
 rm -f "$W/ncodes"
 (for i in $(seq 1 200); do code node.localhost / >>"$W/ncodes"; echo >>"$W/ncodes"; done) &
 sleep 0.3
@@ -909,6 +907,9 @@ php "$(site node.localhost) app(App\\Actions\\Sites\\ControlSite::class)->restar
 wait
 expect "Node: a restart goes through the other slot, no failed request" "$(grep -v '^$' "$W/ncodes" | sort -u | tr '\n' ' ')" "200 "
 contains "Node now serves from the other slot" "$(cat /var/lib/panel-agent/sites/node.localhost.json)" '"port_b"'
+# Deploys of all three kinds of site under load, with 20 s requests running.
+/opt/wspanel/dev/zero-downtime.sh | tee "$W/zero-downtime.log"
+expect "deploys under load: no request failed or waited (dev/zero-downtime.sh)" "${PIPESTATUS[0]}" "0"
 
 
 # ----------------------------------------------------------------------------

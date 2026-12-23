@@ -163,17 +163,23 @@ func siteRestart(ctx context.Context, env *Env, raw json.RawMessage) (any, error
 		if err := validateFPM(ctx, env, l.PHPVersion); err != nil {
 			return nil, err
 		}
+		// Only the site's own processes: a reload would hold every site of
+		// the version until their running requests end.
 		unit := config.ForVersion(env.Cfg.FPMUnit, l.PHPVersion)
-		if _, err := env.Exec.Run(ctx, "systemctl", "reload", unit); err != nil {
-			return nil, err
+		if err := renewFPM(ctx, env, l, "", func(string, ...any) {}); err == nil {
+			done = append(done, unit+" (the site's processes)")
+		} else {
+			if _, err := env.Exec.Run(ctx, "systemctl", "reload", unit); err != nil {
+				return nil, err
+			}
+			done = append(done, unit+" (reload)")
 		}
-		done = append(done, unit+" (reload)")
 	}
-	// Node: through the other slot, so visitors never see the restart.
+	// Through the other slot, so visitors never see the restart.
 	skipApp := false
-	if validate.AppMode(l.Mode) && !l.Disabled && fsx.Exists(l.AppUnitFile) {
+	if ownProcess(l) && !l.Disabled && fsx.Exists(l.AppUnitFile) {
 		d := &deployment{env: env, l: l, log: io.Discard}
-		if switched, err := d.blueGreenNode(ctx); err == nil && switched {
+		if err := d.blueGreen(ctx); err == nil {
 			done = append(done, d.l.AppUnit+" (zero-downtime)")
 			skipApp = true
 		}

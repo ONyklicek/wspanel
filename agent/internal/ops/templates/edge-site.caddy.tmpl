@@ -146,11 +146,23 @@
 		}
 		}
 {{- end}}
-		reverse_proxy {{.Upstream}} {
+{{- if .UpstreamFile}}
+		# The process that serves now. A deploy replaces the file once the new
+		# release answers; no reload, which would drop connections just opened.
+		vars wsp_upstream {file.{{.UpstreamFile}}}
+{{- end}}
+		reverse_proxy {{if .UpstreamFile}}{vars.wsp_upstream}{{else}}{{.Upstream}}{{end}} {
 			# An app being restarted (a deploy, a crash) is waited for up to
 			# 10 s: the visitor gets the page a moment later, not a 502.
 			lb_try_duration 10s
 			lb_try_interval 250ms
+{{- if .UpstreamFile}}
+			# Idle connections go before the app closes them (Node after 5 s), and
+			# do not hold back a slot that finishes.
+			transport http {
+				keepalive 4s
+			}
+{{- end}}
 			# Any site's change reloads the edge: open WebSockets and event
 			# streams stay up to 5 minutes and reconnect spread out, not all
 			# sites' clients at once.

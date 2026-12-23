@@ -69,9 +69,9 @@ func TestWorkerModeSite(t *testing.T) {
 	if tf := read(t, filepath.Join(env.Cfg.TmpfilesDir, "wspanel-"+user+".conf")); tf != "d "+env.Cfg.SiteRunDir+"/"+user+" 2750 "+user+" panel-proxy -\n" {
 		t.Errorf("tmpfiles: %q", tf)
 	}
-	edge := read(t, filepath.Join(env.Cfg.ProxySitesDir, "w.example.com.caddy"))
-	if !strings.Contains(edge, "reverse_proxy unix/"+env.Cfg.SiteRunDir+"/"+user+"/http.sock") {
-		t.Errorf("edge:\n%s", edge)
+	edge := read(t, filepath.Join(env.Cfg.ProxySitesDir, "w.example.com.upstream"))
+	if edge != ("unix/" + env.Cfg.SiteRunDir + "/" + user + "/http.sock") {
+		t.Errorf("edge upstream:\n%s", edge)
 	}
 	// No classic leftovers, and the web tier gets no access at all.
 	if fsx.Exists(filepath.Join(env.Cfg.WebSitesDir, "w.example.com.caddy")) {
@@ -125,8 +125,8 @@ func TestNodeModeSite(t *testing.T) {
 	if !strings.Contains(unit, "v22.12.0/installation/bin/node --env-file-if-exists=.env server.js") || !strings.Contains(unit, "Environment=HOST=127.0.0.1") {
 		t.Errorf("node unit:\n%s", unit)
 	}
-	edge := read(t, filepath.Join(env.Cfg.ProxySitesDir, "n.example.com.caddy"))
-	if !strings.Contains(edge, "reverse_proxy 127.0.0.1:") {
+	edge := read(t, filepath.Join(env.Cfg.ProxySitesDir, "n.example.com.upstream"))
+	if !strings.HasPrefix(edge, "127.0.0.1:") {
 		t.Errorf("edge:\n%s", edge)
 	}
 	if !fsx.Exists(filepath.Join(env.Cfg.SitesRoot, "n.example.com/releases/initial/server.js")) {

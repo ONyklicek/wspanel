@@ -317,6 +317,9 @@ final class AgentMessages
             '/^download failed: (.+)$/s' => fn ($m) => 'Stažení selhalo: '.$cs($m[1]),
 
             // Deploy
+            '/^the new release did not answer; visitors never left the previous one$/' => 'Nová verze neodpovídala, k návštěvníkům se nedostala. Web běží dál na předchozí.',
+            '/^release (\S+) does not answer; visitors stay on (\S+)$/' => 'Release $1 neodpovídá, návštěvníci zůstávají na $2.',
+            '/^the site\'s settings changed meanwhile; not switching$/' => 'Nastavení webu se během nasazení změnilo, web proto zůstal na předchozí verzi. Spusťte deploy znovu.',
             '/^the new release did not answer; switched back$/' => 'Nová verze neodpovídala, web běží dál na předchozí.',
             '/^(.+) failed$/' => fn ($m) => isset(self::STEPS[$m[1]])
                 ? 'Krok „'.self::STEPS[$m[1]].'“ selhal. Podrobnosti jsou v logu deploye.'
