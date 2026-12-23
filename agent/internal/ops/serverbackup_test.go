@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"wspanel/agent/internal/fsx"
 )
 
 func TestBackupEncryptionRoundTripsAndDetectsTampering(t *testing.T) {
@@ -230,5 +231,34 @@ func TestServerBackupReadsOnlyTheFileTheWalkSaw(t *testing.T) {
 	_ = tw.Close()
 	if bytes.Contains(buf.Bytes(), []byte("shadow!")) {
 		t.Fatal("the swapped-in file went into the backup")
+	}
+}
+
+// A worker site's socket folder is under /run: on the server the state comes
+// to (a new one, or the mirror's standby at a promotion) nothing has made it,
+// and the site's unit does not start without it.
+func TestRestoredWorkerSitesGetTheirRunFolder(t *testing.T) {
+	env, dry := testEnv(t)
+	env.Cfg.BackupDir = filepath.Join(t.TempDir(), "backups")
+	if _, err := call(t, env, siteCreate, map[string]any{"domain": "w.example.com", "framework": "laravel", "mode": "worker"}); err != nil {
+		t.Fatal(err)
+	}
+	_, l, err := loadSite(env, "w.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := call(t, env, serverBackup, map[string]any{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, _ := signingKey(env)
+	_ = os.Remove(l.TmpfilesFile)
+	before := len(callLines(dry))
+	if _, rep, err := RestoreServerState(context.Background(), env, filepath.Join(serverBackupsDir(env), res.(map[string]any)["backup"].(string)), key); err != nil {
+		t.Fatalf("%v %+v", err, rep)
+	}
+	got := strings.Join(callLines(dry)[before:], "\n")
+	if !fsx.Exists(l.TmpfilesFile) || !strings.Contains(got, "systemd-tmpfiles --create "+l.TmpfilesFile) {
+		t.Errorf("the socket folder is not made:\n%s", got)
 	}
 }

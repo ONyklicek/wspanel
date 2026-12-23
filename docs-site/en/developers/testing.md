@@ -10,7 +10,7 @@ description: "Testing WSPanel: the agent, the panel, end to end on the dev serve
 | panel | `make panel-test` | ~1 min | UI, API, permissions, translations, the handbook |
 | both | `make test` | ~1 min | the same, before every push |
 | end-to-end | `make dev-e2e` | ~10 min | the whole stack on a real Debian |
-| mirror | `make mirror-e2e` | ~1 h | high availability, 30 scenarios |
+| mirror | `make mirror-e2e` | ~1 h | high availability, 31 scenarios |
 | release | `make release-smoke VERSION=…` | 10–15 min | installing and upgrading a package on a clean system |
 
 ## Agent
@@ -95,8 +95,9 @@ packages, Valkey and Redis, zero-downtime deploys, staging, import from
 cPanel, the REST API and CLI, and finally the clean-up after deletion.
 
 `dev/zero-downtime.sh` measures zero-downtime deploys (part of the e2e run, also
-runs on its own in the container, about 2 minutes): it deploys a Classic, a
-Worker and a Node site under constant load, with 20 s requests running, and then
+runs on its own in the container, about 5 minutes): it deploys Classic,
+Worker, Node and Python sites (plain, Flask, FastAPI), three at a time, under
+constant load, with 20 s requests running, and then
 a broken release. No request may fail or wait.
 
 ## Mirror end-to-end

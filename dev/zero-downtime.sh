@@ -2,14 +2,18 @@
 # Deploys under load, run INSIDE the dev container as root (dev/e2e.sh runs it
 # too): docker compose -f dev/compose.yaml exec devserver /opt/wspanel/dev/zero-downtime.sh
 #
-# Three sites (PHP-FPM, FrankenPHP worker, Node) are asked without a pause
+# Six sites (PHP-FPM, FrankenPHP worker, Node; then Python on its own, under
+# gunicorn and under uvicorn), three at a time, are asked without a pause
 # while a new release goes out on all of them at once, with a 20 s request
 # running on each and on a fourth site that has nothing to do with it. Then a
 # broken release goes out. Every request must be answered 200, none may wait,
 # no visitor may see the broken release.
 set -uo pipefail
 W=/tmp/zd; rm -rf "$W"; mkdir -p "$W" && chmod 1777 "$W"
-SITES=(zdc.localhost zdw.localhost zdn.localhost)
+# Three at a time: more builds at once measure the machine, not the deploy.
+if [[ $# == 0 ]]; then "$0" zdc zdw zdn; a=$?; "$0" zdp zdf zda; b=$?; exit $((a | b)); fi
+NAMES=("$@") # classic zdc, worker zdw, node zdn, python zdp, flask zdf, fastapi zda
+SITES=("${NAMES[@]/%/.localhost}")
 FAIL=0
 expect() { if [[ $2 == "$3" ]]; then echo "  PASS $1"; else echo "  FAIL $1 — got '$2', want '$3'"; FAIL=1; fi; }
 php() {
@@ -49,11 +53,14 @@ field() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1]))
 print(eval(sys.argv[2]))' "$1" "$2"; }
 
 echo "== Sites and their repositories"
+php 'echo App\Support\AgentTasks::wait(app(App\Actions\Server\ManagePython::class)->install("3.13"), 300)->status;' | tail -1
 id git >/dev/null 2>&1 || useradd --create-home --shell /usr/bin/git-shell git
 install -d -m 0700 -o git -g git /home/git/.ssh
-php 'foreach (["zdx.localhost" => ["classic", "php", "8.4"], "zdc.localhost" => ["classic", "laravel", "8.4"], "zdw.localhost" => ["worker", "laravel", null], "zdn.localhost" => ["node", "node", null]] as $d => [$mode, $fw, $v]) {
+php 'foreach (["zdx.localhost" => ["classic", "php", "8.4"], "zdc.localhost" => ["classic", "laravel", "8.4"], "zdw.localhost" => ["worker", "laravel", null], "zdn.localhost" => ["node", "node", null],
+    "zdp.localhost" => ["python", "python", null], "zdf.localhost" => ["python", "flask", null], "zda.localhost" => ["python", "fastapi", null]] as $d => [$mode, $fw, $v]) {
+    if (! in_array($n = explode(".", $d)[0], ["zdx", ...explode(" ", "'"${NAMES[*]}"'")], true)) continue;
     if ($s = App\Models\Site::where("domain", $d)->first()) app(App\Actions\Sites\DeleteSite::class)->handle($s);
-    $s = app(App\Actions\Sites\CreateSite::class)->handle(array_filter(["domain" => $d, "mode" => $mode, "framework" => $fw, "php_version" => $v, "node_version" => $mode === "node" ? "24" : null]));
+    $s = app(App\Actions\Sites\CreateSite::class)->handle(array_filter(["domain" => $d, "mode" => $mode, "framework" => $fw, "php_version" => $v, "node_version" => $mode === "node" ? "24" : null, "python_version" => $mode === "python" ? "3.13" : null]));
     if ($d === "zdx.localhost") continue;
     $m = app(App\Actions\Sites\ManageDeploys::class);
     $m->configure($s, ["repo" => "git@localhost:".explode(".", $d)[0].".git", "branch" => "main", "migrate" => false, "assets" => false, "auto_rollback" => true, "keep" => 5]);
@@ -64,7 +71,7 @@ grep -v ' zd-test$' /home/git/.ssh/authorized_keys >"$W/others" 2>/dev/null; cat
 chown git:git /home/git/.ssh/authorized_keys && chmod 600 /home/git/.ssh/authorized_keys
 install -o web_zdx_localhost -g web_zdx_localhost -m 0640 /dev/stdin /srv/sites/zdx.localhost/current/public/index.php <<<'<?php sleep((int) ($_GET["slow"] ?? 0)); echo "neighbour";'
 ANSWER='$v = trim(file_get_contents(__DIR__."/../VERSION")); if ($v === "v3") { http_response_code(500); } sleep((int) ($_GET["slow"] ?? 0)); echo $v;'
-for s in zdc zdw zdn; do
+for s in "${NAMES[@]}"; do
 	rm -rf "/home/git/$s.git" "$W/$s"; runuser -u git -- git init -q --bare -b main "/home/git/$s.git"
 	if [[ $s == zdn ]]; then
 		mkdir "$W/$s"; echo '{"name":"zd","private":true}' >"$W/$s/package.json"
@@ -72,6 +79,43 @@ for s in zdc zdw zdn; do
 const v = require('fs').readFileSync(__dirname + '/VERSION', 'utf8').trim()
 require('http').createServer((q, r) => setTimeout(() => { r.statusCode = v === 'v3' ? 500 : 200; r.end(v) }, 1000 * (/slow=(\d+)/.exec(q.url)?.[1] ?? 0))).listen(process.env.PORT, process.env.HOST)
 JS
+	elif [[ $s == zdp ]]; then
+		mkdir "$W/$s"; cat >"$W/$s/app.py" <<'PY'
+import os, re, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+v = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "VERSION")).read().strip()
+class H(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    def do_GET(self):
+        m = re.search(r"slow=(\d+)", self.path); time.sleep(int(m[1]) if m else 0)
+        self.send_response(500 if v == "v3" else 200); self.send_header("Content-Length", str(len(v))); self.end_headers(); self.wfile.write(v.encode())
+    def log_message(self, *a): pass
+class S(ThreadingHTTPServer): request_queue_size = 128
+S((os.environ["HOST"], int(os.environ["PORT"])), H).serve_forever()
+PY
+	elif [[ $s == zdf ]]; then
+		mkdir "$W/$s"; echo flask >"$W/$s/requirements.txt"; cat >"$W/$s/app.py" <<'PY'
+import pathlib, time
+from flask import Flask, request
+v = (pathlib.Path(__file__).parent / "VERSION").read_text().strip()
+app = Flask(__name__)
+@app.get("/")
+def index():
+    time.sleep(int(request.args.get("slow", 0)))
+    return v, 500 if v == "v3" else 200
+PY
+	elif [[ $s == zda ]]; then
+		mkdir "$W/$s"; echo fastapi >"$W/$s/requirements.txt"; cat >"$W/$s/main.py" <<'PY'
+import asyncio, pathlib
+from fastapi import FastAPI
+from fastapi.responses import PlainTextResponse
+v = (pathlib.Path(__file__).parent / "VERSION").read_text().strip()
+app = FastAPI()
+@app.get("/")
+async def index(slow: int = 0):
+    await asyncio.sleep(slow)
+    return PlainTextResponse(v, 500 if v == "v3" else 200)
+PY
 	else
 		cp -r /opt/wspanel/dev/deploy-test-app "$W/$s"; echo "<?php $ANSWER" >"$W/$s/public/index.php"
 		echo "<?php while (frankenphp_handle_request(function () { $ANSWER })) {}" >"$W/$s/public/frankenphp-worker.php"
@@ -79,20 +123,20 @@ JS
 	chown -R git:git "$W/$s"; runuser -u git -- git -C "$W/$s" init -q -b main
 done
 release() { # release VERSION: commit it to every repository
-	for s in zdc zdw zdn; do
+	for s in "${NAMES[@]}"; do
 		echo "$1" >"$W/$s/VERSION"
-		if [[ $s != zdn ]]; then rm -rf "$W/$s/public/build"; mkdir -p "$W/$s/public/build/assets"; echo "$1" >"$W/$s/public/build/assets/app-$1.js"; fi
+		if [[ $s == zd[cw] ]]; then rm -rf "$W/$s/public/build"; mkdir -p "$W/$s/public/build/assets"; echo "$1" >"$W/$s/public/build/assets/app-$1.js"; fi
 		chown -R git:git "$W/$s"
 		runuser -u git -- git -c user.email=e2e@local -c user.name=e2e -C "$W/$s" add -A
 		runuser -u git -- git -c user.email=e2e@local -c user.name=e2e -C "$W/$s" commit -qm "$1"
 		runuser -u git -- git -C "$W/$s" push -q "/home/git/$s.git" main
 	done
 }
-deploy() { # deploy: all three at once; "status status status" once they ended
+deploy() { # deploy: all at once; their statuses, each once, when they ended
 	php '$m = app(App\Actions\Sites\ManageDeploys::class); $r = [];
-foreach (["zdc", "zdw", "zdn"] as $n) { $s = App\Models\Site::where("domain", "$n.localhost")->sole(); $r[$n] = [$s, trim($m->start($s))]; }
+foreach (explode(" ", "'"${NAMES[*]}"'") as $n) { $s = App\Models\Site::where("domain", "$n.localhost")->sole(); $r[$n] = [$s, trim($m->start($s))]; }
 $end = time() + 150; $out = [];
-foreach ($r as $n => [$s, $id]) { do { usleep(500000); $l = $m->log($s, $id, 0); } while ($l["status"] === "running" && time() < $end); $out[] = $l["status"]; file_put_contents("'"$W"'/$n-".time().".log", $l["content"]); }
+foreach ($r as $n => [$s, $id]) { do { usleep(500000); $l = $m->log($s, $id, 0); } while ($l["status"] === "running" && time() < $end); $out[$l["status"]] = $l["status"]; file_put_contents("'"$W"'/$n-".time().".log", $l["content"]); }
 echo implode(" ", $out);' | tail -1
 }
 get() { curl -sk --max-time 15 --resolve "$1:443:127.0.0.1" "$3" "https://$1$2"; }
@@ -108,14 +152,16 @@ under_load() { # under_load NAME SECONDS -> deploy status in $STATUS, results in
 }
 
 echo "== First release"
-release v1; expect "v1 deployed" "$(deploy)" "success success success"
+release v1; expect "v1 deployed" "$(deploy)" "success"
 echo "== A new release under load"
-release v2; under_load v2 "${LOAD_SECONDS:-30}"; expect "v2 deployed" "$STATUS" "success success success"
+release v2; under_load v2 "${LOAD_SECONDS:-30}"; expect "v2 deployed" "$STATUS" "success"
+for h in "${SITES[@]}"; do expect "$h: switched while under load" "$(field "$W/v2.json" "sorted(d['sites']['$h']['bodies'])")" "['v1', 'v2']"; done
 for h in "${SITES[@]}"; do expect "$h serves v2" "$(get "$h" / -s)" "v2"; done
-for h in zdc.localhost zdw.localhost; do expect "$h: a file of the build before is still there" "$(get "$h" /build/assets/app-v1.js -s)" "v1"; done
+for h in "${SITES[@]}"; do [[ $h == zd[cw].* ]] || continue; expect "$h: a file of the build before is still there" "$(get "$h" /build/assets/app-v1.js -s)" "v1"; done
 echo "== A broken release under load"
-release v3; under_load v3 "${LOAD_SECONDS:-30}"; expect "v3 refused" "$STATUS" "rolled_back rolled_back rolled_back"
+release v3; under_load v3 "${LOAD_SECONDS:-30}"; expect "v3 refused" "$STATUS" "rolled_back"
 for h in "${SITES[@]}"; do expect "$h: nobody saw v3" "$(field "$W/v3.json" "list(d['sites']['$h']['bodies'])")" "['v2']"; done
 sleep 4
-expect "old slots stopped" "$(systemctl list-units --state=active --no-legend 'wspanel-web_zd[wn]_localhost-app*' | wc -l)" "2"
+UNITS=("${NAMES[@]/#/wspanel-web_}"); UNITS=("${UNITS[@]/%/_localhost-app*}")
+expect "old slots stopped" "$(systemctl list-units --state=active --no-legend "${UNITS[@]}" | wc -l)" "$(printf '%s\n' "${NAMES[@]}" | grep -vc zdc)"
 exit $FAIL

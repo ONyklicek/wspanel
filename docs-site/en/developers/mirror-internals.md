@@ -89,6 +89,6 @@ the sync neither deletes nor starts it.
 
 ## Testing
 
-The mirror has its own end-to-end suite with three containers and 30
+The mirror has its own end-to-end suite with three containers and 31
 scenarios, see [Testing](/en/developers/testing#mirror-end-to-end). Unit tests
 use `pairedMirror` and `servePeerOn` (`mirror_test.go`).

@@ -231,6 +231,7 @@ func restoreServerStateWith(ctx context.Context, env *Env, path string, recovery
 		}
 	}
 	_, _ = env.Exec.Run(ctx, "systemctl", "daemon-reload")
+	createRunDirs(ctx, env, &rep)
 	for _, u := range man.Enabled {
 		if opt.skip != nil && opt.skip(filepath.Join(env.Cfg.SystemdDir, u)) {
 			continue
@@ -240,6 +241,18 @@ func restoreServerStateWith(ctx context.Context, env *Env, path string, recovery
 		}
 	}
 	return man, rep, nil
+}
+
+// createRunDirs makes the folders under /run the restored tmpfiles.d entries
+// ask for (a worker site's sockets). systemd does it at boot only, and a unit
+// that is given such a folder does not start without it.
+func createRunDirs(ctx context.Context, env *Env, rep *RestoreReport) {
+	files, _ := filepath.Glob(filepath.Join(env.Cfg.TmpfilesDir, "wspanel-*.conf"))
+	for _, f := range files {
+		if _, err := env.Exec.Run(ctx, "systemd-tmpfiles", "--create", f); err != nil {
+			rep.problem("%s: %v", filepath.Base(f), err)
+		}
+	}
 }
 
 // restoreAccounts creates the site users and client groups, with their old

@@ -85,6 +85,6 @@ aby ho synchronizace nesmazala ani nespustila.
 
 ## Testování
 
-Zrcadlo má vlastní sadu end-to-end testů se třemi kontejnery a 30 scénáři,
+Zrcadlo má vlastní sadu end-to-end testů se třemi kontejnery a 31 scénáři,
 viz [Testování](/developers/testing#zrcadlo-end-to-end). Jednotkové testy
 používají `pairedMirror` a `servePeerOn` (`mirror_test.go`).

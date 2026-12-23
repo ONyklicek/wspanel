@@ -10,7 +10,7 @@ description: "Testy WSPanelu: agent, panel, end-to-end v dev serveru, zrcadlo, t
 | panel | `make panel-test` | ~1 min | UI, API, oprávnění, překlady, příručka |
 | obojí | `make test` | ~1 min | totéž, před každým pushnutím |
 | end-to-end | `make dev-e2e` | ~10 min | celý stack ve skutečném Debianu |
-| zrcadlo | `make mirror-e2e` | ~1 h | vysoká dostupnost, 30 scénářů |
+| zrcadlo | `make mirror-e2e` | ~1 h | vysoká dostupnost, 31 scénářů |
 | vydání | `make release-smoke VERSION=…` | 10–15 min | instalace a upgrade balíčku na čistém systému |
 
 ## Agent
@@ -95,8 +95,9 @@ a balíčky, Valkey a Redis, deploy bez výpadku, staging, import z cPanelu,
 REST API a CLI a nakonec úklid po smazání.
 
 Deploy bez výpadku měří `dev/zero-downtime.sh` (součást e2e, jde spustit
-i samostatně v kontejneru, asi 2 minuty): nasazuje web v režimu Classic, Worker
-i Node pod stálou zátěží, s 20s požadavky v běhu a pak s rozbitým releasem.
+i samostatně v kontejneru, asi 5 minut): nasazuje weby Classic, Worker, Node
+a Python (samotný, Flask, FastAPI) po třech pod stálou zátěží, s 20s požadavky
+v běhu a pak s rozbitým releasem.
 Žádný požadavek nesmí selhat ani čekat.
 
 ## Zrcadlo end-to-end
