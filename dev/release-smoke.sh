@@ -28,7 +28,24 @@ IMAGE=wspanel-smoke-base
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 log() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
-fail() { printf '\033[1;31mFAIL:\033[0m %s\n' "$*" >&2; docker exec "$NAME" bash -c 'tail -60 /root/install.log 2>/dev/null; systemctl --failed --no-legend' >&2 || true; exit 1; }
+fail() {
+  printf '\033[1;31mFAIL:\033[0m %s\n' "$*" >&2
+  docker exec "$NAME" bash -c 'tail -60 /root/install.log 2>/dev/null' >&2 || true
+  failed_services "$NAME" >&2
+  failed_services "$NAME-new" >&2 # the restored server, once there is one
+  exit 1
+}
+# failed_services CONTAINER: each failed unit's state and log. PHP-FPM says
+# why it ended in its own file, not in the journal.
+failed_services() {
+  docker exec "$1" bash -c '
+    for u in $(systemctl --failed --no-legend --plain | cut -d" " -f1); do
+      printf "\n--- %s failed on %s\n" "$u" "$(hostname)"
+      systemctl show "$u" -p Result -p ExecMainCode -p ExecMainStatus -p NRestarts -p StateChangeTimestamp
+      journalctl -u "$u" -n 60 --no-pager -o short-precise
+      case $u in php*-fpm.service) echo "--- /var/log/${u%.service}.log"; tail -40 "/var/log/${u%.service}.log" ;; esac
+    done' 2>&1 | grep -v "No such container" || true
+}
 on() { docker exec "$NAME" bash -c "$1"; }
 tinker() { on "cd /srv/panel/current && runuser -u panel -- php artisan tinker --execute '$1' 2>&1 | tail -1"; }
 
