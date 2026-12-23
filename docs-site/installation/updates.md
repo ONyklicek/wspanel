@@ -155,7 +155,7 @@ sudo wspanel-rollback
 Před každou aktualizací instalátor uloží snímek stavu panelu (jeho
 databázi, nastavení a zvolené moduly; drží poslední tři). Příkaz vrátí
 databázi a nastavení panelu ze snímku a nainstaluje předchozí verzi se
-stejnými volbami.
+stejnými volbami. Weby mezitím běží dál, panel ukazuje stránku údržby.
 
 ::: warning Pozor
 Weby, jejich data a databáze zůstanou, jak jsou. Co se v panelu změnilo

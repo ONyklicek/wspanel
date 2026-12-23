@@ -445,6 +445,9 @@ type deployment struct {
 	// unlocked: the steps take the agent's lock themselves (a deploy); an
 	// operation that runs under it already leaves this off.
 	unlocked bool
+	// followCurrent: a started slot runs from `current`, not from the release
+	// itself (see FirstSlots).
+	followCurrent bool
 	// refused: why the new release was not let to visitors
 	refused string
 }
@@ -664,7 +667,7 @@ func (d *deployment) run(ctx context.Context) (string, error) {
 				return err
 			}
 		} else {
-			_ = renewFPM(ctx, d.env, d.l, d.release, d.logf)
+			refreshFPM(ctx, d.env, d.l, d.release, d.logf)
 		}
 		rotateWorkers(ctx, d.env, d.l, d.logf)
 		if ok, why := d.healthy(ctx); !ok {
@@ -939,7 +942,7 @@ func (d *deployment) restartServices(ctx context.Context) {
 	case d.l.Mode == "classic":
 		// Nothing compiled before is kept: a restored release may have been
 		// edited, or carry other files under the same names.
-		_ = renewFPM(ctx, d.env, d.l, "", d.logf)
+		refreshFPM(ctx, d.env, d.l, "", d.logf)
 	case d.l.Disabled:
 		// Written for the release it starts with once the site is enabled.
 		if err := d.reinstallApp(ctx); err != nil {

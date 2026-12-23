@@ -159,9 +159,24 @@ rollback() {
     read -r -p "Continue? [y/N] " a </dev/tty || a=""
     [[ $a == [yYaA]* ]] || { echo "Zrušeno."; exit 1; }
   fi
-  systemctl stop panel-scheduler panel-queue panel-web 2>/dev/null || true
-  install -m 0600 -o panel -g panel "$snap/database.sqlite" /srv/panel/shared/database.sqlite
+  # The sites go on: only the panel stops (its own "back soon" page; the web
+  # tier serves the PHP sites as well).
+  systemctl stop panel-scheduler panel-queue 2>/dev/null || true
+  panel_artisan down --retry=60 --refresh=15 || true
+  trap 'panel_artisan up || true' EXIT
+  # Agents before 1.29 know one slot of a worker site: such sites move there
+  # first. The agent stops meanwhile, so that only one of them has the slots.
+  if /usr/sbin/panel-agent -h 2>&1 | grep -- '-first-slots' >/dev/null; then
+    systemctl stop panel-agent 2>/dev/null || true
+    /usr/sbin/panel-agent -config /etc/panel-agent/agent.json -first-slots \
+      || printf '\033[1;31mWorker sites:\033[0m not all could be prepared for %s; check them after the rollback (a new deploy or a restart of the site puts them right)\n' "$from" >&2
+    systemctl start panel-agent || true
+  fi
+  # A new file, not new content in the old one: a request still running keeps
+  # the database it has open.
+  install -m 0600 -o panel -g panel "$snap/database.sqlite" /srv/panel/shared/database.sqlite.rollback
   rm -f /srv/panel/shared/database.sqlite-wal /srv/panel/shared/database.sqlite-shm
+  mv -f /srv/panel/shared/database.sqlite.rollback /srv/panel/shared/database.sqlite
   install -m 0600 -o panel -g panel "$snap/env" /srv/panel/shared/.env
   [[ -f "$snap/install.flags" ]] && install -m 0600 "$snap/install.flags" /etc/wspanel/install.flags
   # The installer of an older version may not write release.conf: it says
@@ -175,9 +190,25 @@ rollback() {
     apt-get update -q || true
     apt-get install -y -q -o DPkg::Lock::Timeout=900 --allow-downgrades "wspanel=$debver" "wspanel-agent=$debver" \
       || die "apt cannot install $debver any more; install $from again (get.sh with WSPANEL_VERSION=$from)"
-    WSPANEL_ROLLBACK=1 exec /usr/sbin/wspanel-install --yes
+    keep_running "$kit"
+    WSPANEL_ROLLBACK=1 /usr/sbin/wspanel-install --yes
+    exit
   fi
-  WSPANEL_ROLLBACK=1 exec "$kit/install" --yes
+  keep_running "$kit"
+  WSPANEL_ROLLBACK=1 "$kit/install" --yes
+  exit
+}
+
+panel_artisan() { (cd /srv/panel/current && runuser -u panel -- php artisan "$@" >/dev/null); }
+
+# keep_running <kit>: the older version's units in place already, where they
+# need no restart: its installer would restart the edge for any difference.
+keep_running() {
+  local u
+  for u in panel-proxy panel-web panel-static; do
+    [[ -f "$1/provision/files/$u.service" && -f "/etc/systemd/system/$u.service" ]] || continue
+    bash "$HERE/provision/files/install-unit" "$1/provision/files/$u.service" "/etc/systemd/system/$u.service"
+  done
 }
 
 run_install() {

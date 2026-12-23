@@ -157,7 +157,8 @@ sudo wspanel-rollback
 Before every upgrade, the installer saves a snapshot of the panel's state
 (its database, settings and chosen modules; it keeps the last three). The
 command restores the panel's database and settings from the snapshot and
-installs the previous version with the same choices.
+installs the previous version with the same choices. The sites keep running
+meanwhile; the panel shows a maintenance page.
 
 ::: warning
 Sites, their data and databases stay as they are. What changed in the

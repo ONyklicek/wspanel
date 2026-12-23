@@ -12,6 +12,7 @@ description: "Testy WSPanelu: agent, panel, end-to-end v dev serveru, zrcadlo, t
 | end-to-end | `make dev-e2e` | ~10 min | celý stack ve skutečném Debianu |
 | zrcadlo | `make mirror-e2e` | ~1 h | vysoká dostupnost, 31 scénářů |
 | vydání | `make release-smoke VERSION=…` | 10–15 min | instalace a upgrade balíčku na čistém systému |
+| upgrade | `dev/upgrade-under-load.sh` | ~15 min | upgrade a návrat, zatímco weby dostávají požadavky |
 
 ## Agent
 
@@ -146,6 +147,25 @@ dev/release-smoke.sh --apt <adresář s .deb>                  # instalace přes
 
 Workflow vydání ho pouští čtyřikrát: bundle na amd64 a arm64, apt a upgrade
 z předchozího vydání.
+
+### Upgrade pod zátěží
+
+```sh
+dev/upgrade-under-load.sh --from 1.28.0 dist/wspanel-….tar.gz
+```
+
+Na vydanou verzi nasadí šest webů (PHP-FPM, FrankenPHP worker, Node, Python,
+Flask a FastAPI) a bez přestávky se jich ptá. Mezitím proběhne upgrade,
+deploy, vadný deploy, `wspanel-rollback`, deploye starou verzí a znovu
+upgrade a návrat. Po každém kroku musí každý web odpovídat naposledy
+nasazeným releasem. Při upgradu a návratu nesmí být žádné spojení odmítnuté,
+žádná odpověď chybová a žádná nesmí trvat 3 s (`MAX_WAIT`). Načtení nové
+konfigurace edge proxy zavře několik právě přijatých spojení; na web se
+připouštějí čtyři (`MAX_DROPPED`). Workflow vydání ho pouští také.
+
+Jednotky `panel-proxy`, `panel-web` a `panel-static` instaluje
+`provision/files/install-unit`: když se změní jen nastavení, které systemd
+převezme za běhu (`TimeoutStopSec`, paměťové limity), služba se nerestartuje.
 
 ## Simulace
 

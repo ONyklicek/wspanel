@@ -29,6 +29,7 @@ func RenderEdgesOnStart(ctx context.Context, env *Env, logf func(string, ...any)
 		return
 	}
 	_ = withMutate(env, func() error {
+		settleSlots(ctx, env, logf) // the edge is told where each site runs
 		changed, err := renderEdges(ctx, env)
 		if err != nil {
 			logf("refreshing site edges: %v", err)

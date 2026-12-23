@@ -54,6 +54,7 @@ func main() {
 	mirrorVIP := flag.String("mirror-vip", "", "set this node's floating IP (an IPv4 address in the LAN; \"off\" removes it) and exit; set the same address on both nodes")
 	mirrorVIPIface := flag.String("mirror-vip-interface", "", "with -mirror-vip: the interface (default: the one whose network holds the address)")
 	mirrorBootGate := flag.Bool("mirror-boot-gate", false, "internal: the edge's ExecStartPre at a boot: a mirror's primary keeps its sites off until the agent hears from the standby")
+	firstSlots := flag.Bool("first-slots", false, "move the worker sites to the slot an agent before 1.29 knows and exit (wspanel-rollback; the agent stopped)")
 	phpPin := flag.Bool("php-pin", false, "write the apt pin that keeps PHP newer than the newest set up (the agent's, or one of the versions given as arguments) off the server, print that version, and exit (install.sh)")
 	tuneDB := flag.Bool("tune-db", false, "size the shared database servers' memory for this server's RAM, print the units to restart, and exit (install.sh)")
 	flag.Parse()
@@ -139,6 +140,19 @@ func main() {
 	}
 	if *backupManifest != "" || *restoreState != "" || *restoreData != "" {
 		if err := runServerRestore(*cfgPath, *backupManifest, *restoreState, *restoreData, *backupsDir); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	if *firstSlots {
+		cfg, err := config.Load(*cfgPath)
+		if err == nil {
+			env := &ops.Env{Cfg: cfg, Exec: executor.NewReal(binaries(cfg), []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LANG=C.UTF-8",
+				"HOME=" + cfg.StateDir, "XDG_DATA_HOME=" + cfg.StateDir + "/xdg/data", "XDG_CONFIG_HOME=" + cfg.StateDir + "/xdg/config"}), FS: &fsx.FS{DryRun: cfg.DryRun}}
+			err = ops.FirstSlots(context.Background(), env, os.Stdout)
+		}
+		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
@@ -256,7 +270,7 @@ func run(cfgPath string, log *slog.Logger) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	go ops.DrainIdleSlots(ctx, env)
+	go ops.DrainIdleSlots(ctx, env, func(format string, args ...any) { log.Info(fmt.Sprintf(format, args...)) })
 	go ops.MigrateLegacyWorkers(ctx, env, func(format string, args ...any) { log.Info(fmt.Sprintf(format, args...)) })
 	go ops.RenderMailOnStart(ctx, env, func(format string, args ...any) { log.Info(fmt.Sprintf(format, args...)) })
 	// First of all: a mirror's primary that starts serves nothing until it
