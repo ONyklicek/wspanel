@@ -4616,5 +4616,17 @@
     "Composer, npm a uv si mezi deployi nic nenechají ve složce tmp webu. Šetří místo na disku, deploy ale trvá déle a potřebuje dostupný Packagist, GitHub a npm. Platí i pro příkazy v konzoli webu. Přihlašovací údaje Composeru zůstanou.": "Composer, npm and uv keep nothing in the site's tmp folder between deploys. Saves disk space, but a deploy takes longer and needs Packagist, GitHub and npm to be reachable. Applies to commands in the site's console too. Composer's credentials stay.",
     "PHP procesy webu dokončí rozdělané požadavky, nové už běží na novém releasu; ostatních webů se to netýká.": "The site's PHP processes finish the requests they have, new ones already run on the new release; other sites are not affected.",
     "Nový release naběhne vedle starého; až odpovídá, jdou na něj nové požadavky a starý proces doběhne a skončí.": "The new release starts beside the old one; once it answers, new requests go to it and the old process finishes and stops.",
-    "Panel release vyzkouší dřív, než se dostane k návštěvníkům. Když neodpovídá, web zůstane na předchozím.": "The panel tries the release before it reaches visitors. If it does not answer, the site stays on the previous one."
+    "Panel release vyzkouší dřív, než se dostane k návštěvníkům. Když neodpovídá, web zůstane na předchozím.": "The panel tries the release before it reaches visitors. If it does not answer, the site stays on the previous one.",
+    "První synchronizace ještě neskončila, zrcadlo nemá stav primáru.": "The first sync has not finished, the mirror does not have the primary's state yet.",
+    "Právě probíhá jiná změna role.": "Another change of role is running.",
+    ":engine se plní z primáru: zkopírováno :size, začalo :ago.": ":engine is being filled from the primary: :size copied, started :ago.",
+    ":engine se plní z primáru, začalo :ago.": ":engine is being filled from the primary, started :ago.",
+    "Naplnění :engine z primáru selhalo, zrcadlo to zkusí znovu.": "Filling :engine from the primary failed, the mirror will try again.",
+    ":engine čeká na naplnění z primáru.": ":engine is waiting to be filled from the primary.",
+    "Poslední chyba: :error": "Last error: :error",
+    "Plánovaně": "Planned",
+    "připraveno": "ready",
+    "zatím nejde": "not possible yet",
+    "neznámé": "unknown",
+    "Tlačítko pro přepnutí se objeví, až bude kopie úplná.": "The switchover button appears once the copy is complete."
 }

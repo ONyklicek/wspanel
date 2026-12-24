@@ -7,9 +7,11 @@ use App\Actions\System\ManagePublicAddress;
 use App\Livewire\Concerns\TranslatesPageText;
 use App\Livewire\Concerns\WatchesBackgroundJobs;
 use App\Services\Agent\AgentException;
+use App\Support\AgentMessages;
 use App\Support\Toast;
 use App\Wire\Actions\Action;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Number;
 use NyonCode\WireForms\Components\Select;
 use NyonCode\WireForms\Components\Tags;
 use NyonCode\WireForms\Components\TextInput;
@@ -99,6 +101,58 @@ class MirrorPage extends Page
         $peer = (string) ($this->runtime()['peer']['version'] ?? '');
 
         return $peer !== '' && $peer !== (string) ($this->state['version'] ?? '');
+    }
+
+    /**
+     * Whether the standby could take over now, as it says itself; the primary
+     * has it from their last contact. Null: not known (no contact, or the
+     * other server's older version does not say).
+     */
+    public function switchReady(): ?bool
+    {
+        $r = $this->readiness();
+
+        return $r === null ? null : (bool) ($r['ready'] ?? false);
+    }
+
+    /** @return list<string> what a switchover waits for */
+    public function switchWaitsFor(): array
+    {
+        return array_map(fn (array $b) => $this->blockText($b), array_values((array) ($this->readiness()['blocks'] ?? [])));
+    }
+
+    /** @return array<string, mixed>|null */
+    private function readiness(): ?array
+    {
+        $r = match ($this->role()) {
+            'standby' => $this->state['readiness'] ?? null,
+            'primary' => ($this->runtime()['peer_up'] ?? false) ? ($this->runtime()['peer']['readiness'] ?? null) : null,
+            default => null,
+        };
+
+        return is_array($r) ? $r : null;
+    }
+
+    /** @param  array<string, mixed>  $b */
+    private function blockText(array $b): string
+    {
+        $engine = match ($b['engine'] ?? '') {
+            'mariadb' => 'MariaDB',
+            'postgresql' => 'PostgreSQL',
+            default => (string) ($b['engine'] ?? ''),
+        };
+        $error = trim((string) ($b['error'] ?? ''));
+        $text = match (true) {
+            ($b['code'] ?? '') === 'first_sync' => __('První synchronizace ještě neskončila, zrcadlo nemá stav primáru.'),
+            ($b['code'] ?? '') === 'action' => __('Právě probíhá jiná změna role.'),
+            ($b['code'] ?? '') !== 'seed' => (string) ($b['code'] ?? ''),
+            ! empty($b['since']) && (int) ($b['bytes'] ?? 0) > 0 => __(':engine se plní z primáru: zkopírováno :size, začalo :ago.', ['engine' => $engine, 'size' => Number::fileSize((int) $b['bytes'], 1), 'ago' => $this->ago($b['since'])]),
+            ! empty($b['since']) => __(':engine se plní z primáru, začalo :ago.', ['engine' => $engine, 'ago' => $this->ago($b['since'])]),
+            $error !== '' => __('Naplnění :engine z primáru selhalo, zrcadlo to zkusí znovu.', ['engine' => $engine]),
+            default => __(':engine čeká na naplnění z primáru.', ['engine' => $engine]),
+        };
+
+        return $error === '' ? $text : $text.' '.__('Poslední chyba: :error', ['error' => AgentMessages::cs($error)]);
     }
 
     public function paired(): bool
@@ -260,7 +314,10 @@ class MirrorPage extends Page
                 ->label(__('Povýšit na primár'))
                 ->icon('outline:arrow-up-circle')
                 ->color('danger')
-                ->visible($role === 'standby')
+                // While the primary answers this is a planned switchover: not
+                // offered before it can work (the page says what it waits for).
+                // Without the primary it stays, for an emergency.
+                ->visible($role === 'standby' && ! ($this->switchReady() === false && ($this->runtime()['peer_up'] ?? false)))
                 ->modalHeading(__('Povýšit toto zrcadlo na primár'))
                 ->modalDescription(__('Když primár odpovídá, proběhne plánované přepnutí: primár přestane přijímat zápisy, zrcadlo ho dožene a převezme provoz bez ztráty dat. Když neodpovídá, zrcadlo převezme provoz s tím, co má (změny od poslední synchronizace se mohou ztratit) a starý primár se po návratu sám odstaví. Pro potvrzení opište ID tohoto serveru.'))
                 ->form([
@@ -284,7 +341,7 @@ class MirrorPage extends Page
                 ->label(__('Plánované přepnutí'))
                 ->icon('outline:arrows-right-left')
                 ->color('warning')
-                ->visible($role === 'primary' && $this->paired())
+                ->visible($role === 'primary' && $this->paired() && $this->switchReady() !== false)
                 ->requiresConfirmation()
                 ->modalHeading(__('Přepnout provoz na zrcadlo'))
                 ->modalDescription(__('Tento server přestane přijímat zápisy, zrcadlo ho dožene (databáze, soubory, stav) a převezme provoz bez ztráty dat. Tento server se pak stane jeho zrcadlem. Weby budou pár desítek sekund nedostupné. Hodí se před údržbou tohoto serveru.'))

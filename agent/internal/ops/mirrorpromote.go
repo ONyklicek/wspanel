@@ -77,8 +77,8 @@ func mirrorPromote(ctx context.Context, env *Env, raw json.RawMessage) (any, err
 	if v := peerVersionMismatch(); v != "" && !p.AllowVersionMismatch {
 		return nil, protocol.Conflict("the primary runs another version of WSPanel: upgrade the older node first, or confirm the promotion despite it (allow_version_mismatch)")
 	}
-	if !fsx.Exists(mirrorFile(env, "snapshot.wspbak")) {
-		return nil, protocol.Conflict("this standby has no copy of the primary's state yet (the first sync has not finished)")
+	if !hasPrimaryState(env) {
+		return nil, errNoPrimaryState()
 	}
 	if _, err := helloPeer(ctx, env); err == nil {
 		return promotePlanned(ctx, env, "ručně, primár předal provoz")
@@ -100,17 +100,20 @@ func orNone(s string) string {
 // with it (databases, files, state) and takes over.
 func promotePlanned(ctx context.Context, env *Env, reason string) (any, error) {
 	st := currentMirror(env)
-	// The primary would be read-only while a replica that cannot catch up
-	// waits for minutes.
+	// The primary would be read-only while a first sync, or a replica that
+	// cannot catch up, runs for minutes.
+	if !hasPrimaryState(env) {
+		return nil, errNoPrimaryState()
+	}
 	if e := unseededReplicas(env); len(e) > 0 {
-		return nil, protocol.Conflict("the standby's replica of " + strings.Join(e, ", ") + " is being seeded from the primary: switch over once the seed is done")
+		return nil, errSeeding(e)
 	}
 	// The hello reports the switchover from here on: the primary must not
 	// take this node for a mere standby while it catches up.
 	mirrorRuntime.mu.Lock()
 	if mirrorRuntime.Switching || mirrorRuntime.Action != "" {
 		mirrorRuntime.mu.Unlock()
-		return nil, protocol.Conflict("another change of role is running")
+		return nil, errRoleChanging()
 	}
 	mirrorRuntime.Switching = true
 	mirrorRuntime.mu.Unlock()
@@ -919,6 +922,9 @@ func mirrorSwitchover(ctx context.Context, env *Env, raw json.RawMessage) (any, 
 	them, err := helloPeer(ctx, env)
 	if err != nil || them.Role != roleStandby {
 		return nil, protocol.Conflict("the standby does not answer or is not a standby")
+	}
+	if err := peerNotReady(them); err != nil {
+		return nil, err
 	}
 	var out map[string]any
 	if err := peerCall(ctx, env, "promote", map[string]any{"reason": "planned switchover from " + st.Name}, &out); err != nil {

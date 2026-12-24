@@ -419,6 +419,8 @@ func mariadbReplica(ctx context.Context, env *Env, st *mirrorState, ignore, prim
 // seedMariaDB: the replica becomes a copy of the source at a GTID position
 // and replicates from there. What this node had is dumped aside first.
 func seedMariaDB(ctx context.Context, env *Env, st *mirrorState, ignore []string) error {
+	run, end := seeds.begin("mariadb")
+	defer end()
 	if err := stillStandby(env); err != nil {
 		return err
 	}
@@ -475,8 +477,9 @@ func seedMariaDB(ctx context.Context, env *Env, st *mirrorState, ignore []string
 	if err != nil {
 		return err
 	}
+	data := run.reader(gz)
 	// The dump sets gtid_slave_pos itself (--master-data with --gtid).
-	if _, err := env.Exec.RunIO(ctx, io.MultiReader(strings.NewReader("SET SESSION sql_log_bin = 0;\n"), gz), nil, "mariadb", m.args("--binary-mode")...); err != nil {
+	if _, err := env.Exec.RunIO(ctx, io.MultiReader(strings.NewReader("SET SESSION sql_log_bin = 0;\n"), data), nil, "mariadb", m.args("--binary-mode")...); err != nil {
 		return err
 	}
 	q := fmt.Sprintf("CHANGE MASTER TO MASTER_HOST='127.0.0.1', MASTER_PORT=%d, MASTER_USER='%s', MASTER_PASSWORD='%s', "+
@@ -627,6 +630,8 @@ func clearDir(dir string) error {
 // seedPostgres: the cluster becomes a base backup of the source; the old
 // data directory is kept aside (the newest only).
 func seedPostgres(ctx context.Context, env *Env, st *mirrorState, confDir string) error {
+	run, end := seeds.begin("postgresql")
+	defer end()
 	if err := stillStandby(env); err != nil {
 		return err
 	}
@@ -667,6 +672,7 @@ func seedPostgres(ctx context.Context, env *Env, st *mirrorState, confDir string
 	conninfo := fmt.Sprintf("host=127.0.0.1 port=%d user=%s passfile=%s application_name=%s", tunnelPortPostgres, replUser, pass, st.NodeID)
 	bctx, cancel := context.WithTimeout(ctx, 6*time.Hour)
 	defer cancel()
+	go run.watchDir(bctx, data, 5*time.Second)
 	_, err = env.Exec.RunIO(bctx, nil, nil, "setpriv", "--reuid=postgres", "--regid=postgres", "--init-groups", "--reset-env", "--",
 		"/usr/lib/postgresql/"+ver+"/bin/pg_basebackup", "-d", conninfo, "-D", data, "-X", "stream", "-S", pgSlot, "-R", "-c", "fast")
 	if err != nil {

@@ -373,6 +373,9 @@ type helloInfo struct {
 	FailoverAfter int    `json:"failover_after,omitempty"`
 	VIPConfig     string `json:"vip_config,omitempty"`
 	MailHost      string `json:"mail_host,omitempty"`
+	// Readiness: whether this standby could take over now (nil: not a
+	// standby, or an agent up to 1.29.2).
+	Readiness *switchReadiness `json:"readiness,omitempty"`
 }
 
 func localHello(env *Env) helloInfo {
@@ -384,6 +387,7 @@ func localHello(env *Env) helloInfo {
 		Redis: !env.Cfg.DryRun && redisInstalled(env), Valkey: boolPtr(valkeyInstalled(env)), Mail: mailHostingOn(env),
 		PanelURL: panelURL(env), VIP: heldVIP(st), Action: mirrorRuntime.currentAction(),
 		Auto: st.Auto, FailoverAfter: st.FailoverAfter, VIPConfig: vipConfigured(st), MailHost: mailHostName(env),
+		Readiness: standbyReadiness(env),
 	}
 }
 

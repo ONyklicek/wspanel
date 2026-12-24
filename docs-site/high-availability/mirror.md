@@ -226,7 +226,7 @@ porty na nový primár.
 | **Servery se nevidí, ale oba vidí svědka** (firewall, vadná VLAN) | Když stroj primáru v síti stále odpovídá, **automaticky se nepovýší**: ohlásí to a rozhodnutí je na správci (**Povýšit na primár**) | Běží dál |
 | **Dvě zařízení drží plovoucí IP** | Server, který adresu převzal naposledy, si ji nechá | Starší držitel se zeptá druhého serveru a odstaví se, jen když ten převzetí potvrdí |
 | **Servery mají jinou verzi WSPanelu** | Automaticky se nepovýší, ruční povýšení chce potvrzení | – |
-| **Replika se právě plní** (po přepnutí zpět, po připojení zpět, po vrácení webu do zrcadla) | Nemá všechna data: automaticky se nepovýší a plánované přepnutí odmítne. Ruční povýšení chce potvrzení | – |
+| **Replika se právě plní** (po přepnutí zpět, po připojení zpět, po vrácení webu do zrcadla) | Nemá všechna data: automaticky se nepovýší a plánované přepnutí odmítne. Bez primáru jde povýšit ručně, s potvrzením | **Plánované přepnutí** panel nabídne, až je kopie úplná; do té doby ukazuje v části **Přepnutí**, na co se čeká a kolik dat už je zkopírováno |
 | **Plánované přepnutí nedoběhne** | – | Po 2 minutách, kdy zrcadlo provoz nepřebírá, **sám znovu obsluhuje** weby |
 | **Starý primár naběhne** po povýšení zrcadla | – | Zůstane odstavený (dozví se o novějším povýšení). Pak ho **Připojte zpět jako zrcadlo** |
 | **Primár se restartuje**, zrcadlo provoz nepřevzalo | – | Po startu neobsluhuje, dokud zrcadlo nepotvrdí, že je stále zrcadlem (obvykle do sekundy) |

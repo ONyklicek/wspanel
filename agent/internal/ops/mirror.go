@@ -592,6 +592,7 @@ func mirrorStatusOp(_ context.Context, env *Env, raw json.RawMessage) (any, erro
 		unseeded = append(unseeded, unseededReplicas(env)...)
 	}
 	out["unseeded"] = unseeded
+	out["readiness"] = standbyReadiness(env) // the primary has its standby's in status.peer
 	return out, nil
 }
 

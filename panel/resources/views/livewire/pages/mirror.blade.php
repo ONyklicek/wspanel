@@ -85,6 +85,19 @@
 
             <x-wire::section :heading="__('Přepnutí')">
                 <dl class="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+                    @if (in_array($this->role(), ['primary', 'standby'], true) && $peer)
+                        @php($ready = $this->switchReady())
+                        <dt class="text-gray-500">{{ __('Plánovaně') }}</dt>
+                        <dd><x-wire::badge :color="match ($ready) { true => 'success', false => 'warning', null => 'gray' }">{{ match ($ready) { true => __('připraveno'), false => __('zatím nejde'), null => __('neznámé') } }}</x-wire::badge></dd>
+                        @if ($ready === false)
+                            <dd class="col-span-2 space-y-1 text-xs text-gray-600 dark:text-gray-300">
+                                @foreach ($this->switchWaitsFor() as $why)
+                                    <p class="break-words">{{ $why }}</p>
+                                @endforeach
+                                <p>{{ __('Tlačítko pro přepnutí se objeví, až bude kopie úplná.') }}</p>
+                            </dd>
+                        @endif
+                    @endif
                     <dt class="text-gray-500">{{ __('Automaticky') }}</dt>
                     <dd><x-wire::badge :color="($state['auto_failover'] ?? false) ? 'success' : 'gray'">{{ ($state['auto_failover'] ?? false) ? __('ano, po :s s', ['s' => $state['failover_after'] ?? 60]) : __('ne (ručně)') }}</x-wire::badge></dd>
                     <dt class="text-gray-500">{{ __('Svědci') }}</dt>
