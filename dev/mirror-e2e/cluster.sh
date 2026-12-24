@@ -223,6 +223,12 @@ wait_synced() {
 	for l in state sites mariadb postgresql; do
 		wait_until 300 layer_ok "$1" "$l" || die "layer $l of $1: $(mget "$1" ".status.layers[\"$l\"]")"
 	done
+	# Dedicated servers and MongoDB are filled beside the cycles: a switchover
+	# is refused until they are done. (Only where a scenario set them up.)
+	for l in instances mongodb; do
+		[[ $(mget "$1" ".status.layers[\"$l\"] // empty") ]] || continue
+		wait_until 300 layer_ok "$1" "$l" || die "layer $l of $1: $(mget "$1" ".status.layers[\"$l\"]")"
+	done
 }
 # synced_since NODE EPOCH: the last finished cycle is newer, and so is the
 # primary's state it took (a cycle takes it first; it may have begun before).
