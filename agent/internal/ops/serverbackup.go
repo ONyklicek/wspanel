@@ -370,6 +370,15 @@ func makeServerArchive(ctx context.Context, env *Env, dir, prefix string, forMir
 		}
 		extra["db/mongodb-users.archive"] = p
 	}
+	if forMirror { // the standby sets the dedicated servers up from these
+		for _, i := range allDBInstances(env) {
+			p := filepath.Join(work, filepath.Base(instanceUsersName(i.ID)))
+			if err := dumpTo(p, func(w io.Writer) error { return dumpInstanceUsers(ctx, env, i, w) }); err != nil {
+				return backupInfo{}, fmt.Errorf("the accounts of the dedicated %s server of %s: %w", i.Engine, i.Domain, err)
+			}
+			extra[instanceUsersName(i.ID)] = p
+		}
+	}
 
 	plain := filepath.Join(work, "plain.tar.gz")
 	skip := func(path string) bool { return skipServerPath(env, path) }

@@ -558,6 +558,30 @@ if [[ $MODE == bundle ]]; then
     || { new 'journalctl -u wspanel-game-1 -n 30 --no-pager' >&2 || true; fail "the restored game server does not run"; }
   new 'ufw status | grep -q "25565/tcp.*ALLOW.*wspanel game 1"' || fail "the restored game server's port is not open"
   [[ "$(new 'systemctl --failed --no-legend | wc -l')" == 0 ]] || { new 'systemctl --failed --no-legend' >&2; fail "failed units on the restored server"; }
+
+  # MongoDB is no installer choice: installed on the new server first, then
+  # the state brings the accounts, a backup of the database its data.
+  log "MongoDB: the accounts and the data on the restored server"
+  for c in "$NAME" "$NAME-new"; do
+    docker cp "$HERE/agent-call.php" "$c:/root/agent-call.php" >/dev/null
+    docker exec "$c" php /root/agent-call.php engine.install '{"engine":"mongodb"}' >/dev/null || fail "installing MongoDB on $c"
+  done
+  pw=$(on "php /root/agent-call.php db.create '{\"engine\":\"mongodb\",\"name\":\"smokemongo\"}'" | sed -n 's/.*"password":"\([^"]*\)".*/\1/p')
+  [[ -n "$pw" ]] || fail "db.create of a MongoDB database"
+  uri="mongodb://smokemongo:$pw@127.0.0.1:27017/smokemongo?authSource=smokemongo"
+  on "mongosh --quiet --norc '$uri' --eval 'db.t.insertOne({v: 42})' >/dev/null" || fail "the application's account cannot write"
+  on "php /root/agent-call.php db.backup '{\"engine\":\"mongodb\",\"name\":\"smokemongo\"}' >/dev/null && php /root/agent-call.php server.backup >/dev/null" || fail "the backups with MongoDB"
+  sbk=$(on 'ls -1 /var/backups/wspanel/server/*.wspbak | tail -1')
+  mbk=$(on 'ls -1 /var/backups/wspanel/mongodb/smokemongo/* | tail -1')
+  move=$(mktemp -d)
+  docker cp "$NAME:$sbk" "$move/state.wspbak" && docker cp "$NAME:$mbk" "$move/$(basename "$mbk")" && docker cp "$move/state.wspbak" "$NAME-new:/root/state.wspbak"
+  new "systemctl stop panel-agent && WSPANEL_RECOVERY_KEY=$key /usr/sbin/panel-agent -server-restore /root/state.wspbak > /root/mongo-restore.log 2>&1; systemctl start panel-agent"
+  new 'grep -q "^restored: MongoDB users" /root/mongo-restore.log' || { new 'cat /root/mongo-restore.log' >&2; fail "the MongoDB accounts did not come back"; }
+  new "mongosh --quiet --norc '$uri' --eval 'db.runCommand({connectionStatus: 1}).ok' | grep -qx 1" || fail "the application's MongoDB account does not log in on the restored server"
+  new 'install -d -m 700 /var/backups/wspanel/mongodb /var/backups/wspanel/mongodb/smokemongo'
+  docker cp "$move/$(basename "$mbk")" "$NAME-new:/var/backups/wspanel/mongodb/smokemongo/" && rm -rf "$move"
+  new "chown -R root:root /var/backups/wspanel/mongodb && php /root/agent-call.php db.restore '{\"engine\":\"mongodb\",\"name\":\"smokemongo\",\"backup\":\"$(basename "$mbk")\",\"confirm\":\"smokemongo\"}' >/dev/null" || fail "restoring the MongoDB database"
+  [[ "$(new "mongosh --quiet --norc '$uri' --eval 'print(db.t.findOne().v)'")" == 42 ]] || fail "the MongoDB data did not come back"
 fi
 
 log "Game server: deleted"

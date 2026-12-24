@@ -198,21 +198,26 @@ func startSyncCycle(ctx context.Context, env *Env, logf func(string, ...any)) {
 			syncCancel.fn = nil
 			syncCancel.Unlock()
 		}()
-		if err := syncCycle(cctx, env); err != nil {
+		if err := syncCycle(cctx, env, false); err != nil {
 			logf("mirror: sync: %v", err)
 		}
 	}()
 }
 
-func syncCycle(ctx context.Context, env *Env) error {
+// syncCycle: all: also what is otherwise taken every mirrorDumpEvery only.
+func syncCycle(ctx context.Context, env *Env, all bool) error {
 	st := currentMirror(env)
 	if st.Role != roleStandby || mirrorRuntime.busy() {
+		if all {
+			return errors.New("this node is no longer the standby")
+		}
 		return nil
 	}
 	peer, err := helloPeer(ctx, env)
 	if err != nil {
 		return err
 	}
+	recordPeer(peer, nil)
 	if peer.Version != Version {
 		mirrorRuntime.layer("version", fmt.Errorf("the primary runs WSPanel %s, this server %s: upgrade the older one", peer.Version, Version), "", nil)
 	} else {
@@ -273,8 +278,13 @@ func syncCycle(ctx context.Context, env *Env) error {
 
 	// What only a rejoined node had is set aside by these copies: the
 	// marker goes only when every one of them succeeded.
-	if sitesErr == nil && mailErr == nil && rejoinBackupDir(env) != "" {
-		_ = os.Remove(mirrorFile(env, "rejoin-backup")) // one full cycle done
+	if sitesErr == nil && mailErr == nil {
+		if rejoinBackupDir(env) != "" {
+			_ = os.Remove(mirrorFile(env, "rejoin-backup")) // one full cycle done
+		}
+		if !copiedOnce(env) {
+			_ = writeMirrorFile(env, "copied", []byte(time.Now().UTC().Format(time.RFC3339)+"\n"))
+		}
 	}
 
 	// 4. Databases: the shared servers replicate; MongoDB and the dedicated
@@ -290,7 +300,7 @@ func syncCycle(ctx context.Context, env *Env) error {
 		}
 	}
 	ensureReplication(ctx, env, st, peer, siteNodeDBNames(append(slices.Clone(primarySites), ownLocalStates(env)...)), primaryDBs)
-	if time.Since(lastDumps) >= mirrorDumpEvery {
+	if all || time.Since(lastDumps) >= mirrorDumpEvery {
 		lastDumps = time.Now()
 		dumpOthers(ctx, env, man)
 	}
@@ -519,6 +529,10 @@ func dumpOthers(ctx context.Context, env *Env, man serverManifest) {
 		name, err := dumpOne(ctx, env, d)
 		if err != nil {
 			failed = append(failed, d.Engine+"/"+d.Name+": "+err.Error())
+			// The last good dump stays: the database is still there.
+			for _, ext := range dumpExts {
+				keep[d.Engine+"--"+d.Name+ext] = true
+			}
 			continue
 		}
 		keep[name] = true
@@ -537,19 +551,22 @@ func dumpOthers(ctx context.Context, env *Env, man serverManifest) {
 	mirrorRuntime.layer("dumps", err, fmt.Sprintf("%d databases (MongoDB, dedicated servers) every %s", len(want), mirrorDumpEvery), nil)
 }
 
+var dumpExts = []string{".sql.gz", ".pgdump", ".archive.gz"}
+
 func dumpOne(ctx context.Context, env *Env, d dbRef) (string, error) {
 	if err := env.FS.MkdirAll(dumpsDir(env), 0o700, fsx.Root); err != nil {
 		return "", err
 	}
 	var ans struct {
-		Ext string `json:"ext"`
+		Ext    string `json:"ext"`
+		Packed bool   `json:"packed"`
 	}
-	r, closer, err := peerStream(ctx, env, "dump", map[string]any{"kind": "database", "engine": d.Engine, "name": d.Name}, &ans)
+	r, closer, err := peerStream(ctx, env, "dump", map[string]any{"kind": "database", "engine": d.Engine, "name": d.Name, "packed": true}, &ans)
 	if err != nil {
 		return "", err
 	}
 	defer closer.Close()
-	if !slices.Contains([]string{".sql.gz", ".pgdump", ".archive.gz"}, ans.Ext) {
+	if !slices.Contains(dumpExts, ans.Ext) {
 		return "", fmt.Errorf("unexpected dump format %q", ans.Ext)
 	}
 	name := d.Engine + "--" + d.Name + ans.Ext
@@ -558,7 +575,7 @@ func dumpOne(ctx context.Context, env *Env, d dbRef) (string, error) {
 		return "", err
 	}
 	defer os.Remove(tmp.Name())
-	_, err = io.Copy(tmp, r)
+	err = saveDump(tmp, r, ans.Ext, ans.Packed)
 	if cerr := tmp.Close(); err == nil {
 		err = cerr
 	}

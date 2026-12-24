@@ -66,7 +66,7 @@ func peerSend(conn net.Conn, op string, params any, out any) (*bufio.Reader, err
 	wait := 30 * time.Second
 	// A fence stops every site's units before it answers (a queue worker
 	// may take its time): it must not time out half done.
-	if op == "promote" || op == "repl_prepare" || op == "snapshot" || op == "fence" {
+	if op == "promote" || op == "repl_prepare" || op == "snapshot" || op == "fence" || op == "resume" {
 		wait = 30 * time.Minute
 	}
 	_ = conn.SetDeadline(time.Now().Add(wait))
@@ -266,6 +266,9 @@ func servePeer(ctx context.Context, env *Env, conn *tls.Conn, logf func(string, 
 			return
 		}
 		out, err := peerPromote(ctx, env, req.Params)
+		peerReply(conn, out, err)
+	case "resume":
+		out, err := peerResume(ctx, env, req.Params)
 		peerReply(conn, out, err)
 	case "snapshot":
 		peerSnapshot(ctx, env, conn)

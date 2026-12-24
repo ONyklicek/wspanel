@@ -49,7 +49,7 @@ func main() {
 	mirrorPipe := flag.Bool("mirror-pipe", false, "internal: rsync's transport to the mirror's primary (rsync -e)")
 	rsyncRelay := flag.Bool("rsync-relay", false, "internal: the remote shell of a site user's rsync pulling into its site (the agent opens the connection)")
 	mirrorPromote := flag.Bool("mirror-promote", false, "promote this standby to the mirror's primary now (when its panel is not reachable) and exit; root only")
-	mirrorForce := flag.Bool("mirror-force", false, "with -mirror-promote: also when the primary runs another version or a replica is still being seeded (incomplete data)")
+	mirrorForce := flag.Bool("mirror-force", false, "with -mirror-promote: also when the primary runs another version the copy is not complete, or its web server still answers")
 	mirrorStatus := flag.Bool("mirror-status", false, "print the mirror's state as JSON and exit")
 	mirrorVIP := flag.String("mirror-vip", "", "set this node's floating IP (an IPv4 address in the LAN; \"off\" removes it) and exit; set the same address on both nodes")
 	mirrorVIPIface := flag.String("mirror-vip-interface", "", "with -mirror-vip: the interface (default: the one whose network holds the address)")
@@ -690,7 +690,7 @@ func runMirrorCLI(cfgPath string, want mirrorCLI) error {
 	id, _ := st["node_id"].(string)
 	params := map[string]any{"confirm": id}
 	if want.force {
-		params["allow_version_mismatch"], params["allow_unseeded"] = true, true
+		params["allow_version_mismatch"], params["allow_unseeded"], params["allow_primary_up"] = true, true, true
 	}
 	out, err := call("mirror.promote", params)
 	if err != nil {

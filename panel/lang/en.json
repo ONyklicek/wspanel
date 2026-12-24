@@ -3484,7 +3484,6 @@
     "Weby mimo zrcadlo": "Sites left out of the mirror",
     "jen na :node": "only on :node",
     "Povýšit i s neúplnou replikou": "Promote despite an incomplete replica",
-    "Replika :engines se právě plní z primáru a nemá všechna data: weby by po povýšení běžely s neúplnými databázemi. Raději počkejte, až se naplní.": "The :engines replica is being seeded from the primary and does not hold all its data: after the promotion the sites would run on incomplete databases. Better wait for the seed.",
     "(zkráceno)": "(truncated)",
     "* pro všechny klíče.": "* for every key.",
     ":e vypršelo, :v vyhozeno pro paměť": ":e expired, :v evicted for memory",
@@ -4628,5 +4627,11 @@
     "připraveno": "ready",
     "zatím nejde": "not possible yet",
     "neznámé": "unknown",
-    "Tlačítko pro přepnutí se objeví, až bude kopie úplná.": "The switchover button appears once the copy is complete."
+    "Tlačítko pro přepnutí se objeví, až bude kopie úplná.": "The switchover button appears once the copy is complete.",
+    "Povýšit, i když web primáru odpovídá": "Promote although the primary's web server answers",
+    "Selhalo jen spojení zrcadla, weby primáru ale podle všeho dál běží. Běžely by dva primáry a co by se zapsalo na starém, se ztratí. Nejdřív primár vypněte.": "Only the mirror's link has failed; the primary's sites seem to be running. There would be two primaries, and whatever is written on the old one would be lost. Shut the primary down first.",
+    "Zrcadlo ještě nemá všechna data (:what): weby by po povýšení běžely neúplné. Raději počkejte, až se kopie dokončí.": "The mirror does not have all the data yet (:what): the sites would run incomplete after the promotion. Better wait until the copy is finished.",
+    "soubory webů": "the sites' files",
+    "Kopie není v pořádku: :what": "The copy is not in order: :what",
+    "ještě se nezkopírovalo": "not copied yet"
 }

@@ -170,6 +170,26 @@ class MirrorTest extends TestCase
         Livewire::test(MirrorPage::class)->assertSee('Povýšit na primár');
     }
 
+    public function test_a_copy_that_is_not_in_order_holds_the_switchover_back(): void
+    {
+        $this->state('primary', ['status' => ['peer' => ['readiness' => ['ready' => false, 'blocks' => [
+            ['code' => 'copy', 'error' => 'dumps: mongodb/shop: the dump is not complete'],
+            ['code' => 'copy', 'error' => 'mariadb: 45 s behind the primary'],
+        ]]]]]);
+
+        Livewire::test(MirrorPage::class)->assertSee('MongoDB a vyhrazené DB (výpisy): mongodb/shop')->assertSee('MariaDB (replikace): 45 s za primárem')
+            ->assertDontSee('Plánované přepnutí');
+    }
+
+    public function test_promoting_beside_a_primary_that_still_serves_is_confirmed(): void
+    {
+        $this->state('standby', ['status' => ['peer_up' => false, 'probes' => ['443' => true, '80' => true]]]);
+        $this->agent->shouldReceive('call')->once()->with('mirror.promote', ['confirm' => 'node-aaaaaaaaaaaa', 'allow_primary_up' => true])->andReturn(['job_id' => 'abcdef0123456789']);
+        $this->agent->shouldReceive('call')->with('job.status', Mockery::any())->andReturn(['status' => 'running']);
+
+        $this->pageAction(Livewire::test(MirrorPage::class), 'promote', ['confirm' => 'node-aaaaaaaaaaaa', 'allow_primary_up' => true])->assertHasNoErrors();
+    }
+
     public function test_a_failed_seed_says_why(): void
     {
         $this->state('standby', ['readiness' => ['ready' => false, 'blocks' => [['code' => 'seed', 'engine' => 'postgresql', 'error' => 'no space left on device']]]]);

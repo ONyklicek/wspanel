@@ -145,6 +145,7 @@ class MirrorPage extends Page
         $text = match (true) {
             ($b['code'] ?? '') === 'first_sync' => __('První synchronizace ještě neskončila, zrcadlo nemá stav primáru.'),
             ($b['code'] ?? '') === 'action' => __('Právě probíhá jiná změna role.'),
+            ($b['code'] ?? '') === 'copy' => __('Kopie není v pořádku: :what', ['what' => $this->copyText($error)]),
             ($b['code'] ?? '') !== 'seed' => (string) ($b['code'] ?? ''),
             ! empty($b['since']) && (int) ($b['bytes'] ?? 0) > 0 => __(':engine se plní z primáru: zkopírováno :size, začalo :ago.', ['engine' => $engine, 'size' => Number::fileSize((int) $b['bytes'], 1), 'ago' => $this->ago($b['since'])]),
             ! empty($b['since']) => __(':engine se plní z primáru, začalo :ago.', ['engine' => $engine, 'ago' => $this->ago($b['since'])]),
@@ -152,7 +153,32 @@ class MirrorPage extends Page
             default => __(':engine čeká na naplnění z primáru.', ['engine' => $engine]),
         };
 
+        if (($b['code'] ?? '') === 'copy') {
+            return $text;
+        }
+
         return $error === '' ? $text : $text.' '.__('Poslední chyba: :error', ['error' => AgentMessages::cs($error)]);
+    }
+
+    /** "sites: rsync: …" with the layer named as the Kopie card names it. */
+    private function copyText(string $error): string
+    {
+        [$layer, $why] = array_pad(explode(': ', $error, 2), 2, '');
+
+        return (isset(ManageMirror::LAYERS[$layer]) ? __(ManageMirror::LAYERS[$layer]) : $layer).': '.match (true) {
+            $why === 'not copied yet' => __('ještě se nezkopírovalo'),
+            (bool) preg_match('/^(\d+) s behind the primary$/', $why, $m) => __(':s s za primárem', ['s' => $m[1]]),
+            default => (string) AgentMessages::cs($why),
+        };
+    }
+
+    /** @return list<string> what a standby does not hold completely */
+    private function incomplete(): array
+    {
+        return array_merge(
+            array_map(fn ($e) => ['mariadb' => 'MariaDB', 'postgresql' => 'PostgreSQL'][$e] ?? (string) $e, array_values((array) ($this->state['unseeded'] ?? []))),
+            ($this->state['copied'] ?? true) ? [] : [__('soubory webů')],
+        );
     }
 
     public function paired(): bool
@@ -326,12 +352,15 @@ class MirrorPage extends Page
                         ->helperText(__('Primár má jinou verzi (:peer, tento server :own). Stav novější verze nemusí starší kód správně převzít: nejdřív raději sjednoťte verze.', ['peer' => (string) ($this->runtime()['peer']['version'] ?? '?'), 'own' => (string) ($this->state['version'] ?? '?')]))
                         ->visible(fn () => $this->versionsDiffer()),
                     Toggle::make('allow_unseeded')->label(__('Povýšit i s neúplnou replikou'))
-                        ->helperText(__('Replika :engines se právě plní z primáru a nemá všechna data: weby by po povýšení běžely s neúplnými databázemi. Raději počkejte, až se naplní.', ['engines' => implode(', ', (array) ($this->state['unseeded'] ?? []))]))
-                        ->visible(fn () => ($this->state['unseeded'] ?? []) !== []),
+                        ->helperText(__('Zrcadlo ještě nemá všechna data (:what): weby by po povýšení běžely neúplné. Raději počkejte, až se kopie dokončí.', ['what' => implode(', ', $this->incomplete())]))
+                        ->visible(fn () => $this->incomplete() !== []),
+                    Toggle::make('allow_primary_up')->label(__('Povýšit, i když web primáru odpovídá'))
+                        ->helperText(__('Selhalo jen spojení zrcadla, weby primáru ale podle všeho dál běží. Běžely by dva primáry a co by se zapsalo na starém, se ztratí. Nejdřív primár vypněte.'))
+                        ->visible(fn () => in_array(true, (array) ($this->runtime()['probes'] ?? []), true)),
                 ])
                 ->action(function (array $data) use ($m, $id) {
                     try {
-                        $m()->promote($id, (bool) ($data['allow_version_mismatch'] ?? false), (bool) ($data['allow_unseeded'] ?? false));
+                        $m()->promote($id, (bool) ($data['allow_version_mismatch'] ?? false), (bool) ($data['allow_unseeded'] ?? false), (bool) ($data['allow_primary_up'] ?? false));
                     } catch (AgentException $e) {
                         Toast::error(__('Povýšení nejde'), $e->getMessage());
                     }

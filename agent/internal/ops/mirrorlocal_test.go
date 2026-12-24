@@ -368,6 +368,14 @@ func TestSwitchReadiness(t *testing.T) {
 	if err := writeMirrorFile(env, "seeded-mariadb", []byte("x\n")); err != nil {
 		t.Fatal(err)
 	}
+	// The replica is whole, the rest of the copy is not in order yet: not
+	// offered, but nothing the switchover itself could not wait for.
+	if r := standbyReadiness(env); r.Ready || r.Blocks[0].Code != blockCopy || r.refusal() != nil {
+		t.Fatalf("an unfinished copy: %+v", r)
+	}
+	for _, l := range []string{"state", "accounts", "software", "sites", "mariadb"} {
+		mirrorRuntime.layer(l, nil, "", nil)
+	}
 	if r := standbyReadiness(env); !r.Ready || r.refusal() != nil {
 		t.Fatalf("ready: %+v", r)
 	}

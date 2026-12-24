@@ -20,6 +20,7 @@ const (
 	blockFirstSync = "first_sync" // no copy of the primary's state yet
 	blockSeed      = "seed"       // a replica does not hold all its data
 	blockAction    = "action"     // another change of role runs
+	blockCopy      = "copy"       // something is not copied, or a replica is behind
 )
 
 type switchBlock struct {
@@ -72,6 +73,11 @@ func standbyReadiness(env *Env) *switchReadiness {
 		}
 		r.Blocks = append(r.Blocks, b)
 	}
+	if len(r.Blocks) == 0 {
+		for _, p := range append(copyProblems(env, time.Time{}), replicasBehind()...) {
+			r.Blocks = append(r.Blocks, switchBlock{Code: blockCopy, Error: p})
+		}
+	}
 	r.Ready = len(r.Blocks) == 0
 	return r
 }
@@ -79,6 +85,8 @@ func standbyReadiness(env *Env) *switchReadiness {
 func hasPrimaryState(env *Env) bool { return fsx.Exists(mirrorFile(env, "snapshot.wspbak")) }
 
 // refusal: the error a switchover to a standby that is not ready ends with.
+// A block that may pass within seconds (blockCopy) refuses nothing: the
+// switchover itself checks the copy again before the primary stops.
 func (r *switchReadiness) refusal() error {
 	if r == nil || r.Ready {
 		return nil
@@ -93,6 +101,9 @@ func (r *switchReadiness) refusal() error {
 		case blockSeed:
 			seeding = append(seeding, b.Engine)
 		}
+	}
+	if len(seeding) == 0 {
+		return nil
 	}
 	return errSeeding(seeding)
 }

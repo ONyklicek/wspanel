@@ -209,6 +209,7 @@ func peerDump(ctx context.Context, env *Env, conn net.Conn, raw json.RawMessage)
 		Engine  string   `json:"engine"`
 		Name    string   `json:"name"`
 		Exclude []string `json:"exclude"` // mariadb-seed: databases the standby keeps out
+		Packed  bool     `json:"packed"`  // database: as a gzip stream (its end proves it is complete)
 	}
 	if err := json.Unmarshal(raw, &p); err != nil {
 		peerReply(conn, nil, err)
@@ -265,10 +266,19 @@ func peerDump(ctx context.Context, env *Env, conn net.Conn, raw json.RawMessage)
 			peerReply(conn, nil, err)
 			return
 		}
-		peerReply(conn, map[string]any{"ext": e.ext()}, nil)
-		if err := e.dump(ctx, env, p.Name, conn); err != nil {
-			_ = conn.Close()
+		peerReply(conn, map[string]any{"ext": e.ext(), "packed": p.Packed}, nil)
+		if !p.Packed {
+			if err := e.dump(ctx, env, p.Name, conn); err != nil {
+				_ = conn.Close()
+			}
+			return
 		}
+		gz := gzip.NewWriter(conn)
+		if err := e.dump(ctx, env, p.Name, gz); err != nil {
+			_ = conn.Close() // without the stream's end: the receiver refuses it
+			return
+		}
+		_ = gz.Close()
 	default:
 		peerReply(conn, nil, fmt.Errorf("unknown dump %q", p.Kind))
 	}

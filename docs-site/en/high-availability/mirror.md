@@ -239,7 +239,9 @@ forward the ports to the new primary.
 | **Two devices hold the floating IP** | The server that took the address last keeps it | The older holder asks the other server and fences itself only if the other confirms the takeover |
 | **The servers run different WSPanel versions** | Does not promote itself; manual promotion asks for confirmation | – |
 | **The replica is being seeded** (after switching back, rejoining, putting a site back into the mirror) | It does not have all the data: no automatic promotion, and a planned switchover is refused. Without the primary it can be promoted by hand, with a confirmation | The panel offers the **planned switchover** once the copy is complete; until then the **Switch** section shows what it waits for and how much data has been copied |
-| **A planned switchover does not complete** | – | After 2 minutes in which the mirror does not take over, it **serves the sites again** by itself |
+| **The copy is not in order** (a layer failed, a replica is behind) | Refuses a planned switchover and says what is missing | Serves on, it does not stop at all |
+| **A planned switchover does not finish** | Does not take over | The mirror **puts it back into service at once**. If it cannot reach it, the primary serves again by itself within 2 minutes |
+| **Only the mirror's link failed**, the primary's web server answers | Refuses a manual promotion until you confirm it: there would be two primaries | Keeps running |
 | **The old primary comes back** after the mirror was promoted | – | Stays fenced (it learns of the newer promotion). Then use **Rejoin as the mirror** |
 | **The primary restarts**, the mirror has not taken over | – | After start it does not serve until the mirror confirms it is still the mirror (usually within a second) |
 | **Power fails for both**, only the primary comes back | – | After start it waits for the failover time. If the mirror is silent, a witness answers and nobody holds the floating IP, it starts serving |
@@ -299,7 +301,7 @@ with `-mirror-vip-interface eth1`; the default is the one whose network holds
 the address.
 
 With `-mirror-force` it promotes even with a different WSPanel version or an
-incomplete replica.
+incomplete copy, or while the primary's web server still answers.
 
 ## What does not survive an outage
 
@@ -309,7 +311,13 @@ incomplete replica.
   and dedicated database servers up to 5 minutes.
 - Email waiting in the primary's outgoing queue is not on the mirror. Sending
   servers will try to deliver it again.
-- A **planned switchover** loses nothing.
+- A **planned switchover** loses nothing, there or back. The mirror first
+  copies everything, including fresh dumps of MongoDB and dedicated database
+  servers, while the primary serves. Then the primary stops accepting writes,
+  the mirror copies the rest and checks that it has the last write too. If any
+  of that fails, nothing is switched.
+- A **dedicated database server** is set up again on the mirror from the last
+  dump when it takes over. With a large database the switchover takes longer.
 
 ::: warning
 The mirror does not replace backups. Data you delete on the primary is

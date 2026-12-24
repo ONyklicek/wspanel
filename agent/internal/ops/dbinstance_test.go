@@ -81,7 +81,7 @@ func TestDedicatedMariaDBIsTheSitesAlone(t *testing.T) {
 			t.Errorf("unit lacks %q", want)
 		}
 	}
-	if i := callsOf(dr, "mariadb-install-db"); len(i) != 1 || !strings.Contains(i[0], "--auth-root-authentication-method=socket") || !strings.Contains(i[0], "--skip-auth-anonymous-user") {
+	if i := callsOf(dr, "mariadb-install-db"); len(i) != 1 || !strings.Contains(i[0], "--auth-root-authentication-method=socket") || strings.Contains(i[0], "anonymous") {
 		t.Fatalf("install-db: %v", i)
 	}
 	if _, err := call(t, env, dbInstanceCreate, map[string]any{"domain": "shop.example.com", "engine": "mariadb", "memory_mb": 512}); code(err) != protocol.CodeConflict {

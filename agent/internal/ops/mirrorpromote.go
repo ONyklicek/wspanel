@@ -63,6 +63,9 @@ func mirrorPromote(ctx context.Context, env *Env, raw json.RawMessage) (any, err
 		// AllowUnseeded: promote although a replica is being seeded (its
 		// data are incomplete).
 		AllowUnseeded bool `json:"allow_unseeded"`
+		// AllowPrimaryUp: promote although the primary's web server still
+		// answers (only the mirror's link is down).
+		AllowPrimaryUp bool `json:"allow_primary_up"`
 	}
 	if err := decode(raw, &p); err != nil {
 		return nil, err
@@ -85,6 +88,16 @@ func mirrorPromote(ctx context.Context, env *Env, raw json.RawMessage) (any, err
 	}
 	if e := unseededReplicas(env); len(e) > 0 && !p.AllowUnseeded {
 		return nil, protocol.Conflict("the replica of " + strings.Join(e, ", ") + " is being seeded from the primary and does not hold all its data: wait for the seed, or confirm the promotion despite it (allow_unseeded)")
+	}
+	if !copiedOnce(env) && !p.AllowUnseeded {
+		return nil, protocol.Conflict("the first copy of the sites' files has not finished: wait for it, or confirm the promotion despite it (allow_unseeded)")
+	}
+	// Two serving nodes: what visitors write on the old one from now on
+	// would be lost.
+	for _, port := range []string{"443", "80"} {
+		if probePrimary(ctx, st)[port] && !p.AllowPrimaryUp {
+			return nil, protocol.Conflict("the primary's web server still answers (port " + port + "), only the mirror's link is down: stop the primary first, or confirm the promotion despite it (allow_primary_up)")
+		}
 	}
 	return promoteLocal(ctx, env, "ručně: primár neodpovídá", false)
 }
@@ -122,54 +135,68 @@ func promotePlanned(ctx context.Context, env *Env, reason string) (any, error) {
 		mirrorRuntime.Switching = false
 		mirrorRuntime.mu.Unlock()
 	}()
-	var pos struct {
-		MariaDB  string `json:"mariadb_gtid"`
-		Postgres string `json:"postgres_lsn"`
+	mirrorRuntime.event("info", "přepnutí: ověřuje se, že je kopie úplná (primár zatím obsluhuje)")
+	if err := prepareSwitch(ctx, env); err != nil {
+		mirrorRuntime.event("warning", "přepnutí se neuskutečnilo, primár obsluhuje dál: %v", err)
+		return nil, err
 	}
+	giveUp := func(err error) (any, error) {
+		mirrorRuntime.mu.Lock()
+		mirrorRuntime.Switching = false
+		mirrorRuntime.mu.Unlock()
+		mirrorRuntime.event("warning", "přepnutí se neuskutečnilo, primár se vrací do provozu: %v", err)
+		resumePrimary(ctx, env)
+		return nil, err
+	}
+	var pos switchPositions
 	if err := peerCall(ctx, env, "fence", map[string]any{"epoch": st.Epoch + 1, "reason": "switchover", "positions": true}, &pos); err != nil {
-		return nil, fmt.Errorf("the primary did not hand over: %w", err)
+		return giveUp(fmt.Errorf("the primary did not hand over: %w", err))
 	}
 	mirrorRuntime.event("info", "přepnutí: primár je jen pro čtení, dohánění")
-	if err := catchUp(ctx, env, pos.MariaDB, pos.Postgres); err != nil {
-		// The primary serves again by itself (fenced for a switchover that
-		// did not happen: switchoverGrace).
-		mirrorRuntime.event("warning", "přepnutí: %v; primár znovu převezme provoz do %s", err, switchoverGrace)
-		return nil, err
+	if err := catchUp(ctx, env, pos); err != nil {
+		return giveUp(err)
 	}
 	return promoteLocal(ctx, env, reason, false)
 }
 
-// catchUp: a last sync cycle and the replicas at the primary's positions.
-func catchUp(ctx context.Context, env *Env, gtid, lsn string) error {
-	// The last cycle is this one: a cycle the loop started stops first and
-	// none starts beside it.
-	stopSyncCycle()
-	select {
-	case syncRunning <- struct{}{}:
-	case <-time.After(2 * time.Minute):
-		return errors.New("a sync cycle did not stop")
+// catchUp: a last full cycle, proven complete, and every replica at the
+// primary's last position.
+func catchUp(ctx context.Context, env *Env, pos switchPositions) error {
+	ctx, cancel := context.WithTimeout(ctx, switchCatchUpTimeout)
+	defer cancel()
+	peer := mirrorRuntime.peerInfo()
+	shared := func(e string) bool {
+		return slices.Contains(env.Cfg.DBEngines, e) && peer != nil && slices.Contains(peer.DBEngines, e)
 	}
-	err := syncCycle(ctx, env)
-	<-syncRunning
-	if err != nil {
+	// (A primary of an older version leaves out a position it could not read.)
+	if (shared("mariadb") && pos.MariaDB == "") || (shared("postgresql") && pos.Postgres == "") {
+		if !env.Cfg.DryRun {
+			return errors.New("the primary did not say where its databases ended")
+		}
+	}
+	if err := fullCycle(ctx, env); err != nil {
 		return fmt.Errorf("the last sync: %w", err)
+	}
+	if e := unseededReplicas(env); len(e) > 0 {
+		return errSeeding(e)
 	}
 	deadline := time.Now().Add(5 * time.Minute)
 	for {
 		ok := true
-		if gtid != "" && slices.Contains(env.Cfg.DBEngines, "mariadb") {
-			out, err := (mariadb{}).sql(ctx, env, fmt.Sprintf("SELECT MASTER_GTID_WAIT('%s', 1)", sqlQuote(gtid)))
+		if pos.MariaDB != "" && shared("mariadb") {
+			out, err := (mariadb{}).sql(ctx, env, fmt.Sprintf("SELECT MASTER_GTID_WAIT('%s', 1)", sqlQuote(pos.MariaDB)))
 			ok = ok && err == nil && strings.TrimSpace(out) == "0"
 		}
-		if lsn != "" && slices.Contains(env.Cfg.DBEngines, "postgresql") {
-			out, err := (postgres{}).psql(ctx, env, "postgres", fmt.Sprintf("SELECT pg_last_wal_replay_lsn() >= '%s'::pg_lsn", sqlQuote(lsn)))
+		if pos.Postgres != "" && shared("postgresql") {
+			out, err := (postgres{}).psql(ctx, env, "postgres", fmt.Sprintf("SELECT pg_last_wal_replay_lsn() >= '%s'::pg_lsn", sqlQuote(pos.Postgres)))
 			ok = ok && err == nil && strings.TrimSpace(out) == "t"
 		}
+		ok = ok && kvBehind(ctx, env, pos.KV) == ""
 		if ok {
 			return nil
 		}
-		if time.Now().After(deadline) {
-			return errors.New("the databases did not catch up with the primary within 5 minutes; the primary stays read-only (promote again, or rejoin it)")
+		if time.Now().After(deadline) || ctx.Err() != nil {
+			return errors.New("the databases did not catch up with the primary within 5 minutes")
 		}
 		time.Sleep(time.Second)
 	}
@@ -230,7 +257,13 @@ func promoteLocal(ctx context.Context, env *Env, reason string, auto bool) (*Res
 	}
 	foreign := foreignInSnapshot(env, snapSites, rep)
 	skipForeign := foreignFile(env.Cfg, foreign)
+	instanceUsers, err := os.MkdirTemp("", "wspanel-instances-")
+	if err != nil {
+		rep.problem("the dedicated database servers: %v", err)
+	}
+	defer os.RemoveAll(instanceUsers)
 	man, srep, err := restoreServerStateWith(ctx, env, snap, key, restoreOpts{
+		instanceUsers:  instanceUsers,
 		skipPaths:      []string{installFlags},
 		skipAccountsOf: []string{"mariadb", "postgresql"}, // they came with replication
 		// The node's own certificate authority (--local-certs): the
@@ -250,7 +283,11 @@ func promoteLocal(ctx context.Context, env *Env, reason string, auto bool) (*Res
 	if err := writeEnvKeys(env, filepath.Join(panelShared, ".env"), local); err != nil {
 		rep.problem("the panel's own settings: %v", err)
 	}
-	restoreMirrorDumps(ctx, env, rep)
+	rebuilt := map[string]bool{}
+	if restoreErr == nil && instanceUsers != "" {
+		rebuilt = rebuildInstances(ctx, env, instanceUsers, man.Dedicated, rep)
+	}
+	restoreMirrorDumps(ctx, env, rebuilt, rep)
 	artisan(ctx, env, rep, "migrate", "--force")
 	if exported {
 		if artisanOK(ctx, env, rep, "panel:mirror-node-local", "import", nodeLocal) {
@@ -348,9 +385,10 @@ func startServing(ctx context.Context, env *Env, enabled []string, keep map[stri
 	}
 }
 
-// restoreMirrorDumps: MongoDB and the dedicated servers' databases from the
-// newest dumps (into the shared server, as a server restore does).
-func restoreMirrorDumps(ctx context.Context, env *Env, rep *RestoreReport) {
+// restoreMirrorDumps: MongoDB's databases from the newest dumps, and those
+// of dedicated servers that were not set up again (rebuilt: done already)
+// into the shared server, as a server restore does.
+func restoreMirrorDumps(ctx context.Context, env *Env, rebuilt map[string]bool, rep *RestoreReport) {
 	entries, _ := os.ReadDir(dumpsDir(env))
 	n := 0
 	for _, e := range entries {
@@ -364,6 +402,9 @@ func restoreMirrorDumps(ctx context.Context, env *Env, rep *RestoreReport) {
 			continue
 		}
 		name := strings.TrimSuffix(rest, eng.ext())
+		if rebuilt[engine+"/"+name] {
+			continue
+		}
 		d := dbRef{Engine: engine, Name: name}
 		if err := ensureDatabase(ctx, env, d); err != nil {
 			rep.problem("database %s/%s: %v", engine, name, err)
@@ -376,7 +417,7 @@ func restoreMirrorDumps(ctx context.Context, env *Env, rep *RestoreReport) {
 		n++
 	}
 	if n > 0 {
-		rep.ok("%d databases from the newest dumps (MongoDB, dedicated servers)", n)
+		rep.ok("%d databases from the newest dumps", n)
 	}
 }
 
@@ -504,20 +545,10 @@ func peerFence(ctx context.Context, env *Env, raw json.RawMessage) (any, error) 
 	if err := fenceLocal(ctx, env, reason); err != nil {
 		return nil, err
 	}
-	out := map[string]any{"fenced": true}
-	if p.Positions {
-		if slices.Contains(env.Cfg.DBEngines, "mariadb") {
-			if v, err := (mariadb{}).sql(ctx, env, "SELECT @@gtid_binlog_pos"); err == nil {
-				out["mariadb_gtid"] = strings.TrimSpace(v)
-			}
-		}
-		if slices.Contains(env.Cfg.DBEngines, "postgresql") {
-			if v, err := (postgres{}).psql(ctx, env, "postgres", "SELECT pg_current_wal_lsn()"); err == nil {
-				out["postgres_lsn"] = strings.TrimSpace(v)
-			}
-		}
+	if !p.Positions {
+		return map[string]any{"fenced": true}, nil
 	}
-	return out, nil
+	return lastPositions(ctx, env)
 }
 
 // fenceLocal: this node stops serving (role fenced).
@@ -579,10 +610,14 @@ func enforceFence(ctx context.Context, env *Env) {
 	for _, s := range []string{"postfix", "dovecot"} {
 		_, _ = env.Exec.Run(ctx, "systemctl", "stop", s+".service")
 	}
+	handingOver := currentMirror(env).Fenced == "switchover"
 	for _, u := range enabledUnits(env) {
-		if !strings.HasPrefix(u, "wspanel-mirror-") && u != "wspanel-site-guard.service" {
+		if !strings.HasPrefix(u, "wspanel-mirror-") && u != "wspanel-site-guard.service" && !(handingOver && isDataUnit(u)) {
 			_, _ = env.Exec.Run(ctx, "systemctl", "stop", u)
 		}
+	}
+	if handingOver {
+		stopWriters(ctx, env)
 	}
 }
 
@@ -804,6 +839,9 @@ func unfenceToPrimary(ctx context.Context, env *Env) error {
 	// must find the node serving, not fenced.
 	fenceMu.Lock()
 	defer fenceMu.Unlock()
+	if currentMirror(env).Role != roleFenced {
+		return nil // it serves already, or follows another
+	}
 	if err := unfenceLocked(ctx, env); err != nil {
 		return err
 	}
@@ -882,6 +920,10 @@ func mirrorRejoin(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 	// The databases are seeded later in the cycle than the files: their
 	// own marker (PostgreSQL keeps its data aside under a name of its own).
 	if err := writeMirrorFile(env, "rejoin-db", []byte(backup+"\n")); err != nil {
+		return nil, err
+	}
+	// What it copied as a standby before is not the new primary's.
+	if err := forgetCopies(env, backup); err != nil {
 		return nil, err
 	}
 	// The sites' processes stay off on a standby, also after a reboot.

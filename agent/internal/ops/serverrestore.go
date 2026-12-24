@@ -114,6 +114,8 @@ type restoreOpts struct {
 	// skip: files left out (a promotion: the other node's sites left out of
 	// the mirror), and the units among them are not enabled.
 	skip func(path string) bool
+	// instanceUsers: a folder for the accounts of the dedicated servers.
+	instanceUsers string
 }
 
 func restoreServerStateWith(ctx context.Context, env *Env, path string, recoveryKey []byte, opt restoreOpts) (serverManifest, RestoreReport, error) {
@@ -139,6 +141,11 @@ func restoreServerStateWith(ctx context.Context, env *Env, path string, recovery
 			if slices.Contains(opt.skipPaths, target) || (opt.skip != nil && opt.skip(target)) {
 				return false, nil
 			}
+			// The administrator's password belongs to the MongoDB that runs
+			// here; the other server's would lock the agent out of it.
+			if target == mongoAdminPath(env) && fsx.Exists(target) {
+				return false, nil
+			}
 			for _, d := range opt.skipUnder {
 				if target == d || strings.HasPrefix(target, d+"/") {
 					return false, nil
@@ -158,6 +165,13 @@ func restoreServerStateWith(ctx context.Context, env *Env, path string, recovery
 				return true, err
 			}
 			extra[hdr.Name] = p
+		default:
+			if opt.instanceUsers != "" && instanceUsersRe.MatchString(hdr.Name) {
+				p := filepath.Join(opt.instanceUsers, filepath.Base(hdr.Name))
+				if err := dumpTo(p, func(w io.Writer) error { _, err := io.Copy(w, tr); return err }); err != nil {
+					return true, err
+				}
+			}
 		}
 		return false, nil
 	})
@@ -249,6 +263,13 @@ func restoreServerStateWith(ctx context.Context, env *Env, path string, recovery
 func createRunDirs(ctx context.Context, env *Env, rep *RestoreReport) {
 	files, _ := filepath.Glob(filepath.Join(env.Cfg.TmpfilesDir, "wspanel-*.conf"))
 	for _, f := range files {
+		// A dedicated database server is set up on its own, its account with
+		// it (rebuildInstances; a server restore says it has to be again).
+		if id, ok := strings.CutPrefix(filepath.Base(f), "wspanel-db-"); ok {
+			if _, err := user.Lookup("wsd_" + strings.TrimSuffix(id, ".conf")); err != nil {
+				continue
+			}
+		}
 		if _, err := env.Exec.Run(ctx, "systemd-tmpfiles", "--create", f); err != nil {
 			rep.problem("%s: %v", filepath.Base(f), err)
 		}
