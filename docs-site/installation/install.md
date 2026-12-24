@@ -146,8 +146,8 @@ Heslo správce se vygeneruje a vypíše na konci instalace.
 | `--yes` | | nic se neptá, chybějící volby mají výchozí hodnoty |
 | `--panel-domain=` | | doména panelu; povinná, pokud nezadáte `--panel-port` |
 | `--panel-port=` | `443` | port panelu, např. `8443` |
-| `--acme-email=` | `admin@<panel>` | e-mail pro Let's Encrypt |
-| `--local-certs` | | certifikáty od vlastní certifikační autority serveru místo Let's Encrypt (vnitřní síť) |
+| `--acme-email=` | `admin@<panel>` | e-mail pro Let's Encrypt; u panelu ve vnitřní síti není výchozí žádný |
+| `--local-certs` | | certifikát panelu od vlastní certifikační autority serveru (panel ve vnitřní síti); weby mají každý své nastavení a na veřejných doménách dostanou Let's Encrypt |
 | `--admin-name=`, `--admin-email=` | | první správce panelu |
 | `--db=` | `none` | `mariadb`, `postgres`, `mariadb,postgres` nebo `none` |
 | `--php=` | `8.4` | verze PHP-FPM, např. `8.3,8.4` |

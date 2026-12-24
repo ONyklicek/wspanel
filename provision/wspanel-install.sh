@@ -370,16 +370,23 @@ mode=$(W --menu "Kde bude panel?" 16 76 4 \
   domain "Na doméně (např. panel.example.com), certifikát Let's Encrypt" \
   port   "Na IP adrese serveru a portu (bez domény)" \
   both   "Na doméně a vlastním portu (např. example.com:8443)" \
-  lan    "Ve vnitřní síti bez internetu (např. panel.firma.lan)") || { echo "Zrušeno."; exit 1; }
+  lan    "Jen ve vnitřní síti (např. panel.firma.lan)") || { echo "Zrušeno."; exit 1; }
 if [[ $mode == domain || $mode == both || $mode == lan ]]; then
   base="$(hostname -d 2>/dev/null)"; [[ -n "$base" ]] || base="example.com"
   [[ $mode == lan ]] && base="firma.lan"
   domain=$(ask_valid "Doména panelu (DNS záznam A musí ukazovat na tento server):" "panel.$base" "$DOMAIN_RE" "Zadejte doménu, např. panel.example.com.")
   flags+=("--panel-domain=$domain")
   if [[ $mode == lan || $domain =~ $INTERNAL_RE ]]; then
-    W --msgbox "Doména $domain je jen ve vnitřní síti: Let's Encrypt pro ni certifikát nevydá.\n\nPanel i weby dostanou certifikáty od vlastní certifikační autority serveru. Počítače, které panel a weby otevírají, si jednou nainstalují její kořenový certifikát (v panelu SSL → Kořenový certifikát)." 14 72 || true
+    W --msgbox "Doména $domain je jen ve vnitřní síti: Let's Encrypt pro ni certifikát nevydá.\n\nPanel dostane certifikát od vlastní certifikační autority serveru. Počítače, které ho otevírají, si jednou nainstalují její kořenový certifikát (v panelu SSL → Kořenový certifikát).\n\nWeby na veřejných doménách dostanou certifikát od Let's Encrypt." 16 72 || true
     flags+=("--local-certs")
     say "Panel: https://$domain (vlastní certifikační autorita)"
+    email=""
+    while :; do
+      email=$(W --inputbox "E-mail pro Let's Encrypt (certifikáty webů na veřejných doménách).\n\nPrázdné = bez e-mailu." 12 72 "$email") || email=""
+      [[ -z "$email" || "$email" =~ $EMAIL_RE ]] && break
+      W --msgbox "Zadejte platný e-mail, nebo pole nechte prázdné." 8 60 || true
+    done
+    [[ -z "$email" ]] || flags+=("--acme-email=$email")
   else
     email=$(ask_valid "E-mail pro Let's Encrypt (upozornění na certifikáty):" "admin@${domain#*.}" "$EMAIL_RE" "Zadejte platný e-mail.")
     flags+=("--acme-email=$email")
@@ -401,7 +408,7 @@ fi
 ip4="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}' || true)"
 nat_default=--defaultno
 [[ "$ip4" =~ ^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.) ]] && nat_default=""
-if [[ $mode != lan ]] && whiptail --title "$TITLE" $nat_default --yesno "Je server za NATem (veřejná adresa je jiná než ${ip4:-adresa serveru} a porty se na server přesměrovávají)?\n\nPanel podle toho doporučí DNS záznamy a ukáže správné adresy pro připojení." 13 72; then
+if whiptail --title "$TITLE" $nat_default --yesno "Je server za NATem (veřejná adresa je jiná než ${ip4:-adresa serveru} a porty se na server přesměrovávají)?\n\nPanel podle toho doporučí DNS záznamy a ukáže správné adresy pro připojení." 13 72; then
   pub4=$(ask_valid "Veřejná IPv4 adresa (na ni budou mířit DNS záznamy):" "" '^([0-9]{1,3}\.){3}[0-9]{1,3}$' "Zadejte IPv4 adresu, např. 203.0.113.7.")
   flags+=("--public-ipv4=$pub4")
   pub_https=$(ask_valid "Veřejný port HTTPS (přesměrovaný na 443 serveru):" "443" '^[0-9]{2,5}$' "Port je číslo 10–65535.")

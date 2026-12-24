@@ -437,6 +437,10 @@ contains "mismatched key is refused" "$(php '$s = App\Models\Site::where("domain
 check "custom key is not in the audit log" bash -c '! grep -q "BEGIN PRIVATE KEY" /var/log/panel-agent/audit.log'
 php '$s = App\Models\Site::where("domain","intra.lan")->sole(); app(App\Actions\Sites\ManageTls::class)->set($s, "internal");' >/dev/null
 
+# The panel is on the internal CA here (--local-certs); that is the panel's alone.
+check "the edge does not force the internal CA on every site" bash -c '! grep -qE "^[[:space:]]*local_certs" /etc/panel-proxy/Caddyfile'
+check "the panel has it in its own block" bash -c 'grep -A1 "^panel.localhost" /etc/panel-proxy/Caddyfile | grep -q "tls internal"'
+
 outside() { curl -sk --max-time 15 -o /dev/null -w '%{http_code}' --resolve "panel.localhost:443:$me" "https://panel.localhost$1"; }
 contains "refuses a list without the admin's address" "$(php 'try { app(App\Actions\ManagePanelAccess::class)->set(["10.99.0.0/24"], true, "203.0.113.5"); echo "SAVED"; } catch (InvalidArgumentException $e) { echo "REFUSED"; }')" "REFUSED"
 php 'app(App\Actions\ManagePanelAccess::class)->set(["10.99.0.0/24"], true, null);' >/dev/null

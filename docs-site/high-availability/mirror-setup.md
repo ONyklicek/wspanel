@@ -45,9 +45,9 @@ curl -fsSL https://github.com/onyklicek/wspanel/releases/latest/download/get.sh 
 ```
 
 Volba `--local-certs` je potřeba, protože interní doména nedostane
-certifikát od Let's Encrypt. Panel a weby dostanou certifikát od vlastní
-certifikační autority panelu. Weby, které mají jít i do internetu, dostanou
-veřejný certifikát, jakmile mají veřejnou doménu.
+certifikát od Let's Encrypt. Panel a weby na interních doménách dostanou
+certifikát od vlastní certifikační autority serveru, weby na veřejných
+doménách od Let's Encrypt.
 
 ::: tip Doporučení
 Když zrcadlo ponese i poštu se schránkami, zadejte už teď na obou serverech

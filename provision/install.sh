@@ -141,7 +141,7 @@ for arg in "$@"; do
     --mail=*) MAIL_DEFAULT="${arg#*=}" ;;
     --dns=*) DNS_SERVER="${arg#*=}" ;;
     --panel-allow=*) PANEL_ALLOW="${arg#*=}" ;; # e.g. 10.8.0.0/24,203.0.113.7 ; "any" = public again
-    --local-certs) LOCAL_CERTS=1 ;; # dev only: Caddy internal CA instead of Let's Encrypt
+    --local-certs) LOCAL_CERTS=1 ;; # the panel on the server's own CA; each site has its own setting
     --takeover|--takeover=yes) TAKEOVER=yes ;; # sites served here already: the panel takes them over later
     --takeover=no) TAKEOVER=no ;;
     --takeover-ports=*) TAKEOVER_PORTS="${arg#*=}" ;; # the edge's HTTP,HTTPS ports until the switch
@@ -304,7 +304,12 @@ if [[ -n "${MAIL_HOST_ARG:-}" ]]; then
 fi
 [[ -n "$AGENT_BIN" && -x "$AGENT_BIN" ]] || die "--agent-bin must point to the built panel-agent binary"
 [[ "$SSH_PORT" =~ ^[0-9]+$ && $SSH_PORT -ge 1 && $SSH_PORT -le 65535 ]] || die "invalid --ssh-port"
-[[ -z "$ACME_EMAIL" ]] && ACME_EMAIL="admin@${MAIL_NAME}"
+# Let's Encrypt refuses an account with an address in an internal domain: a
+# panel on one gets no address by default, and the public sites still get
+# their certificates.
+if [[ -z "$ACME_EMAIL" && $LOCAL_CERTS -eq 0 && "$MAIL_NAME" == *.* && ! "$MAIL_NAME" =~ \.(lan|local|internal|intranet|home|home\.arpa|corp|private|test|example|invalid|localhost)$ ]]; then
+  ACME_EMAIL="admin@${MAIL_NAME}"
+fi
 [[ "$MAIL_DEFAULT" == send || "$MAIL_DEFAULT" == capture ]] || die "--mail must be send or capture"
 [[ "$DNS_SERVER" == none || "$DNS_SERVER" == powerdns ]] || die "--dns must be none or powerdns"
 [[ "$SSH_PASSWORD" == yes || "$SSH_PASSWORD" == no ]] || die "--ssh-password must be yes or no"
@@ -348,11 +353,11 @@ PANEL_URL="https://$PANEL_DOMAIN"
 PANEL_ADDRESS="$PANEL_DOMAIN"
 [[ $PANEL_PORT -ne 443 ]] && PANEL_ADDRESS="$PANEL_DOMAIN:$PANEL_PORT"
 PANEL_TLS=""
-[[ $PANEL_IS_IP -eq 1 ]] && PANEL_TLS="tls internal"
+[[ $PANEL_IS_IP -eq 1 || $LOCAL_CERTS -eq 1 ]] && PANEL_TLS="tls internal"
 # Its domain waits with an internal certificate while another web server
 # holds 80 and 443 (no ACME challenge reaches the edge); the agent's switch
 # empties the file.
-if [[ -n $TAKEOVER_STATUS && $PANEL_IS_IP -eq 0 ]]; then
+if [[ -n $TAKEOVER_STATUS && $PANEL_IS_IP -eq 0 && $LOCAL_CERTS -eq 0 ]]; then
   PANEL_TLS="import /etc/panel-proxy/panel-tls.caddy"
   TAKEOVER_PANEL_TLS=true
 fi
@@ -961,7 +966,15 @@ if [[ $TAKEOVER_STATUS == pending && ! -f $TAKEOVER_STATE ]]; then
     "$TAKEOVER_HTTP" "$TAKEOVER_HTTPS" "$units" "$TAKEOVER_PANEL_TLS" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$TAKEOVER_STATE"
   chmod 0600 "$TAKEOVER_STATE"
 fi
-sed -e "s|__PANEL_ADDRESS__|$PANEL_ADDRESS|" -e "s|__PANEL_TLS__|$PANEL_TLS|" -e "s|__ACME_EMAIL__|$ACME_EMAIL|" \
+# Installed with --local-certs up to 1.29.2: the edge had every certificate
+# from its own CA. The sites keep it, now by their own setting (and before the
+# edge can load a configuration without the option).
+if grep -qsE '^[[:space:]]*local_certs[[:space:]]*$' /etc/panel-proxy/Caddyfile; then
+  /usr/sbin/panel-agent -config /etc/panel-agent/agent.json -keep-local-certs
+fi
+no_email=()
+[[ -n "$ACME_EMAIL" ]] || no_email=(-e '/^\temail __ACME_EMAIL__$/d')
+sed "${no_email[@]}" -e "s|__PANEL_ADDRESS__|$PANEL_ADDRESS|" -e "s|__PANEL_TLS__|$PANEL_TLS|" -e "s|__ACME_EMAIL__|$ACME_EMAIL|" \
   -e "s|__MAILPIT_BASIC__|$(cat /etc/mailpit/ui-basic)|" \
   "$HERE/files/Caddyfile.tmpl" > /etc/panel-proxy/Caddyfile
 chmod 0640 /etc/panel-proxy/Caddyfile; chgrp panel-proxy /etc/panel-proxy/Caddyfile
@@ -981,9 +994,6 @@ if [[ -n "$PANEL_ALLOW" ]]; then
 fi
 [[ -f /etc/panel-proxy/panel-access.caddy ]] || printf '# Managed by WSPanel agent (panel.access). Public.\n' > /etc/panel-proxy/panel-access.caddy
 chmod 0640 /etc/panel-proxy/panel-access.caddy; chgrp panel-proxy /etc/panel-proxy/panel-access.caddy
-if [[ $LOCAL_CERTS -eq 1 ]]; then
-  sed -i 's|^\temail .*|\tlocal_certs|' /etc/panel-proxy/Caddyfile
-fi
 cp "$HERE/files/web-Caddyfile.tmpl" /etc/panel-web/Caddyfile
 bash "$HERE/files/install-unit" "$HERE/files/panel-proxy.service" /etc/systemd/system/panel-proxy.service
 bash "$HERE/files/install-unit" "$HERE/files/panel-web.service" /etc/systemd/system/panel-web.service
