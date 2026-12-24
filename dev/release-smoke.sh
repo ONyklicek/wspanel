@@ -564,6 +564,9 @@ if [[ $MODE == bundle ]]; then
   log "MongoDB: the accounts and the data on the restored server"
   for c in "$NAME" "$NAME-new"; do
     docker cp "$HERE/agent-call.php" "$c:/root/agent-call.php" >/dev/null
+    # The repository of a release line that is not out yet has nothing to
+    # update from, and apt-get update fails on it.
+    docker exec "$c" bash -c 'grep -rlZ "github.io/wspanel" /etc/apt/sources.list.d | xargs -0 -r rm -f'
     docker exec "$c" php /root/agent-call.php engine.install '{"engine":"mongodb"}' >/dev/null || fail "installing MongoDB on $c"
   done
   pw=$(on "php /root/agent-call.php db.create '{\"engine\":\"mongodb\",\"name\":\"smokemongo\"}'" | sed -n 's/.*"password":"\([^"]*\)".*/\1/p')
