@@ -20,11 +20,28 @@ wait_ms=${WSPANEL_DB_WAIT_MS:-60000}
 [[ "$(sqlite3 "file:$snap?immutable=1" 'pragma quick_check(1)' 2>/dev/null)" == ok ]] \
   || { echo "the snapshot $snap is not a sound database" >&2; exit 1; }
 
+# The directory is the panel user's, who could have put anything there: all
+# that is written there is written as that user, never as root, and a link in
+# place of the database is refused.
+dir="$(dirname "$db")"
+user="$(stat -c %U "$dir")" group="$(stat -c %G "$dir")"
+if [[ -L "$db" || ( -e "$db" && ! -f "$db" ) ]]; then
+  echo "$db is not a regular file" >&2
+  exit 1
+fi
+as_owner() { (cd / && runuser -u "$user" -- "$@"); }
+
+# A copy that user can read; the snapshots are root's.
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+copy="$tmp/snapshot.sqlite"
+install -m 0600 -o "$user" -g "$group" "$snap" "$copy"
+chown "$user" "$tmp"
+
 if [[ -s "$db" ]]; then
-  err="$(sqlite3 -cmd ".timeout $wait_ms" "$db" 'select count(*) from sqlite_master' 2>&1 >/dev/null)" && readable=1 || readable=0
-  if ((readable)); then
+  if err="$(as_owner sqlite3 -cmd ".timeout $wait_ms" "$db" 'select count(*) from sqlite_master' 2>&1 >/dev/null)"; then
     # .restore says what went wrong, but not always in its exit status.
-    err="$(sqlite3 -bail -cmd ".timeout $wait_ms" "$db" ".restore '$snap'" 2>&1)" && [[ -z "$err" ]] \
+    err="$(as_owner sqlite3 -bail -cmd ".timeout $wait_ms" "$db" ".restore '$copy'" 2>&1)" && [[ -z "$err" ]] \
       || { echo "the database was not restored: ${err:-sqlite3 failed}" >&2; exit 1; }
     exit 0
   fi
@@ -33,8 +50,6 @@ if [[ -s "$db" ]]; then
     *) echo "the database cannot be opened: $err" >&2; exit 1 ;;
   esac
 fi
-own="$(stat -c %U:%G "$(dirname "$db")")"
-[[ ! -e "$db" ]] || own="$(stat -c %U:%G "$db")"
-install -m 0600 -o "${own%:*}" -g "${own#*:}" "$snap" "$db.rollback"
-rm -f "$db-wal" "$db-shm"
-mv -f "$db.rollback" "$db"
+as_owner rm -f "$db-wal" "$db-shm" "$db.rollback"
+as_owner install -m 0600 "$copy" "$db.rollback"
+as_owner mv -fT "$db.rollback" "$db"

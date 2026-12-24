@@ -116,6 +116,28 @@ class Restore(unittest.TestCase):
                 self.assertEqual(os.stat(self.db).st_uid, OWNER.pw_uid)
                 self.assertEqual(os.stat(self.db).st_mode & 0o777, 0o600)
 
+    def test_a_link_in_its_place_is_refused(self):
+        # The panel user owns the directory; root must not write where it points.
+        other = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, other)
+        target = f"{other}/roots.sqlite"
+        shutil.move(self.db, target)
+        before = pathlib.Path(target).read_bytes()
+        os.symlink(target, self.db)
+        r = self.restore()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("not a regular file", r.stderr)
+        self.assertEqual(pathlib.Path(target).read_bytes(), before)
+
+    def test_it_writes_as_the_owner_only(self):
+        # A database of root's, readable by everyone, in the panel's directory:
+        # what a link swapped in after the check would lead to.
+        os.chown(self.db, 0, 0)
+        os.chmod(self.db, 0o644)
+        before = pathlib.Path(self.db).read_bytes()
+        self.assertNotEqual(self.restore().returncode, 0)
+        self.assertEqual(pathlib.Path(self.db).read_bytes(), before)
+
     def test_a_missing_database_is_created(self):
         os.remove(self.db)
         r = self.restore()
