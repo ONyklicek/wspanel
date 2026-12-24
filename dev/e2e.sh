@@ -75,7 +75,12 @@ expect "panel requires login" "$(code panel.localhost /sites)" "302"
 expect "unknown host gets no site" "$(curl -sk -o /dev/null -w '%{http_code}' --resolve nothing.localhost:443:127.0.0.1 https://nothing.localhost/)" "000"
 
 php 'app(App\Actions\Services\SyncServices::class)->handle(); echo App\Models\Service::count();' >/dev/null
-contains "services mirrored into the panel" "$(php 'echo App\Models\Service::where("active_state","active")->pluck("unit")->sort()->implode(",");')" "panel-proxy.service,panel-web.service"
+units=$(php 'echo App\Models\Service::where("active_state","active")->pluck("unit")->sort()->implode(",");' | tail -1)
+for u in panel-proxy panel-web; do contains "services mirrored into the panel: $u" ",$units," ",$u.service,"; done
+
+# The panel's notifications and API act for an administrator; dev-provision
+# leaves creating one to the developer.
+expect "an administrator" "$(php '$u = App\Models\User::query()->where("role", "admin")->orWhereNull("role")->first() ?? App\Models\User::create(["name" => "e2e", "email" => "e2e@panel.localhost", "password" => Illuminate\Support\Str::random(32), "role" => "admin"]); echo $u->fresh()->role?->value ?? "admin";' | tail -1)" "admin"
 
 # ----------------------------------------------------------------------------
 section "Sites in all modes"
@@ -310,12 +315,13 @@ PWSSH=(ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLev
 check "password login refused without a password set" bash -c "! SSHPASS=wrong-password-123 sshpass -e \"\${@}\" web_shop_localhost@127.0.0.1 true" _ "${PWSSH[@]}"
 pw=$(php "$(site shop.localhost) echo app(App\\Actions\\Sites\\ManageSsh::class)->handle(\$s, 'shell', file_get_contents('$W/key.pub'), 'generate');" | tr -d '[:space:]')
 contains "password login works once a password is set" "$(SSHPASS=$pw sshpass -e "${PWSSH[@]}" web_shop_localhost@127.0.0.1 'id -un' 2>&1)" "web_shop_localhost"
-# Root's password: the installer's choice (--ssh-password=yes), or kept because
-# no administrator has a key yet (never a lock-out); otherwise keys only.
+# Root's password: the installer's choice (--ssh-password=yes), or kept when no
+# administrator has a key yet and root could log in with it before (the installer
+# writes a "Match User root" block then); otherwise keys only.
 want_pw=no
 grep -qx -- '--ssh-password=yes' /etc/wspanel/install.flags 2>/dev/null && want_pw=yes
-grep -Eqs '^(ssh-|ecdsa-|sk-)' /root/.ssh/authorized_keys || want_pw=yes
-expect "root logs in with a password only as chosen (or without a key)" "$(sshd -T -C user=root,host=x,addr=127.0.0.1 | awk '/^passwordauthentication/ {print $2}')" "$want_pw"
+if ! grep -Eqs '^(ssh-|ecdsa-|sk-)' /root/.ssh/authorized_keys && grep -qx 'Match User root' /etc/ssh/sshd_config.d/50-wspanel.conf; then want_pw=yes; fi
+expect "root logs in with a password only as chosen (or kept without a key)" "$(sshd -T -C user=root,host=x,addr=127.0.0.1 | awk '/^passwordauthentication/ {print $2}')" "$want_pw"
 php "$(site shop.localhost) app(App\\Actions\\Sites\\ManageSsh::class)->handle(\$s, 'shell', file_get_contents('$W/key.pub'), 'remove');" >/dev/null
 check "removed password no longer works" bash -c "! SSHPASS='$pw' sshpass -e \"\${@}\" web_shop_localhost@127.0.0.1 true" _ "${PWSSH[@]}"
 "${SSH[@]}" -N -L 13306:127.0.0.1:3306 web_shop_localhost@127.0.0.1 2>"$W/tun.err" &
@@ -494,7 +500,7 @@ expect "an extension installs" "$(php 'echo App\Support\AgentTasks::wait(app(App
 contains "and is loaded by PHP-FPM 8.4" "$(php8.4 -m 2>/dev/null)" "tidy"
 php 'App\Support\AgentTasks::wait(app(App\Actions\Server\ManagePhp::class)->extension("8.4", "tidy", "remove"), 300);' >/dev/null
 expect "and is removed again" "$(dpkg-query -W -f '${db:Status-Status}' php8.4-tidy 2>/dev/null)" "config-files"
-contains "an extension others need is not removed" "$(php 'try { app(App\Actions\Server\ManagePhp::class)->extension("8.4", "igbinary", "remove"); echo "REMOVED"; } catch (Throwable $e) { echo $e->getMessage(); }')" "redis"
+contains "an extension others need is not removed" "$(php 'try { $t = App\Support\AgentTasks::wait(app(App\Actions\Server\ManagePhp::class)->extension("8.4", "igbinary", "remove"), 300); echo $t->status." ".$t->error; } catch (Throwable $e) { echo $e->getMessage(); }')" "redis"
 expect "and redis stays" "$(dpkg-query -W -f '${db:Status-Status}' php8.4-redis 2>/dev/null)" "installed"
 
 # ----------------------------------------------------------------------------
@@ -548,8 +554,10 @@ check "deleted again" test ! -e /srv/sites/other.localhost/current/public/fm.txt
 # ----------------------------------------------------------------------------
 section "Whole-site backups (files + databases)"
 sb() { php "\$s = App\\Models\\Site::where('domain','shop.localhost')->sole(); \$m = app(App\\Actions\\Sites\\ManageSiteBackups::class); $1" | tail -1; }
+# A backup runs in the background: waited for, "done" or why it failed.
+sbackup() { sb '$t = App\Support\AgentTasks::wait($m->backupNow($s), 300); echo trim($t->status." ".$t->error);'; }
 sbdir=/var/backups/wspanel/sites/shop.localhost
-expect "site backup with its database" "$(sb 'echo json_encode($m->backupNow($s));')" "true"
+expect "site backup with its database" "$(sbackup)" "done"
 sbfile=$(ls -t "$sbdir" | grep -v pre-restore | head -1)
 expect "backup is root:panel 0640" "$(stat -c '%U:%G %a' "$sbdir/$sbfile")" "root:panel 640"
 check "archive holds the release, shared and the dump" bash -c "tar -tzf '$sbdir/$sbfile' | grep -q '^files/shared/.env$' && tar -tzf '$sbdir/$sbfile' | grep -q '^db/mariadb-shop_db.sql.gz$' && tar -tzf '$sbdir/$sbfile' | grep -q '^files/releases/.*/public/index.php$'"
@@ -586,10 +594,10 @@ contains "wrong credentials are refused by the test upload" "$(off "save([$offcf
 off "save([$offcfg, 'access_key' => 'E2EKEY', 'secret_key' => 'e2e-secret'])" >/dev/null
 contains "storage set up, the secret is not handed back" "$(off 'status()')" '"has_secret":true'
 check "the secret is only in the root-only state" bash -c 'stat -c "%U %a" /var/lib/panel-agent/offsite.json | grep -qx "root 600" && ! grep -rq e2e-secret /srv/panel/current/storage /var/log/panel-agent'
-sb 'echo json_encode($m->backupNow($s));' >/dev/null
+sbackup >/dev/null
 sbnew=$(ls -t "$sbdir" | grep -v pre-restore | head -1)
 contains "a new site backup is copied off-site" "$(off "siteCopies(App\\Models\\Site::where('domain','shop.localhost')->sole())")" "$sbnew"
-php "\$db = App\\Models\\Database::where('name','shop_db')->sole(); app(App\\Actions\\Databases\\ManageDatabases::class)->backupNow(\$db);" >/dev/null
+php "\$db = App\\Models\\Database::where('name','shop_db')->sole(); App\\Support\\AgentTasks::wait(app(App\\Actions\\Databases\\ManageDatabases::class)->backupNow(\$db), 120);" >/dev/null
 dbnew=$(ls -t /var/backups/wspanel/mariadb/shop_db | grep -v pre-restore | head -1)
 contains "a database backup is copied off-site" "$(php "echo json_encode(app(App\\Services\\Agent\\AgentClient::class)->call('offsite.list', ['engine' => 'mariadb', 'name' => 'shop_db']));" | tail -1)" "$dbnew"
 cp "$sbdir/$sbnew" "$W/original.tar.gz" && rm -f "$sbdir/$sbnew"
@@ -630,7 +638,7 @@ ftpout=$(off "save([$ftpcfg])")
 contains "an untrusted FTPS certificate is refused and its fingerprint shown" "$ftpout" "otisk SHA-256"
 fp=$(openssl x509 -in "$W/ftp.pem" -noout -fingerprint -sha256 | cut -d= -f2)
 contains "with the fingerprint pinned the storage works" "$(off "save([$ftpcfg, 'tls_pin' => '$fp'])"; off 'status()')" '"type":"ftp"'
-sb 'echo json_encode($m->backupNow($s));' >/dev/null
+sbackup >/dev/null
 ftpnew=$(ls -t "$sbdir" | grep -v pre-restore | head -1)
 check "a site backup lands on the FTP server with its signature" test -s "/home/ftpbackup/srv/sites/shop.localhost/$ftpnew" -a -s "/home/ftpbackup/srv/sites/shop.localhost/$ftpnew.sig"
 contains "and is listed" "$(off "siteCopies(App\\Models\\Site::where('domain','shop.localhost')->sole())")" "$ftpnew"
@@ -656,7 +664,7 @@ smbcfg="'enabled' => true, 'type' => 'smb', 'host' => '127.0.0.1', 'share' => 'z
 contains "a wrong SMB password is refused" "$(off "save([$smbcfg, 'password' => 'wrong'])")" "odmítl přihlášení"
 contains "SMB share works (SMB3, encrypted)" "$(off "save([$smbcfg, 'password' => 'Smb-e2e-pass'])"; off 'status()')" '"type":"smb"'
 check "smbclient was installed by the agent" test -x /usr/bin/smbclient
-sb 'echo json_encode($m->backupNow($s));' >/dev/null
+sbackup >/dev/null
 smbnew=$(ls -t "$sbdir" | grep -v pre-restore | head -1)
 check "a site backup lands on the share with its signature" test -s "/srv/smbtest/srv/sites/shop.localhost/$smbnew" -a -s "/srv/smbtest/srv/sites/shop.localhost/$smbnew.sig"
 rm -f "$sbdir/$smbnew"
