@@ -2,14 +2,18 @@
 
 namespace App\Livewire\Pages;
 
+use App\Enums\SiteStatus;
 use App\Livewire\Concerns\TranslatesPageText;
 use App\Models\Setting;
+use App\Models\Site;
 use App\Services\Notify\Heartbeat;
+use App\Services\Notify\MonitoringExport;
 use App\Support\PanelMail;
 use App\Support\Toast;
 use App\Wire\Actions\Action;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Mail;
+use NyonCode\WireForms\Components\CheckboxList;
 use NyonCode\WireForms\Components\Radio;
 use NyonCode\WireForms\Components\TextInput;
 use NyonCode\WireForms\Components\Toggle;
@@ -49,6 +53,18 @@ class NotificationsPage extends Page
     public function heartbeat(): array
     {
         return ['url' => Heartbeat::url(), 'last' => Setting::get('heartbeat.last')];
+    }
+
+    /** @return array{enabled: bool, url: ?string, last: array<string, mixed>|null, sites: int} */
+    public function monitoring(): array
+    {
+        return ['enabled' => MonitoringExport::enabled(), 'url' => MonitoringExport::url(), 'last' => MonitoringExport::last(), 'sites' => count(MonitoringExport::errorSites())];
+    }
+
+    /** @return array<int, string> */
+    private static function errorSiteOptions(): array
+    {
+        return Site::acrossClients()->where('status', SiteStatus::Active)->orderBy('domain')->pluck('domain', 'id')->all();
     }
 
     /** @return array<string, mixed>|null the external SMTP server (no password) */
@@ -142,6 +158,56 @@ class NotificationsPage extends Page
                     $result['ok']
                         ? Toast::success(__('Hlídání zvenku zapnuto'), __('První signál odešel; Healthchecks.io ho už ukazuje.'))
                         : Toast::error(__('Signál se nepodařilo poslat'), (string) (Setting::get('heartbeat.last')['error'] ?? ''));
+                }),
+            Action::make('monitoring')
+                ->label(__('Hlášení do monitoringu'))
+                ->icon('outline:signal')
+                ->color('gray')
+                ->visible(fn () => $this->isAdmin())
+                ->modalDescription(__('Server bude do vašeho monitoringu hlásit stav služeb, workerů, webů, certifikátů a naplánovaných úloh a pozná se tam i jeho úplný výpadek. Odesílají se názvy služeb, domény a popis problémů; známé tvary hesel a tokenů se z textů předem odstraní.'))
+                ->fillFormUsing(fn () => ['enabled' => true, 'url' => MonitoringExport::url(), 'error_sites' => array_map(strval(...), array_values(array_intersect(MonitoringExport::errorSites(), array_keys(self::errorSiteOptions()))))])
+                ->form([
+                    Toggle::make('enabled')->label(__('Posílat stav do monitoringu'))->live(),
+                    TextInput::make('url')->label(__('Adresa monitoringu'))->placeholder('https://monitoring.example.com')->maxLength(255)->live()
+                        ->helperText(__('Jen HTTPS. Server, který přijímá hlášení WSPanelu; protokol popisuje příručka.'))
+                        ->requiredIf('enabled', true)
+                        ->rules(['nullable', function (string $attribute, mixed $value, \Closure $fail): void {
+                            if (is_string($value) && $value !== '' && MonitoringExport::address($value) === null) {
+                                $fail(__('Zadejte adresu začínající https://, bez přihlašovacích údajů a parametrů.'));
+                            }
+                        }])
+                        ->visibleWhen('enabled', true),
+                    TextInput::make('key')->label(__('Klíč zdroje'))->password()->revealable()->maxLength(250)
+                        ->helperText(fn () => MonitoringExport::enabled() ? __('Prázdné = ponechat uložený klíč. Nová adresa potřebuje i nový klíč.') : __('Vydá ho monitoring pro tento server.'))
+                        ->required(fn ($get) => (bool) $get('enabled') && (! MonitoringExport::enabled() || MonitoringExport::address((string) $get('url')) !== MonitoringExport::url()))
+                        ->rules(['nullable', 'regex:'.MonitoringExport::KEY_PATTERN])
+                        ->visibleWhen('enabled', true),
+                    CheckboxList::make('error_sites')->label(__('Posílat i chyby aplikací z webů'))->searchable()->columns(2)
+                        ->options(fn () => self::errorSiteOptions())
+                        ->helperText(__('Posílají se jen nové chyby. Nevybírejte weby s balíčkem laravel-nyoncode-monitor, ten je hlásí sám a chodily by dvakrát.'))
+                        ->visibleWhen('enabled', true),
+                ])
+                ->action(function (array $data) {
+                    if (! $this->isAdmin()) {
+                        return;
+                    }
+                    if (! ($data['enabled'] ?? false)) {
+                        MonitoringExport::disable();
+                        Toast::success(__('Hlášení do monitoringu vypnuto'));
+
+                        return;
+                    }
+                    $key = trim((string) ($data['key'] ?? ''));
+                    $saved = MonitoringExport::enable((string) ($data['url'] ?? ''), $key === '' ? null : $key,
+                        array_values(array_intersect(array_map(intval(...), $data['error_sites'] ?? []), array_keys(self::errorSiteOptions()))));
+                    if (! $saved) {
+                        Toast::error(__('Hlášení do monitoringu se nezměnilo'), __('Zkontrolujte adresu a klíč.'));
+
+                        return;
+                    }
+                    app(MonitoringExport::class)->run()
+                        ? Toast::success(__('Hlášení do monitoringu zapnuto'), __('První hlášení odešlo.'))
+                        : Toast::error(__('Hlášení se nepodařilo odeslat'), (string) (MonitoringExport::last()['error'] ?? __('Zkusí se to znovu za minutu.')));
                 }),
         ];
     }

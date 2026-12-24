@@ -124,7 +124,7 @@ v `openapi.yaml` a v referenci API.
 
 | Interval | Úlohy |
 |---|---|
-| každou minutu | `panel:sync`, `panel:metrics`, dokončení úloh agenta, `panel:alerts`, `panel:mirror-dns` |
+| každou minutu | `panel:sync`, `panel:metrics`, dokončení úloh agenta, `panel:alerts`, `panel:mirror-dns`, `panel:monitor` (jen se zapnutým [hlášením do monitoringu](/developers/monitoring)) |
 | každých 5 min | `panel:heartbeat` (jen s nastavenou adresou), `panel:traffic`, `panel:dmarc`, expirace XHProf |
 | denně | `panel:server-backup` (01:00–04:59, posun podle serveru), `panel:game-backups`, kontrola vydání a runtimů |
 | týdně | obnovení geoblokace |

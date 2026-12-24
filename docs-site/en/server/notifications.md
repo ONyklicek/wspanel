@@ -89,6 +89,47 @@ Set up watching from outside for every server in production. It is the only
 way to learn about an outage in which the panel is down too.
 :::
 
+## Reports to a monitoring {#monitoring-reports}
+
+The server can also report its state to a monitoring of your own. Unlike
+with Healthchecks.io, every service, worker, site, certificate and
+scheduled task has a check of its own there. It is off by default.
+
+You need a server that takes the reports. WSPanel does not include one;
+the [report protocol](/en/developers/monitoring) describes what it has to do.
+
+1. Have the monitoring issue a key for this server.
+2. In the panel, open **Account → Notifications → Reports to a monitoring**
+   (administrators only) and fill in the **Address of the monitoring** and
+   the **Source key**.
+3. Optionally choose the sites whose application errors are sent too. Leave
+   out those with the `laravel-nyoncode-monitor` package, which reports them
+   itself.
+
+The panel and the agent report every minute; when both go silent, the
+monitoring knows the whole server is down. Other states are sent when they
+change and confirmed every half an hour. A problem is sent once two checks
+in a row have confirmed it, as with notifications. When the monitoring does
+not answer, the unsent report is repeated.
+
+- **A panel on a private domain is fine.** The server always opens the
+  connection; it only has to reach the monitoring's address over HTTPS.
+  Nobody connects to the panel from outside.
+- **The monitoring can be in a private network too**, with a certificate
+  this server trusts. The address has to start with `https://`; the panel
+  follows no redirects.
+- **Another address needs a new key.** The stored key is never sent to
+  another server.
+- **Sites are checked from the server.** When a site runs but cannot be
+  reached from the internet (public DNS, a router, the provider), this
+  check does not notice.
+- **What is sent:** names of services, domains, states, descriptions of
+  problems and the errors of the chosen sites. Known forms of passwords and
+  tokens are taken out of the texts first. Of a scheduled task only the
+  command's name is sent, not its options.
+- One server has 200 checks at most. Problems of what does not fit are
+  reported in the check **Other problems**.
+
 ## Sending through an external SMTP server {#external-smtp}
 
 By default, the panel's own e-mails (e-mail notifications, password

@@ -84,6 +84,44 @@ Hlídání zvenku nastavte u každého serveru v provozu. Je to jediný způsob,
 jak se dozvědět o výpadku, při kterém nefunguje ani panel.
 :::
 
+## Hlášení do monitoringu {#monitoring-reports}
+
+Server může svůj stav hlásit i do vašeho vlastního monitoringu. Oproti
+Healthchecks.io tam má každá služba, worker, web, certifikát
+a naplánovaná úloha vlastní kontrolu. Funkce je ve výchozím stavu vypnutá.
+
+Potřebujete server, který hlášení přijímá. WSPanel ho neobsahuje; co musí
+umět, popisuje [protokol hlášení](/developers/monitoring).
+
+1. V monitoringu si pro tento server nechte vydat klíč.
+2. V panelu otevřete **Účet → Notifikace → Hlášení do monitoringu** (jen
+   správce) a vyplňte **Adresu monitoringu** a **Klíč zdroje**.
+3. Volitelně vyberte weby, ze kterých se mají posílat i chyby aplikací.
+   Vynechte ty s balíčkem `laravel-nyoncode-monitor`, který je hlásí sám.
+
+Panel a agent se hlásí každou minutu; když se oba odmlčí, monitoring
+pozná výpadek celého serveru. Ostatní stavy odejdou při změně a jinak se
+potvrzují po půl hodině. Problém se posílá, až když ho panel potvrdí
+dvěma kontrolami po sobě, stejně jako u notifikací. Když monitoring
+neodpovídá, neodeslané hlášení se zopakuje.
+
+- **Panel na privátní doméně nevadí.** Spojení vždy navazuje server;
+  stačí, aby se přes HTTPS dostal na adresu monitoringu. K panelu se zvenku
+  nikdo nepřipojuje.
+- **Monitoring může být i v privátní síti**, když má certifikát, kterému
+  tento server důvěřuje. Adresa musí začínat `https://`; přesměrování
+  panel nenásleduje.
+- **Jiná adresa potřebuje nový klíč.** Uložený klíč se na jiný server
+  nikdy nepošle.
+- **Weby se kontrolují ze serveru.** Když web běží, ale z internetu se na
+  něj nedá dostat (veřejné DNS, router, poskytovatel), tahle kontrola to
+  nepozná.
+- **Co se odesílá:** názvy služeb, domény, stav, popis problémů a chyby
+  vybraných webů. Známé tvary hesel a tokenů se z textů předem odstraní.
+  U naplánovaných úloh se posílá jen název příkazu, ne jeho parametry.
+- Jeden server má nejvýš 200 kontrol. Problémy toho, co se nevejde, se
+  hlásí v kontrole **Ostatní problémy**.
+
 ## Odesílání přes externí SMTP {#external-smtp}
 
 E-maily panelu (notifikace e-mailem, obnova hesla) ve výchozím stavu odchází
