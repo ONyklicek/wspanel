@@ -13,6 +13,7 @@ description: "Testy WSPanelu: agent, panel, end-to-end v dev serveru, zrcadlo, t
 | zrcadlo | `make mirror-e2e` | ~1 h | vysoká dostupnost, 31 scénářů |
 | vydání | `make release-smoke VERSION=…` | 10–15 min | instalace a upgrade balíčku na čistém systému |
 | upgrade | `dev/upgrade-under-load.sh` | ~15 min | upgrade a návrat, zatímco weby dostávají požadavky |
+| rollback | `dev/restore-panel-db-test.py` | sekundy | databáze panelu se při návratu obnoví, i když ji panel právě používá (Linux, `sudo`; běží v CI) |
 
 ## Agent
 
