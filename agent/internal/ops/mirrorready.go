@@ -25,7 +25,7 @@ const (
 
 type switchBlock struct {
 	Code   string `json:"code"`
-	Engine string `json:"engine,omitempty"` // seed: mariadb | postgresql
+	Engine string `json:"engine,omitempty"` // seed: mariadb | postgresql | mongodb | instances
 	// Since and Bytes: a seed under way (when it began, what has come).
 	// Without them it waits for its turn, or failed and is tried again.
 	Since time.Time `json:"since,omitzero"`
@@ -64,7 +64,7 @@ func standbyReadiness(env *Env) *switchReadiness {
 	if !hasPrimaryState(env) {
 		r.Blocks = append(r.Blocks, switchBlock{Code: blockFirstSync, Error: failed["state"]})
 	}
-	for _, e := range unseededReplicas(env) {
+	for _, e := range seedingReplicas(env) {
 		b := switchBlock{Code: blockSeed, Engine: e}
 		if s := seeds.get(e); s != nil {
 			b.Since, b.Bytes = s.since, s.bytes.Load()

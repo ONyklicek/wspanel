@@ -365,7 +365,8 @@ func binaries(cfg config.Config) map[string]string {
 		"mongodump":          "/usr/bin/mongodump",
 		"mongorestore":       "/usr/bin/mongorestore",
 		"mongodb-setup":      "/usr/lib/wspanel/mongodb.sh",
-		"mssql-odbc":         "/usr/lib/wspanel/mssql-odbc.sh", // install | test (MSSQL drivers for PHP)
+		"mongodb-mirror":     "/usr/lib/wspanel/mongodb-mirror.sh", // seed (the standby's data folder)
+		"mssql-odbc":         "/usr/lib/wspanel/mssql-odbc.sh",     // install | test (MSSQL drivers for PHP)
 		"pg_createcluster":   "/usr/bin/pg_createcluster",
 		"pg_dropcluster":     "/usr/bin/pg_dropcluster",
 		"groupadd":           "/usr/sbin/groupadd",

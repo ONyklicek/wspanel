@@ -20,6 +20,7 @@ import (
 
 type tunnel struct {
 	ln     net.Listener
+	addr   string // "": 127.0.0.1
 	target string
 	uids   []int
 }
@@ -31,24 +32,34 @@ var tunnels = struct {
 
 // ensureTunnel listens on 127.0.0.1:port for the target.
 func ensureTunnel(ctx context.Context, env *Env, port int, target string, uids []int) error {
+	return ensureTunnelAt(ctx, env, "", port, target, uids)
+}
+
+// ensureTunnelAt: on another loopback address (MongoDB: the primary's own
+// name in the replica set).
+func ensureTunnelAt(ctx context.Context, env *Env, addr string, port int, target string, uids []int) error {
 	tunnels.Lock()
 	defer tunnels.Unlock()
 	if t, ok := tunnels.m[port]; ok {
-		if t.target == target && slices.Equal(t.uids, uids) {
+		if t.target == target && t.addr == addr && slices.Equal(t.uids, uids) {
 			return nil
 		}
 		t.ln.Close()
 		delete(tunnels.m, port)
 	}
 	if env.Cfg.DryRun {
-		tunnels.m[port] = &tunnel{ln: nopListener{}, target: target, uids: uids}
+		tunnels.m[port] = &tunnel{ln: nopListener{}, addr: addr, target: target, uids: uids}
 		return applyTunnelGuard(ctx, env)
 	}
-	ln, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(port))
+	host := addr
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	ln, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(port)))
 	if err != nil {
 		return fmt.Errorf("tunnel %s on %d: %w", target, port, err)
 	}
-	tunnels.m[port] = &tunnel{ln: ln, target: target, uids: uids}
+	tunnels.m[port] = &tunnel{ln: ln, addr: addr, target: target, uids: uids}
 	// The tunnel outlives the sync cycle that opened it (it ends with its
 	// listener: stopTunnels, dropTunnel).
 	ctx = context.WithoutCancel(ctx)
@@ -126,13 +137,22 @@ func carryTunnel(ctx context.Context, env *Env, local net.Conn, target string) {
 
 // applyTunnelGuard: only the listed uids may connect to each tunnel port.
 func applyTunnelGuard(ctx context.Context, env *Env) error {
-	var elems []string
+	var elems, own []string
 	for port, t := range tunnels.m {
+		if t.addr != "" {
+			var uids []string
+			for _, uid := range t.uids {
+				uids = append(uids, strconv.Itoa(uid))
+			}
+			own = append(own, fmt.Sprintf("\t\toifname \"lo\" ip daddr %s tcp dport %d meta skuid != { %s } reject with tcp reset\n", t.addr, port, strings.Join(uids, ", ")))
+			continue
+		}
 		for _, uid := range t.uids {
 			elems = append(elems, fmt.Sprintf("%d . %d", port, uid))
 		}
 	}
 	slices.Sort(elems)
+	slices.Sort(own)
 	var b strings.Builder
 	b.WriteString("# Managed by WSPanel agent (mirror tunnels). Do not edit.\n")
 	b.WriteString("table inet wspanel_mirror\ndelete table inet wspanel_mirror\ntable inet wspanel_mirror {\n")
@@ -142,6 +162,7 @@ func applyTunnelGuard(ctx context.Context, env *Env) error {
 	}
 	b.WriteString("\t}\n\tchain output {\n\t\ttype filter hook output priority 0; policy accept;\n")
 	fmt.Fprintf(&b, "\t\toifname \"lo\" tcp dport . meta skuid @allowed accept\n")
+	b.WriteString(strings.Join(own, ""))
 	fmt.Fprintf(&b, "\t\toifname \"lo\" tcp dport %d-%d reject with tcp reset\n", tunnelPortMariaDB, tunnelPortKVMax)
 	b.WriteString("\t}\n}\n")
 	if err := writeMirrorFile(env, "tunnels.nft", []byte(b.String())); err != nil {

@@ -287,8 +287,9 @@ func syncCycle(ctx context.Context, env *Env, all bool) error {
 		}
 	}
 
-	// 4. Databases: the shared servers replicate; MongoDB and the dedicated
-	// servers are dumped.
+	// 4. Databases replicate. MongoDB and the dedicated servers are dumped
+	// while their replica is not in order (being filled, broken, or a
+	// primary of an older version).
 	if err := stillStandby(env); err != nil {
 		return err
 	}
@@ -300,9 +301,10 @@ func syncCycle(ctx context.Context, env *Env, all bool) error {
 		}
 	}
 	ensureReplication(ctx, env, st, peer, siteNodeDBNames(append(slices.Clone(primarySites), ownLocalStates(env)...)), primaryDBs)
+	streams := syncStreams(ctx, env, st, peer)
 	if all || time.Since(lastDumps) >= mirrorDumpEvery {
 		lastDumps = time.Now()
-		dumpOthers(ctx, env, man)
+		dumpOthers(ctx, env, man, streams)
 	}
 
 	// 5. Each site's Valkey/Redis.
@@ -507,21 +509,21 @@ func tunnelsForEngines(ctx context.Context, env *Env, peer *helloInfo) {
 func dumpsDir(env *Env) string { return mirrorFile(env, "dumps") }
 
 // dumpOthers: MongoDB's databases and those of the dedicated servers, one
-// file per database (replaced when the new one is complete).
-func dumpOthers(ctx context.Context, env *Env, man serverManifest) {
+// file per database (replaced when the new one is complete). replicated:
+// those (engine/name) a working replica holds; their old dumps go.
+func dumpOthers(ctx context.Context, env *Env, man serverManifest, replicated func(dbRef) bool) {
 	dedicated := map[string]bool{}
 	for _, d := range man.Dedicated {
 		dedicated[d] = true
 	}
 	var want []dbRef
 	for _, d := range man.Databases {
-		if d.Engine == "mongodb" || dedicated[d.Engine+"/"+d.Name] {
+		if (d.Engine == "mongodb" || dedicated[d.Engine+"/"+d.Name]) && !replicated(d) {
 			want = append(want, d)
 		}
 	}
 	if len(want) == 0 {
 		mirrorRuntime.dropLayers(func(k string) bool { return k != "dumps" })
-		return
 	}
 	var failed []string
 	keep := map[string]bool{}
@@ -547,6 +549,9 @@ func dumpOthers(ctx context.Context, env *Env, man serverManifest) {
 	var err error
 	if len(failed) > 0 {
 		err = errors.New(strings.Join(failed, "; "))
+	}
+	if len(want) == 0 {
+		return
 	}
 	mirrorRuntime.layer("dumps", err, fmt.Sprintf("%d databases (MongoDB, dedicated servers) every %s", len(want), mirrorDumpEvery), nil)
 }

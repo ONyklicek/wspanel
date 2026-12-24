@@ -49,6 +49,8 @@ const (
 const (
 	tunnelPortMariaDB  = 17306
 	tunnelPortPostgres = 17432
+	tunnelPortDBBase   = 17500 // the sites' dedicated servers
+	tunnelPortDBMax    = 17599
 	tunnelPortKVBase   = 17600
 	tunnelPortKVMax    = 17999
 )
@@ -201,11 +203,17 @@ func postgresAsSource(ctx context.Context, env *Env, st *mirrorState) error {
 	return err
 }
 
+// mariadbSeedArgs: a consistent dump with its GTID position; the databases follow.
+var mariadbSeedArgs = []string{"--single-transaction", "--gtid", "--master-data=1",
+	"--routines", "--events", "--triggers", "--flush-privileges", "--hex-blob",
+	"--ignore-table=mysql.gtid_slave_pos", "--ignore-table=mysql.innodb_index_stats", "--ignore-table=mysql.innodb_table_stats", "--databases"}
+
 // peerDump streams a dump of the source: the whole MariaDB server (seed of
 // the replica), or one database (MongoDB, a dedicated server's).
 func peerDump(ctx context.Context, env *Env, conn net.Conn, raw json.RawMessage) {
 	var p struct {
-		Kind    string   `json:"kind"` // mariadb-seed | database
+		Kind    string   `json:"kind"` // mariadb-seed | instance-seed | database
+		ID      int      `json:"id"`   // instance-seed: the dedicated server
 		Engine  string   `json:"engine"`
 		Name    string   `json:"name"`
 		Exclude []string `json:"exclude"` // mariadb-seed: databases the standby keeps out
@@ -238,9 +246,7 @@ func peerDump(ctx context.Context, env *Env, conn net.Conn, raw json.RawMessage)
 			peerReply(conn, nil, err)
 			return
 		}
-		args := []string{"--single-transaction", "--gtid", "--master-data=1",
-			"--routines", "--events", "--triggers", "--flush-privileges", "--hex-blob",
-			"--ignore-table=mysql.gtid_slave_pos", "--ignore-table=mysql.innodb_index_stats", "--ignore-table=mysql.innodb_table_stats", "--databases"}
+		args := slices.Clone(mariadbSeedArgs)
 		for _, d := range strings.Fields(dbs) {
 			if !slices.Contains([]string{"information_schema", "performance_schema", "sys"}, d) && !slices.Contains(exclude, d) {
 				args = append(args, d)
@@ -256,6 +262,8 @@ func peerDump(ctx context.Context, env *Env, conn net.Conn, raw json.RawMessage)
 			// The receiver sees a truncated gzip stream and fails too.
 			_ = conn.Close()
 		}
+	case "instance-seed":
+		peerInstanceSeed(ctx, env, conn, p.ID)
 	case "database":
 		if err := (dbParams{Engine: p.Engine, Name: p.Name}).validateOnly(env); err != nil {
 			peerReply(conn, nil, err)
@@ -307,9 +315,9 @@ func ensureReplication(ctx context.Context, env *Env, st *mirrorState, peer *hel
 type replicaStatus map[string]string
 
 // mariadbSlaveStatus: SHOW SLAVE STATUS as name → value (empty: none).
-func mariadbSlaveStatus(ctx context.Context, env *Env) (replicaStatus, error) {
+func mariadbSlaveStatus(ctx context.Context, env *Env, m mariadb) (replicaStatus, error) {
 	var out strings.Builder
-	if _, err := env.Exec.RunIO(ctx, strings.NewReader("SHOW SLAVE STATUS"), &out, "mariadb", "--batch"); err != nil {
+	if _, err := env.Exec.RunIO(ctx, strings.NewReader("SHOW SLAVE STATUS"), &out, "mariadb", m.args("--batch")...); err != nil {
 		return nil, err
 	}
 	lines := strings.Split(strings.TrimRight(out.String(), "\n"), "\n")
@@ -331,8 +339,8 @@ func mariadbSlaveStatus(ctx context.Context, env *Env) (replicaStatus, error) {
 // server id) only a local write has this node's id. gtid_binlog_state, not
 // _pos: it keeps the last GTID of every server, so a local write stays
 // visible after newer events of the primary.
-func mariadbErrantGTIDs(ctx context.Context, env *Env) (string, error) {
-	out, err := (mariadb{}).sql(ctx, env, "SELECT @@server_id, @@gtid_binlog_state")
+func mariadbErrantGTIDs(ctx context.Context, env *Env, m mariadb) (string, error) {
+	out, err := m.sql(ctx, env, "SELECT @@server_id, @@gtid_binlog_state")
 	if err != nil {
 		return "", err
 	}
@@ -363,7 +371,7 @@ func mariadbReplica(ctx context.Context, env *Env, st *mirrorState, ignore, prim
 	if err := mariadbAsSource(ctx, env, st, true); err != nil {
 		return nil, "", err
 	}
-	rs, err := mariadbSlaveStatus(ctx, env)
+	rs, err := mariadbSlaveStatus(ctx, env, mariadb{})
 	if err != nil {
 		return nil, "", err
 	}
@@ -396,7 +404,7 @@ func mariadbReplica(ctx context.Context, env *Env, st *mirrorState, ignore, prim
 	// would stop replication (strict mode). The replica is seeded again;
 	// what it had goes into a dump first, as at every seed.
 	if fsx.Exists(seededMark(env, "mariadb")) && rs["Master_Host"] != "" {
-		if errant, err := mariadbErrantGTIDs(ctx, env); err == nil && errant != "" {
+		if errant, err := mariadbErrantGTIDs(ctx, env, mariadb{}); err == nil && errant != "" {
 			mirrorRuntime.event("danger", "MariaDB: na zrcadle někdo zapisoval mimo replikaci (GTID %s, nejspíš jako root): replika se znovu naplní z primáru, lokální data jsou uložena ve výpisu", errant)
 			_ = os.Remove(seededMark(env, "mariadb"))
 		}
@@ -406,7 +414,7 @@ func mariadbReplica(ctx context.Context, env *Env, st *mirrorState, ignore, prim
 		if err := seedMariaDB(ctx, env, st, ignore); err != nil {
 			return nil, "", fmt.Errorf("seeding the replica: %w", err)
 		}
-		if rs, err = mariadbSlaveStatus(ctx, env); err != nil {
+		if rs, err = mariadbSlaveStatus(ctx, env, mariadb{}); err != nil {
 			return nil, "", err
 		}
 	}
@@ -764,6 +772,7 @@ func stopReplication(ctx context.Context, env *Env) {
 			_, _ = (postgres{}).psql(ctx, env, "postgres", "SELECT pg_promote(true, 120)")
 		}
 	}
+	stopStreams(ctx, env)
 	stopKVReplicas(ctx, env)
 	stopTunnels()
 	for _, e := range []string{"mariadb", "postgresql"} {

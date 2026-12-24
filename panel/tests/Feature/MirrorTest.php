@@ -181,6 +181,16 @@ class MirrorTest extends TestCase
             ->assertDontSee('Plánované přepnutí');
     }
 
+    public function test_replication_of_mongodb_and_dedicated_servers_is_named(): void
+    {
+        $this->state('standby', ['readiness' => ['ready' => false, 'blocks' => [
+            ['code' => 'seed', 'engine' => 'mongodb', 'since' => now()->subMinute()->toIso8601String()],
+            ['code' => 'copy', 'error' => 'instances: 45 s behind the primary'],
+        ]]]);
+
+        Livewire::test(MirrorPage::class)->assertSee('MongoDB se plní z primáru')->assertSee('Vyhrazené DB servery (replikace): 45 s za primárem');
+    }
+
     public function test_promoting_beside_a_primary_that_still_serves_is_confirmed(): void
     {
         $this->state('standby', ['status' => ['peer_up' => false, 'probes' => ['443' => true, '80' => true]]]);

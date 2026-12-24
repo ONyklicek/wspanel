@@ -42,7 +42,7 @@ func mongoAdminPassword(env *Env) (string, error) {
 }
 
 func mongoAdminURI(pw string) string {
-	return "mongodb://wspanel:" + pw + "@127.0.0.1:27017/?authSource=admin"
+	return "mongodb://wspanel:" + pw + "@127.0.0.1:27017/?authSource=admin&directConnection=true"
 }
 
 // secretFile writes content to a root-only temporary file; the caller removes it.

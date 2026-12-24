@@ -118,7 +118,7 @@ func promotePlanned(ctx context.Context, env *Env, reason string) (any, error) {
 	if !hasPrimaryState(env) {
 		return nil, errNoPrimaryState()
 	}
-	if e := unseededReplicas(env); len(e) > 0 {
+	if e := seedingReplicas(env); len(e) > 0 {
 		return nil, errSeeding(e)
 	}
 	// The hello reports the switchover from here on: the primary must not
@@ -177,7 +177,7 @@ func catchUp(ctx context.Context, env *Env, pos switchPositions) error {
 	if err := fullCycle(ctx, env); err != nil {
 		return fmt.Errorf("the last sync: %w", err)
 	}
-	if e := unseededReplicas(env); len(e) > 0 {
+	if e := seedingReplicas(env); len(e) > 0 {
 		return errSeeding(e)
 	}
 	deadline := time.Now().Add(5 * time.Minute)
@@ -191,7 +191,7 @@ func catchUp(ctx context.Context, env *Env, pos switchPositions) error {
 			out, err := (postgres{}).psql(ctx, env, "postgres", fmt.Sprintf("SELECT pg_last_wal_replay_lsn() >= '%s'::pg_lsn", sqlQuote(pos.Postgres)))
 			ok = ok && err == nil && strings.TrimSpace(out) == "t"
 		}
-		ok = ok && kvBehind(ctx, env, pos.KV) == ""
+		ok = ok && kvBehind(ctx, env, pos.KV) == "" && streamsBehind(ctx, env, pos) == ""
 		if ok {
 			return nil
 		}
@@ -234,6 +234,7 @@ func promoteLocal(ctx context.Context, env *Env, reason string, auto bool) (*Res
 
 	rep := &RestoreReport{}
 	promoteDatabases(ctx, env, st, rep)
+	streams := promoteStreams(ctx, env, rep)
 	promoteKVReplicas(ctx, env, rep)
 	stopTunnels()
 
@@ -265,7 +266,7 @@ func promoteLocal(ctx context.Context, env *Env, reason string, auto bool) (*Res
 	man, srep, err := restoreServerStateWith(ctx, env, snap, key, restoreOpts{
 		instanceUsers:  instanceUsers,
 		skipPaths:      []string{installFlags},
-		skipAccountsOf: []string{"mariadb", "postgresql"}, // they came with replication
+		skipAccountsOf: append([]string{"mariadb", "postgresql"}, streams.accounts()...), // they came with replication
 		// The node's own certificate authority (--local-certs): the
 		// certificates its clients trust stay valid. Parked sites are
 		// written below.
@@ -285,9 +286,9 @@ func promoteLocal(ctx context.Context, env *Env, reason string, auto bool) (*Res
 	}
 	rebuilt := map[string]bool{}
 	if restoreErr == nil && instanceUsers != "" {
-		rebuilt = rebuildInstances(ctx, env, instanceUsers, man.Dedicated, rep)
+		rebuilt = rebuildInstances(ctx, env, instanceUsers, man.Dedicated, streams.instances, rep)
 	}
-	restoreMirrorDumps(ctx, env, rebuilt, rep)
+	restoreMirrorDumps(ctx, env, rebuilt, streams.mongo, rep)
 	artisan(ctx, env, rep, "migrate", "--force")
 	if exported {
 		if artisanOK(ctx, env, rep, "panel:mirror-node-local", "import", nodeLocal) {
@@ -387,8 +388,9 @@ func startServing(ctx context.Context, env *Env, enabled []string, keep map[stri
 
 // restoreMirrorDumps: MongoDB's databases from the newest dumps, and those
 // of dedicated servers that were not set up again (rebuilt: done already)
-// into the shared server, as a server restore does.
-func restoreMirrorDumps(ctx context.Context, env *Env, rebuilt map[string]bool, rep *RestoreReport) {
+// into the shared server, as a server restore does. mongoReplica: MongoDB
+// was replicated, its dumps are older than what it holds.
+func restoreMirrorDumps(ctx context.Context, env *Env, rebuilt map[string]bool, mongoReplica bool, rep *RestoreReport) {
 	entries, _ := os.ReadDir(dumpsDir(env))
 	n := 0
 	for _, e := range entries {
@@ -402,7 +404,7 @@ func restoreMirrorDumps(ctx context.Context, env *Env, rebuilt map[string]bool, 
 			continue
 		}
 		name := strings.TrimSuffix(rest, eng.ext())
-		if rebuilt[engine+"/"+name] {
+		if rebuilt[engine+"/"+name] || (engine == "mongodb" && mongoReplica) {
 			continue
 		}
 		d := dbRef{Engine: engine, Name: name}
@@ -610,11 +612,19 @@ func enforceFence(ctx context.Context, env *Env) {
 	for _, s := range []string{"postfix", "dovecot"} {
 		_, _ = env.Exec.Run(ctx, "systemctl", "stop", s+".service")
 	}
-	handingOver := currentMirror(env).Fenced == "switchover"
+	handingOver, standby := currentMirror(env).Fenced == "switchover", currentMirror(env).Role == roleStandby
 	for _, u := range enabledUnits(env) {
-		if !strings.HasPrefix(u, "wspanel-mirror-") && u != "wspanel-site-guard.service" && !(handingOver && isDataUnit(u)) {
+		if !strings.HasPrefix(u, "wspanel-mirror-") && u != "wspanel-site-guard.service" && !(handingOver && isDataUnit(u)) &&
+			!(standby && strings.HasPrefix(u, "wspanel-db-")) { // a replica of the primary's
 			_, _ = env.Exec.Run(ctx, "systemctl", "stop", u)
 		}
+	}
+	// After the sites are off: MongoDB and the dedicated servers may take
+	// seconds to answer, and nothing may be served meanwhile. (A primary
+	// that only waits for the standby's word after its start may serve
+	// again in a moment: not then.)
+	if st := currentMirror(env); st.Role == roleFenced && st.Fenced != reasonStarting {
+		streamsReadOnly(ctx, env, true)
 	}
 	if handingOver {
 		stopWriters(ctx, env)
@@ -643,6 +653,7 @@ func keepFenced(ctx context.Context, env *Env) {
 			databasesReadOnly(ctx, env, true)
 		}
 	}
+	checkStreams(ctx, env, true)
 }
 
 // keepServing: the serving primary's databases take writes, every tick.
@@ -673,6 +684,7 @@ func keepServing(ctx context.Context, env *Env) {
 			}
 		}
 	}
+	checkStreams(ctx, env, false)
 }
 
 // keepSitesOff: a node that must not serve (fenced, standby) takes the
@@ -820,6 +832,7 @@ func unfenceLocked(ctx context.Context, env *Env) error {
 	}
 	restoreFencedEdges(env, nil)
 	databasesReadOnly(ctx, env, false)
+	streamsReadOnly(ctx, env, false)
 	for _, u := range enabledUnits(env) {
 		if !strings.HasPrefix(u, "wspanel-mirror-") {
 			_, _ = env.Exec.Run(ctx, "systemctl", "start", u)
@@ -937,6 +950,9 @@ func mirrorRejoin(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 	}
 	for _, e := range []string{"mariadb", "postgresql"} {
 		_ = os.Remove(seededMark(env, e))
+	}
+	if err := rejoinStreams(env); err != nil {
+		return nil, err
 	}
 	if _, err := updateMirror(env, func(s *mirrorState) error {
 		s.Role, s.Fenced, s.Since, s.Epoch = roleStandby, "", time.Now().UTC(), them.Epoch

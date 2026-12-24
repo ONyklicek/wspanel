@@ -26,6 +26,8 @@ class ManageMirror
         'mail' => 'Pošta (schránky)',
         'mariadb' => 'MariaDB (replikace)',
         'postgresql' => 'PostgreSQL (replikace)',
+        'mongodb' => 'MongoDB (replikace)',
+        'instances' => 'Vyhrazené DB servery (replikace)',
         'dumps' => 'MongoDB a vyhrazené DB (výpisy)',
         'kv' => 'Valkey / Redis (repliky)',
         'settings' => 'Nastavení obou serverů',

@@ -619,6 +619,9 @@ func mirrorUnpair(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 	}
 	if st.Role == roleStandby {
 		stopReplication(ctx, env)
+	} else {
+		mongoAlone(ctx, env) // the standby is no member of its set any more
+		dropStreamMarks(env)
 	}
 	// Outside a mirror nobody would hand the floating IP on: it goes. The
 	// loop must not take it again before the state is gone.
