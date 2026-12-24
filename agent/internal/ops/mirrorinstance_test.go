@@ -1,12 +1,14 @@
 package ops
 
 import (
+	"context"
 	"encoding/hex"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"wspanel/agent/internal/executor"
 	"wspanel/agent/internal/fsx"
@@ -147,5 +149,36 @@ func TestRestoredStateKeepsThisMongoAdministrator(t *testing.T) {
 		if got, _ := os.ReadFile(mongoAdminPath(src)); string(got) != want {
 			t.Errorf("password here %q: now %q", own, got)
 		}
+	}
+}
+
+// A dedicated server that hangs while stopping holds the takeover up for a
+// minute at most, and its folder is not touched while it still runs.
+func TestAHangingInstanceIsKilledBeforeItsFolderMoves(t *testing.T) {
+	env, dr := testEnv(t)
+	env.Cfg.DryRun = false
+	i := dbInstance{ID: 4, Engine: "mariadb"}
+	killed, dies := false, true
+	dr.Responder = func(c executor.Call) (executor.Result, error) {
+		switch {
+		case c.Name == "systemctl" && c.Args[0] == "kill":
+			killed = true
+		case c.Name == "systemctl" && c.Args[0] == "show":
+			state := "deactivating"
+			if killed && dies {
+				state = "failed"
+			}
+			return executor.Result{Stdout: "Id=" + i.unit() + "\nActiveState=" + state + "\nSubState=x\n"}, nil
+		}
+		return executor.Result{}, nil
+	}
+	if err := stopInstance(t.Context(), env, i); err != nil || !killed {
+		t.Fatalf("%v, killed %v", err, killed)
+	}
+	dies = false
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	if err := stopInstance(ctx, env, i); err == nil {
+		t.Error("a server that still runs passes for stopped")
 	}
 }

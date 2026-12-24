@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"time"
 
 	"wspanel/agent/internal/fsx"
 )
@@ -84,7 +85,9 @@ func rebuildInstance(ctx context.Context, env *Env, i dbInstance, users string) 
 			return fmt.Errorf("no copy of its database %s", n)
 		}
 	}
-	_, _ = env.Exec.Run(ctx, "systemctl", "disable", "--now", i.unit())
+	if err := stopInstance(ctx, env, i); err != nil {
+		return err
+	}
 	// What this node had of it (it was the primary before) is older than the
 	// dumps: kept aside, the last one only.
 	if fsx.Exists(i.home(env)) {
@@ -136,6 +139,40 @@ func rebuildInstance(ctx context.Context, env *Env, i dbInstance, users string) 
 	}
 	return saveDBInstance(env, i)
 }
+
+// stopInstance: the old server is down for certain before its folder is
+// moved. One that hangs is killed after a minute (sites wait for this
+// takeover, and its data are only kept aside).
+func stopInstance(ctx context.Context, env *Env, i dbInstance) error {
+	_, _ = env.Exec.Run(ctx, "systemctl", "disable", i.unit())
+	down := func() bool {
+		if env.Cfg.DryRun {
+			return true
+		}
+		st, err := unitStates(ctx, env, []string{i.unit()})
+		return err == nil && len(st) == 1 && (st[0].Active == "inactive" || st[0].Active == "failed")
+	}
+	sctx, cancel := context.WithTimeout(ctx, instanceStopTimeout)
+	_, _ = env.Exec.Run(sctx, "systemctl", "stop", i.unit())
+	cancel()
+	if down() {
+		return nil
+	}
+	_, _ = env.Exec.Run(ctx, "systemctl", "kill", "--signal=KILL", i.unit())
+	for range 20 {
+		if down() {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+	return errors.New("the old server here does not stop")
+}
+
+const instanceStopTimeout = time.Minute
 
 // createInstanceDatabase: the empty database of an owner that exists already.
 func createInstanceDatabase(ctx context.Context, env *Env, e dbEngine, name string) error {

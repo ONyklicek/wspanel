@@ -346,6 +346,9 @@ func writeMariaDBInstanceUnit(ctx context.Context, env *Env, i dbInstance) error
 		"SocketBindDeny=any", // no network, whatever the config says
 		"LimitNOFILE=16384",
 		"TimeoutStartSec=900", // crash recovery of a big database
+		// MariaDB loses a SIGTERM that comes while it starts and then hangs
+		// until TimeoutStopSec: wait until it answers first.
+		"ExecStop=-/bin/sh -c '[ -z \"$$MAINPID\" ] || exec /usr/bin/mariadb-admin --defaults-file=" + i.mariadbConf(env) + " --wait=60 --connect-timeout=5 --silent ping'",
 	}, i.limitLines()...)
 	unit, err := render("unit.service.tmpl", unitData{
 		Description: "WSPanel dedicated MariaDB of " + i.Domain,

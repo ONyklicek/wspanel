@@ -76,7 +76,7 @@ func TestDedicatedMariaDBIsTheSitesAlone(t *testing.T) {
 		}
 	}
 	unit := read2(t, filepath.Join(env.Cfg.SystemdDir, "wspanel-db-1.service"))
-	for _, want := range []string{"User=wsd_1", "MemoryMax=1024M", "CPUQuota=150%", "SocketBindDeny=any", "ProtectSystem=strict", "--defaults-file="} {
+	for _, want := range []string{"User=wsd_1", "MemoryMax=1024M", "CPUQuota=150%", "SocketBindDeny=any", "ProtectSystem=strict", "--defaults-file=", "ExecStop=-/bin/sh -c"} {
 		if !strings.Contains(unit, want) {
 			t.Errorf("unit lacks %q", want)
 		}

@@ -831,7 +831,7 @@ have_layers() { # have_layers NODE TAG
 }
 
 scenario_switchover_every_layer() {
-	local o i from to
+	local o i from to dedmy
 	o=$(agent_out "$P" engine.install '{"engine":"mongodb"}')
 	contains "MongoDB on the primary" "$o" mongodb
 	o=$(agent "$P" db.create '{"engine":"mongodb","name":"shopm"}')
@@ -840,6 +840,7 @@ scenario_switchover_every_layer() {
 	o=$(agent_out "$P" db.instance_create '{"domain":"ded.firma.local","engine":"mariadb","memory_mb":256}')
 	contains "its dedicated MariaDB" "$o" '"engine":"mariadb"'
 	o=$(jqr "$P" .id <<<"$o")
+	dedmy=$o
 	agent "$P" db.create "{\"engine\":\"mariadb\",\"name\":\"ded\",\"domain\":\"ded.firma.local\",\"instance\":$o}" >/dev/null && ok "its database" || bad "db.create ded"
 	ded "$P" "CREATE TABLE t (id INT AUTO_INCREMENT PRIMARY KEY, v VARCHAR(40))" && ok "a table in it" || bad "a table in it"
 	# On another site: a site's .env names one database.
@@ -850,6 +851,11 @@ scenario_switchover_every_layer() {
 	agent "$P" db.create "{\"engine\":\"postgresql\",\"name\":\"dedpg\",\"domain\":\"dedpg.firma.local\",\"instance\":$DEDPG}" >/dev/null && ok "its database" || bad "db.create dedpg"
 	dedpg "$P" 'SET ROLE dedpg; CREATE TABLE t (id serial PRIMARY KEY, v text)' && ok "a table in it" || bad "a table in it"
 	DEDPG_HASH=$(dedpg "$P" "SELECT rolpassword FROM pg_authid WHERE rolname = 'dedpg'")
+	# Stopped while it starts (a reboot, then the fence): MariaDB would hang.
+	i=$dedmy
+	check "a dedicated MariaDB stopped while it starts does not hang" docker exec "$P" timeout 30 bash -c \
+		"for k in 1 2 3; do systemctl restart wspanel-db-$i && sleep 0.1 && systemctl stop wspanel-db-$i || exit 1; done; systemctl start wspanel-db-$i"
+	eventually 30 "and serves again" ded "$P" "SELECT 1"
 	agent "$S" mirror.sync_now >/dev/null
 	eventually 900 "the standby installs MongoDB and copies both" layer_ok "$S" dumps
 	eventually 300 "the software is the same" layer_ok "$S" software
