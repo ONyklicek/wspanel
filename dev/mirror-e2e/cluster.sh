@@ -224,10 +224,12 @@ wait_synced() {
 		wait_until 300 layer_ok "$1" "$l" || die "layer $l of $1: $(mget "$1" ".status.layers[\"$l\"]")"
 	done
 }
-synced_since() { # synced_since NODE EPOCH: the last finished cycle is newer
+# synced_since NODE EPOCH: the last finished cycle is newer, and so is the
+# primary's state it took (a cycle takes it first; it may have begun before).
+synced_since() {
 	local last
-	last=$(mget "$1" '(.status.last_sync // "1970-01-01T00:00:00Z") | sub("\\.[0-9]+"; "") | fromdateiso8601')
-	[[ $(mget "$1" '.status.syncing') == false && ${last%.*} -ge $2 ]]
+	last=$(mget "$1" '[.status.last_sync, .status.layers.state.at] | map((. // "1970-01-01T00:00:00Z") | sub("\\.[0-9]+"; "") | fromdateiso8601) | min')
+	[[ $(mget "$1" '.status.syncing') == false && ${last%.*} -gt $2 ]]
 }
 
 # A second agent build (another version) for the version scenario.

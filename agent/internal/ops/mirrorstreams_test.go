@@ -222,6 +222,45 @@ func TestStreamsNotCopiedYetHoldASwitchover(t *testing.T) {
 	}
 }
 
+// Filling a dedicated server does not hold the sync cycle; a promotion ends
+// it; the next try says why the last one failed.
+func TestInstanceSeedsRunBesideTheCycle(t *testing.T) {
+	env, dr := testEnv(t)
+	quietRuntime(t)
+	mirrorAs(t, env, roleStandby, "n2", "n1")
+	wait := instanceSeedWait
+	instanceSeedWait = 20 * time.Millisecond
+	t.Cleanup(func() { instanceSeedWait = wait })
+	s := &instanceSeeder{failed: map[int]string{}}
+	block := make(chan struct{})
+	dr.Responder = func(executor.Call) (executor.Result, error) { <-block; return executor.Result{}, nil }
+	i := dbInstance{ID: 4, Engine: "mariadb", Domain: "a.example.com", MemoryMB: 256}
+	st := currentMirror(env)
+	s.id, s.done, s.cancel = 4, make(chan struct{}), func() {} // under way
+	if err := s.start(t.Context(), env, st, i, "web_a", 17500); err == nil || !strings.Contains(err.Error(), "first copy is running") {
+		t.Errorf("the cycle waits: %v", err)
+	}
+	other := i
+	other.ID = 5
+	if err := s.start(t.Context(), env, st, other, "web_a", 17501); err == nil || !strings.Contains(err.Error(), "another") {
+		t.Errorf("two at a time: %v", err)
+	}
+	cancelled := false
+	done := s.done
+	s.cancel = func() { cancelled = true; close(done) }
+	s.stop()
+	if !cancelled {
+		t.Error("a promotion does not end the seed")
+	}
+	close(block)
+	s.id, s.failed[4] = 0, "no space left on device"
+	// (No primary to seed from in a test: this try fails too.)
+	if err := s.start(t.Context(), env, st, i, "web_a", 17500); err == nil || !strings.Contains(err.Error(), "no space left") {
+		t.Errorf("the reason is lost: %v", err)
+	}
+	s.stop()
+}
+
 // A node that must stop serving takes its sites off before it turns to
 // servers that may take long to answer.
 func TestTheFenceTakesTheSitesOffFirst(t *testing.T) {

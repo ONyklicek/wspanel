@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"wspanel/agent/internal/fsx"
@@ -325,8 +326,12 @@ func instanceReplica(ctx context.Context, env *Env, st *mirrorState, i dbInstanc
 	}
 	mark := seededMark(env, instanceMark(i.ID))
 	if !fsx.Exists(mark) {
-		if err := seedInstance(ctx, env, st, &i, l.User, port); err != nil {
-			return nil, fmt.Errorf("seeding the replica: %w", err)
+		if err := instanceSeeds.start(ctx, env, st, i, l.User, port); err != nil {
+			return nil, err
+		}
+		// What the seed found out here (the cluster's version) is saved.
+		if have, err := loadDBInstance(env, i.ID); err == nil {
+			i.PGVersion = have.PGVersion
 		}
 	} else {
 		if have, err := loadDBInstance(env, i.ID); err == nil {
@@ -348,7 +353,14 @@ func instanceReplica(ctx context.Context, env *Env, st *mirrorState, i dbInstanc
 	if err := saveDBInstance(env, i); err != nil {
 		return nil, err
 	}
+	return instanceInOrder(ctx, env, i)
+}
+
+// instanceInOrder: the replica follows the primary (noted in its mark).
+func instanceInOrder(ctx context.Context, env *Env, i dbInstance) (*float64, error) {
+	mark := seededMark(env, instanceMark(i.ID))
 	var lag *float64
+	var err error
 	if !env.Cfg.DryRun {
 		// Right after the seed it is still connecting.
 		for try := range 10 {
@@ -371,6 +383,92 @@ func instanceReplica(ctx context.Context, env *Env, st *mirrorState, i dbInstanc
 	}
 	// Its time says when the replica was last in order (streamInPlace).
 	return lag, writeMirrorFile(env, "seeded-"+instanceMark(i.ID), []byte(time.Now().UTC().Format(time.RFC3339)+"\n"))
+}
+
+// instanceSeeds: dedicated servers are filled one at a time beside the sync
+// cycles: a big database takes hours, the sites' files and state must not
+// wait for it.
+var instanceSeeds = &instanceSeeder{failed: map[int]string{}}
+
+type instanceSeeder struct {
+	mu     sync.Mutex
+	id     int // the one being filled (0 none)
+	cancel context.CancelFunc
+	done   chan struct{}
+	failed map[int]string // why the last try failed
+}
+
+// start fills the replica in the background. nil: it is filled already (a
+// small one is done while the cycle waits a moment).
+func (s *instanceSeeder) start(ctx context.Context, env *Env, st *mirrorState, i dbInstance, siteUser string, port int) error {
+	s.mu.Lock()
+	if s.id != 0 && s.id != i.ID {
+		s.mu.Unlock()
+		return errors.New("it waits for the first copy of another dedicated server")
+	}
+	if s.id == 0 {
+		last := s.failed[i.ID]
+		delete(s.failed, i.ID)
+		bctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 12*time.Hour)
+		done := make(chan struct{})
+		s.id, s.cancel, s.done = i.ID, cancel, done
+		go func() {
+			defer close(done)
+			defer cancel()
+			err := seedInstance(bctx, env, st, &i, siteUser, port)
+			if err == nil {
+				err = saveDBInstance(env, i)
+			}
+			if err == nil {
+				err = writeMirrorFile(env, "seeded-"+instanceMark(i.ID), []byte(time.Now().UTC().Format(time.RFC3339)+"\n"))
+			}
+			s.mu.Lock()
+			s.id = 0
+			if err != nil {
+				s.failed[i.ID] = err.Error()
+			}
+			s.mu.Unlock()
+			if err == nil {
+				mirrorNudged() // the next one, and the state of this one
+			}
+		}()
+		if last != "" {
+			s.mu.Unlock()
+			return errors.New("seeding the replica (trying again): " + last)
+		}
+	}
+	done := s.done
+	s.mu.Unlock()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(instanceSeedWait):
+		return errors.New("the first copy is running")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if e := s.failed[i.ID]; e != "" {
+		return errors.New("seeding the replica: " + e)
+	}
+	return nil
+}
+
+var instanceSeedWait = 2 * time.Second
+
+// stop ends a seed under way and waits until it let go of the server.
+func (s *instanceSeeder) stop() {
+	s.mu.Lock()
+	id, cancel, done := s.id, s.cancel, s.done
+	s.mu.Unlock()
+	if id == 0 {
+		return
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Minute):
+	}
 }
 
 // instanceLimits: the primary's new memory and CPU limits.
@@ -610,6 +708,7 @@ func streamInPlace(env *Env, mark string, dumps []string) bool {
 // promoteStreams: the replicas take writes. What cannot be used is left to
 // the dumps (rebuildInstances, restoreMirrorDumps).
 func promoteStreams(ctx context.Context, env *Env, rep *RestoreReport) promotedStreams {
+	instanceSeeds.stop()
 	out := promotedStreams{instances: map[int]bool{}}
 	if slices.Contains(env.Cfg.DBEngines, "mongodb") {
 		dumps, _ := filepath.Glob(filepath.Join(dumpsDir(env), "mongodb--*"))
@@ -767,6 +866,7 @@ func rejoinStreams(env *Env) error {
 
 // stopStreams: the standby leaves the mirror; its copies take writes.
 func stopStreams(ctx context.Context, env *Env) {
+	instanceSeeds.stop()
 	for _, i := range allDBInstances(env) {
 		if fsx.Exists(seededMark(env, instanceMark(i.ID))) {
 			if err := promoteInstance(ctx, env, i); err != nil {

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // The standby's tunnels: a listener on loopback per replication source
@@ -104,18 +105,35 @@ func tunnelPorts() map[int]string {
 	return out
 }
 
+// tunnelFailed: one event a minute for each tunnel; while the primary is down
+// the replicas try again every few seconds, and the log keeps 100 events.
+func tunnelFailed(target string, err error) {
+	tunnelFailures.Lock()
+	defer tunnelFailures.Unlock()
+	if time.Since(tunnelFailures.at[target]) < time.Minute {
+		return
+	}
+	tunnelFailures.at[target] = time.Now()
+	mirrorRuntime.event("warning", "tunel %s: %v", target, err)
+}
+
+var tunnelFailures = struct {
+	sync.Mutex
+	at map[string]time.Time
+}{at: map[string]time.Time{}}
+
 func carryTunnel(ctx context.Context, env *Env, local net.Conn, target string) {
 	defer local.Close()
 	st := currentMirror(env)
 	conn, err := peerDial(ctx, env, st)
 	if err != nil {
-		mirrorRuntime.event("warning", "tunel %s: %v", target, err)
+		tunnelFailed(target, err)
 		return
 	}
 	defer conn.Close()
 	br, err := peerSend(conn, "tunnel", map[string]any{"target": target}, nil)
 	if err != nil {
-		mirrorRuntime.event("warning", "tunel %s: %v", target, err)
+		tunnelFailed(target, err)
 		return
 	}
 	done := make(chan struct{}, 2)
