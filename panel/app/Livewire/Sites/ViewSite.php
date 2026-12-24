@@ -29,6 +29,7 @@ use App\Wire\Sites\SiteActions;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Number;
+use Livewire\Attributes\Locked;
 use NyonCode\WireCore\Actions\ActionGroup;
 use NyonCode\WireCore\Foundation\Schema\Section;
 use NyonCode\WireCore\Infolists\Components\TextEntry;
@@ -53,13 +54,17 @@ class ViewSite extends ViewPage
 
     protected static ?string $resource = SiteResource::class;
 
+    /** The release the site runs from; null when the agent did not say. */
+    #[Locked]
+    public ?string $currentRelease = null;
+
     public function mount(mixed $record = null): void
     {
         parent::mount($record);
         // Fresh deploy state for the overview (the agent is the source of truth).
         $site = $this->nativeRecord();
         if ($site instanceof Site) {
-            rescue(fn () => app(ManageDeploys::class)->history($site), report: false);
+            $this->currentRelease = rescue(fn () => app(ManageDeploys::class)->history($site)['current'] ?? null, report: false);
         }
     }
 
@@ -87,6 +92,10 @@ class ViewSite extends ViewPage
         $zone = ManageSiteDns::zoneFor($site->domain);
         $mailDomain = MailDomain::query()->where('domain', SiteMail::mailDomainName($site))->first();
         $deploy = Deployment::query()->where('site_id', $site->id)->latest('started_at')->first();
+        // Not the last deploy: that one may have failed or been rolled back.
+        $running = $this->currentRelease !== null
+            ? Deployment::query()->where('site_id', $site->id)->where('release', $this->currentRelease)->first()
+            : null;
         $port = config('panel.ssh_port');
 
         return Infolist::make()->record($site)->livewireComponent($this)->schema([
@@ -161,6 +170,9 @@ class ViewSite extends ViewPage
                     ->state(fn () => $zone
                         ? __('zóna :zone · :where', ['zone' => $zone->domain, 'where' => $zone->provider->getLabel()])
                         : __('spravuje se mimo panel (co nastavit, ukáže záložka DNS)')),
+                TextEntry::make('version')->label(__('Nasazená verze'))
+                    ->visible($running !== null)
+                    ->state(fn () => $running?->versionLabel()),
                 TextEntry::make('deploy')->label(__('Poslední deploy'))
                     ->state(fn () => $deploy ? $deploy->statusLabel().' · '.$deploy->started_at?->diffForHumans() : __('zatím žádný')),
             ]),

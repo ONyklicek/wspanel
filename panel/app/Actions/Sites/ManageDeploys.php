@@ -57,6 +57,7 @@ class ManageDeploys
             'maintenance' => (bool) ($config['maintenance'] ?? false),
             'manual_extensions' => ! (bool) ($config['extensions_auto'] ?? true),
             'no_package_cache' => (bool) ($config['no_package_cache'] ?? false),
+            'app_version' => (bool) ($config['app_version'] ?? false),
         ]);
     }
 

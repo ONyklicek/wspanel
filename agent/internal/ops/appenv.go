@@ -187,6 +187,9 @@ var panelEnvKeys = []string{
 // Drivers count only where the panel chose them (Valkey uses, workers).
 func panelManagedKeys(env *Env, l siteLayout, st siteState, current map[string]string) map[string]bool {
 	out := map[string]bool{}
+	if st.Deploy != nil && st.Deploy.AppVersion {
+		out[appVersionKey] = true // written by each deploy
+	}
 	if st.Deploy != nil && st.Deploy.EnvFromDeploy {
 		// The deployed file is the configuration; only where Reverb listens
 		// is the server's to say.

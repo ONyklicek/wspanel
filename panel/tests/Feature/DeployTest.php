@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Livewire\Sites\SiteDeploy as DeploySite;
+use App\Livewire\Sites\ViewSite;
 use App\Models\Deployment;
 use App\Models\Site;
 use App\Models\User;
@@ -55,6 +56,18 @@ class DeployTest extends TestCase
         $this->assertSame('success', Deployment::sole()->status);
     }
 
+    public function test_the_overview_shows_the_version_in_service_not_the_last_one_tried(): void
+    {
+        $this->history['deploys'][0]['ref'] = 'v1.4.0';
+        array_unshift($this->history['deploys'], ['id' => '20261108T100000Z', 'started' => '2026-11-08T10:00:00Z', 'finished' => '2026-11-08T10:01:00Z', 'status' => 'failed', 'commit' => 'def456', 'ref' => 'v1.5.0']);
+        $this->agent->shouldReceive('call')->andReturnUsing(fn (string $op) => $op === 'deploy.history' ? $this->history : [])->byDefault();
+
+        Livewire::test(ViewSite::class, ['record' => $this->site->id])
+            ->assertSee('Nasazená verze')
+            ->assertSee('v1.4.0 · abc123')
+            ->assertDontSee('v1.5.0');
+    }
+
     public function test_settings_reject_credentials_in_the_repository_url(): void
     {
         $this->agent->shouldNotReceive('call')->with('deploy.config', Mockery::any());
@@ -69,11 +82,11 @@ class DeployTest extends TestCase
             'domain' => 'app.example.com', 'repo' => 'https://github.com/acme/app.git', 'branch' => 'release/2',
             'migrate' => false, 'assets' => true, 'auto_rollback' => true, 'keep' => 3,
             'commands' => ['install:permissions', 'livewire:publish --assets'], 'env_from_deploy' => true, 'maintenance' => false,
-            'manual_extensions' => true, 'no_package_cache' => true,
+            'manual_extensions' => true, 'no_package_cache' => true, 'app_version' => true,
         ])->andReturn([]);
 
         $this->pageAction(Livewire::test(DeploySite::class, ['record' => $this->site->id]), 'settings', ['repo' => 'https://github.com/acme/app.git', 'branch' => 'release/2', 'migrate' => false, 'assets' => true, 'auto_rollback' => true, 'keep' => 3,
-            'commands' => "php artisan install:permissions\n\n  livewire:publish --assets ", 'env_from_deploy' => true, 'extensions_auto' => false, 'no_package_cache' => true])
+            'commands' => "php artisan install:permissions\n\n  livewire:publish --assets ", 'env_from_deploy' => true, 'extensions_auto' => false, 'no_package_cache' => true, 'app_version' => true])
             ->assertHasNoErrors();
     }
 
