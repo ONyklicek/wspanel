@@ -194,6 +194,9 @@ cat > /etc/apt/apt.conf.d/80wspanel-retries <<'CONF'
 // Managed by the WSPanel installer: retry failed downloads.
 Acquire::Retries "5";
 CONF
+# A server with Redis from before its signing key was replaced (2026-12-16):
+# apt-get update may fail on the revoked one.
+bash "$HERE/redis.sh" key
 # ip(8) finds the server's addresses; a minimal system may not have it yet.
 command -v ip >/dev/null || { apt-get update -q >/dev/null && apt-get install -y -q --no-install-recommends iproute2 >/dev/null; } || true
 
@@ -455,9 +458,6 @@ fi
 # Apache. The agent writes the pin (/etc/apt/preferences.d/wspanel-php), the
 # same one php.install raises for a newer version; see agent/internal/ops/phppin.go.
 "$AGENT_BIN" -php-pin "${PHP_LIST[@]}" >/dev/null
-# A server with Redis from before its signing key was replaced (2026-12-16):
-# apt-get update may fail on the revoked one.
-bash "$HERE/redis.sh" key
 apt_update
 apt-get install -y -q --no-install-recommends \
   ca-certificates curl gnupg openssl acl sqlite3 unzip git rsync composer ufw nftables \
