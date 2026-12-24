@@ -35,8 +35,8 @@ class Restore(unittest.TestCase):
     def connect(self):
         return sqlite3.connect(self.db, isolation_level=None, timeout=5, check_same_thread=False)
 
-    def restore(self, wait_ms=10000):
-        return subprocess.run(["bash", str(SCRIPT), self.snap, self.db], capture_output=True, text=True,
+    def restore(self, wait_ms=10000, user=OWNER.pw_name):
+        return subprocess.run(["bash", str(SCRIPT), self.snap, self.db, user], capture_output=True, text=True,
                               env={**os.environ, "WSPANEL_DB_WAIT_MS": str(wait_ms)})
 
     def restored(self, extra=0):
@@ -137,6 +137,29 @@ class Restore(unittest.TestCase):
         before = pathlib.Path(self.db).read_bytes()
         self.assertNotEqual(self.restore().returncode, 0)
         self.assertEqual(pathlib.Path(self.db).read_bytes(), before)
+
+    def test_never_as_root(self):
+        before = pathlib.Path(self.db).read_bytes()
+        self.assertNotEqual(self.restore(user="root").returncode, 0)
+        self.assertEqual(pathlib.Path(self.db).read_bytes(), before)
+
+    def test_a_directory_of_roots_is_not_written(self):
+        # /srv/panel is the panel user's too: another directory can stand there.
+        os.chown(self.dir, 0, 0)
+        os.chmod(self.dir, 0o755)
+        os.remove(self.db)
+        self.assertNotEqual(self.restore().returncode, 0)
+        self.assertFalse(os.path.exists(self.db))
+
+    def test_a_request_that_read_before_cannot_write_after(self):
+        old = self.connect()
+        old.execute("begin")
+        old.execute("select count(*) from users").fetchone()
+        self.assertEqual(self.restore().returncode, 0)
+        with self.assertRaises(sqlite3.OperationalError):
+            old.execute("insert into users values('stale', 'x')")
+        old.close()
+        self.restored()
 
     def test_a_missing_database_is_created(self):
         os.remove(self.db)

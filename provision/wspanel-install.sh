@@ -177,7 +177,7 @@ rollback() {
     systemctl start panel-agent || true
   fi
   # Requests that began before the panel closed may still have it open.
-  bash "$HERE/provision/files/restore-panel-db" "$snap/database.sqlite" /srv/panel/shared/database.sqlite || {
+  bash "$HERE/provision/files/restore-panel-db" "$snap/database.sqlite" /srv/panel/shared/database.sqlite panel || {
     systemctl start panel-scheduler panel-queue 2>/dev/null || true
     die "the panel database was not restored; WSPanel stays on $now, run the rollback again"
   }

@@ -1,20 +1,21 @@
 #!/usr/bin/env bash
 # The panel's database back to a snapshot, while the panel may still use it.
 #
-#   restore-panel-db <snapshot> <database>
+#   restore-panel-db <snapshot> <database> <user>
 #
 # For the rollback, as root. Requests that began before the panel closed can
 # have the database open for as long as they run, so its files stay where they
 # are: SQLite writes the snapshot into them in one transaction, under its own
 # locks. Whoever reads meanwhile keeps what they began with; a write under way
-# is waited for. (Files swapped or removed instead would end in lost writes:
+# is waited for; one that read before and writes after gets an error, not old
+# data into the restored database. (Files swapped or removed instead would end in lost writes:
 # the last old connection to close removes "its" -wal by name, which by then
 # is the new database's.)
 #
 # Only a database SQLite cannot read is replaced as a file: nobody works with
 # it any more.
 set -euo pipefail
-snap=${1:?snapshot} db=${2:?database}
+snap=${1:?snapshot} db=${2:?database} user=${3:?the user the database belongs to}
 wait_ms=${WSPANEL_DB_WAIT_MS:-60000}
 
 [[ "$(sqlite3 "file:$snap?immutable=1" 'pragma quick_check(1)' 2>/dev/null)" == ok ]] \
@@ -22,9 +23,10 @@ wait_ms=${WSPANEL_DB_WAIT_MS:-60000}
 
 # The directory is the panel user's, who could have put anything there: all
 # that is written there is written as that user, never as root, and a link in
-# place of the database is refused.
-dir="$(dirname "$db")"
-user="$(stat -c %U "$dir")" group="$(stat -c %G "$dir")"
+# place of the database is refused. The user is named by the caller: an owner
+# read from the path would be the panel user's to choose.
+[[ "$(id -u "$user")" != 0 ]] || { echo "not as root: $user" >&2; exit 1; }
+group="$(id -gn "$user")"
 if [[ -L "$db" || ( -e "$db" && ! -f "$db" ) ]]; then
   echo "$db is not a regular file" >&2
   exit 1
