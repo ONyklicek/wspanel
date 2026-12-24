@@ -50,6 +50,7 @@ describe() {
 	game-servers) echo "game servers stay on their node across switchovers" ;;
 	site-local) echo "a site left out of the mirror: not copied, parked on the other node, back with its data (switchover, failover, rejoin)" ;;
 	version) echo "another WSPanel version blocks the automatic takeover" ;;
+	rolling-upgrade) echo "from a published release: the standby, then the primary, upgraded while the sites are asked (--from)" ;;
 	unpair) echo "leaving the mirror: replication stops, the floating IP goes" ;;
 	esac
 }
@@ -493,8 +494,11 @@ apps_restart() { # apps_restart NODE: each goes through its other slot
 	done
 }
 
-scenario_app_slots() {
-	local o n
+# apps_create: a worker, a Node and a Python site on the primary, each
+# answering <name>-app (once; a later scenario finds them there).
+apps_create() {
+	local o
+	docker exec "$P" test -e /var/lib/panel-agent/sites/wk.firma.local.json && return
 	o=$(agent_out "$P" node.install '{"version":"24"}'); log "Node: ${o:0:120}"
 	o=$(agent_out "$P" python.install '{"version":"3.13"}'); log "Python: ${o:0:120}"
 	agent "$P" site.create '{"domain":"wk.firma.local","mode":"worker","framework":"laravel"}' >/dev/null && ok "a worker site" || bad "site.create wk"
@@ -514,8 +518,15 @@ class H(BaseHTTPRequestHandler):
         self.send_response(200); self.send_header("Content-Length", "6"); self.end_headers(); self.wfile.write(b"py-app")
 ThreadingHTTPServer((os.environ["HOST"], int(os.environ["PORT"])), H).serve_forever()
 PY
+}
+scenario_app_slots() {
+	local o n
+	apps_create
 	agent "$P" site.restart '{"domain":"wk.firma.local"}' >/dev/null 2>&1 # its first start: nothing ran before
-	[[ $(app_slot "$P" wk) == b ]] && agent "$P" site.restart '{"domain":"wk.firma.local"}' >/dev/null 2>&1
+	# From slot a, wherever an earlier scenario left them.
+	for n in $APPS; do
+		[[ $(app_slot "$P" "$n") == b ]] && agent "$P" site.restart "{\"domain\":\"$n.firma.local\"}" >/dev/null 2>&1
+	done
 	apps_restart "$P"
 	apps_serve_on "$P" b "on the primary"
 
@@ -857,6 +868,96 @@ local_served() { docker exec "$D" curl -sk --max-time 5 --resolve "loc.firma.loc
 app_write_loc() { # app_write_loc NODE TEXT: as the site's own database account
 	docker exec "$1" bash -c "envv() { sed -n \"s/^\$1=\\\"\\{0,1\\}\\([^\\\"]*\\)\\\"\\{0,1\\}\$/\\1/p\" /srv/sites/loc.firma.local/shared/.env; }
 		mariadb -h \"\$(envv DB_HOST)\" -P \"\$(envv DB_PORT)\" -u \"\$(envv DB_USERNAME)\" -p\"\$(envv DB_PASSWORD)\" locdb -e \"INSERT INTO t VALUES ('$2')\""
+}
+
+# ---------------------------------------------------------------- an upgrade, one node after the other
+
+node_version() { mget "$1" .version; }
+upgrade_node() { # upgrade_node NODE: to the bundle, with the saved choices
+	docker cp -q "$BUNDLE" "$1:/root/bundle.tar.gz" &&
+		docker exec "$1" bash -c 'rm -rf /root/wspanel && tar -C /root -xzf /root/bundle.tar.gz && cd /root/wspanel && ./install --yes' >"$ARTIFACTS/$1-upgrade.log" 2>&1
+}
+# upgrade_asked NODE NAME: the upgrade while every kind of site is asked
+# through the floating IP. A reload of the edge may close a few connections
+# it has just taken; nothing else may fail.
+upgrade_asked() {
+	local pid line rc t=$SECONDS
+	docker exec "$D" rm -f /tmp/stop
+	docker exec "$D" python3 /tmp/probe.py /tmp/stop "$VIP" cl.firma.local=cl-app wk.firma.local=wk-app nd.firma.local=nd-app py.firma.local=py-app >"$ARTIFACTS/$1-probe.txt" &
+	pid=$!
+	sleep 4
+	upgrade_node "$1"
+	rc=$?
+	sleep 12 # what the new agent does right after its start is asked too
+	docker exec "$D" touch /tmp/stop
+	wait "$pid"
+	expect "$2 upgraded ($((SECONDS - t))s)" "$rc" 0
+	((rc == 0)) || tail -30 "$ARTIFACTS/$1-upgrade.log"
+	expect "$2: four sites were asked" "$(grep -c . "$ARTIFACTS/$1-probe.txt")" 4
+	while read -r line; do
+		log "$line"
+		if awk '{ split($3, g, "="); split($4, d, "="); exit !(g[2] < 3 && d[2] <= 6 && $5 == "errors=none") }' <<<"$line"; then
+			ok "$2: ${line%% *} answered all the time"
+		else
+			bad "$2: ${line%% *} answered all the time" "$line"
+		fi
+	done <"$ARTIFACTS/$1-probe.txt"
+	wait_until 240 docker exec "$1" php /opt/wspanel/dev/agent-call.php agent.ping || die "the agent of $1 after its upgrade"
+	expect "$2: nothing failed" "$(docker exec "$1" systemctl --failed --no-legend --plain | cut -d' ' -f1)" ""
+}
+still_a_standby() { # still_a_standby WHEN
+	local n
+	expect "$1: roles unchanged" "$(role "$P") $(role "$S")" "primary standby"
+	check "$1: the primary holds the floating IP" holds "$P"
+	check "$1: the standby serves no sites" no_edges "$S"
+	for n in $APPS; do expect "$1: the standby runs no process of $n" "$(app_units "$S" "$n")" ""; done
+	expect "$1: the MariaDB replica is read-only" "$(on "$S" mariadb -N -e 'SELECT @@read_only')" 1
+	expect "$1: PostgreSQL is a hot standby" "$(on "$S" runuser -u postgres -- psql -tAq -c 'SELECT pg_is_in_recovery()')" t
+}
+
+# The handbook's order: the standby first, then the primary.
+scenario_rolling_upgrade() {
+	local to n
+	to=$(tar -xzOf "$BUNDLE" wspanel/VERSION)
+	expect "both servers run $FROM" "$(node_version "$P") $(node_version "$S")" "$FROM $FROM"
+	docker cp -q "$HERE/probe.py" "$D:/tmp/probe.py"
+	apps_create
+	agent "$P" site.create '{"domain":"cl.firma.local","framework":"php","php_version":"8.4"}' >/dev/null && ok "a PHP-FPM site" || bad "site.create cl"
+	on "$P" rm -f /srv/sites/cl.firma.local/current/public/index.html
+	on_i "$P" runuser -u web_cl_firma_local -- tee /srv/sites/cl.firma.local/current/public/index.php >/dev/null <<<'<?php echo "cl-app";'
+	agent "$P" site.restart '{"domain":"wk.firma.local"}' >/dev/null 2>&1 # its first start: nothing ran before
+	for n in nd py; do agent "$P" site.restart "{\"domain\":\"$n.firma.local\"}" >/dev/null 2>&1; done
+	for n in cl $APPS; do eventually 120 "$n is served through the floating IP" app_answers "$n" "$VIP"; done
+	wait_synced "$S"
+
+	upgrade_asked "$S" "the standby"
+	expect "the versions differ" "$(node_version "$P") $(node_version "$S")" "$FROM $to"
+	eventually 90 "the primary says so" mget_has "$P" '.status.layers.settings.error // ""' 'verze WSPanelu'
+	# What changes on the old primary meanwhile still arrives.
+	write_row "$P" mixed-versions
+	agent "$P" site.create '{"domain":"mix.firma.local","framework":"php","php_version":"8.4"}' >/dev/null && ok "a site made on the $FROM primary" || bad "site.create mix"
+	wait_synced "$S"
+	check "the row reached the $to standby" has_row "$S" mixed-versions
+	check "the new site reached it" on "$S" test -d /srv/sites/mix.firma.local
+	assert_consistent "$P" "$S"
+	still_a_standby "mixed versions"
+
+	start_writer "$P" upgrade 1200
+	upgrade_asked "$P" "the primary"
+	stop_writer "$P" upgrade
+	expect "both servers run $to" "$(node_version "$P") $(node_version "$S")" "$to $to"
+	wait_synced "$S"
+	for n in version settings; do eventually 180 "layer $n in order again" layer_ok "$S" "$n"; done
+	still_a_standby "after both"
+	n=$(acked "$P" upgrade)
+	((n > 20)) && ok "the writer wrote ($n rows)" || bad "the writer wrote" "$n rows"
+	expect "MariaDB: every acknowledged row is on the standby" "$(lost_rows "$P" upgrade "$S")" 0
+	expect "PostgreSQL: every acknowledged row is on the standby" "$(pg_lost_rows "$P" upgrade "$S")" 0
+	assert_consistent "$P" "$S"
+
+	docker kill "$P" >/dev/null && ok "the upgraded primary dies"
+	eventually $((FAILOVER * 3 + 60)) "the standby takes over by itself" is_role "$S" primary
+	for n in cl $APPS; do eventually 120 "after the failover: $n is served through the floating IP" app_answers "$n" "$VIP"; done
 }
 
 scenario_version() {
