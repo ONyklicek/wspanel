@@ -6,6 +6,7 @@
     "pages": [
       { "path": "overview", "cs": "Architektura", "en": "Architecture" },
       { "path": "security-model", "cs": "Bezpečnostní model", "en": "Security model" },
+      { "path": "monitoring", "cs": "Protokol hlášení do monitoringu", "en": "Monitoring report protocol" },
       { "path": "environment", "cs": "Vývojové prostředí", "en": "Development environment" },
       { "path": "conventions", "cs": "Konvence a příspěvky", "en": "Conventions and contributing" }
     ]

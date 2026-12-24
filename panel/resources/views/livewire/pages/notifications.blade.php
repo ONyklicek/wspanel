@@ -20,6 +20,18 @@
                 @endif
             </x-wire::callout>
         @endif
+        @php($monitoring = $this->monitoring())
+        @if ($monitoring['enabled'])
+            <x-wire::callout :color="($monitoring['last']['ok'] ?? true) ? 'success' : 'danger'" icon="outline:signal" :heading="__('Server hlásí stav do monitoringu :host', ['host' => parse_url($monitoring['url'], PHP_URL_HOST)])">
+                @if ($monitoring['last'] !== null)
+                    {{ __('Naposledy') }} {{ \Illuminate\Support\Carbon::parse($monitoring['last']['at'])->diffForHumans() }}:
+                    {{ $monitoring['last']['ok'] ? __('odesláno, kontrol: :checks, s problémem: :failing', ['checks' => $monitoring['last']['checks'], 'failing' => $monitoring['last']['failing']]) : __('neodešlo').' ('.$monitoring['last']['error'].')' }}
+                @endif
+                @if ($monitoring['sites'] > 0)
+                    {{ __('Chyby aplikací se posílají z webů: :count.', ['count' => $monitoring['sites']]) }}
+                @endif
+            </x-wire::callout>
+        @endif
     @endif
     @livewire(\App\Livewire\NotificationChannelTable::class)
 </div>

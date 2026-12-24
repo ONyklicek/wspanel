@@ -4,6 +4,7 @@ use App\Actions\Firewall\ManageGeoblock;
 use App\Actions\Sites\ManageXhprof;
 use App\Actions\Sites\SiteDiagnostics;
 use App\Services\Notify\Heartbeat;
+use App\Services\Notify\MonitoringExport;
 use App\Support\AgentTasks;
 use App\Support\Features;
 use App\Support\PanelRelease;
@@ -22,6 +23,9 @@ Schedule::command('panel:mirror-dns')->everyMinute()->withoutOverlapping();
 // Watching from outside (Healthchecks.io), when set: Notifikace → Hlídání zvenku.
 Schedule::command('panel:heartbeat')->everyFiveMinutes()->withoutOverlapping()
     ->when(fn () => Heartbeat::url() !== null);
+// The monitoring outside, when set; after panel:alerts, whose results it reports.
+Schedule::command('panel:monitor')->everyMinute()->withoutOverlapping(10)
+    ->when(fn () => MonitoringExport::enabled());
 // Traffic stats from the edge's access logs (and pruning of old history).
 Schedule::command('panel:traffic')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('panel:errors')->everyMinute()->withoutOverlapping();
