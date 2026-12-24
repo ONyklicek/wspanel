@@ -409,6 +409,7 @@ class MonitoringExportTest extends TestCase
             'Unknown column (Connection: mariadb, Host: 127.0.0.1, Port: 3306, Database: shop, SQL: update `users` set `password` = tajne) x where a = tajne)',
             'no such table (SQL: select * from a where b = tajne)',
             "near `password` = 'tajne'",
+            'Undelivered: tajne@example.cz',
         ] as $message) {
             $this->assertStringNotContainsString('tajne', (string) Scrubber::clean($message, 2000), $message);
         }

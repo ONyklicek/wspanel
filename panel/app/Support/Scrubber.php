@@ -32,6 +32,7 @@ final class Scrubber
         '~(DETAIL:\s{1,20}Token )".*?(?:"(?= is invalid)|$)~s' => '$1[skryto]',
         '~(CONTEXT:\s{1,20}JSON data, line \d+: ).*?(?=\R|\(SQL:|\(Connection:|$)~s' => '$1[skryto]',
         '~(to use near )\'.*?(?:\'(?= at line)|$)~s' => '$1[skryto]',
+        '~[\w.+-]{1,64}+@(?:[\w-]{1,63}\.){1,8}[a-z]{2,}~i' => '[e-mail]',
     ];
 
     public static function clean(?string $text, int $limit): ?string

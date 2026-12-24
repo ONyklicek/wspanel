@@ -125,7 +125,8 @@ not answer, the unsent report is repeated.
   check does not notice.
 - **What is sent:** names of services, domains, states, descriptions of
   problems and the errors of the chosen sites. Known forms of passwords and
-  tokens are taken out of the texts first. Of a scheduled task only the
+  tokens, e-mail addresses and the values in SQL queries are taken out of
+  the texts first. Of a scheduled task only the
   command's name is sent, not its options.
 - One server has 200 checks at most. Problems of what does not fit are
   reported in the check **Other problems**.

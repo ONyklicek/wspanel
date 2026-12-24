@@ -117,7 +117,8 @@ neodpovídá, neodeslané hlášení se zopakuje.
   něj nedá dostat (veřejné DNS, router, poskytovatel), tahle kontrola to
   nepozná.
 - **Co se odesílá:** názvy služeb, domény, stav, popis problémů a chyby
-  vybraných webů. Známé tvary hesel a tokenů se z textů předem odstraní.
+  vybraných webů. Známé tvary hesel a tokenů, e-mailové adresy a hodnoty v SQL dotazech se
+  z textů předem odstraní.
   U naplánovaných úloh se posílá jen název příkazu, ne jeho parametry.
 - Jeden server má nejvýš 200 kontrol. Problémy toho, co se nevejde, se
   hlásí v kontrole **Ostatní problémy**.
