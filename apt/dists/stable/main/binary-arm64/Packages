@@ -1,6 +1,6 @@
 Package: wspanel-agent
 Architecture: arm64
-Version: 1.29.1
+Version: 1.29.2
 Priority: optional
 Section: admin
 Maintainer: Ondřej Nyklíček <60318239+ONyklicek@users.noreply.github.com>
@@ -8,12 +8,12 @@ Installed-Size: 18648
 Depends: init-system-helpers (>= 1.54~)
 Recommends: wspanel-archive-keyring
 Suggests: logrotate
-Filename: pool/main/w/wspanel-agent/wspanel-agent_1.29.1_arm64.deb
-Size: 5007056
-MD5sum: d73fa2073b3a0eefdc46a03335fecd19
-SHA1: 29d3c8181b719a3d18c6cdd24bc3ed82b841de37
-SHA256: f23dc04609b4e140ef62d43404b9b81170e6b383a733e91d557d7d0fe037a89e
-SHA512: 6861f3acc84d288d5f49d64590acded7127f90e97299bf7f6b6d679f63e013c5a7456b8d089b95de8c296c19feef25ad2ccedf31a5a53c0c7ebd0abf8305ba4c
+Filename: pool/main/w/wspanel-agent/wspanel-agent_1.29.2_arm64.deb
+Size: 5006436
+MD5sum: 5e89e68051ed724a1568918b5cd2b89d
+SHA1: c33aa276f6d73d4a5a87d1230d51165c10027a22
+SHA256: 304b15443d44f4f02fd3d4cae03f1cef71e009178487530ae68f4dcfff4a735a
+SHA512: 74ef492df99c9a902f6878c4d007a43b1e824cec98f333c0ee09598d183be863acf4cf7e76cb49c63ce3d6bd67b05bf7c2acf0d0d9a76196998dc0d2345e4287
 Homepage: https://github.com/ONyklicek/wspanel
 Description: privileged agent and command line tool of the WSPanel hosting panel
  The agent (panel-agent) is the only part of the WSPanel hosting panel that
@@ -26,17 +26,17 @@ Description: privileged agent and command line tool of the WSPanel hosting panel
 
 Package: wspanel-archive-keyring
 Architecture: all
-Version: 1.29.1
+Version: 1.29.2
 Priority: optional
 Section: admin
 Maintainer: Ondřej Nyklíček <60318239+ONyklicek@users.noreply.github.com>
 Installed-Size: 52
-Filename: pool/main/w/wspanel-archive-keyring/wspanel-archive-keyring_1.29.1_all.deb
-Size: 3480
-MD5sum: d93e3c5447ab993eab2700b7d856dbf4
-SHA1: e4e98aa8d74a0416a96621aa91a8864d4571a09e
-SHA256: 5c32b605326f0ed21ac1030c76bb285d2566230e2faa3f7196120fde949c12bb
-SHA512: ea15893673acd129fdbdb65d6666e346bc8b7be18d3abb6554b56808404daf8d458c66bd8384a50ac1df256b8f872863b2dedae95556396959432949c807db28
+Filename: pool/main/w/wspanel-archive-keyring/wspanel-archive-keyring_1.29.2_all.deb
+Size: 3508
+MD5sum: 0d2b46593926fb7fc1cbc3151f092baa
+SHA1: 8086a8e738133f3ee6196ad2bf3741f4e7513e88
+SHA256: e9a2dcba1d32186c3ccb59d9306bd614745ac071093b192d6a6e1cd9da53161c
+SHA512: c89f7f0f3ecf04c5666c08367aaa70a02a5468448be1bf7430a1b1be8bf60a25daf29ecce7c020d7dbded5755a68759f032b944ffa91f26cb5b02ed015f1e3b4
 Homepage: https://github.com/ONyklicek/wspanel
 Description: apt repository of the WSPanel hosting panel and its key
  Sets apt up for the WSPanel repository: the key its indexes are signed
@@ -49,18 +49,18 @@ Description: apt repository of the WSPanel hosting panel and its key
 
 Package: wspanel
 Architecture: all
-Version: 1.29.1
+Version: 1.29.2
 Priority: optional
 Section: admin
 Maintainer: Ondřej Nyklíček <60318239+ONyklicek@users.noreply.github.com>
-Installed-Size: 11220
-Depends: wspanel-agent (= 1.29.1), wspanel-archive-keyring, ca-certificates, curl
-Filename: pool/main/w/wspanel/wspanel_1.29.1_all.deb
-Size: 1656876
-MD5sum: feb6e81fd74411a0b8538398750a0191
-SHA1: 13ff121e02862996ecca339f4dd62372d1a58dad
-SHA256: 96efc05653fd6ab7f9f9c2985e90896dea2c1ebe265488762960a923cde6de5c
-SHA512: 2ec4cdf9d419dca560391f3e175ed6678a17993a73a6fe365b72d48a8508ff27bc7d99cd1a9374185a99bcc43e479af8e11d1b413e85758c0c496595648ee273
+Installed-Size: 11224
+Depends: wspanel-agent (= 1.29.2), wspanel-archive-keyring, ca-certificates, curl
+Filename: pool/main/w/wspanel/wspanel_1.29.2_all.deb
+Size: 1657796
+MD5sum: 2d48e2bc5a807fbe3357841fa209ea57
+SHA1: 9b13224632d58525cf0f123bc95b5644e7690a7d
+SHA256: e3c89cbff687f3b651d049f8946640c3894a0f23aa0dba463e9e9671ba083414
+SHA512: 4d5dabf813e9be07707b4cff0e3ce92e99e33e231a6d3c98b389a6b19baffc53bf14cae3a3b59547ba1869ae6601cc23a2c540d3c76dc67e23a79cef23d44190
 Homepage: https://github.com/ONyklicek/wspanel
 Description: hosting panel for one Debian server (installer and panel)
  WSPanel manages sites (PHP, Laravel, Symfony, Node), databases, mail, DNS,
