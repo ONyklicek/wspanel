@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\UserRole;
 use App\Livewire\Pages\NotificationsPage;
 use App\Models\AlertState;
+use App\Models\Client;
 use App\Models\CronJob;
 use App\Models\Service;
 use App\Models\Setting;
@@ -14,7 +15,9 @@ use App\Models\User;
 use App\Services\Agent\AgentClient;
 use App\Services\Notify\MonitorChecks;
 use App\Services\Notify\MonitoringExport;
+use App\Support\Scrubber;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -369,5 +372,45 @@ class MonitoringExportTest extends TestCase
         $this->assertSame('https://other.example.com/api/monitor/v1/batch', $request->url());
         $this->assertTrue($request->hasHeader('Authorization', 'Bearer another-key-for-the-other'));
         $this->assertArrayHasKey('disk', $this->signals());
+    }
+
+    public function test_a_change_waits_for_a_report_under_way(): void
+    {
+        MonitoringExport::enable(self::URL, self::KEY, []);
+        $changed = null;
+        Http::swap(new Factory);
+        Http::fake(function () use (&$changed) {
+            // While the request is out, the settings cannot change under it.
+            $changed ??= Cache::lock('monitoring-export', 120)->get();
+
+            return Http::response([]);
+        });
+        $this->assertTrue($this->send());
+        $this->assertFalse($changed);
+        $this->assertTrue(MonitoringExport::disable());
+        $this->assertFalse(MonitoringExport::enabled());
+    }
+
+    public function test_a_client_cannot_read_the_servers_settings(): void
+    {
+        MonitoringExport::enable(self::URL, self::KEY, []);
+        $client = Client::query()->create(['name' => 'K', 'linux_group' => 'c_k']);
+        $this->actingAs(User::factory()->create(['role' => UserRole::Client, 'client_id' => $client->id]));
+
+        foreach (['monitoring', 'heartbeat', 'smtp'] as $method) {
+            Livewire::test(NotificationsPage::class)->assertOk()->assertDontSee('monitoring.example.com')->call($method)->assertForbidden();
+        }
+    }
+
+    public function test_the_values_of_a_failed_query_are_hidden(): void
+    {
+        foreach ([
+            "Column 'x' cannot be null (Connection: mysql, SQL: insert into `users` (`email`, `password`) values (tajne@example.cz, tajne))",
+            'Unknown column (Connection: mariadb, Host: 127.0.0.1, Port: 3306, Database: shop, SQL: update `users` set `password` = tajne) x where a = tajne)',
+            'no such table (SQL: select * from a where b = tajne)',
+            "near `password` = 'tajne'",
+        ] as $message) {
+            $this->assertStringNotContainsString('tajne', (string) Scrubber::clean($message, 2000), $message);
+        }
     }
 }

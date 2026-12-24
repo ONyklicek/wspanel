@@ -8,6 +8,7 @@ use App\Models\SiteErrorIssue;
 use App\Support\CurrentClient;
 use App\Support\PanelRelease;
 use App\Support\Scrubber;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -33,6 +34,11 @@ class MonitoringExport
 {
     /** Added to the monitoring's address. */
     public const PATH = '/api/monitor/v1/batch';
+
+    private const LOCK = 'monitoring-export';
+
+    /** A report takes two requests at most; a change of the settings waits for it (seconds). */
+    private const WAIT = 35;
 
     /** Whatever fits into the Authorization header. */
     public const KEY_PATTERN = '/^[\x21-\x7E]{16,250}$/D';
@@ -83,9 +89,40 @@ class MonitoringExport
     /**
      * @param  string|null  $key  null = keep the stored one (only for the same address)
      * @param  list<int>  $errorSites
-     * @return bool false when the address is wrong or the key is missing; nothing changes then
+     * @return bool false when the address is wrong, the key is missing or a report under way does not end; nothing changes then
      */
     public static function enable(string $url, ?string $key, array $errorSites): bool
+    {
+        return self::exclusively(fn () => self::store($url, $key, $errorSites));
+    }
+
+    /** @return bool false when a report under way does not end; it stays on then */
+    public static function disable(): bool
+    {
+        return self::exclusively(function (): bool {
+            self::forget();
+
+            return true;
+        });
+    }
+
+    /**
+     * Never while a report is being sent: it would go to the new address with
+     * the old key, or leave its state to the new monitoring.
+     *
+     * @param  callable(): bool  $change
+     */
+    private static function exclusively(callable $change): bool
+    {
+        try {
+            return Cache::lock(self::LOCK, 120)->block(self::WAIT, $change);
+        } catch (LockTimeoutException) {
+            return false;
+        }
+    }
+
+    /** @param  list<int>  $errorSites */
+    private static function store(string $url, ?string $key, array $errorSites): bool
     {
         $url = self::address($url);
         $moved = $url !== self::url();
@@ -107,11 +144,6 @@ class MonitoringExport
         return true;
     }
 
-    public static function disable(): void
-    {
-        self::forget();
-    }
-
     private static function forget(): void
     {
         Setting::query()->whereIn('key', ['monitor.url', 'monitor.key', 'monitor.error_sites', 'monitor.state', 'monitor.pending', 'monitor.last'])->delete();
@@ -128,11 +160,15 @@ class MonitoringExport
     public function run(): bool
     {
         // From the scheduler and from the page at once: one batch, one sender.
-        $lock = Cache::lock('monitoring-export', 120);
-        if (! self::enabled() || ! $lock->get()) {
+        $lock = Cache::lock(self::LOCK, 120);
+        if (! $lock->get()) {
             return false;
         }
         try {
+            // Read under the lock and passed on: the key goes only to its own address.
+            if (! self::enabled() || ($url = self::url()) === null) {
+                return false;
+            }
             $key = self::key();
             if ($key === null) {
                 return $this->remember(__('Uložený klíč nejde přečíst, vložte ho znovu.'));
@@ -142,11 +178,11 @@ class MonitoringExport
                 return $this->remember(__('Server je odstavený ze zrcadla, hlásí se ten druhý.'));
             }
             // What waits from the last time goes first, as it was.
-            if (is_array($waiting = Setting::get('monitor.pending')) && ! $this->send($key, $waiting)) {
+            if (is_array($waiting = Setting::get('monitor.pending')) && ! $this->send($url, $key, $waiting)) {
                 return false;
             }
 
-            return $this->send($key, $this->build());
+            return $this->send($url, $key, $this->build());
         } catch (Throwable $e) {
             report($e);
 
@@ -260,14 +296,14 @@ class MonitoringExport
     }
 
     /** @param  array<string, mixed>  $batch */
-    private function send(string $key, array $batch): bool
+    private function send(string $url, string $key, array $batch): bool
     {
         try {
             $response = Http::withToken($key)->acceptJson()->withUserAgent('WSPanel/'.PanelRelease::current())
                 ->connectTimeout(5)->timeout(15)->withoutRedirecting()
                 // The time of sending tells the monitoring how this clock differs.
                 ->withBody(json_encode([...$batch, 'sent_at' => now()->toIso8601ZuluString('millisecond')], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), 'application/json')
-                ->post(self::url().self::PATH);
+                ->post($url.self::PATH);
         } catch (Throwable $e) {
             return $this->remember(__('Monitoring neodpovídá: ').mb_substr($e->getMessage(), 0, 300));
         }

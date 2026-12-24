@@ -4651,5 +4651,6 @@
     "Jen HTTPS. Server, který přijímá hlášení WSPanelu; protokol popisuje příručka.": "HTTPS only. A server that takes WSPanel's reports; the handbook describes the protocol.",
     "Zadejte adresu začínající https://, bez přihlašovacích údajů a parametrů.": "Enter an address starting with https://, without credentials and parameters.",
     "Hlášení do monitoringu se nezměnilo": "Reports to the monitoring were not changed",
-    "Zkontrolujte adresu a klíč.": "Check the address and the key."
+    "Zkontrolujte adresu a klíč, nebo to zkuste za chvíli znovu.": "Check the address and the key, or try again in a while.",
+    "Právě se odesílá hlášení, zkuste to za chvíli.": "A report is being sent, try again in a while."
 }

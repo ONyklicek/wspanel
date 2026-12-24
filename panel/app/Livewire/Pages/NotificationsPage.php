@@ -49,15 +49,25 @@ class NotificationsPage extends Page
         return Gate::allows('admin');
     }
 
+    /** Public methods of the page can be called from the browser, whoever is signed in. */
+    private function onlyAdmin(): void
+    {
+        abort_unless($this->isAdmin(), 403);
+    }
+
     /** @return array{url: ?string, last: array<string, mixed>|null} */
     public function heartbeat(): array
     {
+        $this->onlyAdmin();
+
         return ['url' => Heartbeat::url(), 'last' => Setting::get('heartbeat.last')];
     }
 
     /** @return array{enabled: bool, url: ?string, last: array<string, mixed>|null, sites: int} */
     public function monitoring(): array
     {
+        $this->onlyAdmin();
+
         return ['enabled' => MonitoringExport::enabled(), 'url' => MonitoringExport::url(), 'last' => MonitoringExport::last(), 'sites' => count(MonitoringExport::errorSites())];
     }
 
@@ -70,6 +80,7 @@ class NotificationsPage extends Page
     /** @return array<string, mixed>|null the external SMTP server (no password) */
     public function smtp(): ?array
     {
+        $this->onlyAdmin();
         $s = PanelMail::get();
 
         return $s === null ? null : array_diff_key($s, ['password' => true]) + ['has_password' => ($s['password'] ?? '') !== ''];
@@ -192,8 +203,9 @@ class NotificationsPage extends Page
                         return;
                     }
                     if (! ($data['enabled'] ?? false)) {
-                        MonitoringExport::disable();
-                        Toast::success(__('Hlášení do monitoringu vypnuto'));
+                        MonitoringExport::disable()
+                            ? Toast::success(__('Hlášení do monitoringu vypnuto'))
+                            : Toast::error(__('Hlášení do monitoringu se nezměnilo'), __('Právě se odesílá hlášení, zkuste to za chvíli.'));
 
                         return;
                     }
@@ -201,7 +213,7 @@ class NotificationsPage extends Page
                     $saved = MonitoringExport::enable((string) ($data['url'] ?? ''), $key === '' ? null : $key,
                         array_values(array_intersect(array_map(intval(...), $data['error_sites'] ?? []), array_keys(self::errorSiteOptions()))));
                     if (! $saved) {
-                        Toast::error(__('Hlášení do monitoringu se nezměnilo'), __('Zkontrolujte adresu a klíč.'));
+                        Toast::error(__('Hlášení do monitoringu se nezměnilo'), __('Zkontrolujte adresu a klíč, nebo to zkuste za chvíli znovu.'));
 
                         return;
                     }
