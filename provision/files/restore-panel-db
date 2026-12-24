@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# The panel's database back to a snapshot, while the panel may still use it.
+#
+#   restore-panel-db <snapshot> <database>
+#
+# For the rollback, as root. Requests that began before the panel closed can
+# have the database open for as long as they run, so its files stay where they
+# are: SQLite writes the snapshot into them in one transaction, under its own
+# locks. Whoever reads meanwhile keeps what they began with; a write under way
+# is waited for. (Files swapped or removed instead would end in lost writes:
+# the last old connection to close removes "its" -wal by name, which by then
+# is the new database's.)
+#
+# Only a database SQLite cannot read is replaced as a file: nobody works with
+# it any more.
+set -euo pipefail
+snap=${1:?snapshot} db=${2:?database}
+wait_ms=${WSPANEL_DB_WAIT_MS:-60000}
+
+[[ "$(sqlite3 "file:$snap?immutable=1" 'pragma quick_check(1)' 2>/dev/null)" == ok ]] \
+  || { echo "the snapshot $snap is not a sound database" >&2; exit 1; }
+
+if [[ -s "$db" ]]; then
+  err="$(sqlite3 -cmd ".timeout $wait_ms" "$db" 'select count(*) from sqlite_master' 2>&1 >/dev/null)" && readable=1 || readable=0
+  if ((readable)); then
+    # .restore says what went wrong, but not always in its exit status.
+    err="$(sqlite3 -bail -cmd ".timeout $wait_ms" "$db" ".restore '$snap'" 2>&1)" && [[ -z "$err" ]] \
+      || { echo "the database was not restored: ${err:-sqlite3 failed}" >&2; exit 1; }
+    exit 0
+  fi
+  case $err in
+    *"not a database"* | *malformed*) ;;
+    *) echo "the database cannot be opened: $err" >&2; exit 1 ;;
+  esac
+fi
+own="$(stat -c %U:%G "$(dirname "$db")")"
+[[ ! -e "$db" ]] || own="$(stat -c %U:%G "$db")"
+install -m 0600 -o "${own%:*}" -g "${own#*:}" "$snap" "$db.rollback"
+rm -f "$db-wal" "$db-shm"
+mv -f "$db.rollback" "$db"

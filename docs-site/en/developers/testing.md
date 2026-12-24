@@ -13,6 +13,7 @@ description: "Testing WSPanel: the agent, the panel, end to end on the dev serve
 | mirror | `make mirror-e2e` | ~1 h | high availability, 31 scenarios |
 | release | `make release-smoke VERSION=…` | 10–15 min | installing and upgrading a package on a clean system |
 | upgrade | `dev/upgrade-under-load.sh` | ~15 min | an upgrade and a rollback while the sites are being asked |
+| rollback | `dev/restore-panel-db-test.py` | seconds | a rollback restores the panel's database while the panel is using it (Linux, `sudo`; runs in CI) |
 
 ## Agent
 

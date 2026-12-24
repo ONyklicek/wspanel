@@ -79,3 +79,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: bash syntax
         run: for f in provision/*.sh dev/*.sh; do bash -n "$f" || exit 1; done
+      - name: The panel database restored while it is in use
+        run: |
+          sudo apt-get install -y -q --no-install-recommends sqlite3 >/dev/null
+          sudo python3 dev/restore-panel-db-test.py

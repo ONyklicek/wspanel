@@ -129,6 +129,9 @@ keep_kit() {
     printf '%s\n' "${WSPANEL_VIA_APT:+apt}" > "$kit.new/KIT_METHOD"
     rm -rf "$kit" && mv "$kit.new" "$kit"
   fi
+  # The two installed last stay: this one and the one to go back to. (By when
+  # they were installed: rsync gave the directory its source's age.)
+  touch "$kit"
   ls -1dt "$STATE"/kit/*/ 2>/dev/null | tail -n +3 | xargs -r rm -rf
   # One command for it, whichever way WSPanel was installed.
   cat > /usr/local/sbin/wspanel-rollback <<SH
@@ -154,6 +157,7 @@ rollback() {
   kit="$STATE/kit/$from"
   [[ -x "$kit/install" ]] || die "the installer of $from is not kept in $kit; install $from again (get.sh with WSPANEL_VERSION=$from)"
   method="$(cat "$kit/KIT_METHOD" 2>/dev/null || true)"
+  touch "$kit" # installed again now: the next upgrade keeps it (keep_kit)
   printf '\033[1;34m==>\033[0m Back to WSPanel %s (the panel database and settings from %s)\n' "$from" "${snap%/}"
   if ((! YES)); then
     read -r -p "Continue? [y/N] " a </dev/tty || a=""
@@ -172,11 +176,11 @@ rollback() {
       || printf '\033[1;31mWorker sites:\033[0m not all could be prepared for %s; check them after the rollback (a new deploy or a restart of the site puts them right)\n' "$from" >&2
     systemctl start panel-agent || true
   fi
-  # A new file, not new content in the old one: a request still running keeps
-  # the database it has open.
-  install -m 0600 -o panel -g panel "$snap/database.sqlite" /srv/panel/shared/database.sqlite.rollback
-  rm -f /srv/panel/shared/database.sqlite-wal /srv/panel/shared/database.sqlite-shm
-  mv -f /srv/panel/shared/database.sqlite.rollback /srv/panel/shared/database.sqlite
+  # Requests that began before the panel closed may still have it open.
+  bash "$HERE/provision/files/restore-panel-db" "$snap/database.sqlite" /srv/panel/shared/database.sqlite || {
+    systemctl start panel-scheduler panel-queue 2>/dev/null || true
+    die "the panel database was not restored; WSPanel stays on $now, run the rollback again"
+  }
   install -m 0600 -o panel -g panel "$snap/env" /srv/panel/shared/.env
   [[ -f "$snap/install.flags" ]] && install -m 0600 "$snap/install.flags" /etc/wspanel/install.flags
   # The installer of an older version may not write release.conf: it says
