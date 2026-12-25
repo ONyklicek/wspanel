@@ -14,6 +14,9 @@ that needs to be fully separated from the others.
 MongoDB is an optional engine. Turn it on under **Hosting → Databases →
 Servers → Install an engine → MongoDB**. The installation runs in the
 background.
+
+MongoDB can only be installed on an amd64 server. Its maker does not publish
+it for Debian on arm64.
 :::
 
 The panel installs MongoDB 8.0 from MongoDB's official repository. Updates

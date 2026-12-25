@@ -133,6 +133,7 @@ final class AgentMessages
             '/^this game has no console the panel can use$/' => 'Tahle hra nemá konzoli, kterou by panel mohl použít.',
             '/^this game has no settings of its own here$/' => 'Tahle hra nemá v panelu vlastní nastavení.',
             '/^version: latest(.*)$/' => 'Ze Steamu jde nainstalovat jen nejnovější build.',
+            '/^MongoDB has no server for Debian on arm64.*$/' => 'MongoDB pro Debian na procesorech arm64 server nevydává, nainstalovat jde jen na amd64 (x86-64).',
             '/^SteamCMD runs on amd64 only$/' => 'SteamCMD běží jen na procesorech amd64 (x86-64).',
             '/^downloading SteamCMD failed: (.+)$/' => 'Stažení SteamCMD selhalo: $1',
             '/^SteamCMD did not install app (\d+): (.*)$/s' => 'SteamCMD hru (aplikaci $1) nenainstaloval: $2',

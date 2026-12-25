@@ -13,6 +13,9 @@ který potřebuje být od ostatních úplně oddělený.
 ::: info Poznámka
 MongoDB je volitelný engine. Zapnete ho v **Hosting → Databáze → Servery →
 Doinstalovat engine → MongoDB**. Instalace běží na pozadí.
+
+MongoDB jde nainstalovat jen na server s architekturou amd64. Pro Debian na
+arm64 ho jeho výrobce nevydává.
 :::
 
 Panel instaluje MongoDB 8.0 z oficiálního repozitáře MongoDB. Aktualizace pak

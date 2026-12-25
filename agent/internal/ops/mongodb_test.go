@@ -111,6 +111,16 @@ func TestMongoDatabasesWithoutPasswordsInArgv(t *testing.T) {
 
 func TestMongoInstallsFromItsScript(t *testing.T) {
 	env, dr := dbEnv(t)
+	arch := hostArch
+	t.Cleanup(func() { hostArch = arch })
+	hostArch = "arm64" // no server there: refused before anything is set up
+	if _, err := call(t, env, engineInstall, map[string]string{"engine": "mongodb"}); code(err) != protocol.CodeInvalidParams {
+		t.Fatalf("arm64: %v", err)
+	}
+	if len(dr.Calls()) != 0 {
+		t.Fatalf("arm64: ran %v", dr.Calls())
+	}
+	hostArch = "amd64"
 	if _, err := call(t, env, engineInstall, map[string]string{"engine": "mongodb"}); err != nil {
 		t.Fatal(err)
 	}
