@@ -345,6 +345,7 @@ func promoteLocal(ctx context.Context, env *Env, reason string, auto, outage boo
 	reconcileVIP(ctx, env)
 	dropStaleKVData(ctx, env)
 	artisan(ctx, env, rep, "panel:sync")
+	renewSitePrinting(ctx, env, rep)
 	runHooks(ctx, env, "promote", rep)
 	go reconcileWinDNS(context.WithoutCancel(ctx), env, func(string, ...any) {})
 	mirrorRuntime.event("info", "tento server je teď primár (epocha %d)%s", epoch, problemsSuffix(rep))

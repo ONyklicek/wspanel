@@ -170,6 +170,8 @@ nobody fetches the printed documents from the network.
 ## What the panel does not do
 
 - CUPS's web interface (port 631) is off: everything goes through the panel.
-- Printers and their queues are not in the server backup or on the mirror.
-  After a restore to a new server, or a switch to the mirror, add them
-  again; what the sites were given stays.
+- Printers and their queues are not in the server backup; after a restore to
+  a new server add them again, what the sites were given stays.
+- Printers are not copied to the mirror. Add them to both servers beforehand
+  **under the same names**: the server that takes over then lets the sites
+  print by itself. A missing printer is named in the mirror's events.
