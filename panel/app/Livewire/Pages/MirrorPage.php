@@ -464,9 +464,9 @@ class MirrorPage extends Page
                     'public_ipv4' => (string) ($this->state['public_ipv4'] ?? ''),
                 ])
                 ->form([
-                    Tags::make('witness')->label(__('Svědci'))->placeholder(__('192.168.1.1 a Enter'))
+                    Tags::make('witness')->label(__('Svědci'))->placeholder('192.168.1.1')
                         ->requiredIf('auto_failover', true)
-                        ->validationMessages(['required' => __('Automatické přepnutí potřebuje aspoň jednoho svědka: napište adresu a potvrďte ji Enterem, nebo automatické přepnutí vypněte.')])
+                        ->validationMessages(['required' => __('Automatické přepnutí potřebuje aspoň jednoho svědka: doplňte jeho adresu, nebo automatické přepnutí vypněte.')])
                         ->helperText(__('Brána LAN nebo jiný stroj, který vidí oba servery: IP (ping) nebo host:port (TCP, např. řadič domény 192.168.1.5:53). Zrcadlo se samo povýší jen tehdy, když primár neodpovídá a většina svědků ano; jinak je odříznuté ono.')),
                     Toggle::make('auto_failover')->label(__('Automatické přepnutí'))
                         ->helperText(__('Bez svědka ho nejde zapnout. Primár se při ztrátě spojení se zrcadlem i svědky sám odstaví (po polovině doby), aby nikdy neběžely dva primáry.')),
