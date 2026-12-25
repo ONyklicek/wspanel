@@ -48,6 +48,8 @@ class SendAlerts extends Command
             }
             $state->save();
         }
+        // The outside monitoring trusts the states only while they are fresh.
+        Setting::put('alerts.checked_at', now()->toIso8601String());
 
         $this->deploys($notifier);
         $this->release($notifier);

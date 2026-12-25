@@ -127,7 +127,7 @@ entry in `openapi.yaml` and in the API reference.
 
 | Interval | Tasks |
 |---|---|
-| every minute | `panel:sync`, `panel:metrics`, settling agent tasks, `panel:alerts`, `panel:mirror-dns` |
+| every minute | `panel:sync`, `panel:metrics`, settling agent tasks, `panel:alerts`, `panel:mirror-dns`, `panel:monitor` (only with [reports to a monitoring](/en/developers/monitoring) on) |
 | every 5 min | `panel:heartbeat` (only with an address set), `panel:traffic`, `panel:dmarc`, XHProf expiry |
 | daily | `panel:server-backup` (01:00–04:59, offset per server), `panel:game-backups`, release and runtime checks |
 | weekly | geoblocking refresh |
