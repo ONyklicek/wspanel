@@ -106,7 +106,8 @@ func applySiteGuard(ctx context.Context, env *Env) (err error) {
 	}
 	unit := filepath.Join(env.Cfg.SystemdDir, siteGuardUnit)
 	content := "# Managed by WSPanel agent.\n[Unit]\nDescription=WSPanel: the sites' own ports for the edge and the site only\n" +
-		"DefaultDependencies=no\nBefore=network-pre.target\nWants=network-pre.target\n\n" +
+		// /var may be a partition of its own: not before it is mounted.
+		"DefaultDependencies=no\nRequiresMountsFor=" + env.Cfg.StateDir + "\nBefore=network-pre.target\nWants=network-pre.target\n\n" +
 		"[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/usr/sbin/nft -f " + file + "\n\n[Install]\nWantedBy=multi-user.target\n"
 	if changed, err := writeIfChanged(env, unit, content); err != nil {
 		return err
