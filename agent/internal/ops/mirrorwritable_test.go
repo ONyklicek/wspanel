@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -61,5 +63,65 @@ func TestSitesWaitForADatabaseThatIsStillStarting(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("waits for ever")
+	}
+}
+
+// fencedMeanwhile: a database whose first answer comes after the other node
+// took over.
+type fencedMeanwhile struct {
+	executor.DryRun
+	during func()
+	calls  []string
+}
+
+func (d *fencedMeanwhile) RunIO(ctx context.Context, in io.Reader, out io.Writer, name string, args ...string) (executor.Result, error) {
+	if in != nil {
+		q, _ := io.ReadAll(in)
+		d.calls = append(d.calls, string(q))
+		if d.during != nil {
+			d.during()
+			d.during = nil
+		}
+	}
+	return executor.Result{}, nil
+}
+
+func TestATakeoverDuringTheWaitKeepsTheFence(t *testing.T) {
+	env, _ := testEnv(t)
+	env.Cfg.DBEngines = []string{"mariadb"}
+	if err := os.MkdirAll(env.Cfg.ProxySitesDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	edge := filepath.Join(env.Cfg.ProxySitesDir, "shop.example.com.caddy")
+	if err := os.WriteFile(edge, []byte("shop.example.com {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveMirror(env, &mirrorState{Role: rolePrimary, NodeID: "n1", Epoch: 3}); err != nil {
+		t.Fatal(err)
+	}
+	if err := fenceLocal(context.Background(), env, "isolated"); err != nil {
+		t.Fatal(err)
+	}
+	db := &fencedMeanwhile{during: func() {
+		_, _ = updateMirror(env, func(s *mirrorState) error {
+			s.Fenced, s.Since = "replaced", time.Now().UTC().Add(time.Second)
+			return nil
+		})
+	}}
+	env.Exec = db
+	if err := unfenceToPrimary(context.Background(), env); !errors.Is(err, errFenceStays) {
+		t.Errorf("served over a new fence: %v", err)
+	}
+	if st := currentMirror(env); st.Role != roleFenced || st.Fenced != "replaced" {
+		t.Errorf("state: %s %s", st.Role, st.Fenced)
+	}
+	if _, err := os.Stat(edge); err == nil {
+		t.Error("the site is on the edge")
+	}
+	if !mirrorSuppressesSites(env) {
+		t.Error("the fence's marker is gone")
+	}
+	if last := db.calls[len(db.calls)-1]; !strings.Contains(last, "read_only = ON") {
+		t.Errorf("the database was left open: %q", last)
 	}
 }

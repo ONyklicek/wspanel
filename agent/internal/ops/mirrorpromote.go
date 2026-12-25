@@ -950,18 +950,29 @@ func pruneStaleSites(env *Env, current []string, rep *RestoreReport) {
 func unfenceLocal(ctx context.Context, env *Env) error {
 	fenceMu.Lock()
 	defer fenceMu.Unlock()
-	return unfenceLocked(ctx, env)
+	return unfenceLocked(ctx, env, func(time.Duration) error { return nil })
 }
 
-// unfenceLocked: unfenceLocal's work, fenceMu held.
-func unfenceLocked(ctx context.Context, env *Env) error {
-	_ = os.Remove(fenceMarker(env))
-	if slices.Contains(env.Cfg.DBEngines, "mariadb") {
-		_, _ = writeFileIfChanged(env, filepath.Join(env.Cfg.MariaDBConfDir, mariadbMirrorCf), mariadbMirrorConfig(currentMirror(env).NodeID, false), 0o644, fsx.Root)
+// unfenceLocked: unfenceLocal's work, fenceMu held. still: whether the node
+// may serve after all, asked once the databases are ready (waited: how long
+// that took) and before anything is served.
+func unfenceLocked(ctx context.Context, env *Env, still func(waited time.Duration) error) error {
+	mariadbStarts := func(readOnly bool) {
+		if slices.Contains(env.Cfg.DBEngines, "mariadb") {
+			_, _ = writeFileIfChanged(env, filepath.Join(env.Cfg.MariaDBConfDir, mariadbMirrorCf), mariadbMirrorConfig(currentMirror(env).NodeID, readOnly), 0o644, fsx.Root)
+		}
 	}
 	// The sites come after their databases: right after a boot those are
 	// still starting, and a site served before them could not write.
+	began := time.Now()
+	mariadbStarts(false)
 	databasesWritable(ctx, env)
+	if err := still(time.Since(began)); err != nil {
+		mariadbStarts(true)
+		databasesReadOnly(ctx, env, true)
+		return err
+	}
+	_ = os.Remove(fenceMarker(env))
 	streamsReadOnly(ctx, env, false)
 	restoreFencedEdges(env, nil)
 	startSites(ctx, env, "start", slices.DeleteFunc(enabledUnits(env), func(u string) bool { return strings.HasPrefix(u, "wspanel-mirror-") }), &RestoreReport{})
@@ -974,22 +985,59 @@ func unfenceLocked(ctx context.Context, env *Env) error {
 	return err
 }
 
+// errFenceStays: while this node was getting ready to serve, the fence it was
+// lifting became another one.
+var errFenceStays = protocol.Conflict("the other server took over meanwhile: this one stays fenced")
+
+// sameFence: the fence is the one it was.
+func (s *mirrorState) sameFence(was *mirrorState) bool {
+	return s.Role == roleFenced && s.Fenced == was.Fenced && s.Since.Equal(was.Since) && s.Epoch == was.Epoch
+}
+
 func unfenceToPrimary(ctx context.Context, env *Env) error {
+	err := liftFence(ctx, env)
+	if errors.Is(err, errFenceStays) {
+		enforceFence(ctx, env) // whatever was lifted by then goes back
+	}
+	return err
+}
+
+func liftFence(ctx context.Context, env *Env) error {
 	// The role changes under the same lock: an enforcement waiting for it
 	// must find the node serving, not fenced.
 	fenceMu.Lock()
 	defer fenceMu.Unlock()
-	if currentMirror(env).Role != roleFenced {
+	was := currentMirror(env)
+	if was.Role != roleFenced {
 		return nil // it serves already, or follows another
 	}
-	if err := unfenceLocked(ctx, env); err != nil {
+	if err := unfenceLocked(ctx, env, func(waited time.Duration) error {
+		if !currentMirror(env).sameFence(was) {
+			return errFenceStays
+		}
+		// Whoever let it serve asked the other node before the wait.
+		if was.Peer == nil || waited < 2*time.Second {
+			return nil
+		}
+		hctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		if them, err := helloPeer(hctx, env); err == nil && peerTookOver(was, *them) {
+			return errFenceStays
+		}
+		return nil
+	}); err != nil {
 		return err
 	}
 	_, err := updateMirror(env, func(s *mirrorState) error {
+		if !s.sameFence(was) {
+			return errFenceStays
+		}
 		s.Role, s.Fenced, s.Since, s.Rejoin = rolePrimary, "", time.Now().UTC(), false
 		return nil
 	})
-	mirrorRuntime.event("info", "tento server znovu obsluhuje weby (zrcadlo provoz nepřevzalo)")
+	if err == nil {
+		mirrorRuntime.event("info", "tento server znovu obsluhuje weby (zrcadlo provoz nepřevzalo)")
+	}
 	return err
 }
 
