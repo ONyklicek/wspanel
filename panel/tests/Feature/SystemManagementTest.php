@@ -9,6 +9,7 @@ use App\Livewire\Pages\UpdatesPage;
 use App\Models\Client;
 use App\Models\User;
 use App\Services\Agent\AgentClient;
+use App\Wire\Actions\Action;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Mockery;
@@ -145,5 +146,64 @@ class SystemManagementTest extends TestCase
         Livewire::test(PackagesPage::class)
             ->call('ask', 'remove', 'libfoo')->assertSee('the server or the panel needs postfix')
             ->call('confirmPending');
+    }
+
+    /** @param  array<string, mixed>  $over */
+    private function serverAddress(array $over = [], array $current = []): array
+    {
+        return $over + ['trial' => null, 'last' => null, 'mirror_address' => '', 'current' => $current + [
+            'interface' => 'eno1', 'method' => 'dhcp', 'address' => '192.0.2.10', 'prefix' => 24, 'gateway' => '192.0.2.1',
+            'dns' => [], 'mac' => '', 'manager' => 'ifupdown', 'supported' => true,
+        ]];
+    }
+
+    private function systemWith(array ...$addresses): void
+    {
+        $this->agent->shouldReceive('call')->with('sys.settings', Mockery::any())->andReturn($this->settings());
+        $this->agent->shouldReceive('call')->with('sys.network')->andReturn(['interfaces' => [], 'gateways' => [], 'resolvers' => []]);
+        $this->agent->shouldReceive('call')->with('sys.disks')->andReturn(['installed' => false, 'disks' => []]);
+        $this->agent->shouldReceive('call')->with('sys.address')->andReturn(...$addresses);
+    }
+
+    public function test_the_address_from_dhcp_becomes_fixed_and_is_confirmed_by_getting_through(): void
+    {
+        $plan = ['method' => 'static', 'address' => '192.0.2.10'];
+        $this->systemWith(
+            $this->serverAddress(),
+            $this->serverAddress(['current' => null, 'trial' => ['phase' => 'applying', 'plan' => $plan]]),
+            $this->serverAddress(['trial' => ['phase' => 'waiting', 'plan' => $plan]]),
+            $this->serverAddress([], ['method' => 'static']),
+        );
+        // Without a known DNS server the router is asked.
+        $this->agent->shouldReceive('call')->once()->with('sys.set_address', ['method' => 'static', 'address' => '192.0.2.10', 'prefix' => 24, 'gateway' => '192.0.2.1', 'dns' => ['192.0.2.1']])->andReturn([]);
+        $this->agent->shouldReceive('call')->once()->with('sys.confirm_address')->andReturn([]);
+
+        Livewire::test(SystemPage::class)
+            ->assertSee('Nastavit 192.0.2.10 jako pevnou')
+            ->call('pinAddress')->assertSee('Síť se nastavuje')->assertSeeHtml('watchAddress')
+            ->call('watchAddress')->assertDontSee('Síť se nastavuje')->assertSee('pevná')
+            ->assertDontSee('Nastavit 192.0.2.10 jako pevnou');
+    }
+
+    public function test_a_server_that_lost_the_address_the_mirror_knows_is_reported(): void
+    {
+        $this->systemWith($this->serverAddress(['mirror_address' => '192.0.2.2'], ['address' => '192.0.2.51']));
+        $this->agent->shouldReceive('call')->once()->with('sys.set_address', ['method' => 'static', 'address' => '192.0.2.2', 'prefix' => 24, 'gateway' => '192.0.2.1', 'dns' => ['192.0.2.1', '9.9.9.9']])->andReturn([]);
+
+        $page = Livewire::test(SystemPage::class)->assertSee('druhý server ho hledá na 192.0.2.2');
+        $this->pageAction($page, 'own_address', ['method' => 'static', 'address' => '192.0.2.2', 'prefix' => 24, 'gateway' => '192.0.2.1', 'dns' => '192.0.2.1, 9.9.9.9'])->assertHasNoErrors();
+    }
+
+    public function test_a_network_the_panel_cannot_change_says_why(): void
+    {
+        $this->systemWith($this->serverAddress([], ['method' => 'static', 'supported' => false, 'reason' => 'the address of eno1 is already fixed in /etc/systemd/network/10-lan.network']));
+
+        Livewire::test(SystemPage::class)->assertSee('už je pevně nastavená v souboru')->assertDontSee('jako pevnou');
+    }
+
+    public function test_a_page_button_explains_itself_in_its_modal(): void
+    {
+        $this->assertSame('Why', Action::make('x')->modalDescription(fn () => 'Why')->getModalDescription());
+        $this->assertNull(Action::make('x')->modalDescription(fn ($record) => $record->name)->getModalDescription());
     }
 }

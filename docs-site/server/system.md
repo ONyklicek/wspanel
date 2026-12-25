@@ -42,7 +42,10 @@ ukáže a nemění ho.
 ### Veřejná adresa
 
 **Veřejná adresa** (IPv4, volitelně IPv6) je adresa, na kterou míří všechny
-DNS záznamy, které panel navrhuje pro weby, poštu a nameservery.
+DNS záznamy, které panel navrhuje pro weby, poštu a nameservery. Je to jen
+výchozí návrh pro weby na tomto serveru a sama nic nepřesměruje. U webu, který
+jde přes jiný server, proxy nebo CDN, nechte v DNS jejich adresu; panel u něj
+pak hlásí, že záznam nesedí, a to je v pořádku.
 
 Server ve vnitřní síti (za NATem) nemá veřejnou adresu na svém rozhraní.
 Panel proto zjistí, z jaké adresy ho vidí internet, upozorní, když záznamy
@@ -66,8 +69,34 @@ správnou považuje i LAN adresa tohoto serveru.
 
 ### Síť
 
-Rozhraní, adresy, výchozí brána a DNS servery. Jen pro čtení: síť se
-nastavuje v systému nebo u poskytovatele.
+Rozhraní, adresy, výchozí brána a DNS servery. Stránka ukazuje, jestli má
+server adresu **pevnou**, nebo **z DHCP**.
+
+Adresa z DHCP se může po restartu serveru nebo výměně routeru změnit. Server
+pak nejde najít: přesměrování portů, DNS i druhý server zrcadla míří na
+původní adresu.
+
+**Pevná adresa:**
+
+1. Zvolte **Nastavit … jako pevnou**. Server si nechá adresu, kterou má teď.
+   Jinou adresu, bránu nebo DNS servery nastavíte tlačítkem **IP serveru**
+   nahoře.
+2. Potvrďte. Síť na pár sekund vypadne.
+3. V routeru vyjměte adresu z rozsahu DHCP, aby ji nedostalo jiné zařízení.
+
+Chybná změna server neodřízne: když nová adresa nebo brána nefunguje, nebo
+když se na ní panel do dvou minut neozve, vrátí se původní nastavení samo.
+Vrátí se i po restartu uprostřed změny. Když změníte adresu, na které máte
+panel otevřený, otevřete ho do dvou minut na té nové, v **Server → Systém**.
+
+V [zrcadle](/high-availability/mirror) má každý server svou pevnou adresu
+a k nim je jedna plovoucí. Nastavit jde jen adresa, na které tento server
+hledá ten druhý, nebo ta, kterou má teď. Když server adresu z DHCP ztratil,
+stránka na to upozorní a formulář nabídne tu správnou.
+
+Panel umí síť spravovanou `ifupdown` (běžná instalace Debianu),
+NetworkManagerem a `systemd-networkd`. U jiné, nebo u adresy, kterou pevně
+nastavil poskytovatel, řekne, proč ji změnit nejde. IPv6 se nemění.
 
 ### Zdraví disků (SMART)
 

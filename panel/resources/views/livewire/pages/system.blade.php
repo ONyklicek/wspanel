@@ -5,7 +5,7 @@
         <x-wire::callout color="danger" :heading="__('Agent neodpovídá')">{{ $error }}</x-wire::callout>
     @endif
 
-    <x-wire::section :heading="__('Veřejná adresa')" :description="__('Kam míří navrhované DNS záznamy (weby, pošta, nameservery). Mění se tlačítkem Veřejná adresa nahoře.')">
+    <x-wire::section :heading="__('Veřejná adresa')" :description="__('Výchozí adresa, kterou panel navrhuje do DNS pro weby a poštu na tomto serveru. Sama nic nepřesměruje. U webu, který jde přes jiný server, proxy nebo CDN, nechte v DNS jejich adresu.')">
         @if ($internal && $seen['ipv4'] !== '')
             <x-wire::callout color="warning" :heading="__('Server je ve vnitřní síti (za NATem)')" class="mb-3">
                 {{ __('Záznamy by mířily na :local, ale internet server vidí z :ip. Na routeru přesměrujte porty 80 a 443 (pošta 25, 465, 587, 993; DNS 53) na tento server.', ['local' => $address['ipv4'] ?: '—', 'ip' => $seen['ipv4']]) }}
@@ -103,7 +103,39 @@
     @endif
 
     @if ($network)
-        <x-wire::section :heading="__('Síť')" :description="__('Jen pro čtení: chybná změna sítě z webové stránky by odřízla cestu zpět. Síť se mění u poskytovatele nebo na serveru.')">
+        <x-wire::section :heading="__('Síť')" :description="__('Adresa hlavního rozhraní se mění tlačítkem IP serveru nahoře. Chybná změna se sama vrátí.')">
+            @php($now = $own['current'] ?? null)
+            @if ($own['trial'] ?? null)
+                <div wire:poll.2s="watchAddress" class="mb-4">
+                    <x-wire::callout color="info" :heading="__('Síť se nastavuje')">
+                        <span class="inline-flex items-center gap-2">{!! icon('outline:arrow-path', 'size-4 animate-spin') !!}
+                            {{ ($own['trial']['plan']['method'] ?? '') === 'static' ? __('Nová adresa: :ip. Spojení s panelem na pár sekund vypadne.', ['ip' => $own['trial']['plan']['address'] ?? '']) : __('Adresu dostane server z DHCP. Spojení s panelem na pár sekund vypadne.') }}</span>
+                        <p class="mt-1 text-xs">{{ __('Když se stránka neozve, otevřete panel na nové adrese. Bez toho se původní nastavení do dvou minut samo vrátí.') }}</p>
+                    </x-wire::callout>
+                </div>
+            @elseif ($now)
+                @if (($own['mirror_address'] ?? '') !== '' && ($now['address'] ?? '') !== '' && $now['address'] !== $own['mirror_address'])
+                    <div class="mb-4"><x-wire::callout color="danger" :heading="__('Server má jinou adresu, než zná zrcadlo')">
+                        {{ __('Teď má :now, druhý server ho hledá na :ip. Vraťte mu ji tlačítkem IP serveru nahoře.', ['now' => $now['address'], 'ip' => $own['mirror_address']]) }}
+                    </x-wire::callout></div>
+                @elseif ($now['supported'] && $now['method'] === 'dhcp')
+                    <div class="mb-4"><x-wire::callout color="warning" :heading="__('Adresu serveru přiděluje DHCP')">
+                        {{ __('Po restartu nebo výměně routeru může server dostat jinou a přestane být dostupný.') }}
+                        <div class="mt-2"><x-wire::button size="xs" wire:click="pinAddress" wire:confirm="{{ __('Nastavit :ip jako pevnou adresu serveru? Síť na pár sekund vypadne.', ['ip' => $now['address']]) }}" wire:loading.attr="disabled" wire:target="pinAddress"><x-panel.spinner target="pinAddress" />{{ __('Nastavit :ip jako pevnou', ['ip' => $now['address']]) }}</x-wire::button></div>
+                    </x-wire::callout></div>
+                @endif
+                <p class="mb-3 flex flex-wrap items-center gap-2 text-sm">
+                    {{ __('Adresa serveru:') }} <span class="font-mono text-xs">{{ ($now['address'] ?? '') !== '' ? $now['address'].'/'.$now['prefix'] : '—' }}</span>
+                    @if ($now['method'] === 'static')
+                        <x-wire::badge color="success">{{ __('pevná') }}</x-wire::badge>
+                    @elseif ($now['method'] === 'dhcp')
+                        <x-wire::badge color="warning">{{ __('z DHCP') }}</x-wire::badge>
+                    @endif
+                    @if (! $now['supported'] && ($now['reason'] ?? '') !== '')
+                        <span class="text-xs text-gray-500">{{ __('Z panelu ji změnit nejde:') }} {{ \App\Support\AgentMessages::cs($now['reason']) }}</span>
+                    @endif
+                </p>
+            @endif
             {{-- On a phone the MAC goes under the interface's name and long IPv6
                  addresses wrap: the table never pushes the page sideways. --}}
             <div class="overflow-x-auto">

@@ -135,4 +135,40 @@ class ManageSystem
     {
         return $this->agent->call('sys.network');
     }
+
+    /**
+     * The server's own address: from DHCP or fixed, and a change on trial.
+     *
+     * @return array{current: array<string, mixed>|null, trial: array<string, mixed>|null, last: array<string, mixed>|null, mirror_address: string}
+     *
+     * @throws AgentException
+     */
+    public function address(): array
+    {
+        return $this->agent->call('sys.address');
+    }
+
+    /**
+     * Puts a change on trial: it goes back unless confirmAddress() gets through.
+     *
+     * @param  list<string>  $dns
+     *
+     * @throws AgentException
+     */
+    public function setFixedAddress(string $address, int $prefix, string $gateway, array $dns): void
+    {
+        $this->agent->call('sys.set_address', ['method' => 'static', 'address' => $address, 'prefix' => $prefix, 'gateway' => $gateway, 'dns' => $dns]);
+    }
+
+    /** @throws AgentException */
+    public function useDhcp(): void
+    {
+        $this->agent->call('sys.set_address', ['method' => 'dhcp']);
+    }
+
+    /** @throws AgentException */
+    public function confirmAddress(): void
+    {
+        $this->agent->call('sys.confirm_address');
+    }
 }
