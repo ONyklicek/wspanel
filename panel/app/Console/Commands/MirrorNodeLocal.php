@@ -17,8 +17,10 @@ use Illuminate\Support\Facades\DB;
  * rows before the database is replaced; "import" (after the migrations)
  * drops the other node's game servers from the new database and puts this
  * node's back, with their ids (the agent keeps their files under them).
- * A game server's client is matched by its Linux group (the same on both
- * nodes); without a match the game server has no client.
+ * A client is matched by its Linux group and the time it was created: a copy
+ * of the same client has both, while the group alone is only its number
+ * (wsc_7), which another client may have on the other node. Without a match
+ * the row has no client (the administrator's only).
  *
  * So is who watches this node from outside (KEYS) and what it has reported:
  * with the primary's address and key both nodes would speak as one, and the
@@ -46,10 +48,10 @@ class MirrorNodeLocal extends Command
     {
         $rows = DB::table('game_servers')->get()->map(fn ($r) => (array) $r)->all();
         $alerts = DB::table('alert_states')->get()->map(fn ($r) => (array) $r)->all();
-        $groups = DB::table('clients')->pluck('linux_group', 'id')->all();
-        $withGroup = fn (array $r) => $r + ['client_linux_group' => $r['client_id'] !== null ? ($groups[$r['client_id']] ?? null) : null];
-        $rows = array_map($withGroup, $rows);
-        $alerts = array_map($withGroup, $alerts);
+        $clients = array_flip($this->clients());
+        $withClient = fn (array $r) => $r + ['client' => $clients[$r['client_id'] ?? 0] ?? null];
+        $rows = array_map($withClient, $rows);
+        $alerts = array_map($withClient, $alerts);
         $settings = DB::table('settings')->whereIn('key', self::KEYS)->get()->map(fn ($r) => (array) $r)->all();
         // Encrypted with this node's APP_KEY, which the primary's replaces.
         $monitorKey = Setting::get('monitor.key');
@@ -72,6 +74,13 @@ class MirrorNodeLocal extends Command
         return self::SUCCESS;
     }
 
+    /** @return array<string, int> the clients by what names the same one on both nodes */
+    private function clients(): array
+    {
+        return DB::table('clients')->whereNotNull('linux_group')->whereNotNull('created_at')->get(['id', 'linux_group', 'created_at'])
+            ->mapWithKeys(fn ($c) => ["{$c->linux_group} {$c->created_at}" => (int) $c->id])->all();
+    }
+
     /** @param  array<string, mixed>  $data */
     private function importWatching(array $data): void
     {
@@ -86,12 +95,10 @@ class MirrorNodeLocal extends Command
         // What this node has announced: it says when that is resolved, and
         // not what the primary announced.
         DB::table('alert_states')->delete();
-        // By the Linux group: this node's number of a client may be another
-        // client's in the primary's database.
-        $clients = DB::table('clients')->whereNotNull('linux_group')->pluck('id', 'linux_group')->all();
+        $clients = $this->clients();
         foreach ((array) ($data['alerts'] ?? []) as $r) {
-            $r['client_id'] = $clients[$r['client_linux_group'] ?? ''] ?? null; // null: the administrator only
-            unset($r['id'], $r['client_linux_group']);
+            $r['client_id'] = $clients[$r['client'] ?? ''] ?? null;
+            unset($r['id'], $r['client']);
             DB::table('alert_states')->insert($r);
         }
     }
@@ -111,18 +118,18 @@ class MirrorNodeLocal extends Command
             $this->importWatching($data);
             // The other node's game servers run there, not here.
             DB::table('game_servers')->delete();
-            $clients = DB::table('clients')->whereNotNull('linux_group')->pluck('id', 'linux_group')->all();
+            $clients = $this->clients();
             foreach ($rows as $r) {
-                $group = $r['client_linux_group'] ?? null;
-                $r['client_id'] = $group !== null ? ($clients[$group] ?? null) : null;
-                if ($group !== null && $r['client_id'] === null) {
+                $had = $r['client_id'] !== null;
+                $r['client_id'] = $clients[$r['client'] ?? ''] ?? null;
+                if ($had && $r['client_id'] === null) {
                     $unmatched++;
                 }
                 DB::table('game_servers')->insert(array_intersect_key($r, $columns));
             }
         });
         if ($unmatched > 0) {
-            $this->warn("{$unmatched} game servers lost their client (no client with the same Linux group on the primary)");
+            $this->warn("{$unmatched} game servers lost their client (the primary does not have the same client)");
         }
         $this->info(count($rows).' game servers of this node restored');
 

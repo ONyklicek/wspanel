@@ -384,7 +384,7 @@ class MirrorTest extends TestCase
 
     public function test_a_promotion_keeps_this_nodes_game_servers(): void
     {
-        $client = Client::factory()->create(['linux_group' => 'cl_acme']);
+        $client = Client::factory()->create(['linux_group' => 'cl_acme', 'created_at' => '2026-11-01 10:00:00']);
         GameServer::query()->forceCreate(['id' => 7, 'client_id' => $client->id, 'name' => 'Local', 'game' => 'minecraft', 'flavor' => 'paper', 'version' => '1.21.10', 'port' => 25565, 'memory_mb' => 2048, 'status' => 'active']);
         $file = tempnam(sys_get_temp_dir(), 'node-local');
         $this->artisan('panel:mirror-node-local', ['action' => 'export', 'path' => $file])->assertSuccessful();
@@ -392,7 +392,7 @@ class MirrorTest extends TestCase
         // The primary's database arrives: its own game server, its client ids.
         GameServer::query()->delete();
         Client::query()->delete();
-        $primaryClient = Client::factory()->create(['linux_group' => 'cl_acme']);
+        $primaryClient = Client::factory()->create(['linux_group' => 'cl_acme', 'created_at' => '2026-11-01 10:00:00']);
         GameServer::query()->forceCreate(['id' => 3, 'name' => 'Primary', 'game' => 'minecraft', 'flavor' => 'paper', 'version' => '1.21.10', 'port' => 25566, 'memory_mb' => 2048, 'status' => 'active']);
 
         $this->artisan('panel:mirror-node-local', ['action' => 'import', 'path' => $file])->assertSuccessful();
@@ -431,22 +431,24 @@ class MirrorTest extends TestCase
         @unlink($file);
     }
 
-    public function test_a_kept_alert_never_reaches_another_client(): void
+    public function test_what_is_kept_never_reaches_another_client(): void
     {
-        $ours = Client::factory()->create(['linux_group' => 'cl_acme']);
-        $gone = Client::factory()->create(['linux_group' => 'cl_gone']);
-        foreach (['a' => $ours->id, 'b' => $gone->id, 'c' => null] as $key => $id) {
+        // The group is the client's number: both nodes have a wsc_1.
+        $same = Client::factory()->create(['linux_group' => 'wsc_1', 'created_at' => '2026-11-01 10:00:00']);
+        $ours = Client::factory()->create(['linux_group' => 'wsc_2', 'created_at' => '2026-11-02 10:00:00']);
+        foreach (['a' => $same->id, 'b' => $ours->id, 'c' => null] as $key => $id) {
             AlertState::query()->create(['key' => $key, 'level' => 'warning', 'title' => $key, 'seen' => 3, 'client_id' => $id]);
         }
+        $server = GameServer::query()->forceCreate(['client_id' => $ours->id, 'name' => 'Local', 'game' => 'minecraft', 'flavor' => 'paper', 'version' => '1.21.10', 'port' => 25565, 'memory_mb' => 2048, 'status' => 'active']);
         $file = tempnam(sys_get_temp_dir(), 'node-local');
         $this->artisan('panel:mirror-node-local', ['action' => 'export', 'path' => $file])->assertSuccessful();
 
-        // The primary's clients: the same numbers, other clients.
-        DB::table('clients')->where('id', $ours->id)->update(['linux_group' => 'cl_other']);
-        DB::table('clients')->where('id', $gone->id)->update(['linux_group' => 'cl_acme']);
+        // The primary's second client is somebody else, under the same number.
+        DB::table('clients')->where('id', $ours->id)->update(['created_at' => '2026-11-05 10:00:00']);
         $this->artisan('panel:mirror-node-local', ['action' => 'import', 'path' => $file])->assertSuccessful();
 
-        $this->assertSame(['a' => $gone->id, 'b' => null, 'c' => null], AlertState::query()->orderBy('key')->pluck('client_id', 'key')->all());
+        $this->assertSame(['a' => $same->id, 'b' => null, 'c' => null], AlertState::query()->orderBy('key')->pluck('client_id', 'key')->all());
+        $this->assertNull(GameServer::query()->findOrFail($server->id)->client_id);
         @unlink($file);
     }
 
