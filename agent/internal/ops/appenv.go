@@ -224,6 +224,7 @@ func panelManagedKeys(env *Env, l siteLayout, st siteState, current map[string]s
 	has := func(w string) bool { return hasWorker(env, l.User, w) }
 	if has("reverb") {
 		out["BROADCAST_CONNECTION"] = true
+		out["BROADCAST_DRIVER"] = true // the name before Laravel 11, set with it
 	}
 	if has("horizon") {
 		out["QUEUE_CONNECTION"] = true
