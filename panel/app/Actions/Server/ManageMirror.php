@@ -161,11 +161,12 @@ class ManageMirror
     }
 
     /** @throws AgentException */
-    public function promote(string $nodeId, bool $allowVersionMismatch = false, bool $allowUnseeded = false): AgentTask
+    public function promote(string $nodeId, bool $allowVersionMismatch = false, bool $allowUnseeded = false, bool $allowPrimaryUp = false): AgentTask
     {
         $job = $this->agent->call('mirror.promote', ['confirm' => $nodeId]
             + ($allowVersionMismatch ? ['allow_version_mismatch' => true] : [])
-            + ($allowUnseeded ? ['allow_unseeded' => true] : []));
+            + ($allowUnseeded ? ['allow_unseeded' => true] : [])
+            + ($allowPrimaryUp ? ['allow_primary_up' => true] : []));
 
         return AgentTasks::start($job, 'mirror.promote', [
             'title' => __('Povýšení na primár'),

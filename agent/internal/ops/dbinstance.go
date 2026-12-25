@@ -240,51 +240,12 @@ func dbInstanceCreate(ctx context.Context, env *Env, raw json.RawMessage) (resul
 	// carry its GID: the account (and so the GID) is then kept, locked.
 	granted := false
 	rollback.add(func() { teardownDBInstance(context.WithoutCancel(ctx), env, inst, granted) })
-	if _, err = env.Exec.Run(ctx, "useradd", "--system", "--user-group", "--no-create-home", "--home-dir", inst.home(env),
-		"--shell", "/usr/sbin/nologin", "--comment", "WSPanel database server of "+p.Domain, inst.user()); err != nil {
+	if err = addInstanceUser(ctx, env, inst); err != nil {
 		return nil, err
 	}
-	owner, err := lookupOwner(env, inst.user())
-	if err != nil {
+	granted = true // also when it fails halfway
+	if err = setUpDBInstance(ctx, env, inst, l.User); err != nil {
 		return nil, err
-	}
-	if err = env.FS.MkdirAll(env.Cfg.DBInstancesRoot, 0o751, fsx.Root); err != nil {
-		return nil, err
-	}
-	if err = env.FS.Mkdir(inst.home(env), 0o700, owner); err != nil {
-		return nil, err
-	}
-	if err = env.FS.Mkdir(filepath.Join(inst.home(env), "tmp"), 0o700, owner); err != nil {
-		return nil, err
-	}
-	// The socket directory: the instance's user and group; the site's user
-	// joins the group, no one else.
-	if err = env.FS.WriteFile(inst.tmpfiles(env), []byte(fmt.Sprintf("# Managed by WSPanel agent.\nd %s 0750 %s %s -\n",
-		inst.runDir(env), inst.user(), inst.user())), 0o644, fsx.Root); err != nil {
-		return nil, err
-	}
-	if _, err = env.Exec.Run(ctx, "systemd-tmpfiles", "--create", inst.tmpfiles(env)); err != nil {
-		return nil, err
-	}
-	granted = true // also when usermod fails halfway
-	if _, err = env.Exec.Run(ctx, "usermod", "--append", "--groups", inst.user(), l.User); err != nil {
-		return nil, err
-	}
-	if inst.Engine == "postgresql" {
-		err = createPGInstance(ctx, env, inst)
-	} else {
-		err = createMariaDBInstance(ctx, env, inst)
-	}
-	if err != nil {
-		return nil, err
-	}
-	if err = waitDBInstance(ctx, env, inst); err != nil {
-		return nil, err
-	}
-	if inst.Engine == "mariadb" { // no anonymous account, whatever the installer's defaults
-		if _, err = (mariadb{socket: filepath.Join(inst.runDir(env), "mysqld.sock")}).sql(ctx, env, "DROP USER IF EXISTS ''@'localhost';"); err != nil {
-			return nil, err
-		}
 	}
 	if err = saveDBInstance(env, inst); err != nil {
 		return nil, err
@@ -292,6 +253,61 @@ func dbInstanceCreate(ctx context.Context, env *Env, raw json.RawMessage) (resul
 	// The site's processes pick up the new group when they start again.
 	reloadSiteProcesses(ctx, env, l)
 	return dbInstanceView(ctx, env, inst), nil
+}
+
+func addInstanceUser(ctx context.Context, env *Env, i dbInstance) error {
+	_, err := env.Exec.Run(ctx, "useradd", "--system", "--user-group", "--no-create-home", "--home-dir", i.home(env),
+		"--shell", "/usr/sbin/nologin", "--comment", "WSPanel database server of "+i.Domain, i.user())
+	return err
+}
+
+// setUpDBInstance: the server of an existing account, empty and running.
+func setUpDBInstance(ctx context.Context, env *Env, inst dbInstance, siteUser string) error {
+	owner, err := lookupOwner(env, inst.user())
+	if err != nil {
+		return err
+	}
+	if err := env.FS.MkdirAll(env.Cfg.DBInstancesRoot, 0o751, fsx.Root); err != nil {
+		return err
+	}
+	if err := env.FS.Mkdir(inst.home(env), 0o700, owner); err != nil {
+		return err
+	}
+	if err := env.FS.Mkdir(filepath.Join(inst.home(env), "tmp"), 0o700, owner); err != nil {
+		return err
+	}
+	// The socket directory: the instance's user and group; the site's user
+	// joins the group, no one else.
+	if err := env.FS.WriteFile(inst.tmpfiles(env), []byte(fmt.Sprintf("# Managed by WSPanel agent.\nd %s 0750 %s %s -\n",
+		inst.runDir(env), inst.user(), inst.user())), 0o644, fsx.Root); err != nil {
+		return err
+	}
+	if _, err := env.Exec.Run(ctx, "systemd-tmpfiles", "--create", inst.tmpfiles(env)); err != nil {
+		return err
+	}
+	if _, err := env.Exec.Run(ctx, "usermod", "--append", "--groups", inst.user(), siteUser); err != nil {
+		return err
+	}
+	if inst.Engine == "postgresql" {
+		err = createPGInstance(ctx, env, inst)
+	} else {
+		err = createMariaDBInstance(ctx, env, inst)
+	}
+	if err != nil {
+		return err
+	}
+	if err := waitDBInstance(ctx, env, inst); err != nil {
+		return err
+	}
+	if inst.Engine == "mariadb" { // no anonymous account, whatever the installer's defaults
+		m := mariadb{socket: filepath.Join(inst.runDir(env), "mysqld.sock")}
+		q, err := m.sql(ctx, env, "SELECT CONCAT('DROP USER ', QUOTE(user), '@', QUOTE(host), ';') FROM mysql.user WHERE user = ''")
+		if err == nil && strings.TrimSpace(q) != "" {
+			_, err = m.sql(ctx, env, q)
+		}
+		return err
+	}
+	return nil
 }
 
 func mariadbInstanceConf(env *Env, i dbInstance) string {
@@ -330,6 +346,9 @@ func writeMariaDBInstanceUnit(ctx context.Context, env *Env, i dbInstance) error
 		"SocketBindDeny=any", // no network, whatever the config says
 		"LimitNOFILE=16384",
 		"TimeoutStartSec=900", // crash recovery of a big database
+		// MariaDB loses a SIGTERM that comes while it starts and then hangs
+		// until TimeoutStopSec: wait until it answers first.
+		"ExecStop=-/bin/sh -c '[ -z \"$$MAINPID\" ] || exec /usr/bin/mariadb-admin --defaults-file=" + i.mariadbConf(env) + " --wait=60 --connect-timeout=5 --silent ping'",
 	}, i.limitLines()...)
 	unit, err := render("unit.service.tmpl", unitData{
 		Description: "WSPanel dedicated MariaDB of " + i.Domain,
@@ -357,9 +376,11 @@ func createMariaDBInstance(ctx context.Context, env *Env, i dbInstance) error {
 	if err := env.FS.WriteFile(i.mariadbConf(env), []byte(mariadbInstanceConf(env, i)), 0o644, fsx.Root); err != nil {
 		return err
 	}
-	// root reaches it over the socket (unix_socket auth): no admin password exists.
+	// root reaches it over the socket (unix_socket auth): no admin password
+	// exists. (Anonymous accounts go in setUpDBInstance: not every version of
+	// the installer knows --skip-auth-anonymous-user.)
 	if _, err := env.Exec.RunIO(ctx, nil, nil, "mariadb-install-db", "--defaults-file="+i.mariadbConf(env), "--user="+i.user(),
-		"--auth-root-authentication-method=socket", "--skip-auth-anonymous-user", "--skip-test-db"); err != nil {
+		"--auth-root-authentication-method=socket", "--skip-test-db"); err != nil {
 		return err
 	}
 	if err := writeMariaDBInstanceUnit(ctx, env, i); err != nil {

@@ -141,6 +141,62 @@ class MirrorTest extends TestCase
             ->assertHasNoErrors()->assertDispatched('agent-task-started');
     }
 
+    /** @return array<string, mixed> */
+    private function seeding(): array
+    {
+        return ['ready' => false, 'blocks' => [['code' => 'seed', 'engine' => 'mariadb', 'since' => now()->subMinutes(5)->toIso8601String(), 'bytes' => 3 * 1024 ** 3]]];
+    }
+
+    public function test_the_primary_offers_the_switchover_once_the_standby_is_ready(): void
+    {
+        $this->state('primary', ['status' => ['peer' => ['readiness' => $this->seeding()]]]);
+        Livewire::test(MirrorPage::class)->assertSee('zatím nejde')->assertSee('MariaDB se plní z primáru: zkopírováno 3,0 GB')
+            ->assertDontSee('Plánované přepnutí');
+
+        $this->state('primary', ['status' => ['peer' => ['readiness' => ['ready' => true, 'blocks' => []]]]]);
+        Livewire::test(MirrorPage::class)->assertSee('připraveno')->assertSee('Plánované přepnutí');
+
+        // A standby of an older version does not say: offered, it refuses itself.
+        $this->state('primary');
+        Livewire::test(MirrorPage::class)->assertSee('neznámé')->assertSee('Plánované přepnutí');
+    }
+
+    public function test_a_standby_that_is_not_ready_is_promoted_only_without_the_primary(): void
+    {
+        $this->state('standby', ['readiness' => $this->seeding(), 'unseeded' => ['mariadb']]);
+        Livewire::test(MirrorPage::class)->assertSee('MariaDB se plní z primáru')->assertDontSee('Povýšit na primár');
+
+        $this->state('standby', ['readiness' => $this->seeding(), 'unseeded' => ['mariadb'], 'status' => ['peer_up' => false]]);
+        Livewire::test(MirrorPage::class)->assertSee('Povýšit na primár');
+    }
+
+    public function test_a_copy_that_is_not_in_order_holds_the_switchover_back(): void
+    {
+        $this->state('primary', ['status' => ['peer' => ['readiness' => ['ready' => false, 'blocks' => [
+            ['code' => 'copy', 'error' => 'dumps: mongodb/shop: the dump is not complete'],
+            ['code' => 'copy', 'error' => 'mariadb: 45 s behind the primary'],
+        ]]]]]);
+
+        Livewire::test(MirrorPage::class)->assertSee('MongoDB a vyhrazené DB (výpisy): mongodb/shop')->assertSee('MariaDB (replikace): 45 s za primárem')
+            ->assertDontSee('Plánované přepnutí');
+    }
+
+    public function test_promoting_beside_a_primary_that_still_serves_is_confirmed(): void
+    {
+        $this->state('standby', ['status' => ['peer_up' => false, 'probes' => ['443' => true, '80' => true]]]);
+        $this->agent->shouldReceive('call')->once()->with('mirror.promote', ['confirm' => 'node-aaaaaaaaaaaa', 'allow_primary_up' => true])->andReturn(['job_id' => 'abcdef0123456789']);
+        $this->agent->shouldReceive('call')->with('job.status', Mockery::any())->andReturn(['status' => 'running']);
+
+        $this->pageAction(Livewire::test(MirrorPage::class), 'promote', ['confirm' => 'node-aaaaaaaaaaaa', 'allow_primary_up' => true])->assertHasNoErrors();
+    }
+
+    public function test_a_failed_seed_says_why(): void
+    {
+        $this->state('standby', ['readiness' => ['ready' => false, 'blocks' => [['code' => 'seed', 'engine' => 'postgresql', 'error' => 'no space left on device']]]]);
+
+        Livewire::test(MirrorPage::class)->assertSee('Naplnění PostgreSQL z primáru selhalo')->assertSee('no space left on device');
+    }
+
     public function test_the_standby_shows_a_down_primary(): void
     {
         $this->state('standby', ['status' => ['peer_up' => false, 'peer_error' => 'connection refused', 'primary_down_since' => now()->subSeconds(30)->toIso8601String(),

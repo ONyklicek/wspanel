@@ -114,6 +114,13 @@ func (m *mirrorRuntimeState) currentAction() string {
 	return ""
 }
 
+// peerInfo: the other node as last heard (nil: not yet).
+func (m *mirrorRuntimeState) peerInfo() *helloInfo {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.Peer
+}
+
 func (m *mirrorRuntimeState) setAction(a string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -311,6 +318,14 @@ func standbyTick(ctx context.Context, env *Env, st *mirrorState, logf func(strin
 			if !unseededLogged {
 				unseededLogged = true
 				mirrorRuntime.event("danger", "automatické přepnutí neproběhne: replika %s se právě plní z primáru a nemá všechna data. Převzít provoz lze ručně s potvrzením, data databází ale budou neúplná.", strings.Join(e, ", "))
+			}
+			return false
+		}
+		// The first copy of the files is under way: half-empty sites.
+		if !hasPrimaryState(env) || !copiedOnce(env) {
+			if !unseededLogged {
+				unseededLogged = true
+				mirrorRuntime.event("danger", "automatické přepnutí neproběhne: první kopie webů z primáru ještě neskončila. Převzít provoz lze ručně s potvrzením, weby ale budou neúplné.")
 			}
 			return false
 		}

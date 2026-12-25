@@ -226,8 +226,10 @@ porty na nový primár.
 | **Servery se nevidí, ale oba vidí svědka** (firewall, vadná VLAN) | Když stroj primáru v síti stále odpovídá, **automaticky se nepovýší**: ohlásí to a rozhodnutí je na správci (**Povýšit na primár**) | Běží dál |
 | **Dvě zařízení drží plovoucí IP** | Server, který adresu převzal naposledy, si ji nechá | Starší držitel se zeptá druhého serveru a odstaví se, jen když ten převzetí potvrdí |
 | **Servery mají jinou verzi WSPanelu** | Automaticky se nepovýší, ruční povýšení chce potvrzení | – |
-| **Replika se právě plní** (po přepnutí zpět, po připojení zpět, po vrácení webu do zrcadla) | Nemá všechna data: automaticky se nepovýší a plánované přepnutí odmítne. Ruční povýšení chce potvrzení | – |
-| **Plánované přepnutí nedoběhne** | – | Po 2 minutách, kdy zrcadlo provoz nepřebírá, **sám znovu obsluhuje** weby |
+| **Replika se právě plní** (po přepnutí zpět, po připojení zpět, po vrácení webu do zrcadla) | Nemá všechna data: automaticky se nepovýší a plánované přepnutí odmítne. Bez primáru jde povýšit ručně, s potvrzením | **Plánované přepnutí** panel nabídne, až je kopie úplná; do té doby ukazuje v části **Přepnutí**, na co se čeká a kolik dat už je zkopírováno |
+| **Kopie není v pořádku** (některá vrstva selhala, replika je pozadu) | Plánované přepnutí odmítne a řekne, co chybí | Obsluhuje dál, vůbec se nezastaví |
+| **Plánované přepnutí nedoběhne** | Provoz nepřevezme | Zrcadlo ho **hned vrátí do provozu**. Když se s ním nespojí, začne znovu obsluhovat sám do 2 minut |
+| **Selhalo jen spojení zrcadla**, web primáru odpovídá | Ruční povýšení odmítne, dokud ho nepotvrdíte: běžely by dva primáry | Běží dál |
 | **Starý primár naběhne** po povýšení zrcadla | – | Zůstane odstavený (dozví se o novějším povýšení). Pak ho **Připojte zpět jako zrcadlo** |
 | **Primár se restartuje**, zrcadlo provoz nepřevzalo | – | Po startu neobsluhuje, dokud zrcadlo nepotvrdí, že je stále zrcadlem (obvykle do sekundy) |
 | **Výpadek proudu u obou**, vrátí se jen primár | – | Po startu čeká po dobu přepnutí. Když zrcadlo mlčí, svědek odpovídá a plovoucí IP nikdo nedrží, začne obsluhovat |
@@ -283,7 +285,7 @@ Plovoucí IP se ověřuje stejně jako v panelu. Rozhraní zvolíte přepínače
 `-mirror-vip-interface eth1`, výchozí je to, v jehož síti adresa je.
 
 S volbou `-mirror-force` povýší i přes jinou verzi WSPanelu nebo neúplnou
-repliku.
+kopii, nebo když web primáru ještě odpovídá.
 
 ## Co nepřežije výpadek
 
@@ -293,7 +295,13 @@ repliku.
   5 minut.
 - Pošta, která čekala ve frontě primáru k odeslání, na zrcadle není.
   Odesílající servery ji zkusí doručit znovu.
-- **Plánované přepnutí** nic neztratí.
+- **Plánované přepnutí** nic neztratí, tam ani zpět. Zrcadlo nejdřív zkopíruje
+  všechno včetně čerstvých výpisů MongoDB a vyhrazených DB serverů, zatímco
+  primár obsluhuje. Pak primár přestane přijímat zápisy, zrcadlo zkopíruje
+  zbytek a ověří, že má i poslední zápis. Když se cokoli z toho nepovede,
+  k přepnutí nedojde.
+- **Vyhrazený DB server** si zrcadlo při převzetí postaví znovu z posledního
+  výpisu. U velké databáze to prodlouží přepnutí.
 
 ::: warning Pozor
 Zrcadlo zálohy nenahrazuje. Data, která na primáru smažete, se smažou i na

@@ -209,6 +209,7 @@ func peerDump(ctx context.Context, env *Env, conn net.Conn, raw json.RawMessage)
 		Engine  string   `json:"engine"`
 		Name    string   `json:"name"`
 		Exclude []string `json:"exclude"` // mariadb-seed: databases the standby keeps out
+		Packed  bool     `json:"packed"`  // database: as a gzip stream (its end proves it is complete)
 	}
 	if err := json.Unmarshal(raw, &p); err != nil {
 		peerReply(conn, nil, err)
@@ -265,10 +266,19 @@ func peerDump(ctx context.Context, env *Env, conn net.Conn, raw json.RawMessage)
 			peerReply(conn, nil, err)
 			return
 		}
-		peerReply(conn, map[string]any{"ext": e.ext()}, nil)
-		if err := e.dump(ctx, env, p.Name, conn); err != nil {
-			_ = conn.Close()
+		peerReply(conn, map[string]any{"ext": e.ext(), "packed": p.Packed}, nil)
+		if !p.Packed {
+			if err := e.dump(ctx, env, p.Name, conn); err != nil {
+				_ = conn.Close()
+			}
+			return
 		}
+		gz := gzip.NewWriter(conn)
+		if err := e.dump(ctx, env, p.Name, gz); err != nil {
+			_ = conn.Close() // without the stream's end: the receiver refuses it
+			return
+		}
+		_ = gz.Close()
 	default:
 		peerReply(conn, nil, fmt.Errorf("unknown dump %q", p.Kind))
 	}
@@ -419,6 +429,8 @@ func mariadbReplica(ctx context.Context, env *Env, st *mirrorState, ignore, prim
 // seedMariaDB: the replica becomes a copy of the source at a GTID position
 // and replicates from there. What this node had is dumped aside first.
 func seedMariaDB(ctx context.Context, env *Env, st *mirrorState, ignore []string) error {
+	run, end := seeds.begin("mariadb")
+	defer end()
 	if err := stillStandby(env); err != nil {
 		return err
 	}
@@ -475,8 +487,9 @@ func seedMariaDB(ctx context.Context, env *Env, st *mirrorState, ignore []string
 	if err != nil {
 		return err
 	}
+	data := run.reader(gz)
 	// The dump sets gtid_slave_pos itself (--master-data with --gtid).
-	if _, err := env.Exec.RunIO(ctx, io.MultiReader(strings.NewReader("SET SESSION sql_log_bin = 0;\n"), gz), nil, "mariadb", m.args("--binary-mode")...); err != nil {
+	if _, err := env.Exec.RunIO(ctx, io.MultiReader(strings.NewReader("SET SESSION sql_log_bin = 0;\n"), data), nil, "mariadb", m.args("--binary-mode")...); err != nil {
 		return err
 	}
 	q := fmt.Sprintf("CHANGE MASTER TO MASTER_HOST='127.0.0.1', MASTER_PORT=%d, MASTER_USER='%s', MASTER_PASSWORD='%s', "+
@@ -627,6 +640,8 @@ func clearDir(dir string) error {
 // seedPostgres: the cluster becomes a base backup of the source; the old
 // data directory is kept aside (the newest only).
 func seedPostgres(ctx context.Context, env *Env, st *mirrorState, confDir string) error {
+	run, end := seeds.begin("postgresql")
+	defer end()
 	if err := stillStandby(env); err != nil {
 		return err
 	}
@@ -667,6 +682,7 @@ func seedPostgres(ctx context.Context, env *Env, st *mirrorState, confDir string
 	conninfo := fmt.Sprintf("host=127.0.0.1 port=%d user=%s passfile=%s application_name=%s", tunnelPortPostgres, replUser, pass, st.NodeID)
 	bctx, cancel := context.WithTimeout(ctx, 6*time.Hour)
 	defer cancel()
+	go run.watchDir(bctx, data, 5*time.Second)
 	_, err = env.Exec.RunIO(bctx, nil, nil, "setpriv", "--reuid=postgres", "--regid=postgres", "--init-groups", "--reset-env", "--",
 		"/usr/lib/postgresql/"+ver+"/bin/pg_basebackup", "-d", conninfo, "-D", data, "-X", "stream", "-S", pgSlot, "-R", "-c", "fast")
 	if err != nil {

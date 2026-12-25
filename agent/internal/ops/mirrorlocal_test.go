@@ -3,6 +3,8 @@ package ops
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -299,5 +301,82 @@ func TestUnseededReplicaIsNotPromoted(t *testing.T) {
 	}
 	if got := unseededReplicas(env); len(got) != 0 {
 		t.Fatalf("seeded: %v", got)
+	}
+}
+
+// The standby says what stands in the way of a switchover, with how far a
+// seed is, and the primary refuses before it hands anything over.
+func TestSwitchReadiness(t *testing.T) {
+	env, _ := testEnv(t)
+	env.Cfg.DBEngines = []string{"mariadb"}
+	mirrorAs(t, env, rolePrimary, "n1", "n2")
+	if r := localHello(env).Readiness; r != nil {
+		t.Fatalf("a primary has none: %+v", r)
+	}
+	mirrorAs(t, env, roleStandby, "n2", "n1")
+	mirrorRuntime.mu.Lock()
+	oldPeer, oldLayers := mirrorRuntime.Peer, mirrorRuntime.Layers
+	mirrorRuntime.Peer, mirrorRuntime.Layers = nil, map[string]*layerStatus{}
+	mirrorRuntime.mu.Unlock()
+	t.Cleanup(func() {
+		mirrorRuntime.mu.Lock()
+		mirrorRuntime.Peer, mirrorRuntime.Layers = oldPeer, oldLayers
+		mirrorRuntime.mu.Unlock()
+	})
+	if r := standbyReadiness(env); r != nil {
+		t.Fatalf("before the primary answered nothing is known: %+v", r)
+	}
+	recordPeer(&helloInfo{DBEngines: []string{"mariadb"}}, nil)
+
+	r := standbyReadiness(env)
+	if r.Ready || len(r.Blocks) != 2 || r.Blocks[0].Code != blockFirstSync || r.Blocks[1].Code != blockSeed || r.Blocks[1].Engine != "mariadb" {
+		t.Fatalf("no state, no replica: %+v", r)
+	}
+	if _, err := promotePlanned(context.Background(), env, "test"); err == nil || !strings.Contains(err.Error(), "the first sync has not finished") {
+		t.Fatalf("a switchover without the primary's state: %v", err)
+	}
+	if err := writeMirrorFile(env, "snapshot.wspbak", []byte("x")); err != nil {
+		t.Fatal(err)
+	}
+
+	run, end := seeds.begin("mariadb")
+	if _, err := io.Copy(io.Discard, run.reader(strings.NewReader("12345"))); err != nil {
+		t.Fatal(err)
+	}
+	r = standbyReadiness(env)
+	if len(r.Blocks) != 1 || r.Blocks[0].Bytes != 5 || r.Blocks[0].Since.IsZero() {
+		t.Fatalf("a seed under way: %+v", r)
+	}
+	// As the primary gets it, over the wire.
+	raw, _ := json.Marshal(helloInfo{Role: roleStandby, Readiness: r})
+	var them helloInfo
+	if err := json.Unmarshal(raw, &them); err != nil {
+		t.Fatal(err)
+	}
+	if err := peerNotReady(&them); code(err) != protocol.CodeConflict || !strings.Contains(err.Error(), "replica of mariadb is being seeded") {
+		t.Fatalf("the primary refuses: %v", err)
+	}
+	if err := peerNotReady(&helloInfo{Role: roleStandby}); err != nil {
+		t.Fatalf("an older standby does not report it: %v", err)
+	}
+	end()
+
+	mirrorRuntime.layer("mariadb", errors.New("seeding the replica: no space left"), "", nil)
+	if b := standbyReadiness(env).Blocks[0]; !b.Since.IsZero() || b.Error != "seeding the replica: no space left" {
+		t.Fatalf("a failed seed says why: %+v", b)
+	}
+	if err := writeMirrorFile(env, "seeded-mariadb", []byte("x\n")); err != nil {
+		t.Fatal(err)
+	}
+	// The replica is whole, the rest of the copy is not in order yet: not
+	// offered, but nothing the switchover itself could not wait for.
+	if r := standbyReadiness(env); r.Ready || r.Blocks[0].Code != blockCopy || r.refusal() != nil {
+		t.Fatalf("an unfinished copy: %+v", r)
+	}
+	for _, l := range []string{"state", "accounts", "software", "sites", "mariadb"} {
+		mirrorRuntime.layer(l, nil, "", nil)
+	}
+	if r := standbyReadiness(env); !r.Ready || r.refusal() != nil {
+		t.Fatalf("ready: %+v", r)
 	}
 }

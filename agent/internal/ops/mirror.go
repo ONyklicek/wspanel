@@ -452,6 +452,10 @@ func mirrorJoin(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 			vip = v
 		}
 	}
+	// Copies of an earlier mirror are not this primary's.
+	if err := forgetCopies(env, ""); err != nil {
+		return nil, err
+	}
 	st, err := updateMirror(env, func(st *mirrorState) error {
 		st.Role, st.NodeID, st.Name, st.Epoch, st.Since = roleStandby, nodeID, name, ans.Epoch, time.Now().UTC()
 		st.Address, st.LANAddress, st.PublicIPv4, st.Port = addr, lan, p.PublicIPv4, p.LocalPort
@@ -592,6 +596,8 @@ func mirrorStatusOp(_ context.Context, env *Env, raw json.RawMessage) (any, erro
 		unseeded = append(unseeded, unseededReplicas(env)...)
 	}
 	out["unseeded"] = unseeded
+	out["copied"] = st.Role != roleStandby || copiedOnce(env)
+	out["readiness"] = standbyReadiness(env) // the primary has its standby's in status.peer
 	return out, nil
 }
 
@@ -639,7 +645,7 @@ func mirrorUnpair(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 			_ = saveSiteState(env, s)
 		}
 	}
-	for _, f := range []string{"mirror.json", "ca.crt", "ca.key", "node.crt", "node.key", "peer-recovery.key", "snapshot.wspbak", "status.json", "own-site-units.json"} {
+	for _, f := range []string{"mirror.json", "ca.crt", "ca.key", "node.crt", "node.key", "peer-recovery.key", "snapshot.wspbak", "status.json", "own-site-units.json", "copied"} {
 		_ = os.Remove(mirrorFile(env, f))
 	}
 	mirrorWake()

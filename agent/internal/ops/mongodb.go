@@ -166,7 +166,15 @@ func mongoUsersDump(ctx context.Context, env *Env, w io.Writer) error {
 	return err
 }
 
-// mongoUsersRestore puts them back on a new server (its own administrator stays).
+// mongoUsersTmp: the accounts on their way back.
+const mongoUsersTmp = "wspanel_restore"
+
+// mongoUsersRestore puts them back (this server's own administrator stays).
+// mongorestore takes admin.system.users only together with the version
+// document of a whole admin database, which would bring the other server's
+// administrator along: the accounts go into a collection aside, and the
+// server merges them itself. The merge leaves existing accounts as they
+// are, so those go first (their password may have changed).
 func mongoUsersRestore(ctx context.Context, env *Env, r io.Reader) error {
 	m := mongo{}
 	cfg, err := m.toolConfig(env)
@@ -174,7 +182,21 @@ func mongoUsersRestore(ctx context.Context, env *Env, r io.Reader) error {
 		return err
 	}
 	defer os.Remove(cfg)
-	_, err = env.Exec.RunIO(ctx, r, io.Discard, "mongorestore", "--config="+cfg, "--quiet", "--archive", "--nsInclude=admin.system.users")
+	if _, err = env.Exec.RunIO(ctx, r, io.Discard, "mongorestore", "--config="+cfg, "--quiet", "--archive", "--drop",
+		"--nsInclude=admin.system.users", "--nsFrom=admin.system.users", "--nsTo="+mongoUsersTmp+".users"); err != nil {
+		return err
+	}
+	_, err = m.eval(ctx, env, fmt.Sprintf(`const tmp = admin.getSiblingDB(%[1]q);
+try {
+  tmp.users.deleteMany({user: "wspanel", db: "admin"});
+  tmp.users.find({}, {user: 1, db: 1}).toArray().forEach(u => {
+    try { admin.getSiblingDB(u.db).dropUser(u.user); } catch (e) { if (e.codeName !== "UserNotFound") throw e; }
+  });
+  const r = admin.runCommand({_mergeAuthzCollections: 1, tempUsersCollection: %[2]q, drop: false, db: "", writeConcern: {w: 1}});
+  if (!r.ok) throw new Error(r.errmsg);
+  const have = new Set(admin.getCollection("system.users").find({}, {_id: 1}).toArray().map(u => u._id));
+  tmp.users.find({}, {_id: 1}).toArray().forEach(u => { if (!have.has(u._id)) throw new Error("account " + u._id + " did not come over"); });
+} finally { tmp.dropDatabase(); }`, mongoUsersTmp, mongoUsersTmp+".users"))
 	return err
 }
 

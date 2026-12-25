@@ -76,12 +76,12 @@ func TestDedicatedMariaDBIsTheSitesAlone(t *testing.T) {
 		}
 	}
 	unit := read2(t, filepath.Join(env.Cfg.SystemdDir, "wspanel-db-1.service"))
-	for _, want := range []string{"User=wsd_1", "MemoryMax=1024M", "CPUQuota=150%", "SocketBindDeny=any", "ProtectSystem=strict", "--defaults-file="} {
+	for _, want := range []string{"User=wsd_1", "MemoryMax=1024M", "CPUQuota=150%", "SocketBindDeny=any", "ProtectSystem=strict", "--defaults-file=", "ExecStop=-/bin/sh -c"} {
 		if !strings.Contains(unit, want) {
 			t.Errorf("unit lacks %q", want)
 		}
 	}
-	if i := callsOf(dr, "mariadb-install-db"); len(i) != 1 || !strings.Contains(i[0], "--auth-root-authentication-method=socket") || !strings.Contains(i[0], "--skip-auth-anonymous-user") {
+	if i := callsOf(dr, "mariadb-install-db"); len(i) != 1 || !strings.Contains(i[0], "--auth-root-authentication-method=socket") || strings.Contains(i[0], "anonymous") {
 		t.Fatalf("install-db: %v", i)
 	}
 	if _, err := call(t, env, dbInstanceCreate, map[string]any{"domain": "shop.example.com", "engine": "mariadb", "memory_mb": 512}); code(err) != protocol.CodeConflict {

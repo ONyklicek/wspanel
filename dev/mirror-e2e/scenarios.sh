@@ -15,7 +15,7 @@ SCENARIOS=(
 	wrong-role guard floating-ip windns settings source-guard
 	partition witness-down standby-down flapping agent-restart reboot
 	switchover-under-load failover-under-load failover-and-back fenced-reboot power-cut isolation promotion-race
-	switchover-incomplete switchover-cycles app-slots root-write-on-standby site-domains deleted-site game-servers site-local version unpair
+	switchover-incomplete switchover-unsafe switchover-every-layer two-primaries switchover-cycles app-slots root-write-on-standby site-domains deleted-site game-servers site-local version unpair
 )
 
 describe() {
@@ -46,6 +46,9 @@ describe() {
 	isolation) echo "the primary loses its network: it fences itself, the standby takes over" ;;
 	promotion-race) echo "the old primary comes back in the middle of a promotion" ;;
 	switchover-incomplete) echo "a switchover the standby never completes: the primary serves again" ;;
+	switchover-unsafe) echo "a copy that breaks before, or after, the primary stops: nothing is switched, nothing is lost" ;;
+	switchover-every-layer) echo "MongoDB, dedicated MariaDB and PostgreSQL, files and Valkey written seconds before a switchover: there, back and there again" ;;
+	two-primaries) echo "the mirror's link down while the primary serves: no promotion without a confirmation" ;;
 	deleted-site) echo "a site deleted on the other node does not come back" ;;
 	game-servers) echo "game servers stay on their node across switchovers" ;;
 	site-local) echo "a site left out of the mirror: not copied, parked on the other node, back with its data (switchover, failover, rejoin)" ;;
@@ -731,6 +734,165 @@ scenario_switchover_incomplete() {
 	contains "and says why" "$(events "$P")" "plánované přepnutí nedoběhlo"
 	expect "MariaDB takes writes again" "$(on "$P" mariadb -N -e 'SELECT @@read_only')" 0
 	check "the site's application can write again" app_write "$P" after-incomplete-switchover
+}
+
+# break_rsync NODE WHEN: its rsync fails always, or only once the primary is
+# fenced for a switchover (WHEN: always | fenced).
+break_rsync() {
+	docker exec -i "$1" bash -c 'cat >/usr/bin/rsync.e2e-new && cp -a /usr/bin/rsync /usr/bin/rsync.e2e-orig && chmod 755 /usr/bin/rsync.e2e-new && mv /usr/bin/rsync.e2e-new /usr/bin/rsync' <<EOF
+#!/bin/bash
+if [[ $2 == always ]] || php /opt/wspanel/dev/agent-call.php mirror.status | grep -q '"fenced":"switchover"'; then
+	echo 'e2e: broken' >&2
+	exit 23
+fi
+exec /usr/bin/rsync.e2e-orig "\$@"
+EOF
+}
+mend_rsync() { docker exec "$1" bash -c '[[ ! -e /usr/bin/rsync.e2e-orig ]] || mv /usr/bin/rsync.e2e-orig /usr/bin/rsync'; }
+rows_equal() { [[ $(lost_rows "$P" "$1" "$S") == 0 && $(pg_lost_rows "$P" "$1" "$S") == 0 ]]; }
+
+scenario_switchover_unsafe() {
+	local o t0 before
+	# Broken before: the primary is never stopped.
+	before=$(events "$P" | grep -c "přestal obsluhovat weby (switchover)")
+	break_rsync "$S" always
+	start_writer "$P" unsafe 900
+	sleep 3
+	o=$(agent_out "$P" mirror.switchover)
+	contains "a switchover onto a broken copy is refused" "$o" "nothing was switched"
+	contains "and says what is wrong" "$o" "sites"
+	expect "the primary is still the primary" "$(role "$P")" primary
+	expect "the standby is still the standby" "$(role "$S")" standby
+	expect "its databases take writes" "$(on "$P" mariadb -N -e 'SELECT @@read_only')" 0
+	expect "it was not stopped even for a moment" "$(events "$P" | grep -c "přestal obsluhovat weby (switchover)")" "$before"
+	eventually 90 "the primary's panel sees that the copy is not in order" mget_is "$P" '.status.peer.readiness.ready' false
+	mend_rsync "$S"
+	wait_synced "$S"
+	eventually 120 "and that it is again" mget_is "$P" '.status.peer.readiness.ready' true
+
+	# Broken after the primary stopped: it serves again at once.
+	break_rsync "$S" fenced
+	t0=$(date +%s)
+	o=$(agent_out "$P" mirror.switchover)
+	contains "a last sync that fails ends the switchover" "$o" "the last sync"
+	expect "the primary had stopped for it" "$(events "$P" | grep -c "přestal obsluhovat weby (switchover)")" $((before + 1))
+	eventually 20 "it serves again right away" is_role "$P" primary
+	expect "the standby did not take over" "$(role "$S")" standby
+	eventually 30 "MariaDB takes writes again" read_only_is "$P" 0
+	eventually 30 "with the floating IP" holds "$P"
+	eventually 60 "and the site" served_at "$VIP"
+	check "the site's application writes" app_write "$P" after-unsafe
+	outage_at_most "$t0" 90 "the outage of the refused switchover is short"
+	mend_rsync "$S"
+	wait_synced "$S"
+	stop_writer "$P" unsafe
+	(($(acked "$P" unsafe) > 20)) && ok "the writer wrote ($(acked "$P" unsafe) rows)" || bad "the writer wrote"
+	expect "MariaDB: nothing acknowledged is lost on the primary" "$(lost_rows "$P" unsafe "$P")" 0
+	eventually 60 "nor missing on the standby" rows_equal unsafe
+	assert_consistent "$P" "$S"
+}
+
+# mongo_js NODE JS: as that node's administrator; mongo_app: as the site's
+# own account, the way its application connects.
+mongo_js() {
+	docker exec -i "$1" bash -c 'mongosh --quiet --norc "mongodb://wspanel:$(cat /var/lib/panel-agent/mongodb-admin.pw)@127.0.0.1:27017/shopm?authSource=admin" --file /dev/stdin' <<<"$2"
+}
+mongo_app() {
+	docker exec -i "$1" mongosh --quiet --norc "mongodb://shopm:$MONGO_PW@127.0.0.1:27017/shopm?authSource=shopm" --file /dev/stdin <<<"$2"
+}
+# ded NODE SQL: the dedicated database, the way the site's .env says.
+ded() {
+	docker exec -i "$1" bash -c '
+		envv() { sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}\$/\1/p" /srv/sites/ded.firma.local/shared/.env; }
+		s=$(envv DB_SOCKET)
+		if [[ -n $s ]]; then a=(--socket="$s"); else a=(-h "$(envv DB_HOST)" -P "$(envv DB_PORT)"); fi
+		mariadb -N "${a[@]}" -u "$(envv DB_USERNAME)" -p"$(envv DB_PASSWORD)" "$(envv DB_DATABASE)"' <<<"$2"
+}
+# dedpg NODE SQL: the site's dedicated PostgreSQL ($DEDPG), as its owner.
+dedpg() {
+	docker exec -i "$1" setpriv --reuid="wsd_$DEDPG" --regid="wsd_$DEDPG" --init-groups --reset-env -- \
+		psql -XqAt -v ON_ERROR_STOP=1 -h "/run/wspanel-db/$DEDPG" -p $((6000 + DEDPG)) -d dedpg <<<"$2"
+}
+write_layers() { # write_layers NODE TAG
+	dedpg "$1" "INSERT INTO t (v) VALUES ('$2')" && ok "$2: dedicated PostgreSQL written" || bad "$2: dedicated PostgreSQL written"
+	mongo_js "$1" "db.t.insertOne({v: '$2'})" >/dev/null && ok "$2: MongoDB written" || bad "$2: MongoDB written"
+	ded "$1" "INSERT INTO t (v) VALUES ('$2')" && ok "$2: dedicated MariaDB written" || bad "$2: dedicated MariaDB written"
+	docker exec "$1" bash -c "echo $2 | runuser -u web_shop_firma_local -- tee /srv/sites/shop.firma.local/shared/storage/$2.txt" >/dev/null && ok "$2: a file written" || bad "$2: a file written"
+	valkey "$1" valkey SET "$2" "$2" >/dev/null && ok "$2: Valkey written" || bad "$2: Valkey written"
+}
+have_layers() { # have_layers NODE TAG
+	expect "$2: MongoDB is there" "$(mongo_js "$1" "print(db.t.countDocuments({v: '$2'}))" 2>&1 | tail -1)" 1
+	expect "$2: the application's MongoDB account works" "$(mongo_app "$1" "print(db.t.countDocuments({v: '$2'}))" 2>&1 | tail -1)" 1
+	expect "$2: the dedicated database is there" "$(ded "$1" "SELECT count(*) FROM t WHERE v = '$2'" 2>&1 | tail -1)" 1
+	expect "$2: the dedicated PostgreSQL is there" "$(dedpg "$1" "SELECT count(*) FROM t WHERE v = '$2'" 2>&1 | tail -1)" 1
+	expect "$2: with the application's password" "$(dedpg "$1" "SELECT rolpassword FROM pg_authid WHERE rolname = 'dedpg'" 2>&1 | tail -1)" "$DEDPG_HASH"
+	expect "$2: the file is there" "$(docker exec "$1" cat "/srv/sites/shop.firma.local/shared/storage/$2.txt" 2>&1)" "$2"
+	expect "$2: Valkey is there" "$(valkey "$1" valkey GET "$2" 2>&1 | tail -1)" "$2"
+}
+
+scenario_switchover_every_layer() {
+	local o i from to dedmy
+	o=$(agent_out "$P" engine.install '{"engine":"mongodb"}')
+	contains "MongoDB on the primary" "$o" mongodb
+	o=$(agent "$P" db.create '{"engine":"mongodb","name":"shopm"}')
+	MONGO_PW=$(jqr "$P" .password <<<"$o")
+	agent "$P" site.create '{"domain":"ded.firma.local","framework":"laravel","php_version":"8.4"}' >/dev/null && ok "a site with a server of its own" || bad "site.create ded"
+	o=$(agent_out "$P" db.instance_create '{"domain":"ded.firma.local","engine":"mariadb","memory_mb":256}')
+	contains "its dedicated MariaDB" "$o" '"engine":"mariadb"'
+	o=$(jqr "$P" .id <<<"$o")
+	dedmy=$o
+	agent "$P" db.create "{\"engine\":\"mariadb\",\"name\":\"ded\",\"domain\":\"ded.firma.local\",\"instance\":$o}" >/dev/null && ok "its database" || bad "db.create ded"
+	ded "$P" "CREATE TABLE t (id INT AUTO_INCREMENT PRIMARY KEY, v VARCHAR(40))" && ok "a table in it" || bad "a table in it"
+	# On another site: a site's .env names one database.
+	agent "$P" site.create '{"domain":"dedpg.firma.local","framework":"laravel","php_version":"8.4"}' >/dev/null && ok "another such site" || bad "site.create dedpg"
+	o=$(agent_out "$P" db.instance_create '{"domain":"dedpg.firma.local","engine":"postgresql","memory_mb":256}')
+	contains "its dedicated PostgreSQL" "$o" '"engine":"postgresql"'
+	DEDPG=$(jqr "$P" .id <<<"$o")
+	agent "$P" db.create "{\"engine\":\"postgresql\",\"name\":\"dedpg\",\"domain\":\"dedpg.firma.local\",\"instance\":$DEDPG}" >/dev/null && ok "its database" || bad "db.create dedpg"
+	dedpg "$P" 'SET ROLE dedpg; CREATE TABLE t (id serial PRIMARY KEY, v text)' && ok "a table in it" || bad "a table in it"
+	DEDPG_HASH=$(dedpg "$P" "SELECT rolpassword FROM pg_authid WHERE rolname = 'dedpg'")
+	# Stopped while it starts (a reboot, then the fence): MariaDB would hang.
+	i=$dedmy
+	check "a dedicated MariaDB stopped while it starts does not hang" docker exec "$P" timeout 30 bash -c \
+		"for k in 1 2 3; do systemctl restart wspanel-db-$i && sleep 0.1 && systemctl stop wspanel-db-$i || exit 1; done; systemctl start wspanel-db-$i"
+	eventually 30 "and serves again" ded "$P" "SELECT 1"
+	agent "$S" mirror.sync_now >/dev/null
+	eventually 900 "the standby installs MongoDB and copies both" layer_ok "$S" dumps
+	eventually 300 "the software is the same" layer_ok "$S" software
+	eventually 300 "the standby is ready" mget_is "$S" .readiness.ready true
+
+	# Each time written seconds before the switchover: a regular dump would
+	# be minutes old.
+	from=$P to=$S
+	for i in 1 2 3; do
+		write_layers "$from" "layer$i"
+		o=$(agent_out "$from" mirror.switchover)
+		contains "switchover $i: $from → $to" "$o" '"switched":true'
+		lacks "switchover $i: the old primary follows" "$o" rejoin_error
+		expect "switchover $i: taken over without a problem" "$(events "$to" | grep "tento server je teď primár" | tail -1 | sed -n 's/.*problémy: //p')" ""
+		expect "switchover $i: $to serves" "$(role "$to")" primary
+		have_layers "$to" "layer$i"
+		if ((i > 1)); then have_layers "$to" layer1; fi
+		wait_synced "$from"
+		eventually 600 "switchover $i: the other copies again" mget_is "$from" .readiness.ready true
+		if [[ $from == "$P" ]]; then from=$S to=$P; else from=$P to=$S; fi
+	done
+}
+
+scenario_two_primaries() {
+	local id o
+	id=$(mget "$S" .node_id)
+	block "$S" OUTPUT -d "$PIP" -p tcp --dport 7443 -j DROP
+	block "$P" OUTPUT -d "$SIP" -p tcp --dport 7443 -j DROP
+	eventually 60 "the mirror's link is down" mget_is "$S" '.status.peer_up' false
+	check "the primary still serves" served_at "$VIP"
+	o=$(agent_out "$S" mirror.promote "{\"confirm\":\"$id\"}")
+	contains "a promotion beside a serving primary is refused" "$o" "still answers"
+	expect "nothing changed" "$(role "$P") $(role "$S")" "primary standby"
+	unblock_all
+	eventually 60 "the link is back" mget_is "$S" '.status.peer_up' true
+	wait_synced "$S"
+	assert_consistent "$P" "$S"
 }
 
 scenario_deleted_site() {
