@@ -61,6 +61,8 @@ dřív, než okno zavřete.
 :::
 
 Všechny otázky a volby popisuje stránka [Instalace](/installation/install).
+Pokud chcete WSPanel spravovat jako balíček systému, použijte
+[Instalaci přes apt](/installation/apt).
 
 ## 2. Přihlaste se a zapněte dvoufázové přihlášení
 

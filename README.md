@@ -145,10 +145,6 @@ sudo apt update
 apt policy wspanel             # "Candidate:" ukazuje verzi, která se nainstaluje
 ```
 
-> Dokud nevyjde první ostrá verze (1.2.0), je v repozitáři jen kanál `pre`:
-> v kroku 2 použijte `WSPANEL_CHANNEL=pre` (nebo později
-> `sudo sed -i 's/^Suites: .*/Suites: pre/' /etc/apt/sources.list.d/wspanel.sources`).
-
 <details>
 <summary>Ručně, bez balíčku (klíč a zdroj apt vlastními příkazy)</summary>
 
