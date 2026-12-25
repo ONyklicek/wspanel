@@ -165,6 +165,12 @@ class Site extends Model
         return $this->mirror_node !== null && $this->mirror_node !== app(ManageMirror::class)->nodeId();
     }
 
+    /** A copy on a node that does not serve: off on purpose, ready for a takeover. */
+    public function standsBy(): bool
+    {
+        return $this->mirror_node === null && app(ManageMirror::class)->standsBy();
+    }
+
     /** Left out of the mirror (on whichever node). */
     public function leftOutOfMirror(): bool
     {
@@ -173,13 +179,19 @@ class Site extends Model
 
     /**
      * The sites this node runs: all but those of the other node left out of
-     * the mirror.
+     * the mirror. A standby runs only its own left out of it.
      *
      * @param  Builder<Site>  $query
      */
     public function scopeServedHere(Builder $query): void
     {
-        $node = app(ManageMirror::class)->nodeId();
+        $mirror = app(ManageMirror::class);
+        $node = $mirror->nodeId();
+        if ($mirror->standsBy()) {
+            $query->whereNotNull('mirror_node')->where('mirror_node', $node);
+
+            return;
+        }
         $query->where(fn (Builder $q) => $node === null ? $q->whereNull('mirror_node') : $q->whereNull('mirror_node')->orWhere('mirror_node', $node));
     }
 
@@ -190,13 +202,14 @@ class Site extends Model
             $this->runsElsewhere() => __('Na druhém serveru'),
             $this->status !== SiteStatus::Active => $this->status->getLabel(),
             ! $this->enabled => __('Vypnutý'),
+            $this->standsBy() => __('Záložní kopie'),
             $this->health_checked_at !== null && ! $this->health_ok => __('Neodpovídá'),
             default => __('Běží'),
         };
     }
 
     /** Badge colour per state label. */
-    public const STATE_COLORS = ['Na druhém serveru' => 'warning', 'Běží' => 'success', 'Vypnutý' => 'gray', 'Zakládá se' => 'warning', 'Neodpovídá' => 'danger', 'Chyba' => 'danger'];
+    public const STATE_COLORS = ['Na druhém serveru' => 'warning', 'Záložní kopie' => 'info', 'Běží' => 'success', 'Vypnutý' => 'gray', 'Zakládá se' => 'warning', 'Neodpovídá' => 'danger', 'Chyba' => 'danger'];
 
     public function stateColor(): string
     {

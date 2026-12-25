@@ -72,8 +72,8 @@ class MonitorChecks
                 $units['service:'.$s->unit] = $key = self::serviceKey($s);
                 $add($key, fn () => $s->label(), $s->isRunning() ? null : $s->stateLabel());
             }
-            foreach (Site::acrossClients()->whereIn('status', [SiteStatus::Active, SiteStatus::Failed])->servedHere()->orderBy('id')->get() as $site) {
-                $add('site:'.$site->domain, $site->domain, $site->enabled ? null : __('Vypnutý'));
+            foreach (Site::acrossClients()->whereIn('status', [SiteStatus::Active, SiteStatus::Failed])->orderBy('id')->get()->reject(fn (Site $s) => $s->runsElsewhere()) as $site) {
+                $add('site:'.$site->domain, $site->domain, $site->enabled ? ($site->standsBy() ? __('Záložní kopie') : null) : __('Vypnutý'));
             }
             foreach (Certificate::query()->orderBy('id')->get() as $c) {
                 $add('cert:'.$c->domain, __('Certifikát :domain', ['domain' => $c->domain]));

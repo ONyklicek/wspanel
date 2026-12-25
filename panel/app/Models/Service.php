@@ -143,10 +143,20 @@ class Service extends Model
         return ! $this->isRunning() && str_contains($this->unit, '@initial.');
     }
 
+    /** Of a site whose copy waits on a mirror's standby: off on purpose. */
+    public function standsBy(): bool
+    {
+        return $this->active_state === 'inactive' && (bool) $this->site?->standsBy();
+    }
+
     /** State as people read it: running, waiting for the first deploy, stopped, failed… */
     public function stateLabel(): string
     {
-        return $this->isWaitingForDeploy() ? __('čeká na deploy') : __(ServiceResource::STATES[$this->active_state] ?? $this->active_state);
+        return match (true) {
+            $this->isWaitingForDeploy() => __('čeká na deploy'),
+            $this->standsBy() => __('v záloze'),
+            default => __(ServiceResource::STATES[$this->active_state] ?? $this->active_state),
+        };
     }
 
     public function isFailed(): bool

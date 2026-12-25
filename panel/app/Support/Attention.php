@@ -36,7 +36,7 @@ final class Attention
         foreach ($admin ? Service::query()->where('active_state', 'failed')->get() : [] as $s) {
             $add('danger', __('Služba neběží: ').$s->label(), $s->unit, $s->site ? $s->site->url() : null);
         }
-        foreach (Site::query()->where('status', SiteStatus::Active)->where('enabled', true)->where('health_ok', false)->get() as $site) {
+        foreach (Site::query()->where('status', SiteStatus::Active)->where('enabled', true)->where('health_ok', false)->servedHere()->get() as $site) {
             $add('danger', __(':domain neodpovídá', ['domain' => $site->domain]), $site->health_error ?: __('Web vrátil HTTP :status.', ['status' => $site->health_status ?? '—']));
         }
         foreach (Site::query()->where('status', SiteStatus::Failed)->get() as $site) {

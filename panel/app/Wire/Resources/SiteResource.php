@@ -131,7 +131,7 @@ final class SiteResource implements DescribesResource, GloballySearchable, Provi
                     ->label(__('Stav'))
                     ->state(fn (Site $record) => $record->stateLabel())
                     ->colors(Site::stateColors())
-                    ->tooltip(fn (Site $record) => $record->last_error ?? $record->health_error
+                    ->tooltip(fn (Site $record) => $record->standsBy() ? __('Web běží na aktivním serveru. Tady se spustí, až tento server převezme provoz.') : $record->last_error ?? $record->health_error
                         ?? ($record->health_checked_at ? 'HTTP '.$record->health_status.__(', ověřeno ').$record->health_checked_at->diffForHumans() : null)),
                 TextColumn::make('runtime')
                     ->label(__('Běží na'))

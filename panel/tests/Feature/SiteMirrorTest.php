@@ -5,10 +5,15 @@ namespace Tests\Feature;
 use App\Actions\Databases\SyncDatabases;
 use App\Actions\Server\ManageMirror;
 use App\Actions\Sites\CheckSiteHealth;
+use App\Actions\Sites\DeployPoller;
 use App\Models\Database;
+use App\Models\Service;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\Agent\AgentClient;
+use App\Services\Notify\Alerts;
+use App\Services\Notify\MonitorChecks;
+use App\Support\Attention;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Mockery;
@@ -131,5 +136,40 @@ class SiteMirrorTest extends TestCase
 
         $this->assertNull($ours->refresh()->mirror_node);
         $this->assertSame(self::PEER, $theirs->refresh()->mirror_node);
+    }
+
+    public function test_a_standbys_copy_is_no_site_that_does_not_answer(): void
+    {
+        $this->mirror('standby');
+        $copy = $this->site('shop.example.com');
+        $copy->update(['enabled' => true, 'health_ok' => false, 'health_checked_at' => now(), 'webhook_enabled' => true, 'deploy_trigger' => 'poll_tags']);
+        $worker = Service::create(['site_id' => $copy->id, 'unit' => 'wspanel-web_shop-reverb@1.service', 'type' => 'proxy', 'active_state' => 'inactive']);
+        $this->agent->shouldNotReceive('call')->with('site.health', Mockery::any());
+        $this->agent->shouldNotReceive('call')->with('deploy.remote_ref', Mockery::any());
+
+        app(CheckSiteHealth::class)->all();
+        app(DeployPoller::class)->all();
+
+        $this->assertSame('Záložní kopie', $copy->stateLabel());
+        $this->assertSame('info', $copy->stateColor());
+        $this->assertSame('v záloze', $worker->stateLabel());
+        $this->assertSame([], array_filter(Attention::items(), fn ($i) => str_contains($i['title'], 'neodpovídá')));
+        $this->assertSame([], array_filter(app(Alerts::class)->current(), fn ($a) => str_starts_with($a['key'], 'site-down:')));
+        $this->assertSame('Záložní kopie', app(MonitorChecks::class)->all()['site:shop.example.com']['note']);
+
+        // Its own site, left out of the mirror, runs there and is checked.
+        $own = $this->site('own.example.com', self::HERE)->refresh();
+        $this->assertSame('Běží', $own->stateLabel());
+        $this->assertSame(['own.example.com'], Site::query()->servedHere()->pluck('domain')->all());
+    }
+
+    public function test_after_a_takeover_the_site_is_checked_again(): void
+    {
+        $this->mirror('primary');
+        $site = $this->site('shop.example.com');
+        $site->update(['enabled' => true, 'health_ok' => false, 'health_checked_at' => now()]);
+
+        $this->assertSame('Neodpovídá', $site->stateLabel());
+        $this->assertCount(1, array_filter(app(Alerts::class)->current(), fn ($a) => $a['key'] === 'site-down:shop.example.com'));
     }
 }

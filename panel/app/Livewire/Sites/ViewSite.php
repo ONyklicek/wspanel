@@ -104,6 +104,7 @@ class ViewSite extends ViewPage
                 TextEntry::make('state')->label(__('Stav'))->state(fn () => $site->stateLabel())->badge()->color($site->stateColor())
                     ->helperText(match (true) {
                         ! $site->enabled => __('Návštěvníci vidí stránku „Web je dočasně vypnutý“.'),
+                        $site->standsBy() => __('Web běží na aktivním serveru. Tady se spustí, až tento server převezme provoz.'),
                         $site->health_checked_at === null => __('Zatím neověřeno.'),
                         default => 'HTTP '.($site->health_status ?? '—').__(' · ověřeno ').$site->health_checked_at->diffForHumans()
                             .($site->health_error ? ' · '.$site->health_error : ''),
