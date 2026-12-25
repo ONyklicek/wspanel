@@ -140,8 +140,17 @@
             </x-wire::section>
         </div>
 
-        @if ($this->layers() !== [])
-            <x-wire::section :heading="__('Kopie')" :description="$this->role() === 'standby' ? __('Co zrcadlo drží a jak čerstvé to je. Synchronizace: :ago', ['ago' => ($rt['syncing'] ?? false) ? __('právě běží') : $this->ago($rt['last_sync'] ?? null)]) : null">
+        @php($inPair = $peer && in_array($this->role(), ['primary', 'standby'], true))
+        @if ($inPair || $this->layers() !== [])
+            <x-wire::section :heading="__('Kopie')" :description="$this->role() === 'primary' ? __('Co z tohoto serveru drží zrcadlo a jak čerstvé to je.') : __('Co zrcadlo drží a jak čerstvé to je.')">
+                @if ($inPair)
+                    @php($sync = $this->syncSummary())
+                    <div class="mb-2 flex flex-wrap items-center gap-2 text-sm">
+                        <span class="font-medium">{{ __('Synchronizace') }}</span>
+                        <x-wire::badge :color="$sync['color']">{{ $sync['label'] }}</x-wire::badge>
+                        <span class="text-xs text-gray-500">{{ $sync['note'] }}</span>
+                    </div>
+                @endif
                 <ul class="divide-y divide-gray-100 text-sm dark:divide-white/5">
                     @foreach ($this->layers() as $l)
                         <li class="flex flex-wrap items-start justify-between gap-2 py-2" wire:key="layer-{{ $l['key'] }}">

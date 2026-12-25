@@ -82,6 +82,36 @@ func standbyReadiness(env *Env) *switchReadiness {
 	return r
 }
 
+// copyStatus is the standby's sync as the primary shows it.
+type copyStatus struct {
+	Layers   map[string]layerStatus `json:"layers"`
+	Syncing  bool                   `json:"syncing"`
+	LastSync time.Time              `json:"last_sync,omitzero"`
+}
+
+// helloErrorMax: a layer's error goes along with every hello; what does not
+// fit is in the standby's own panel.
+const helloErrorMax = 1000
+
+// standbyCopy: nil when this node is not a standby.
+func standbyCopy(env *Env) *copyStatus {
+	if currentMirror(env).Role != roleStandby {
+		return nil
+	}
+	m := mirrorRuntime
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c := &copyStatus{Layers: map[string]layerStatus{}, Syncing: m.Syncing, LastSync: m.LastSync}
+	for k, l := range m.Layers {
+		s := *l
+		if len(s.Error) > helloErrorMax {
+			s.Error = strings.ToValidUTF8(s.Error[:helloErrorMax], "") + "…"
+		}
+		c.Layers[k] = s
+	}
+	return c
+}
+
 func hasPrimaryState(env *Env) bool { return fsx.Exists(mirrorFile(env, "snapshot.wspbak")) }
 
 // refusal: the error a switchover to a standby that is not ready ends with.
