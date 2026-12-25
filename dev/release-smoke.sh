@@ -396,7 +396,7 @@ if [[ $MODE == bundle ]]; then
   on 'cd /root/wspanel && ./install --yes > /root/upgrade.log 2>&1' \
     || { on 'tail -40 /root/upgrade.log' >&2 || true; fail "upgrade failed"; }
 else
-  on "WSPANEL_APT_URI=http://127.0.0.1:8099/apt wspanel-update --yes > /root/upgrade.log 2>&1" \
+  on "WSPANEL_APT_URI=http://127.0.0.1:8099/apt wspanel-update $([[ $channel == pre ]] && echo --pre) --yes > /root/upgrade.log 2>&1" \
     || { on 'tail -40 /root/upgrade.log' >&2 || true; fail "wspanel-update failed"; }
 fi
 [[ "$(tinker 'echo App\Models\User::count();')" == 1 ]] || fail "the upgrade changed the accounts"
