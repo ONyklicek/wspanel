@@ -465,8 +465,6 @@ class MirrorPage extends Page
                 ])
                 ->form([
                     Tags::make('witness')->label(__('Svědci'))->placeholder(__('192.168.1.1 a Enter'))
-                        // Typed but not turned into a tag is not sent: Tab does it too.
-                        ->splitKeys(['Enter', ',', 'Tab'])
                         ->requiredIf('auto_failover', true)
                         ->validationMessages(['required' => __('Automatické přepnutí potřebuje aspoň jednoho svědka: napište adresu a potvrďte ji Enterem, nebo automatické přepnutí vypněte.')])
                         ->helperText(__('Brána LAN nebo jiný stroj, který vidí oba servery: IP (ping) nebo host:port (TCP, např. řadič domény 192.168.1.5:53). Zrcadlo se samo povýší jen tehdy, když primár neodpovídá a většina svědků ano; jinak je odříznuté ono.')),
