@@ -160,7 +160,13 @@ func skipServerPath(env *Env, path string) bool {
 	if m := mirrorDir(env); path == m || strings.HasPrefix(path, m+"/") || base == mariadbMirrorCf {
 		return true
 	}
-	for _, dir := range []string{"/storage/app/dmarc-incoming", env.Cfg.VmailRoot, env.Cfg.SitesRoot, env.Cfg.BackupDir} {
+	if underMountStages(env.Cfg, path) {
+		return true
+	}
+	// livewire-tmp: files uploaded through the panel, on their way to a site.
+	// They are big and of no use later, and the mirror's snapshot is made
+	// every minute.
+	for _, dir := range []string{"/storage/app/dmarc-incoming", "/storage/app/private/livewire-tmp", env.Cfg.VmailRoot, env.Cfg.SitesRoot, env.Cfg.BackupDir} {
 		if dir == "" {
 			continue
 		}

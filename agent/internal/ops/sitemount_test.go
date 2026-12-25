@@ -1,8 +1,10 @@
 package ops
 
 import (
+	"archive/tar"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -59,6 +61,65 @@ func TestASiteMountsAnSMBShareWithItsOwnerAndASecretFile(t *testing.T) {
 	st, _, _ := loadSite(env, "nas.example.com")
 	if len(st.Mounts) != 0 {
 		t.Errorf("mounts left: %v", st.Mounts)
+	}
+}
+
+// A disk's files are the NAS's: in no archive, restored from none, and the
+// mirror's copy neither takes nor deletes them.
+func TestArchivesAndTheCopyLeaveNetworkDisksOut(t *testing.T) {
+	env, _ := testEnv(t)
+	const domain = "nas.example.com"
+	if _, err := call(t, env, siteCreate, map[string]string{"domain": domain, "framework": "laravel", "php_version": "8.4"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call(t, env, siteMountChange, map[string]any{"domain": domain, "action": "add", "password": "x",
+		"mount": map[string]any{"name": "nas", "type": "smb", "host": "nas.firma.lan", "share": "Data", "user": "web"}}); err != nil {
+		t.Fatal(err)
+	}
+	stage := mountStage(env.Cfg, domain, "nas")
+	if err := os.WriteFile(filepath.Join(stage, "drawing.dwg"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	key, err := signingKey(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mirror := range []bool{true, false} {
+		b, err := makeServerArchive(t.Context(), env, t.TempDir(), "snapshot-", mirror)
+		if err != nil {
+			t.Fatal(err)
+		}
+		state := false
+		if err := openServerArchive(b.Path, key, func(_ *tar.Reader, hdr *tar.Header) (bool, error) {
+			target, _ := configPath(hdr.Name)
+			state = state || target == siteStatePath(env.Cfg, domain)
+			if underMountStages(env.Cfg, target) {
+				t.Errorf("mirror %v: the archive carries %s", mirror, target)
+			}
+			return false, nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if !state {
+			t.Errorf("mirror %v: the site's state is missing", mirror)
+		}
+	}
+	if underMountStages(env.Cfg, filepath.Join(env.Cfg.StateDir, "mnt-other")) {
+		t.Error("only the stages, not a name that begins like them")
+	}
+
+	// The node that takes over has the folder to mount at.
+	if err := os.RemoveAll(mountStages(env.Cfg)); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureMountStages(env); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(stage); err != nil || !fi.IsDir() {
+		t.Errorf("no stage: %v", err)
+	}
+	if !slices.Contains(siteSyncExcludes, "/*/mounts/*/*") {
+		t.Errorf("the mirror's copy enters the disks: %v", siteSyncExcludes)
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/user"
@@ -21,6 +22,7 @@ import (
 	"wspanel/agent/internal/fileop"
 	"wspanel/agent/internal/fsx"
 	"wspanel/agent/internal/protocol"
+	"wspanel/agent/internal/validate"
 )
 
 // Network disks of a site: an SMB share (kernel CIFS), an FTP/FTPS or SFTP
@@ -82,7 +84,31 @@ func mountSecretFile(env *Env, user, name string) string {
 // mountStage: where the disk is really mounted, root's own; the site sees
 // it bound into its home (BindSiteMount), never mounted through its paths.
 func mountStage(cfg config.Config, domain, name string) string {
-	return filepath.Join(cfg.StateDir, "mnt", domain, name)
+	return filepath.Join(mountStages(cfg), domain, name)
+}
+
+// mountStages: below it are other machines' files (whole NAS shares), never
+// the agent's state: nothing that walks or restores the state may enter it.
+func mountStages(cfg config.Config) string { return filepath.Join(cfg.StateDir, "mnt") }
+
+func underMountStages(cfg config.Config, path string) bool {
+	root := mountStages(cfg)
+	return path == root || strings.HasPrefix(path, root+"/")
+}
+
+// ensureMountStages: the folders the sites' disks are mounted at, after a
+// restore or a promotion (no archive carries them).
+func ensureMountStages(env *Env) error {
+	var errs []error
+	for _, st := range allSiteStates(env.Cfg) {
+		for _, m := range st.Mounts {
+			if validate.Domain(st.Domain) != nil || !mountNameRe.MatchString(m.Name) {
+				continue
+			}
+			errs = append(errs, env.FS.MkdirAll(mountStage(env.Cfg, st.Domain, m.Name), 0o700, fsx.Root))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func mountKnownHosts(env *Env, user, name string) string {
