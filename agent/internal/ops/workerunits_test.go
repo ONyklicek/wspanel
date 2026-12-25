@@ -117,6 +117,35 @@ func TestOldWorkerTemplatesLoseTheHourLongStopAtTheAgentsStart(t *testing.T) {
 	}
 }
 
+func TestAStoppedWorkerIsNoFailure(t *testing.T) {
+	env, _ := testEnv(t)
+	dir := env.Cfg.SystemdDir
+	_ = os.MkdirAll(dir, 0o755)
+	b, err := render("unit.service.tmpl", unitData{User: "web_x", Home: "/srv/sites/x", ExecStart: "/usr/bin/php8.4 artisan reverb:start", StopTimeout: 30})
+	if err != nil || strings.Count(string(b), "\nSuccessExitStatus=143\n") != 1 {
+		t.Fatalf("%v\n%s", err, b)
+	}
+	now := string(b)
+	path := filepath.Join(dir, "wspanel-web_x-reverb@.service")
+	for name, s := range map[string]string{path: strings.Replace(now, "SuccessExitStatus=143\n", "", 1), filepath.Join(dir, "wspanel-web_y.service"): "[Service]\nKillSignal=SIGTERM\nRestart=always\n"} {
+		if err := os.WriteFile(name, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := renderCleanStop(env); n != 1 {
+		t.Fatalf("changed %d, want the panel's unit only", n)
+	}
+	if got, _ := os.ReadFile(path); strings.Count(string(got), "\nKillSignal=SIGTERM\nSuccessExitStatus=143\n") != 1 {
+		t.Errorf("%s", got)
+	}
+	if n := renderCleanStop(env); n != 0 {
+		t.Errorf("second pass changed %d", n)
+	}
+	if b, _ := render("unit.service.tmpl", unitData{Oneshot: true}); strings.Contains(string(b), "SuccessExitStatus") {
+		t.Error("a task that was stopped did not finish")
+	}
+}
+
 func TestMaintenancePageWithBypass(t *testing.T) {
 	env, _ := testEnv(t)
 	if _, err := call(t, env, siteCreate, map[string]string{"domain": "m.example.com", "framework": "laravel", "php_version": "8.4"}); err != nil {

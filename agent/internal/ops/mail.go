@@ -515,11 +515,14 @@ func mailQueue(ctx context.Context, env *Env, raw json.RawMessage) (any, error) 
 		}
 		return map[string]any{"deleted": len(p.IDs)}, nil
 	}
+	out := []queuedMail{}
+	if r := currentMirror(env).Role; r == roleStandby || r == roleFenced {
+		return map[string]any{"messages": out}, nil // Postfix is off with the sites
+	}
 	res, err := env.Exec.Run(ctx, "postqueue", "-j")
 	if err != nil {
 		return nil, err
 	}
-	out := []queuedMail{}
 	for _, line := range strings.Split(res.Stdout, "\n") {
 		var m struct {
 			Queue      string `json:"queue_name"`

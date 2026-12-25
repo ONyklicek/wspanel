@@ -23,6 +23,10 @@ RestartSteps=5
 RestartMaxDelaySec={{or .RestartMaxDelay "30s"}}
 {{- end}}
 KillSignal=SIGTERM
+{{- if not .Oneshot}}
+# How PHP, Java and npm end when they are told to stop: not a failure.
+SuccessExitStatus=143
+{{- end}}
 TimeoutStopSec={{.StopTimeout}}
 Environment=TMPDIR={{.Home}}/tmp
 Environment=HOME={{.Home}}/tmp
