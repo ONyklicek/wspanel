@@ -60,7 +60,7 @@ framework)**. You do not need a Git deploy; upload the files over SFTP:
 4. Open the site and finish the installation.
 
 ::: warning
-A site's PHP cannot run commands (`exec`, `shell_exec`, `proc_open`…) and sees
+A site's PHP cannot call `exec`, `shell_exec`, `system` and the like, and sees
 only its own site folder. Plugins that need either will not work
 ([PHP](/en/sites/php)).
 :::

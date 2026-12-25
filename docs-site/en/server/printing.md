@@ -105,10 +105,10 @@ lp -d "$PRINTER" invoice.pdf
 lp -d Labels -o raw label.zpl
 ```
 
-The sites' PHP-FPM may not run commands (`exec` and `proc_open` are off),
-so a web request cannot run `lp`. Print from a queued job (a worker) or
-from the scheduler: there PHP runs on the command line and runs `lp`. In
-Laravel, for example:
+A web request can run `lp` only through `proc_open` (`Process` in Laravel);
+`exec` is off. It is better to print from a queued job (a worker) or from the
+scheduler, so that the page does not wait for the printer. In Laravel, for
+example:
 
 ```php
 use Illuminate\Support\Facades\Process;

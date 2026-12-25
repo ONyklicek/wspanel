@@ -55,8 +55,11 @@ To keep the sites on one server apart, every site has these limits:
 
 - PHP sees only its own site folder (`open_basedir`) and keeps temporary files
   and sessions in the site's `tmp/`.
-- Functions that run commands (`exec`, `shell_exec`, `system`, `proc_open`…)
+- Functions that run commands (`exec`, `shell_exec`, `system`, `popen`…)
   are disabled. Plugins and libraries that need them will not work.
+  `proc_open` is allowed, as Laravel and Symfony (`Process`) need it. A
+  process it starts runs as the site's user and is not bound by
+  `open_basedir`.
 - PHP errors are written to the site's `logs/php-error.log`, not to the page.
 
 More on isolation: [Security](/en/server/security).

@@ -34,6 +34,8 @@ decorate_workers_output = no
 security.limit_extensions = .php
 
 env[TMPDIR] = {{.Home}}/tmp
+; What the site starts (proc_open) gets the PHP version of the site.
+env[PATH] = {{.ToolsPath}}
 php_admin_value[open_basedir] = {{.Home}}/{{if .Xhprof}}:{{.XhguiDir}}/{{end}}{{if or .ProfilePeriod .TraceRatio .TraceSlow}}:{{.ProfilePrepend}}{{end}}
 php_admin_value[upload_tmp_dir] = {{.Home}}/tmp
 php_admin_value[sys_temp_dir] = {{.Home}}/tmp

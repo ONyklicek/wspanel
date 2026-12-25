@@ -53,8 +53,10 @@ Kvůli oddělení webů na jednom serveru platí pro každý web:
 
 - PHP vidí jen adresář svého webu (`open_basedir`), dočasné soubory a session
   má v `tmp/` webu.
-- Funkce pro spouštění příkazů (`exec`, `shell_exec`, `system`, `proc_open`…)
+- Funkce pro spouštění příkazů (`exec`, `shell_exec`, `system`, `popen`…)
   jsou zakázané. Pluginy a knihovny, které je vyžadují, nebudou fungovat.
+  Povolená je `proc_open`, kterou potřebuje Laravel a Symfony (`Process`).
+  Spuštěný proces běží pod uživatelem webu a `open_basedir` pro něj neplatí.
 - Chyby PHP se zapisují do `logs/php-error.log` webu, ne do stránky.
 
 Podrobnosti o izolaci: [Bezpečnost](/server/security).

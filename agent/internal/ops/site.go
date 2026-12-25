@@ -77,6 +77,7 @@ type siteLayout struct {
 	StaticSocket     string
 	WebSocket        string
 	DisableFunctions string
+	ToolsPath        string // PATH of what the site's PHP starts: its own PHP and Node first
 
 	// worker / node
 	AppUnit        string
@@ -126,11 +127,18 @@ type siteLayout struct {
 	UpstreamFile string
 }
 
-// DisableFunctions is the single list applied to every PHP-FPM pool (sites
-// and, via provision/files/panel-pool.conf, the panel; a test keeps them in
-// sync). putenv is included because putenv(LD_PRELOAD) + mail() is a classic
-// way around the rest of the list.
+// DisableFunctions is what the panel's own PHP-FPM pool may not call
+// (provision/files/panel-pool.conf; a test keeps them in sync). putenv is
+// included because putenv(LD_PRELOAD) + mail() is a classic way around the
+// rest of the list.
 const DisableFunctions = "exec,passthru,shell_exec,system,proc_open,popen,pcntl_exec,putenv,dl"
+
+// SiteDisableFunctions is the sites' list: proc_open is allowed, Laravel and
+// Symfony run everything through it (symfony/process). A process started so
+// is not bound by open_basedir: what keeps a site to itself is its own system
+// user, as for its deploys, workers and SSH. The rest stays off as the
+// functions common web shells reach for.
+const SiteDisableFunctions = "exec,passthru,shell_exec,system,popen,pcntl_exec,putenv,dl"
 
 func appUnitName(user string) string { return "wspanel-" + user + "-app.service" }
 
@@ -175,7 +183,8 @@ func layout(cfg config.Config, st siteState) (siteLayout, error) {
 		StaticUser:       cfg.StaticUser,
 		StaticSocket:     staticSocketOf(cfg, st),
 		WebSocket:        cfg.WebSocket,
-		DisableFunctions: DisableFunctions,
+		DisableFunctions: SiteDisableFunctions,
+		ToolsPath:        filepath.Join(cfg.ToolsDir, user) + ":/usr/local/bin:/usr/bin:/bin",
 
 		AppUnit:        appUnitName(user),
 		AppUnitFile:    filepath.Join(cfg.SystemdDir, appUnitName(user)),
