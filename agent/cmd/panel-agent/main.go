@@ -297,6 +297,7 @@ func run(cfgPath string, log *slog.Logger) error {
 	go ops.RenderGameUnitsOnStart(ctx, env, func(format string, args ...any) { log.Info(fmt.Sprintf(format, args...)) })
 	go ops.ApplySiteGuardOnStart(ctx, env, func(format string, args ...any) { log.Info(fmt.Sprintf(format, args...)) })
 	go ops.RenderWorkerStopOnStart(ctx, env, func(format string, args ...any) { log.Info(fmt.Sprintf(format, args...)) })
+	go ops.NetTrialOnStart(ctx, env, func(format string, args ...any) { log.Info(fmt.Sprintf(format, args...)) })
 	go ops.MirrorRun(ctx, env, func(format string, args ...any) { log.Info(fmt.Sprintf(format, args...)) })
 	go ops.TransferRun(ctx, env, func(format string, args ...any) { log.Info(fmt.Sprintf(format, args...)) })
 	return srv.Serve(ctx, ln)
@@ -457,8 +458,11 @@ func binaries(cfg config.Config) map[string]string {
 		"apt-mark":           "/usr/bin/apt-mark",    // hold/unhold, showmanual/showhold
 		"hostnamectl":        "/usr/bin/hostnamectl", // set-hostname
 		"timedatectl":        "/usr/bin/timedatectl", // show, list-timezones, set-timezone, set-ntp
-		"fallocate":          "/usr/bin/fallocate",   // the swap file only
-		"dd":                 "/usr/bin/dd",          // the swap file where fallocate cannot
+		"networkctl":         "/usr/bin/networkctl",
+		"ifdown":             "/usr/sbin/ifdown",
+		"nmcli":              "/usr/bin/nmcli",     // the server's own address
+		"fallocate":          "/usr/bin/fallocate", // the swap file only
+		"dd":                 "/usr/bin/dd",        // the swap file where fallocate cannot
 		"mkswap":             "/usr/sbin/mkswap",
 		"swapon":             "/usr/sbin/swapon",
 		"swapoff":            "/usr/sbin/swapoff",

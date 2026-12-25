@@ -45,7 +45,11 @@ example) is only shown, not changed.
 ### Public address
 
 The **Public address** (IPv4, optionally IPv6) is the address that all the
-DNS records the panel suggests for sites, mail and name servers point to.
+DNS records the panel suggests for sites, mail and name servers point to. It is
+only the default suggestion for sites on this server and redirects nothing by
+itself. For a site that goes through another server, a proxy or a CDN, keep
+their address in DNS; the panel then says that the record differs, which is
+fine.
 
 A server in an internal network (behind NAT) has no public address on its
 interface. The panel therefore finds out which address the internet sees
@@ -70,8 +74,37 @@ correct.
 
 ### Network
 
-Interfaces, addresses, the default gateway and DNS servers. Read only: the
-network is configured in the system or at your provider.
+Interfaces, addresses, the default gateway and DNS servers. The page shows
+whether the server's address is **fixed** or **from DHCP**.
+
+An address from DHCP can change after a restart of the server or with a new
+router. The server can then not be found: port forwarding, DNS and the other
+server of a mirror point to the previous address.
+
+**A fixed address:**
+
+1. Choose **Make … fixed**. The server keeps the address it has now. Set
+   another address, gateway or DNS servers with the **Server IP** button at
+   the top.
+2. Confirm. The network goes away for a few seconds.
+3. Take the address out of the router's DHCP range so that no other device
+   gets it.
+
+A wrong change does not cut the server off: when the new address or gateway
+does not work, or the panel does not get through at it within two minutes, the
+previous setting comes back by itself. So it does after a restart in the
+middle of the change. When you change the address you have the panel open at,
+open it at the new one within two minutes, at **Server → System**.
+
+In a [mirror](/en/high-availability/mirror) each server has its own fixed
+address, and there is one floating address besides. Only the address the other
+server looks for this one at can be set, or the present one. When the server
+lost its address from DHCP, the page says so and the form offers the right one.
+
+The panel handles a network set up by `ifupdown` (a usual Debian
+installation), NetworkManager and `systemd-networkd`. With another one, or an
+address fixed by the provider, it says why it cannot be changed. IPv6 is left
+alone.
 
 ### Disk health (SMART)
 

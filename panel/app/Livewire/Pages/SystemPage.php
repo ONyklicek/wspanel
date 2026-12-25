@@ -9,8 +9,10 @@ use App\Livewire\Concerns\TranslatesPageText;
 use App\Livewire\Concerns\WatchesBackgroundJobs;
 use App\Services\Agent\AgentException;
 use App\Services\Dns\ServerDns;
+use App\Support\AgentMessages;
 use App\Support\Toast;
 use App\Wire\Actions\Action;
+use NyonCode\WireForms\Components\Radio;
 use NyonCode\WireForms\Components\Select;
 use NyonCode\WireForms\Components\TextInput;
 use NyonCode\WirePanels\Pages\Page;
@@ -42,6 +44,9 @@ class SystemPage extends Page
 
     /** @var array<string, mixed>|null */
     public ?array $network = null;
+
+    /** @var array<string, mixed>|null how the server gets its address, and a change on trial */
+    public ?array $own = null;
 
     /** @var array<string, mixed>|null */
     public ?array $disks = null;
@@ -86,6 +91,7 @@ class SystemPage extends Page
         try {
             $this->settings = $system->settings();
             $this->network = $system->network();
+            $this->own = $system->address();
             $this->disks = $system->disks();
             $this->error = null;
         } catch (AgentException $e) {
@@ -116,6 +122,61 @@ class SystemPage extends Page
             Toast::error(__('Změna selhala'), $e->getMessage());
         }
         $this->load();
+    }
+
+    /** The address the server has now becomes its fixed one. */
+    public function pinAddress(): void
+    {
+        $now = $this->own['current'] ?? [];
+        if (! ($now['supported'] ?? false) || ($now['address'] ?? '') === '') {
+            return;
+        }
+        $this->changeAddress(fn (ManageSystem $s) => $s->setFixedAddress($now['address'], (int) $now['prefix'], $now['gateway'], $this->resolvers()));
+    }
+
+    /**
+     * While a change is on trial: getting here means the server can still be
+     * reached, which is what the agent waits to hear.
+     */
+    public function watchAddress(): void
+    {
+        $system = app(ManageSystem::class);
+        try {
+            $this->own = $system->address();
+            if (($this->own['trial']['phase'] ?? '') === 'waiting') {
+                $system->confirmAddress();
+                $this->load();
+                Toast::success(__('Síť nastavena'), $this->own['current']['method'] === 'static'
+                    ? __('Server má pevnou adresu :ip.', ['ip' => $this->own['current']['address']])
+                    : __('Adresu serveru teď přiděluje DHCP.'));
+            } elseif ($this->own['trial'] === null) {
+                $this->load();
+                if (($this->own['last']['ok'] ?? true) === false) {
+                    Toast::error(__('Síť je zpátky, jak byla'), AgentMessages::cs($this->own['last']['message'] ?? ''));
+                }
+            }
+        } catch (AgentException) {
+            // The next poll tries again.
+        }
+    }
+
+    /** @param  \Closure(ManageSystem): void  $change */
+    private function changeAddress(\Closure $change): void
+    {
+        try {
+            $change(app(ManageSystem::class));
+            $this->own = app(ManageSystem::class)->address();
+        } catch (AgentException $e) {
+            Toast::error(__('Změna selhala'), $e->getMessage());
+        }
+    }
+
+    /** @return list<string> the DNS servers in use, else the router */
+    private function resolvers(): array
+    {
+        $now = $this->own['current'] ?? [];
+
+        return ($now['dns'] ?? []) ?: array_values(array_filter([$now['gateway'] ?? '']));
     }
 
     /** In the background: switching it on may install systemd-timesyncd first. */
@@ -160,7 +221,7 @@ class SystemPage extends Page
                 ])
                 ->action($run(fn ($d) => app(ManageSystem::class)->setHostname((string) $d['hostname']), 'Název serveru změněn')),
             Action::make('public_address')->label(__('Veřejná adresa'))->icon('outline:globe-alt')->color('gray')
-                ->modalDescription(fn () => __('Adresy, na které míří navrhované DNS záznamy webů, pošty a nameserverů. Za NATem (server ve vnitřní síti) je to veřejná adresa routeru, ne adresa rozhraní.')
+                ->modalDescription(__('Adresy, na které míří navrhované DNS záznamy webů, pošty a nameserverů. Za NATem (server ve vnitřní síti) je to veřejná adresa routeru, ne adresa rozhraní.')
                     .($this->seen['ipv4'] !== '' ? ' '.__('Internet tento server vidí z :ip.', ['ip' => $this->seen['ipv4']]) : ''))
                 ->fillFormUsing(fn () => [
                     'ipv4' => $this->internal && $this->seen['ipv4'] !== '' ? $this->seen['ipv4'] : $this->address['ipv4'],
@@ -171,6 +232,30 @@ class SystemPage extends Page
                     TextInput::make('ipv6')->label(__('Veřejná IPv6 (nepovinné)'))->rules(['nullable', 'ipv6']),
                 ])
                 ->action($run(fn ($d) => app(ManagePublicAddress::class)->set((string) ($d['ipv4'] ?? ''), (string) ($d['ipv6'] ?? '')), 'Veřejná adresa nastavena')),
+            Action::make('own_address')->label(__('IP serveru'))->icon('outline:server-stack')->color('gray')
+                ->visible(fn () => ($this->own['current']['supported'] ?? false) && ! ($this->own['trial'] ?? null))
+                ->modalDescription(__('Vlastní adresa serveru v síti. Pevnou mu DHCP nikdy nezmění; v routeru ji vyjměte z rozsahu DHCP, aby ji nedostalo jiné zařízení. Síť na pár sekund vypadne. Když se panel do dvou minut neozve, server vrátí původní nastavení sám.')
+                    .(($this->own['mirror_address'] ?? '') !== '' ? ' '.__('Druhý server zrcadla hledá tento na :ip, jinou adresu tu proto nastavit nejde.', ['ip' => $this->own['mirror_address']]) : ''))
+                ->fillFormUsing(fn () => [
+                    'method' => 'static',
+                    'address' => ($this->own['mirror_address'] ?? '') ?: ($this->own['current']['address'] ?? ''),
+                    'prefix' => $this->own['current']['prefix'] ?? 24,
+                    'gateway' => $this->own['current']['gateway'] ?? '',
+                    'dns' => implode(', ', $this->resolvers()),
+                ])
+                ->form([
+                    Radio::make('method')->label(__('Adresa'))->options(['static' => __('pevná'), 'dhcp' => __('z DHCP')])->required()->live(),
+                    TextInput::make('address')->label(__('IP adresa'))->visible(fn ($get) => $get('method') !== 'dhcp')->rules(['required', 'ipv4']),
+                    TextInput::make('prefix')->label(__('Maska (délka prefixu)'))->integer()->minValue(8)->maxValue(30)->visible(fn ($get) => $get('method') !== 'dhcp')->rules(['required', 'integer', 'between:8,30'])
+                        ->helperText(__('24 je 255.255.255.0')),
+                    TextInput::make('gateway')->label(__('Výchozí brána'))->visible(fn ($get) => $get('method') !== 'dhcp')->rules(['required', 'ipv4']),
+                    TextInput::make('dns')->label(__('DNS servery'))->visible(fn ($get) => $get('method') !== 'dhcp')
+                        ->helperText(__('Jeden až tři, oddělené čárkou.'))->rules(['required', 'string', 'max:100']),
+                ])
+                ->action(fn (array $data) => $this->changeAddress(fn (ManageSystem $s) => $data['method'] === 'dhcp'
+                    ? $s->useDhcp()
+                    : $s->setFixedAddress((string) $data['address'], (int) $data['prefix'], (string) $data['gateway'],
+                        preg_split('/[\s,;]+/', (string) $data['dns'], -1, PREG_SPLIT_NO_EMPTY) ?: []))),
             Action::make('timezone')->label(__('Časové pásmo'))->icon('outline:globe-europe-africa')->color('gray')
                 ->modalDescription(__('Podle časového pásma serveru běží naplánované úlohy, automatický restart a časy v logech.'))
                 ->fillFormUsing(fn () => ['timezone' => $this->settings['timezone'] ?? 'UTC'])
