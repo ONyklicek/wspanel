@@ -54,6 +54,13 @@ server's panel.
 On takeover, each server keeps its own panel domain and its own certificate
 authority. It takes over only the data and configuration of the sites.
 
+**The sites' certificates** (Let's Encrypt and your own) are copied with
+their keys. Sites with an [internal certificate](/en/network/certificates)
+have one CA on both servers: the root certificate of the server the mirror
+was set up on. Computers that trust it need nothing new after a switchover.
+The shared CA sets itself up once both servers run the same version and the
+server the mirror was created on is the one serving.
+
 ## What is copied
 
 All sites, email and databases are copied. The exceptions are game servers
@@ -92,6 +99,20 @@ can still write to a database on the mirror. Such a transaction would stop
 replication. The mirror detects it, reports it and seeds the replica again
 from the primary. The previous content is saved first to
 `/var/backups/wspanel/mirror/mariadb-before-seed-….sql.gz`.
+:::
+
+The **Sites in the mirror** section of the Mirror page shows, site by site,
+what is copied and how that copy is doing, which workers start after a
+takeover and which network disks are not copied. Database names are shown only
+in the primary's panel.
+
+::: details What runs on the mirror
+Databases and Valkey/Redis run on the mirror as replicas of the primary. Sites,
+workers and scheduled tasks are stopped there on purpose: otherwise the same job
+would be processed twice and writes would diverge from the primary. A takeover
+starts the sites' Valkey/Redis first, then the workers. Within a minute the
+agent checks twice that they run, starts again what does not, and reports in the
+events what still will not start.
 :::
 
 ## Sites left out of the mirror
@@ -243,10 +264,10 @@ forward the ports to the new primary.
 | **The copy is not in order** (a layer failed, a replica is behind) | Refuses a planned switchover and says what is missing | Serves on, it does not stop at all |
 | **A planned switchover does not finish** | Does not take over | The mirror **puts it back into service at once**. If it cannot reach it, the primary serves again by itself within 2 minutes |
 | **Only the mirror's link failed**, the primary's web server answers | Refuses a manual promotion until you confirm it: there would be two primaries | Keeps running |
-| **The old primary comes back** after the mirror was promoted | – | Stays fenced (it learns of the newer promotion). Then use **Rejoin as the mirror** |
+| **The old primary comes back** after the mirror was promoted | – | Stays fenced (it learns of the newer promotion). If it is set as the [main one](#automatic-return), it rejoins and returns to service by itself. Otherwise use **Rejoin as the mirror** |
 | **The primary restarts**, the mirror has not taken over | – | After start it does not serve until the mirror confirms it is still the mirror (usually within a second) |
 | **Power fails for both**, only the primary comes back | – | After start it waits for the failover time. If the mirror is silent, a witness answers and nobody holds the floating IP, it starts serving |
-| **Maintenance of the primary** | – | **Planned switchover**: the primary stops accepting writes, the mirror catches up and takes over **without data loss**, and the primary becomes the mirror |
+| **Maintenance of the primary** | – | **Planned switchover**: the primary stops accepting writes, the mirror catches up and takes over **without data loss**, and the primary becomes the mirror (by itself, also when you start the switchover on the mirror with **Promote to primary**) |
 
 ::: details How two primaries are prevented
 The **epoch** is a counter raised with every promotion. The mirror stores it
@@ -270,6 +291,33 @@ go through the gate. A serving primary also checks every 5 seconds that its
 MariaDB and PostgreSQL accept writes, and otherwise switches them back to
 writable and reports it.
 :::
+
+### Returning to the main server by itself {#automatic-return}
+
+In **Settings → Main server**, choose the server the service should run on.
+Setting it on one of them is enough. When the main server fails and the mirror
+takes over:
+
+1. Once it is back, the main server **rejoins by itself**, whether the outage
+   lasted a minute or a week. What only it had is saved aside (see below).
+2. It catches up from the other server.
+3. When the copy is complete and both servers have been in order for the set
+   time (10 minutes by default), the service goes back by a **planned switchover,
+   without data loss**. The sites are unavailable for about 10–20 seconds. A
+   running deployment is not interrupted, the return waits for it.
+
+The **Switch** section of the Mirror page shows when the service returns. Data on
+a [local disk](/en/sites/tools) does not hold the return up.
+
+The service does **not** return by itself:
+
+- after a manual planned switchover (for maintenance, for example),
+- after the main server's third outage in 24 hours; it does not rejoin by itself
+  then either,
+- after three returns that failed.
+
+The panel reports the last two. Check the server, then switch over by hand or
+save the mirror's settings again. The choice applies from the next outage on.
 
 ### Coming back after an outage
 

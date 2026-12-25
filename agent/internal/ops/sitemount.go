@@ -38,12 +38,13 @@ import (
 
 type siteMount struct {
 	Name     string `json:"name"`
-	Type     string `json:"type"` // smb | ftp | sftp
-	Host     string `json:"host"`
+	Type     string `json:"type"` // smb | ftp | sftp | local
+	Host     string `json:"host,omitempty"`
 	Port     int    `json:"port,omitempty"`
 	Share    string `json:"share,omitempty"`   // smb
-	Path     string `json:"path,omitempty"`    // folder on the share / server
-	User     string `json:"user"`              // login
+	Path     string `json:"path,omitempty"`    // folder on the share / server; local: its full path here
+	Root     string `json:"root,omitempty"`    // local: where its disk is mounted
+	User     string `json:"user,omitempty"`    // login
 	Domain   string `json:"domain,omitempty"`  // smb: workgroup / AD domain
 	Version  string `json:"version,omitempty"` // smb protocol: 3.1.1 | 3.0 | 2.1 | 2.0 | 1.0
 	TLS      string `json:"tls,omitempty"`     // ftp: "" | explicit | implicit
@@ -52,7 +53,7 @@ type siteMount struct {
 }
 
 var (
-	mountTypes    = []string{"smb", "ftp", "sftp"}
+	mountTypes    = []string{"smb", "ftp", "sftp", "local"}
 	smbVersions   = []string{"3.1.1", "3.0", "2.1", "2.0", "1.0"}
 	mountNameRe   = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
 	mountHostRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.\-]{0,252}$|^\[?[0-9A-Fa-f:.]{2,45}\]?$`)
@@ -138,7 +139,10 @@ func (m *siteMount) validate() error {
 		return protocol.Invalid("name: lowercase letters, digits, - and _ (up to 32)")
 	}
 	if !slices.Contains(mountTypes, m.Type) {
-		return protocol.Invalid("type: smb, ftp or sftp")
+		return protocol.Invalid("type: smb, ftp, sftp or local")
+	}
+	if m.Type == "local" {
+		return m.validateLocal()
 	}
 	m.Host = strings.TrimSpace(m.Host)
 	if !mountHostRe.MatchString(m.Host) {
@@ -207,6 +211,10 @@ func mountUnitContent(env *Env, l siteLayout, m siteMount, uid, gid int) string 
 	ref := l.Domain + "/" + m.Name
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Managed by WSPanel agent (site %s).\n[Unit]\nDescription=WSPanel: %s disk %s of %s\n", l.Domain, strings.ToUpper(m.Type), m.Name, l.Domain)
+	if m.Type == "local" {
+		b.WriteString(localMountUnit(env, m, stage, ref) + "\n[Install]\nWantedBy=multi-user.target\n")
+		return b.String()
+	}
 	// Retried for as long as it takes: a NAS still booting (or briefly away)
 	// when the server starts must not leave the disk off until someone acts.
 	b.WriteString("Wants=network-online.target\nAfter=network-online.target\nStartLimitIntervalSec=0\n\n[Service]\n")
@@ -297,7 +305,7 @@ func ensureMountTools(ctx context.Context, env *Env, typ string) error {
 	if typ != "smb" {
 		bin, pkgs = "/usr/bin/rclone", []string{"rclone", "fuse3"}
 	}
-	if env.Cfg.DryRun || fsx.Exists(bin) {
+	if env.Cfg.DryRun || typ == "local" || fsx.Exists(bin) {
 		return nil
 	}
 	args := append([]string{"install", "-y", "-q", "--no-install-recommends"}, pkgs...)
@@ -324,7 +332,7 @@ func siteMountsList(ctx context.Context, env *Env, raw json.RawMessage) (any, er
 		}
 		out = append(out, map[string]any{"mount": m, "path": mountPoint(l, m.Name), "unit": mountUnit(l.User, m.Name), "active": active})
 	}
-	return map[string]any{"domain": p.Domain, "mounts": out}, nil
+	return map[string]any{"domain": p.Domain, "mounts": out, "disks": localDisks(env)}, nil
 }
 
 type siteMountParams struct {
@@ -332,6 +340,8 @@ type siteMountParams struct {
 	Action   string    `json:"action"` // add | remove | remount
 	Mount    siteMount `json:"mount"`
 	Password string    `json:"password,omitempty"`
+	// TakeOver: local, the files already in the folder become the site's.
+	TakeOver bool `json:"take_over,omitempty"`
 }
 
 // siteMountChange adds (connects, and keeps nothing when that fails), removes
@@ -369,6 +379,11 @@ func siteMountChange(ctx context.Context, env *Env, raw json.RawMessage) (any, e
 		if fsx.Exists(filepath.Join(env.Cfg.SystemdDir, mountUnit(l.User, m.Name))) {
 			return nil, protocol.Conflict("disk " + m.Name + " already exists")
 		}
+		if m.Type == "local" {
+			if err := prepareLocalFolder(ctx, env, st, l, &m, p.TakeOver); err != nil {
+				return nil, err
+			}
+		}
 		if err := ensureMountTools(ctx, env, m.Type); err != nil {
 			return nil, err
 		}
@@ -380,7 +395,7 @@ func siteMountChange(ctx context.Context, env *Env, raw json.RawMessage) (any, e
 			_ = stopMount(ctx, env, l, m.Name)
 			return nil, err
 		}
-		return map[string]any{"name": m.Name, "path": mountPoint(l, m.Name), "not_visible_to": unitsWithoutMount(ctx, env, st, l, mountPoint(l, m.Name)),
+		return map[string]any{"name": m.Name, "type": m.Type, "path": mountPoint(l, m.Name), "not_visible_to": unitsWithoutMount(ctx, env, st, l, mountPoint(l, m.Name)),
 			"host_keys": hostKeyFingerprints(mountKnownHosts(env, l.User, m.Name)), "writable": mountWritable(ctx, env, l, m)}, nil
 	case "remove":
 		if idx < 0 {
@@ -410,7 +425,10 @@ func siteMountChange(ctx context.Context, env *Env, raw json.RawMessage) (any, e
 		if _, err := env.Exec.Run(ctx, "systemctl", "restart", unit); err != nil {
 			return nil, fmt.Errorf("the disk did not connect: %s", mountFailure(ctx, env, unit))
 		}
-		return map[string]any{"name": p.Mount.Name, "writable": mountWritable(ctx, env, l, st.Mounts[idx])}, nil
+		if err := localStarted(ctx, env, unit, st.Mounts[idx]); err != nil {
+			return nil, err
+		}
+		return map[string]any{"name": p.Mount.Name, "type": st.Mounts[idx].Type, "writable": mountWritable(ctx, env, l, st.Mounts[idx])}, nil
 	}
 	return nil, protocol.Invalid("action: add, remove or remount")
 }
@@ -432,17 +450,19 @@ func startMount(ctx context.Context, env *Env, st siteState, l siteLayout, m sit
 			rollback.run()
 		}
 	}()
-	secret, err := mountSecret(ctx, env, m, password)
-	if err != nil {
-		return err
+	if m.Type != "local" {
+		secret, err := mountSecret(ctx, env, m, password)
+		if err != nil {
+			return err
+		}
+		if err := env.FS.MkdirAll(filepath.Dir(secretFile), 0o700, fsx.Root); err != nil {
+			return err
+		}
+		if err := env.FS.WriteFile(secretFile, []byte(secret), 0o600, fsx.Root); err != nil {
+			return err
+		}
+		rollback.add(func() { _ = os.Remove(secretFile) })
 	}
-	if err := env.FS.MkdirAll(filepath.Dir(secretFile), 0o700, fsx.Root); err != nil {
-		return err
-	}
-	if err := env.FS.WriteFile(secretFile, []byte(secret), 0o600, fsx.Root); err != nil {
-		return err
-	}
-	rollback.add(func() { _ = os.Remove(secretFile) })
 	// mounts/ is the site's; the mount point itself root's and read-only, so
 	// a process that does not see the disk (down, or a namespace from before
 	// it was mounted) gets "permission denied" instead of quietly writing to
@@ -465,7 +485,7 @@ func startMount(ctx context.Context, env *Env, st siteState, l siteLayout, m sit
 		rollback.add(func() { _ = os.Remove(mountKnownHosts(env, l.User, m.Name)) })
 	}
 	rollback.add(func() { _ = os.Remove(where) })
-	if m.Type != "smb" && !env.Cfg.DryRun {
+	if m.Type != "smb" && m.Type != "local" && !env.Cfg.DryRun {
 		if err := os.MkdirAll(mountCacheDir(l.User, m.Name), 0o700); err != nil {
 			return err
 		}
@@ -486,7 +506,7 @@ func startMount(ctx context.Context, env *Env, st siteState, l siteLayout, m sit
 	if _, err := env.Exec.Run(ctx, "systemctl", "enable", "--now", unit); err != nil {
 		return fmt.Errorf("the disk did not connect: %s", mountFailure(ctx, env, unit))
 	}
-	return nil
+	return localStarted(ctx, env, unit, m)
 }
 
 // unitsWithoutMount: the site's running processes that do not see the disk

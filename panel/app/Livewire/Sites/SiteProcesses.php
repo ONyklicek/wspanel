@@ -56,7 +56,7 @@ class SiteProcesses extends Component
             'label' => match ($p['kind']) {
                 'app' => __('Aplikace (').$site->runtimeLabel().')',
                 'task' => __('Úloha #').$p['name'],
-                'valkey' => __('Valkey (Redis)'),
+                'valkey' => SiteKeyValue::keyValueLabel($site),
                 default => Service::workerName((string) $p['name']),
             },
             'detail' => str_contains((string) $p['unit'], '@initial.') && $p['active'] !== 'active' ? __('spustí ho první deploy webu') : $p['unit'],
@@ -75,7 +75,7 @@ class SiteProcesses extends Component
             ->columns([
                 TextColumn::make('label')->label(__('Proces'))->weight('medium')->description(fn ($record) => $record->detail),
                 BadgeColumn::make('kind')->label(__('Druh'))->color('gray')
-                    ->formatStateUsing(fn ($state) => ['app' => __('aplikace'), 'worker' => 'worker', 'task' => __('úloha'), 'valkey' => 'Valkey'][$state] ?? $state)
+                    ->formatStateUsing(fn ($state) => ['app' => __('aplikace'), 'worker' => 'worker', 'task' => __('úloha'), 'valkey' => SiteKeyValue::keyValueLabel($this->getSite())][$state] ?? $state)
                     ->toggleable()->visible(false),
                 BadgeColumn::make('state_label')->label(__('Stav'))->colors([
                     __('běží') => 'success', __('naplánováno') => 'success', 'chyba' => 'danger', __('padá a restartuje se') => 'danger',

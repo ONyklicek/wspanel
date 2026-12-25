@@ -91,7 +91,7 @@ Then:
 - **WordPress**: finish the setup in WordPress (site title, administrator account). It updates itself, and the files stay editable over SFTP.
 - **Laravel / Symfony**: enter your repository in **Deploy → Settings**; see [Deploying from Git](/en/deploy/git).
 
-## Network disks (NAS, FTP)
+## Disks (NAS, FTP, another disk of the server)
 
 You can connect remote storage to a site, and the app works with it like an ordinary folder. Only the server administrator connects disks.
 
@@ -100,10 +100,11 @@ You can connect remote storage to a site, and the app works with it like an ordi
 | **SMB** | a Windows share, a NAS (Synology, QNAP) or Samba, SMB 1 to 3.1.1 |
 | **FTP / FTPS** | an FTP server, with explicit (AUTH TLS) or implicit encryption |
 | **SFTP** | a server over SSH |
+| **Local disk** | a folder on another disk of this server |
 
 ### Connecting a disk
 
-1. Open the site and go to **Settings → Network disks → Connect a disk**.
+1. Open the site and go to **Settings → Disks → Connect a disk**.
 2. Choose the **Kind** and fill in the server, user and password.
 3. For SMB, choose **Find shared folders**: the panel asks the server which shares the account can see. Pick one and click your way into subfolders (**↑ one level up** goes back). For each folder you see whether the account may write to it.
 4. Enter a name for the disk and confirm.
@@ -111,6 +112,17 @@ You can connect remote storage to a site, and the app works with it like an ordi
 The disk is mounted at `/srv/sites/<domain>/mounts/<name>`. Its files belong to the site's user: the app, workers, scheduled jobs and the site's SFTP read and write them as their own. Other sites on the server cannot see into the disk.
 
 In Laravel, just add a disk to `config/filesystems.php` with its `root` set to this path.
+
+### A disk of the server itself
+
+For large data that should be copied neither to the mirror nor into backups. The disk must be formatted and mounted in the system (for example at `/mnt/data`, by an `/etc/fstab` entry with the `nofail` option). A folder on the system disk is refused.
+
+1. In **Connect a disk**, choose **Local disk** and enter the full path of the folder, for example `/mnt/data/web`. It is created if it does not exist.
+2. If the folder already holds data, turn on **Give the files to the site**. Only their owner changes, not the content.
+
+Several sites can use the same disk, but each needs a folder of its own.
+
+This data is not on the [mirror](/en/high-availability/mirror). After a takeover the site runs on, but the disk's folder is empty and writing to it fails. Once the service returns to this server, the disk is connected by itself. **Back up its data separately**.
 
 ### How the disk behaves
 
@@ -123,7 +135,7 @@ In Laravel, just add a disk to `config/filesystems.php` with its `root` set to t
 - Deleting the site disconnects the disk; the files on the NAS stay.
 
 ::: warning
-When the panel reports "permission denied" after connecting, it is the **SMB server** that refused the write, not WSPanel. Give the account write permission: on Windows the "Change" permission in both the share and the NTFS security settings, on a NAS read and write access to the share. Then choose **Network disks → Reconnect**.
+When the panel reports "permission denied" after connecting, it is the **SMB server** that refused the write, not WSPanel. Give the account write permission: on Windows the "Change" permission in both the share and the NTFS security settings, on a NAS read and write access to the share. Then choose **Disks → Reconnect**.
 :::
 
 ## Traffic and uptime

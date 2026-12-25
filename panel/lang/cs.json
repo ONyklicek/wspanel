@@ -104,5 +104,8 @@
     "Komprese": "Komprese",
     "Komprese: :domain": "Komprese: :domain",
     "Komprese v praxi: :domain": "Komprese v praxi: :domain",
-    "zstd + gzip": "zstd + gzip"
+    "zstd + gzip": "zstd + gzip",
+    "Disk pro :domain": "Disk pro :domain",
+    "volno :size": "volno :size",
+    "Disky serveru: :list.": "Disky serveru: :list."
 }

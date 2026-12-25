@@ -165,6 +165,31 @@ func TestFloatingIPOnlyOnTheServingNode(t *testing.T) {
 	}
 }
 
+// A promotion makes the node the primary before its edge has the sites: the
+// loop must not bring the visitors to it until they are served.
+func TestFloatingIPWaitsForTheSites(t *testing.T) {
+	vip := &mirrorVIP{Address: "192.168.1.30", Prefix: 24, Interface: "wsptest0"}
+	env, dry := testEnv(t)
+	vipFakes(t, "")
+	st := &mirrorState{Role: rolePrimary, NodeID: "n2", Epoch: 4, VIP: vip, Peer: &mirrorPeer{NodeID: "n1", Address: "192.168.1.10"}}
+	_ = saveMirror(env, st)
+	promotedEpoch.Store(4)
+	takingOver.Store(true)
+	t.Cleanup(func() { promotedEpoch.Store(0); takingOver.Store(false) })
+	reconcileVIP(context.Background(), env)
+	if got := ipCalls(callStrings(dry)); len(got) != 0 {
+		t.Errorf("taken before the sites are served: %v", got)
+	}
+	if mayPointDNS(st) {
+		t.Error("DNS may point here before the sites are served")
+	}
+	takingOver.Store(false)
+	reconcileVIP(context.Background(), env)
+	if got := ipCalls(callStrings(dry)); len(got) != 1 {
+		t.Errorf("once they are: %v", got)
+	}
+}
+
 func TestFloatingIPSettings(t *testing.T) {
 	env, _ := testEnv(t)
 	if _, err := call(t, env, mirrorVIPSet, map[string]any{"address": "192.168.222.10"}); err == nil || !strings.Contains(err.Error(), "not in a mirror") {

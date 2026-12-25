@@ -165,7 +165,7 @@ func sslRootCA(_ context.Context, env *Env, raw json.RawMessage) (any, error) {
 	if err := decode(raw, &struct{}{}); err != nil {
 		return nil, err
 	}
-	b, err := os.ReadFile(filepath.Join(env.Cfg.ProxyStorage, "pki", "authorities", "local", "root.crt"))
+	b, err := sitesRootCA(env.Cfg)
 	if err != nil {
 		return nil, protocol.NotFound("the local CA does not exist yet: it is created with the first internal certificate")
 	}

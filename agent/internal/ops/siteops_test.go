@@ -83,6 +83,37 @@ func TestSiteLogsReadsFilesAsSiteUser(t *testing.T) {
 	}
 }
 
+// Every process the panel lists for a site has a log: its own Valkey or
+// Redis, and a worker, whose unit file is a template.
+func TestSiteLogsOfTheProcessesListed(t *testing.T) {
+	env, dr := testEnv(t)
+	if _, err := call(t, env, siteCreate, map[string]string{"domain": "shop.example.com", "framework": "laravel", "php_version": "8.3"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ source, name, file, unit string }{
+		{"valkey", "valkey", "wspanel-web_shop_example_com-valkey.service", "wspanel-web_shop_example_com-valkey.service"},
+		{"worker", "queue", "wspanel-web_shop_example_com-queue@.service", "wspanel-web_shop_example_com-queue@*.service"},
+	} {
+		params := map[string]any{"domain": "shop.example.com", "source": c.source, "name": c.name}
+		if _, err := call(t, env, siteLogs, params); code(err) != protocol.CodeNotFound {
+			t.Errorf("%s without a unit: %v", c.source, err)
+		}
+		if err := os.MkdirAll(env.Cfg.SystemdDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(env.Cfg.SystemdDir, c.file), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := call(t, env, siteLogs, params); err != nil {
+			t.Errorf("%s: %v", c.source, err)
+			continue
+		}
+		if last := dr.Calls()[len(dr.Calls())-1]; last.Name != "journalctl" || last.Args[1] != c.unit {
+			t.Errorf("%s: %v", c.source, last)
+		}
+	}
+}
+
 func TestSSHPasswordGoesThroughStdin(t *testing.T) {
 	env, dr := testEnv(t)
 	if _, err := call(t, env, siteCreate, map[string]string{"domain": "shop.example.com", "framework": "php", "php_version": "8.3"}); err != nil {

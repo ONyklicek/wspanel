@@ -62,7 +62,7 @@ class SiteMountsTest extends TestCase
         ]]);
 
         Livewire::test(SiteSettings::class, ['record' => $site->id])
-            ->assertSee('Síťové disky')
+            ->assertSee('Disky')
             ->assertSee('box · NEPŘIPOJENO · ftp://ftp.example.net/in → /srv/sites/nas.example.com/mounts/box');
     }
 
@@ -113,5 +113,31 @@ class SiteMountsTest extends TestCase
 
         $this->siteSetting($site, 'mountAdd', ['type' => 'smb', 'host' => 'nas.firma.lan', 'share' => 'Data', 'user' => 'web', 'password' => 'x', 'name' => 'nas'])
             ->assertHasNoErrors()->assertNotified('účet na něj nesmí zapisovat');
+    }
+
+    public function test_a_folder_on_the_servers_own_disk_needs_no_login(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $site = Site::create(['domain' => 'nas.example.com', 'mode' => 'classic', 'framework' => 'laravel', 'php_version' => '8.4', 'status' => 'active']);
+        $this->agent->shouldReceive('call')->once()->with('site.mount', [
+            'domain' => 'nas.example.com', 'action' => 'add',
+            'mount' => ['name' => 'data', 'type' => 'local', 'path' => '/mnt/data/web', 'read_only' => false],
+            'take_over' => true, 'password' => '',
+        ])->andReturn(['name' => 'data']);
+        $this->agent->shouldReceive('call')->with('site.mounts', ['domain' => 'nas.example.com'])
+            ->andReturn(['mounts' => [], 'disks' => [['mount' => '/mnt/data', 'free' => 3 * 1024 ** 4, 'total' => 4 * 1024 ** 4]]]);
+
+        $this->siteSetting($site, 'mountAdd', ['type' => 'local', 'folder' => '/mnt/data/web', 'take_over' => true, 'name' => 'data'])
+            ->assertHasNoErrors()->assertNotified('Disk data připojen');
+    }
+
+    public function test_a_local_disk_needs_a_full_path(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $site = Site::create(['domain' => 'nas.example.com', 'mode' => 'classic', 'framework' => 'php', 'php_version' => '8.4', 'status' => 'active']);
+        $this->agent->shouldNotReceive('call')->with('site.mount', Mockery::any());
+
+        $this->siteSetting($site, 'mountAdd', ['type' => 'local', 'folder' => 'data/../etc', 'name' => 'data'])->assertHasErrors();
+        $this->siteSetting($site, 'mountAdd', ['type' => 'smb', 'name' => 'nas'])->assertHasErrors();
     }
 }

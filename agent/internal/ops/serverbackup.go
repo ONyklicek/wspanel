@@ -121,7 +121,7 @@ var (
 func serverPaths(env *Env) []string {
 	c := env.Cfg
 	paths := []string{
-		c.StateDir, c.SiteConfigDir, c.ProxySitesDir, c.WebSitesDir, c.ProxyCertDir, c.MailEdgeFile,
+		c.StateDir, c.SiteConfigDir, c.ProxySitesDir, c.WebSitesDir, c.ProxyCertDir, c.MailEdgeFile, sitesCAFile(c),
 		c.AuthorizedKeysDir, c.ProxyStorage, c.DKIMDir, rspamdDKIM, c.MailDir, filepath.Dir(c.DovecotUsers),
 		c.DBTLSDir, c.SASLDB, c.PostfixSASL, c.SenderLogins, c.LoginSenders, c.SRSExclude,
 		c.VDomains, c.VMailboxes, c.VAliases, c.MailTransport, c.MailboxSenders,

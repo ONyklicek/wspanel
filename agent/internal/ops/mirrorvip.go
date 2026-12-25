@@ -217,6 +217,13 @@ func reconcileVIP(ctx context.Context, env *Env) {
 		mirrorRuntime.layer("vip", nil, v.Address+" na "+v.Interface+": drží tento server", nil)
 		return
 	}
+	// A node that is taking over is the primary before its edge has the
+	// sites and their certificates: with the address already here a browser
+	// got a TLS error. The promotion takes it once the sites are served.
+	if takingOver.Load() {
+		mirrorRuntime.layer("vip", nil, "čeká, až se na tomto serveru spustí weby", nil)
+		return
+	}
 	// A primary that has not been confirmed (it came back after an outage,
 	// the standby does not answer) takes the address only when nobody
 	// answers ARP for it: the standby may have taken over meanwhile.

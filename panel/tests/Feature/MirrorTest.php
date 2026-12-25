@@ -405,4 +405,49 @@ class MirrorTest extends TestCase
 
         Http::assertNothingSent();
     }
+
+    public function test_the_page_says_what_of_each_site_is_mirrored(): void
+    {
+        $site = Site::create(['domain' => 'shop.example.com', 'framework' => 'laravel', 'mode' => 'classic', 'php_version' => '8.4']);
+        $site->databases()->create(['name' => 'shop', 'engine' => 'mariadb']);
+        $ok = ['ok' => true, 'at' => now()->toIso8601String()];
+        $this->state('primary', [
+            'mirrored_sites' => [
+                ['domain' => 'shop.example.com', 'kv' => 'redis', 'workers' => ['horizon', 'pulse'], 'mounts' => ['archiv'], 'local_disks' => ['data']],
+            ],
+            'status' => ['peer' => ['copy' => ['layers' => ['sites' => $ok, 'mariadb' => ['ok' => false, 'error' => 'x'] + $ok, 'kv' => $ok], 'kv_up' => ['shop.example.com' => true], 'last_sync' => now()->toIso8601String()]]],
+        ]);
+
+        $this->get('/mirror')->assertOk()->assertSee('Weby v zrcadle')
+            ->assertSee('soubory: v pořádku')->assertSee('databáze shop: chyba')->assertSee('Redis: v pořádku')
+            ->assertSee('Po převzetí se spustí: horizon, pulse')->assertSee('Nekopíruje se obsah síťových disků: archiv')->assertSee('Jen na primáru, nekopíruje se: data');
+    }
+
+    public function test_an_older_agent_does_not_say_what_is_mirrored(): void
+    {
+        $this->state('primary');
+
+        $this->get('/mirror')->assertOk()->assertDontSee('Weby v zrcadle');
+    }
+
+    public function test_the_main_server_is_set_and_its_return_shown(): void
+    {
+        $home = ['home' => 'node-bbbbbbbbbbbb', 'return_after' => 600];
+        $this->state('primary', $home + ['return' => ['home' => 'node-bbbbbbbbbbbb', 'due' => true, 'at' => now()->addMinutes(7)->toIso8601String()]]);
+        $this->agent->shouldReceive('call')->once()->with('mirror.settings', Mockery::on(fn (array $p) => $p['home'] === 'node-bbbbbbbbbbbb' && $p['return_after'] === 900))->andReturn([]);
+
+        $this->get('/mirror')->assertOk()->assertSee('Hlavní server')->assertSee('Provoz se vrátí');
+        $this->pageAction(Livewire::test(MirrorPage::class), 'settings', ['witness' => ['192.168.1.1'], 'auto_failover' => true, 'failover_after' => 60, 'sync_every' => 60, 'lan_address' => '192.168.1.10',
+            'home' => 'node-bbbbbbbbbbbb', 'return_after' => 15])->assertHasNoErrors()->assertNotified('Uloženo');
+
+        $this->state('primary', $home + ['return' => ['home' => 'node-bbbbbbbbbbbb', 'due' => true, 'blocked' => 'outages']]);
+        $this->get('/mirror')->assertSee('3 výpadky za 24 hodin');
+    }
+
+    public function test_the_main_server_replaced_in_an_outage_asks_for_no_click(): void
+    {
+        $this->state('fenced', ['fenced' => 'replaced', 'home' => 'node-aaaaaaaaaaaa', 'status' => ['peer' => ['role' => 'primary', 'return' => ['home' => 'node-aaaaaaaaaaaa', 'due' => true]]]]);
+
+        $this->get('/mirror')->assertOk()->assertSee('tento je hlavní, proto se sám připojí zpět')->assertDontSee('připojte tento zpět jako jeho zrcadlo');
+    }
 }

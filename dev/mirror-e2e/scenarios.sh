@@ -12,8 +12,8 @@ CORE=(pairing replication)
 # A code in the right shape (it decodes) that no primary issued.
 WELLFORMED_CODE=WSPM1-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA-AAAAAAAAAAAAAAAAAAAAAAAA
 SCENARIOS=(
-	wrong-role guard floating-ip windns settings source-guard network-disks
-	partition witness-down standby-down flapping agent-restart reboot
+	wrong-role guard floating-ip windns settings source-guard network-disks local-disk
+	partition witness-down standby-down flapping agent-restart reboot certificates promote-by-hand auto-return
 	switchover-under-load failover-under-load failover-and-back fenced-reboot power-cut isolation promotion-race
 	switchover-incomplete switchover-unsafe switchover-every-layer failover-every-layer two-primaries switchover-cycles app-slots root-write-on-standby site-domains deleted-site game-servers site-local version unpair
 )
@@ -29,11 +29,15 @@ describe() {
 	settings) echo "both nodes must agree (failover time, floating IP, version)" ;;
 	source-guard) echo "an emptied folder on the primary never empties the copy" ;;
 	network-disks) echo "a site's network disk: not in the snapshot, not copied, and never deleted from through the standby" ;;
+	local-disk) echo "a site's folder on the primary's own disk: not copied, a takeover works without it, back with its data untouched" ;;
 	partition) echo "nodes cut apart while both see the witness: no takeover" ;;
 	witness-down) echo "the primary down and no witness: no takeover" ;;
 	standby-down) echo "the standby fails: the primary serves on without a break" ;;
 	flapping) echo "a primary link that drops for seconds, again and again: no change of role" ;;
 	agent-restart) echo "an agent restart neither moves the floating IP nor the role" ;;
+	certificates) echo "a browser that verifies certificates: no TLS error during a takeover, also with a dead network disk; an internal certificate renewed on the other server stays trusted" ;;
+	promote-by-hand) echo "a planned takeover started on the standby: the old primary rejoins by itself, both ways" ;;
+	auto-return) echo "the main server fails, comes back, rejoins and gets the service back without a click; not after a planned switchover" ;;
 	reboot) echo "a quick reboot of the primary: it serves again, no takeover" ;;
 	switchover-under-load) echo "planned switchovers both ways while writing: nothing acknowledged is lost" ;;
 	failover-under-load) echo "the primary fails while writing: how much is lost, within bounds" ;;
@@ -288,6 +292,80 @@ scenario_network_disks() {
 }
 snapshot_over() { [[ $(docker exec "$1" du -sm /var/lib/panel-agent/mirror/out 2>/dev/null | cut -f1) -gt $2 ]]; } # snapshot_over NODE MB
 
+scenario_local_disk() {
+	local site=/srv/sites/shop.firma.local/mounts/data unit=wspanel-mount-web_shop_firma_local.data.service u=web_shop_firma_local
+	# As on a real server, where systemd shares the root mount: a disk mounted
+	# later reaches the running services. In a container it does not.
+	docker exec "$P" bash -c "mount --make-rshared / && systemctl restart panel-agent"
+	wait_until 60 docker exec "$P" php /opt/wspanel/dev/agent-call.php agent.ping
+	eventually 60 "the primary serves" is_role "$P" primary
+	docker exec "$P" bash -c "mkdir -p /mnt/data && mount -t tmpfs -o size=300m,mode=755 disk /mnt/data && mkdir /mnt/data/shop && echo old >/mnt/data/shop/old.txt"
+	contains "a folder with foreign files is not taken over silently" "$(agent "$P" site.mount '{"domain":"shop.firma.local","action":"add","mount":{"name":"data","type":"local","path":"/mnt/data/shop"}}' 2>&1)" "do not belong to the site"
+	docker exec "$P" bash -c "mkdir -p /mnt/data/deep/dir && chown $u /mnt/data/deep/dir && touch /mnt/data/deep/dir/x"
+	contains "nor when they are deeper in it" "$(agent "$P" site.mount '{"domain":"shop.firma.local","action":"add","mount":{"name":"data","type":"local","path":"/mnt/data/deep"}}' 2>&1)" "do not belong to the site"
+	contains "nor is one on the system disk" "$(agent "$P" site.mount '{"domain":"shop.firma.local","action":"add","mount":{"name":"data","type":"local","path":"/mnt/other"}}' 2>&1)" "system disk"
+	agent "$P" site.mount '{"domain":"shop.firma.local","action":"add","take_over":true,"mount":{"name":"data","type":"local","path":"/mnt/data/shop"}}' >/dev/null
+	expect "nobody but the site gets into the folder" "$(on "$P" stat -c '%U %a' /mnt/data/shop)" "$u 700"
+	check "the site reads what was there" docker exec "$P" runuser -u $u -- grep -qx old $site/old.txt
+	check "not even the client's other sites" bash -c "! docker exec $P setpriv --reuid=65534 --regid=\$(docker exec $P stat -c %g /mnt/data/shop) --clear-groups cat /mnt/data/shop/old.txt 2>/dev/null"
+	check "and writes to the disk" docker exec "$P" runuser -u $u -- sh -c "echo new >$site/new.txt"
+	expect "the file is on the disk" "$(on "$P" cat /mnt/data/shop/new.txt)" new
+	docker exec "$P" bash -c "head -c 200M /dev/urandom >/mnt/data/shop/big.bin"
+	agent "$S" mirror.sync_now >/dev/null; wait_synced "$S"
+	check "the copy is in order" layer_ok "$S" sites
+	check "the data is not copied" absent "$S" "$site/big.bin"
+	agent "$P" mirror.switchover >/dev/null
+	eventually 60 "a takeover works without the disk" is_role "$S" primary
+	check "the site is served" served_at "$VIP"
+	check "writing beside the missing disk fails" bash -c "! docker exec $S runuser -u $u -- sh -c 'echo x >$site/x.txt' 2>/dev/null"
+	eventually 60 "the old primary is the standby" is_role "$P" standby
+	agent "$P" mirror.sync_now >/dev/null; wait_synced "$P"
+	expect "the disk is untouched after the rejoin" "$(on "$P" bash -c 'cd /mnt/data/shop && ls | tr "\n" " "; cat old.txt new.txt | tr "\n" " "')" "big.bin new.txt old.txt old new "
+	eventually 120 "ready to switch back" mget_is "$P" .readiness.ready true
+	agent "$S" mirror.switchover >/dev/null
+	eventually 60 "back on the main server" is_role "$P" primary
+	eventually 30 "the disk is connected again by itself" docker exec "$P" runuser -u $u -- grep -qx new $site/new.txt
+	eventually 60 "the other one is the standby" is_role "$S" standby
+	agent "$P" site.mount '{"domain":"shop.firma.local","action":"remove","mount":{"name":"data"}}' >/dev/null
+	expect "disconnecting leaves the files" "$(on "$P" cat /mnt/data/shop/old.txt)" old
+	check "and stops the unit" bash -c "! docker exec $P systemctl is-active -q $unit"
+	docker exec "$P" umount /mnt/data
+	wait_synced "$S"
+}
+
+scenario_auto_return() {
+	local id
+	id=$(mget "$P" .node_id)
+	agent "$P" mirror.settings "{\"home\":\"$id\",\"return_after\":60}" >/dev/null
+	eventually 30 "the other node learns which is the main one" mget_is "$S" .home "$id"
+	write_row "$P" before-outage
+	wait_synced "$S"
+	docker stop "$P" >/dev/null
+	eventually 240 "the standby takes over" is_role "$S" primary
+	eventually 60 "the site is served" served_at "$VIP"
+	write_row "$S" during-outage
+	expect "the return is due" "$(mget "$S" .return.due)" true
+	docker start "$P" >/dev/null
+	eventually 240 "the main server rejoins by itself" is_role "$P" standby
+	check "the other one serves meanwhile" is_role "$S" primary
+	eventually 240 "the return is announced" mget_has "$S" '.return.at // ""' 20
+	eventually 240 "the main server gets the service back" is_role "$P" primary
+	eventually 60 "the site is served from it" served_at "$VIP"
+	eventually 60 "the other one is the standby again" is_role "$S" standby
+	check "what was written during the outage is there" has_row "$P" during-outage
+	eventually 240 "in order again" mget_is "$S" .readiness.ready true
+
+	agent "$P" mirror.switchover >/dev/null
+	eventually 60 "a planned switchover" is_role "$S" primary
+	eventually 240 "the main server is its standby" mget_is "$P" .readiness.ready true
+	never 100 "nobody takes the service back from where it was put" is_role "$P" primary
+	agent "$S" mirror.switchover >/dev/null
+	eventually 60 "back by hand" is_role "$P" primary
+	agent "$P" mirror.settings '{"home":""}' >/dev/null
+	eventually 60 "the other one is the standby" is_role "$S" standby
+	wait_synced "$S"
+}
+
 # ---------------------------------------------------------------- not an outage
 
 scenario_partition() {
@@ -335,7 +413,15 @@ scenario_agent_restart() {
 scenario_reboot() {
 	# Longer than a container restart, shorter than a failover.
 	for c in "$P" "$S"; do agent "$c" mirror.settings '{"failover_after":180}' >/dev/null; done
+	# A database slower than the rest, as after a reboot of a real server: the
+	# sites wait for it. Without a delay here it is up before anybody asks.
+	docker exec "$P" bash -c "mkdir -p /etc/systemd/system/mariadb.service.d && printf '[Service]\nExecStartPre=/bin/sleep 12\n' >/etc/systemd/system/mariadb.service.d/e2e-slow.conf"
 	docker restart -t 30 "$P" >/dev/null
+	# Without a pause: the gap this looks for lasted about three seconds.
+	local end=$((SECONDS + 240))
+	until served_at "$PIP" || ((SECONDS > end)); do sleep 0.2; done
+	check "from the first page it serves, the site can write" app_write "$P" first-page
+	docker exec "$P" bash -c "rm /etc/systemd/system/mariadb.service.d/e2e-slow.conf; systemctl daemon-reload"
 	eventually 240 "the primary is back" docker exec "$P" php /opt/wspanel/dev/agent-call.php agent.ping
 	contains "it waited for the standby before serving (the start gate)" "$(events "$P")" "po startu čeká na potvrzení zrcadla"
 	eventually 60 "the standby confirmed: it serves again" is_role "$P" primary
@@ -662,6 +748,58 @@ domain_checks() {
 }
 
 # ---------------------------------------------------------------- failovers
+
+scenario_promote_by_hand() {
+	local from=$P to=$S i id kv=wspanel-web_shop_firma_local-valkey.service
+	for i in there back; do
+		wait_synced "$to"
+		# Runs, but would not start with the system (started by hand).
+		docker exec "$from" systemctl disable -q "$kv"
+		id=$(mget "$to" .node_id)
+		agent "$to" mirror.promote "{\"confirm\":\"$id\"}" >/dev/null
+		expect "$i: the standby took over" "$(role "$to")" primary
+		eventually 90 "$i: the old primary is its standby, nobody clicked anything" is_role "$from" standby
+		contains "$i: and says so" "$(events "$from")" "připojeno zpět jako zrcadlo"
+		eventually 30 "$i: the site's Valkey runs" docker exec "$to" systemctl is-active -q "$kv"
+		check "$i: and will start with the system" docker exec "$to" systemctl is-enabled -q "$kv"
+		check "$i: it does not run on the standby" bash -c "! docker exec $from systemctl is-active -q $kv"
+		from=$S to=$P
+	done
+	eventually 120 "the site is served" served_at "$VIP"
+}
+
+# The site as a browser sees it that trusts the primary's root certificate only.
+tls_get() { docker exec "$D" curl -s -o /dev/null -w '%{http_code}/%{exitcode}' --max-time 3 --cacert /root/primary-ca.crt --resolve "shop.firma.local:443:$VIP" https://shop.firma.local/index.html; }
+tls_trusted() { [[ $(tls_get) == 200/0 ]]; }
+renew_internal() { # renew_internal NODE: as when the certificate runs out
+	docker exec "$1" bash -c 'rm -rf /var/lib/panel-proxy/caddy/certificates/{local,sites}/shop.firma.local; systemctl restart panel-proxy'
+}
+NAS_UNIT=wspanel-mount-web_shop_firma_local-e2e.service
+scenario_certificates() {
+	eventually 60 "the sites have the mirror's shared CA" docker exec "$P" test -e /etc/panel-proxy/pki-sites.caddy
+	docker exec "$P" cat /var/lib/panel-proxy/caddy/pki/authorities/local/root.crt | docker exec -i "$D" tee /root/primary-ca.crt >/dev/null
+	eventually 30 "the site's certificate is trusted on the primary" tls_trusted
+	# A network disk that never answers: its unit hangs until it times out.
+	docker exec "$P" bash -c "printf '[Unit]\nDescription=e2e: a NAS that is down\n[Service]\nType=oneshot\nRemainAfterExit=yes\nTimeoutStartSec=60\nExecStart=/usr/bin/sleep 300\n[Install]\nWantedBy=multi-user.target\n' >/etc/systemd/system/$NAS_UNIT; systemctl daemon-reload; systemctl enable -q $NAS_UNIT"
+	wait_synced "$S"
+	docker exec "$D" bash -c 'rm -f /root/tls-stop /root/tls-seen'
+	docker exec -d "$D" bash -c "while [[ ! -e /root/tls-stop ]]; do curl -s -o /dev/null -w '%{exitcode}\n' --max-time 1 --cacert /root/primary-ca.crt --resolve shop.firma.local:443:$VIP https://shop.firma.local/index.html >>/root/tls-seen; sleep 0.2; done"
+	local t0=$SECONDS
+	contains "a switchover with a dead network disk" "$(agent "$P" mirror.switchover)" '"switched":true'
+	((SECONDS - t0 < 45)) && ok "the disk does not hold it up ($((SECONDS - t0))s)" || bad "the disk does not hold it up" "$((SECONDS - t0))s"
+	eventually 30 "served by the other server, the certificate trusted" tls_trusted
+	docker exec "$D" touch /root/tls-stop
+	expect "no TLS error on the way (35: refused, 60: not trusted)" "$(docker exec "$D" grep -cE '^(35|60)$' /root/tls-seen)" 0
+	renew_internal "$S"
+	eventually 30 "renewed on the other server: still trusted" tls_trusted
+	docker exec "$S" bash -c "systemctl disable -q --now $NAS_UNIT; rm -f /etc/systemd/system/$NAS_UNIT; systemctl daemon-reload"
+	docker exec "$P" bash -c "systemctl disable -q --now $NAS_UNIT; rm -f /etc/systemd/system/$NAS_UNIT; systemctl daemon-reload"
+	wait_synced "$P"
+	contains "back" "$(agent "$S" mirror.switchover)" '"switched":true'
+	eventually 30 "trusted back on the primary" tls_trusted
+	renew_internal "$P"
+	eventually 30 "and renewed there" tls_trusted
+}
 
 scenario_failover_and_back() {
 	local before

@@ -241,7 +241,7 @@ func TestMirrorFenceTakesSitesOffTheEdge(t *testing.T) {
 	if !mirrorSuppressesSites(env) {
 		t.Error("a fenced node keeps its sites off")
 	}
-	if err := unfenceToPrimary(context.Background(), env); err != nil {
+	if err := unfenceToPrimary(context.Background(), env, serveDecision{currentMirror(env), time.Now(), func(context.Context) bool { return false }}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(edge); err != nil {
@@ -349,5 +349,32 @@ func TestServerBackupLeavesTheMirrorOut(t *testing.T) {
 	}
 	if skipServerPath(env, filepath.Join(env.Cfg.StateDir, "sites", "x.json")) {
 		t.Error("the sites' state is in the backup")
+	}
+}
+
+// A node that handed over as planned rejoins by itself, whichever node the
+// switchover was started on; one that was replaced after an outage may hold
+// writes nobody else has and does not.
+func TestOnlyAPlannedHandoverRejoinsByItself(t *testing.T) {
+	fence := func(env *Env, epoch int, reason string) {
+		t.Helper()
+		if _, err := peerFence(context.Background(), env, mustJSON(map[string]any{"epoch": epoch, "reason": reason})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	peer := &mirrorPeer{NodeID: "n2", Address: "192.168.1.6"}
+	env, _ := testEnv(t)
+	_ = saveMirror(env, &mirrorState{Role: rolePrimary, NodeID: "n1", Epoch: 1, Peer: peer})
+	fence(env, 2, "switchover")
+	fence(env, 2, "replaced")
+	fence(env, 2, "replaced")
+	if st := currentMirror(env); st.Role != roleFenced || st.Fenced != "replaced" || !st.Rejoin {
+		t.Errorf("handed over: %+v", st)
+	}
+	env, _ = testEnv(t)
+	_ = saveMirror(env, &mirrorState{Role: rolePrimary, NodeID: "n1", Epoch: 1, Peer: peer})
+	fence(env, 2, "replaced")
+	if st := currentMirror(env); st.Role != roleFenced || st.Rejoin {
+		t.Errorf("replaced after an outage: %+v", st)
 	}
 }

@@ -146,7 +146,8 @@ class SiteControlTest extends TestCase
         $this->agent->shouldReceive('call')->once()->with('service.stop', ['service' => 'task', 'domain' => 'app.example.com', 'worker' => '3'])->andReturn([]);
         $this->agent->shouldReceive('call')->once()->with('service.reset', ['service' => 'site-valkey', 'domain' => 'app.example.com'])->andReturn([]);
 
-        $list = Livewire::test(SiteProcesses::class, ['site' => $site->id])->assertSee('Valkey (Redis)');
+        $site->update(['valkey' => ['server' => 'redis', 'maxmemory_mb' => 64]]);
+        $list = Livewire::test(SiteProcesses::class, ['site' => $site->id])->assertSee('Redis')->assertDontSee('Valkey');
         $this->tableAction($list, 'wspanel-web_app_example_com-queue.service', 'stop')->assertNotified(type: 'success');
         $this->tableAction($list, 'wspanel-web_app_example_com-queue.service', 'reset')->assertNotified(type: 'success');
         $this->tableAction($list, 'wspanel-web_app_example_com-cron-3.timer', 'stop')->assertNotified(type: 'success');

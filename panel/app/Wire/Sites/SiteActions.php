@@ -56,6 +56,7 @@ use App\Wire\Resources\DatabaseResource;
 use App\Wire\Resources\SiteResource;
 use Closure;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Number;
 use NyonCode\WireCore\Foundation\Schema\Grid;
 use NyonCode\WireCore\Foundation\Schema\Section;
 use NyonCode\WireCore\Foundation\Schema\Tab;
@@ -881,25 +882,33 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
     /** Connects a network disk (SMB, FTP, SFTP) into the site's mounts/ (administrators). */
     public static function mountAdd(): Action
     {
+        $remote = ['smb', 'ftp', 'sftp'];
+
         return Action::make('mountAdd')->busyWhile('site.mount')
             ->label(__('Připojit disk'))
             ->icon('outline:server-stack')
             ->visible(fn (Site $record) => Gate::allows('admin') && $record->isOperational())
-            ->modalHeading(fn (Site $record) => __('Síťový disk pro :domain', ['domain' => $record->domain]))
+            ->modalHeading(fn (Site $record) => __('Disk pro :domain', ['domain' => $record->domain]))
             ->modalWidth('2xl')
             ->modalSubmitActionLabel(__('Připojit'))
             ->modalDescription(__('Disk se připojí do složky mounts/<název> v adresáři webu. Soubory na něm patří uživateli webu: aplikace, workery i SFTP je čtou a zapisují jako vlastní. Do záloh webu se nezahrnuje.'))
             ->form(fn (Site $record) => [
                 Radio::make('type')->label(__('Druh'))->options(Lang::values(ManageSiteMounts::TYPES))->default('smb')->required()->inline()->live()
                     ->rules([Options::rule(ManageSiteMounts::TYPES)]),
-                Grid::make()->columns(['default' => 1, 'sm' => 3])->schema([
-                    TextInput::make('host')->label(__('Server'))->placeholder('nas.firma.lan')->required()->maxLength(253)->columnSpan(2)
-                        ->rules(['regex:/^[A-Za-z0-9][A-Za-z0-9.\-]{0,252}$|^\[?[0-9A-Fa-f:.]{2,45}\]?$/'])
+                TextInput::make('folder')->label(__('Složka na serveru'))->placeholder('/mnt/data/web')->maxLength(500)
+                    ->visibleWhen('type', 'local')->requiredIf('type', 'local')
+                    ->rules(['nullable', 'regex:#^(/[A-Za-z0-9_][A-Za-z0-9._\-]*)+/?$#'])->validationMessages(['regex' => __('Celá cesta, například /mnt/data/web.')])
+                    ->helperText(fn () => self::localDisksHelp($record)),
+                Toggle::make('take_over')->label(__('Předat soubory webu'))->visibleWhen('type', 'local')
+                    ->helperText(__('Zapněte, když ve složce už jsou data: všechny soubory v ní změní vlastníka na uživatele webu. Obsah se nemění.')),
+                Grid::make()->columns(['default' => 1, 'sm' => 3])->visibleWhen('type', $remote)->schema([
+                    TextInput::make('host')->label(__('Server'))->placeholder('nas.firma.lan')->requiredIf('type', $remote)->maxLength(253)->columnSpan(2)
+                        ->rules(['nullable', 'regex:/^[A-Za-z0-9][A-Za-z0-9.\-]{0,252}$|^\[?[0-9A-Fa-f:.]{2,45}\]?$/'])
                         ->validationMessages(['regex' => __('Název serveru nebo IP adresa.')]),
                     TextInput::make('port')->label(__('Port'))->integer()->placeholder(__('výchozí'))->rules(['nullable', 'integer', 'between:1,65535']),
                 ]),
-                Grid::make()->columns(['default' => 1, 'sm' => 2])->schema([
-                    TextInput::make('user')->label(__('Uživatel'))->required()->maxLength(128)->autocomplete('off'),
+                Grid::make()->columns(['default' => 1, 'sm' => 2])->visibleWhen('type', $remote)->schema([
+                    TextInput::make('user')->label(__('Uživatel'))->requiredIf('type', $remote)->maxLength(128)->autocomplete('off'),
                     TextInput::make('password')->label(__('Heslo'))->password()->revealable()->maxLength(256)->autocomplete('new-password')
                         ->helperText(__('Panel ho neukládá, zná ho jen server.')),
                 ]),
@@ -923,7 +932,7 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
                 Grid::make()->columns(['default' => 1, 'sm' => 2])->schema([
                     TextInput::make('share')->label(__('Sdílená složka'))->placeholder('Data')->maxLength(80)
                         ->visibleWhen('type', 'smb')->requiredIf('type', 'smb'),
-                    TextInput::make('path')->label(__('Složka na disku'))->placeholder('web/uploads')->maxLength(500)
+                    TextInput::make('path')->label(__('Složka na disku'))->placeholder('web/uploads')->maxLength(500)->visibleWhen('type', $remote)
                         ->helperText(__('Prázdné = celý disk. U SMB ji vyberete i tlačítkem Najít sdílené složky.')),
                 ]),
                 Grid::make()->columns(['default' => 1, 'sm' => 2])->schema([
@@ -934,12 +943,27 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
                 ]),
             ])
             ->action(fn (Site $record, array $data) => self::attempt(__('Disk se nepodařilo připojit'), function () use ($record, $data) {
+                if (($data['type'] ?? '') === 'local') {
+                    app(ManageSiteMounts::class)->add($record, ['name' => $data['name'], 'type' => 'local', 'path' => trim((string) $data['folder']),
+                        'read_only' => (bool) ($data['read_only'] ?? false)], '', (bool) ($data['take_over'] ?? false));
+
+                    return;
+                }
                 $mount = collect($data)->only(['name', 'type', 'host', 'share', 'path', 'user', 'domain', 'version', 'tls'])
                     ->map(fn ($v) => is_string($v) ? trim($v) : $v)->filter(fn ($v) => $v !== null && $v !== '')->all()
                     + ['port' => (int) ($data['port'] ?? 0), 'read_only' => (bool) ($data['read_only'] ?? false),
                         'encrypt' => ($data['type'] ?? '') === 'smb' && (bool) ($data['encrypt'] ?? false)];
                 app(ManageSiteMounts::class)->add($record, $mount, (string) ($data['password'] ?? ''));
             }));
+    }
+
+    private static function localDisksHelp(Site $record): string
+    {
+        $disks = collect(app(ManageSiteMounts::class)->localDisks($record))
+            ->map(fn (array $d) => $d['mount'].' ('.__('volno :size', ['size' => Number::fileSize((int) ($d['free'] ?? 0))]).')')->join(', ');
+
+        return ($disks === '' ? __('Na serveru není připojený žádný další disk. Nejdřív ho naformátujte a připojte k systému.') : __('Disky serveru: :list.', ['list' => $disks]))
+            .' '.__('Každému webu dejte vlastní složku, chybějící se vytvoří. Obsah se nekopíruje na zrcadlo ani do záloh.');
     }
 
     public static function mountRemove(): Action
@@ -952,7 +976,7 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
             ->modalDescription(__('Disk se odpojí a panel zapomene přihlašovací údaje. Soubory na disku zůstanou.'))
             ->form(fn (Site $record) => [
                 Select::make('name')->label(__('Disk'))->required()
-                    ->options(collect(app(ManageSiteMounts::class)->list($record))->mapWithKeys(fn ($m) => [$m['mount']['name'] => $m['mount']['name'].' · '.$m['mount']['host']])->all())
+                    ->options(collect(app(ManageSiteMounts::class)->list($record))->mapWithKeys(fn ($m) => [$m['mount']['name'] => $m['mount']['name'].' · '.ManageSiteMounts::source($m['mount'])])->all())
                     ->rules([Options::rule()]),
             ])
             ->action(fn (Site $record, array $data) => self::attempt(__('Disk se nepodařilo odpojit'), function () use ($record, $data) {
@@ -969,7 +993,7 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
             ->visible(fn (Site $record) => Gate::allows('admin') && app(ManageSiteMounts::class)->list($record) !== [])
             ->form(fn (Site $record) => [
                 Select::make('name')->label(__('Disk'))->required()
-                    ->options(collect(app(ManageSiteMounts::class)->list($record))->mapWithKeys(fn ($m) => [$m['mount']['name'] => $m['mount']['name'].' · '.$m['mount']['host']])->all())
+                    ->options(collect(app(ManageSiteMounts::class)->list($record))->mapWithKeys(fn ($m) => [$m['mount']['name'] => $m['mount']['name'].' · '.ManageSiteMounts::source($m['mount'])])->all())
                     ->rules([Options::rule()]),
             ])
             ->action(fn (Site $record, array $data) => self::attempt(__('Disk se nepřipojil'), function () use ($record, $data) {

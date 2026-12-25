@@ -98,19 +98,23 @@ func startDecision(st *mirrorState, them *helloInfo, now time.Time, witnessOK, v
 }
 
 // startingTick: the loop's part for a node the start gate fenced.
-func startingTick(ctx context.Context, env *Env, st *mirrorState, them *helloInfo, logf func(string, ...any)) {
-	witnessOK, vipFree := true, true
-	if them == nil {
-		if time.Since(st.Since) < time.Duration(st.FailoverAfter)*time.Second {
-			return // the cheap checks only once the wait is over
+// asked: when them answered, or did not.
+func startingTick(ctx context.Context, env *Env, st *mirrorState, them *helloInfo, asked time.Time, logf func(string, ...any)) {
+	verdict := func(ctx context.Context, them *helloInfo) startVerdict {
+		witnessOK, vipFree := true, true
+		if them == nil {
+			if time.Since(st.Since) < time.Duration(st.FailoverAfter)*time.Second {
+				return startWait // the cheap checks only once the wait is over
+			}
+			_, witnessOK = probeWitness(ctx, st.Witness)
+			if st.VIP != nil {
+				mac, err := arpProbe(st.VIP.Interface, net.ParseIP(st.VIP.Address))
+				vipFree = err == nil && mac == ""
+			}
 		}
-		_, witnessOK = probeWitness(ctx, st.Witness)
-		if st.VIP != nil {
-			mac, err := arpProbe(st.VIP.Interface, net.ParseIP(st.VIP.Address))
-			vipFree = err == nil && mac == ""
-		}
+		return startDecision(st, them, time.Now(), witnessOK, vipFree)
 	}
-	switch startDecision(st, them, time.Now(), witnessOK, vipFree) {
+	switch verdict(ctx, them) {
 	case startServe:
 		why := "zrcadlo potvrdilo, že je zrcadlem"
 		if them == nil {
@@ -118,7 +122,18 @@ func startingTick(ctx context.Context, env *Env, st *mirrorState, them *helloInf
 		}
 		logf("mirror: the start gate opens (%s)", why)
 		mirrorRuntime.event("info", "po startu: %s, tento server znovu obsluhuje weby", why)
-		if err := unfenceToPrimary(context.WithoutCancel(ctx), env); err != nil {
+		// The databases may take a while: then the whole decision again. A
+		// node that is alone (a power cut) is allowed the other's silence.
+		still := func(ctx context.Context) bool {
+			hctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+			defer cancel()
+			now, err := helloPeer(hctx, env)
+			if err != nil {
+				now = nil
+			}
+			return verdict(ctx, now) == startServe
+		}
+		if err := unfenceToPrimary(context.WithoutCancel(ctx), env, serveDecision{st, asked, still}); err != nil {
 			logf("mirror: serving again failed: %v", err)
 		}
 	case startReplaced:

@@ -84,7 +84,8 @@ func BindSiteMount(cfg config.Config, domain, name string) error {
 // wherever in the home it is now: the user may have renamed mounts/<name>
 // since, and the bind moves with the folder. Each mount point under the home
 // that /proc/self/mountinfo lists is opened without following a symlink and
-// detached only when it is this disk (the stage's device), so a symlink or
+// detached only when it is this disk (the stage's device and folder: two
+// folders of one local disk may be in the site), so a symlink or
 // another mount is never touched.
 func UnbindSiteMount(cfg config.Config, domain, name string) error {
 	if err := checkMountArgs(domain, name); err != nil {
@@ -125,7 +126,7 @@ func UnbindSiteMount(cfg config.Config, domain, name string) error {
 			// This disk, and the root of a mount of it: a folder on the disk
 			// swapped in at that path in between has its parent on the disk too.
 			var here, up syscall.Stat_t
-			if syscall.Fstat(fd, &here) == nil && syscall.Fstat(pfd, &up) == nil && here.Dev == stage.Dev && up.Dev != here.Dev {
+			if syscall.Fstat(fd, &here) == nil && syscall.Fstat(pfd, &up) == nil && here.Dev == stage.Dev && here.Ino == stage.Ino && up.Dev != here.Dev {
 				err := syscall.Unmount("/proc/self/fd/"+strconv.Itoa(fd), syscall.MNT_DETACH)
 				switch {
 				case err == nil:

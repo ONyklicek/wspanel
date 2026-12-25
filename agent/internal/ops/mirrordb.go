@@ -761,6 +761,51 @@ func databasesReadOnly(ctx context.Context, env *Env, on bool) {
 	}
 }
 
+// writableWait: how long a node about to serve waits for its databases. One
+// that takes longer (a long recovery after a power cut) does not keep every
+// site down; keepServing opens it to writes once it is up.
+var writableWait, writableEvery = 45 * time.Second, 500 * time.Millisecond
+
+// databasesWritable opens the shared database servers to writes and waits
+// until they take them: one that is still starting misses the statement.
+func databasesWritable(ctx context.Context, env *Env) {
+	if env.Cfg.DryRun {
+		databasesReadOnly(ctx, env, false)
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, writableWait)
+	defer cancel()
+	for {
+		databasesReadOnly(ctx, env, false)
+		waiting := notWritable(ctx, env)
+		if len(waiting) == 0 {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			mirrorRuntime.event("warning", "databáze zatím nepřijímá zápisy: %s (weby se spouští i tak)", strings.Join(waiting, ", "))
+			return
+		case <-time.After(writableEvery):
+		}
+	}
+}
+
+// notWritable: the shared database servers that are down or read-only.
+func notWritable(ctx context.Context, env *Env) []string {
+	var out []string
+	if slices.Contains(env.Cfg.DBEngines, "mariadb") {
+		if v, err := (mariadb{}).sql(ctx, env, "SELECT @@read_only"); err != nil || strings.TrimSpace(v) != "0" {
+			out = append(out, "MariaDB")
+		}
+	}
+	if slices.Contains(env.Cfg.DBEngines, "postgresql") {
+		if v, err := (postgres{}).psql(ctx, env, "postgres", "SHOW default_transaction_read_only"); err != nil || strings.TrimSpace(v) != "off" {
+			out = append(out, "PostgreSQL")
+		}
+	}
+	return out
+}
+
 // stopReplication: the standby leaves the mirror; its copies stay.
 func stopReplication(ctx context.Context, env *Env) {
 	if slices.Contains(env.Cfg.DBEngines, "mariadb") {

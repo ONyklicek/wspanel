@@ -49,7 +49,7 @@
 # Redirects to the main domain (which passes on to the new server).
 {{.}} {
 {{- if $.TLSInternal}}
-	tls internal
+	{{$.TLSDirective}}
 {{- end}}
 	redir https://{{$.Domain}}{uri} 308
 }
@@ -183,7 +183,7 @@
 # Redirects to the main domain.
 {{.}} {
 {{- if $.TLSInternal}}
-	tls internal
+	{{$.TLSDirective}}
 {{- end}}
 	redir https://{{$.Domain}}{uri} 308
 }

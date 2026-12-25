@@ -25,6 +25,8 @@
 	# The edge's ports: 80 and 443, or others while the server's former web
 	# server still serves its sites (install.sh --takeover, agent takeover.*).
 	import /etc/panel-proxy/ports.caddy
+	# The internal CA of a mirror's sites (agent; no such file without a mirror).
+	import /etc/panel-proxy/pki-*.caddy
 }
 
 __PANEL_ADDRESS__ {

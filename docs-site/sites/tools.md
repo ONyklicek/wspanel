@@ -91,7 +91,7 @@ Pak:
 - **WordPress**: dokončete instalaci ve WordPressu (název webu, účet správce). Aktualizuje se sám a soubory zůstávají upravitelné přes SFTP.
 - **Laravel / Symfony**: v **Deploy → Nastavení** zadejte svůj repozitář, viz [Deploy z Gitu](/deploy/git).
 
-## Síťové disky (NAS, FTP)
+## Disky (NAS, FTP, další disk serveru)
 
 K webu jde připojit vzdálené úložiště a aplikace s ním pracuje jako s běžnou složkou. Disky připojuje jen správce serveru.
 
@@ -100,10 +100,11 @@ K webu jde připojit vzdálené úložiště a aplikace s ním pracuje jako s b�
 | **SMB** | sdílenou složku Windows, NAS (Synology, QNAP) nebo Samby, SMB 1 až 3.1.1 |
 | **FTP / FTPS** | FTP server, s explicitním (AUTH TLS) nebo implicitním šifrováním |
 | **SFTP** | server přes SSH |
+| **Místní disk** | složku na dalším disku tohoto serveru |
 
 ### Připojení disku
 
-1. Otevřete detail webu a **Nastavení → Síťové disky → Připojit disk**.
+1. Otevřete detail webu a **Nastavení → Disky → Připojit disk**.
 2. Zvolte **Druh** a vyplňte server, uživatele a heslo.
 3. U SMB zvolte **Najít sdílené složky**: panel se serveru zeptá, které sdílené složky účet vidí. Vyberte jednu a klikáním se zanořte do podsložek (**↑ o úroveň výš** vrací zpět). U každé složky uvidíte, zda do ní účet smí zapisovat.
 4. Zadejte název disku a potvrďte.
@@ -111,6 +112,17 @@ K webu jde připojit vzdálené úložiště a aplikace s ním pracuje jako s b�
 Disk se připojí do `/srv/sites/<doména>/mounts/<název>`. Soubory na něm patří uživateli webu: aplikace, workery, naplánované úlohy i SFTP webu je čtou a zapisují jako vlastní. Jiné weby na serveru do disku nevidí.
 
 V Laravelu stačí přidat disk do `config/filesystems.php` s `root` na tuto cestu.
+
+### Místní disk serveru
+
+Pro velká data, která se nemají kopírovat na zrcadlo ani do záloh. Disk musí být naformátovaný a připojený k systému (například do `/mnt/data`, záznamem v `/etc/fstab` s volbou `nofail`). Složka na systémovém disku se odmítne.
+
+1. V **Připojit disk** zvolte **Místní disk** a zadejte celou cestu ke složce, například `/mnt/data/web`. Když neexistuje, vytvoří se.
+2. Jsou-li ve složce už data, zapněte **Předat soubory webu**. Změní se jen jejich vlastník, obsah ne.
+
+Víc webů může používat stejný disk, každý ale musí mít vlastní složku.
+
+Na [zrcadle](/high-availability/mirror) tato data nejsou. Po převzetí web běží dál, jen složka disku je prázdná a zápis do ní selže. Po návratu provozu na tento server se disk připojí sám. Data na něm si **zálohujte zvlášť**.
 
 ### Jak se disk chová
 
@@ -123,7 +135,7 @@ V Laravelu stačí přidat disk do `config/filesystems.php` s `root` na tuto ces
 - Při smazání webu se disk odpojí; soubory na NAS zůstanou.
 
 ::: warning Pozor
-Když panel po připojení hlásí „permission denied“, zápis odmítl **server SMB**, ne WSPanel. Dejte účtu právo zápisu: u Windows oprávnění „Změnit“ ve sdílení i v zabezpečení NTFS, u NAS čtení i zápis ke sdílené složce. Pak zvolte **Síťové disky → Připojit znovu**.
+Když panel po připojení hlásí „permission denied“, zápis odmítl **server SMB**, ne WSPanel. Dejte účtu právo zápisu: u Windows oprávnění „Změnit“ ve sdílení i v zabezpečení NTFS, u NAS čtení i zápis ke sdílené složce. Pak zvolte **Disky → Připojit znovu**.
 :::
 
 ## Návštěvnost a dostupnost
