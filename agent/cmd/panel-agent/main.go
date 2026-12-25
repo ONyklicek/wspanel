@@ -298,6 +298,7 @@ func run(cfgPath string, log *slog.Logger) error {
 	go ops.ApplySiteGuardOnStart(ctx, env, func(format string, args ...any) { log.Info(fmt.Sprintf(format, args...)) })
 	go ops.RenderWorkerStopOnStart(ctx, env, func(format string, args ...any) { log.Info(fmt.Sprintf(format, args...)) })
 	go ops.RenderCleanStopOnStart(ctx, env, func(format string, args ...any) { log.Info(fmt.Sprintf(format, args...)) })
+	go ops.MountSitesOnStart(ctx, env, func(format string, args ...any) { log.Info(fmt.Sprintf(format, args...)) })
 	go ops.RenderCupsOnStart(ctx, env, func(format string, args ...any) { log.Info(fmt.Sprintf(format, args...)) })
 	go ops.NetTrialOnStart(ctx, env, func(format string, args ...any) { log.Info(fmt.Sprintf(format, args...)) })
 	go ops.MirrorRun(ctx, env, func(format string, args ...any) { log.Info(fmt.Sprintf(format, args...)) })

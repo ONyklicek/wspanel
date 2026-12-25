@@ -48,3 +48,41 @@ func TestASitesRedisIsStartedAndStoppedByItsSettings(t *testing.T) {
 		t.Error("a fence would leave it running")
 	}
 }
+
+// A disk that was off on the node taken over from is not among its enabled
+// units: the site has it all the same.
+func TestATakeoverMountsTheSitesDisks(t *testing.T) {
+	env, dry := testEnv(t)
+	st := siteState{Domain: "shop.example.com", Mode: "classic", PHPVersion: "8.4",
+		Mounts: []siteMount{{Name: "nas", Type: "smb", Host: "192.0.2.5", Share: "data"}, {Name: "gone", Type: "smb", Host: "192.0.2.5", Share: "old"}}}
+	if err := saveSiteState(env, st); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(env.Cfg.SystemdDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	unit := mountUnit("web_shop_example_com", "nas")
+	if err := os.WriteFile(filepath.Join(env.Cfg.SystemdDir, unit), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := disksLeftOff(env); !slices.Equal(got, []string{unit}) {
+		t.Errorf("not enabled, so left off: %v", got)
+	}
+	if _, err := updateMirror(env, func(s *mirrorState) error { s.Role = roleStandby; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got := disksLeftOff(env); got != nil {
+		t.Errorf("a standby connects no disks: %v", got)
+	}
+	startSites(context.Background(), env, "restart", nil, &RestoreReport{})
+	calls := callStrings(dry)
+	if !slices.Contains(calls, "systemctl enable "+unit) || !slices.Contains(calls, "systemctl restart "+unit) {
+		t.Errorf("the disk was not mounted: %v", calls)
+	}
+	if strings.Contains(strings.Join(calls, "\n"), ".gone.service") {
+		t.Error("a disk without a unit was started")
+	}
+	if !slices.Contains(servingUnits(env), unit) {
+		t.Error("a fence would leave it mounted")
+	}
+}
