@@ -294,8 +294,11 @@ writable and reports it.
 
 ### Returning to the main server by itself {#automatic-return}
 
-In **Settings → Main server**, choose the server the service should run on.
-Setting it on one of them is enough. When the main server fails and the mirror
+The main server is the one the service should run on. Since version 1.31.3 a
+new mirror starts with the server you set up as the primary. Change it, or
+turn the return off, in **Settings → Main server**; doing it on one of the
+servers is enough. For a mirror made in an older version, choose it there
+once. When the main server fails and the mirror
 takes over:
 
 1. Once it is back, the main server **rejoins by itself**, whether the outage

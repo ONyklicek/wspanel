@@ -279,8 +279,10 @@ přijímají zápisy, a jinak je vrátí do zápisu a ohlásí to.
 
 ### Automatický návrat na hlavní server {#automaticky-navrat}
 
-V **Nastavení → Hlavní server** vyberte server, na kterém má provoz běžet.
-Stačí to nastavit na jednom z nich. Když hlavní server vypadne a zrcadlo
+Hlavní je server, na kterém má provoz běžet. Od verze 1.31.3 je to u nového
+zrcadla ten, který jste nastavili jako primár. Změníte ho, nebo návrat
+vypnete v **Nastavení → Hlavní server**, stačí na jednom ze serverů. U zrcadla
+založeného ve starší verzi ho tam jednou vyberte. Když hlavní server vypadne a zrcadlo
 převezme provoz:
 
 1. Po návratu se hlavní server **sám připojí zpět**, ať výpadek trval minutu,

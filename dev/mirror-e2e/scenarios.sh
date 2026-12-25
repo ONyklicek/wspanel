@@ -90,6 +90,12 @@ scenario_pairing() {
 			ok "$c: witness $DIP:22, automatic failover after ${FAILOVER}s" || bad "$c: settings"
 		contains "$c: floating IP set" "$(agent_out "$c" mirror.vip_set "{\"address\":\"$VIP\"}")" "\"address\":\"$VIP\""
 	done
+	for c in "$P" "$S"; do
+		eventually 30 "$c: the first primary is the main server" mget_is "$c" .home "$(mget "$P" .node_id)"
+	done
+	# The scenarios bring the nodes back by hand; auto-return sets it again.
+	agent "$P" mirror.settings '{"home":""}' >/dev/null
+	eventually 30 "the standby takes over the choice of none" mget_is "$S" '.home // ""' ""
 	eventually 30 "the primary holds the floating IP" holds "$P"
 	expect "each node keeps its own panel" "$(mget "$S" .status.peer.panel_url)" "https://$P.firma.local"
 }
