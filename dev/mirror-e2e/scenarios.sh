@@ -816,8 +816,33 @@ echo Illuminate\Support\Facades\Crypt::decryptString(App\Models\Setting::get('mo
 PHP
 }
 
+# printer NODE: printing with one printer, which every node has of its own.
+has_cups() { docker exec "$1" systemctl is-active --quiet cups; }
+has_printer() { docker exec "$1" lpstat -v Labels >/dev/null 2>&1; }
+printer() {
+	agent "$1" cups.install >/dev/null
+	eventually 180 "$1 has printing" has_cups "$1"
+	agent "$1" cups.printer_add '{"name":"Labels","uri":"socket://'"$DIP"':9100","model":"raw"}' >/dev/null
+	eventually 60 "$1 has a printer" has_printer "$1"
+}
+# prints NODE: the site's user may print there, and CUPS knows the password
+# the site signs in with (its .env, the way rawilk/laravel-printing does).
+prints() {
+	docker exec "$1" bash -c 'echo label | runuser -u web_shop_firma_local -- lp -d Labels' >/dev/null 2>&1 &&
+		docker exec "$1" php -r '
+			preg_match("/^CUPS_SERVER_PASSWORD=\"?([^\"\n]+)/m", file_get_contents("/srv/sites/shop.firma.local/shared/.env"), $pw);
+			preg_match("/^web_shop_firma_local:(.+)$/m", file_get_contents("/etc/cups/wspanel-print.passwd"), $hash);
+			exit(isset($pw[1], $hash[1]) && hash_equals($hash[1], crypt($pw[1], $hash[1])) ? 0 : 1);'
+}
+no_prints() { ! prints "$1"; }
+
 scenario_failover_and_back() {
 	local before
+	printer "$P"
+	printer "$S"
+	agent "$P" site.printing '{"domain":"shop.firma.local","printers":["Labels"]}' >/dev/null
+	check "the site prints on the primary" prints "$P"
+	check "and not on the standby" no_prints "$S"
 	expect "the primary has a monitoring key" "$(watched "$P" key-of-the-primary-01)" key-of-the-primary-01
 	expect "the standby has its own" "$(watched "$S" key-of-the-standby-01)" key-of-the-standby-01
 	agent "$S" mirror.sync_now >/dev/null
@@ -838,6 +863,7 @@ scenario_failover_and_back() {
 	expect "Valkey data kept" "$(valkey "$S" valkey GET greeting)" before
 	expect "the site's temp folder is there (uploads, sessions)" "$(on "$S" stat -c '%U %a' /srv/sites/shop.firma.local/tmp 2>&1)" "web_shop_firma_local 700"
 	check "and PHP can write a session into it" docker exec "$S" runuser -u web_shop_firma_local -- php -d session.save_path=/srv/sites/shop.firma.local/tmp -r 'session_start(); $_SESSION["x"]=1; session_write_close(); exit(is_file(session_save_path()."/sess_".session_id()) ? 0 : 1);'
+	eventually 60 "the site prints on the new primary" prints "$S"
 	expect "it reports to the monitoring under its own key" "$(watched "$S")" key-of-the-standby-01
 	expect "it keeps its own panel domain" "$(on "$S" jq -r .panel_domain /etc/panel-agent/agent.json)" "$S.firma.local"
 	expect "and its own APP_URL" "$(on "$S" sed -n 's/^APP_URL=//p' /srv/panel/shared/.env)" "https://$S.firma.local"
@@ -866,6 +892,7 @@ scenario_failover_and_back() {
 	contains "a planned switchover back" "$(agent "$S" mirror.switchover)" '"switched":true'
 	expect "the old primary is primary again" "$(role "$P")" primary
 	expect "and the other its standby" "$(role "$S")" standby
+	eventually 60 "the site prints on it again" prints "$P"
 	expect "it has its own monitoring key again" "$(watched "$P")" key-of-the-primary-01
 	expect "nothing of the other counts as failed" "$(on "$S" systemctl list-units --failed --no-legend --plain 'wspanel-web_*')" ""
 	eventually 60 "the floating IP is back" holds "$P"
