@@ -114,7 +114,7 @@ Certification Authorities).
    The mirror takes the floating IP over from the primary by itself. Choose
    an **Interface for the floating IP** only if the server has several
    interfaces on that network.
-3. Wait for the first sync. On the mirror, every layer in the **Copies**
+3. Wait for the first sync. On both servers, every layer in the **Copies**
    table must be **OK**. How long that takes depends on the size of the sites
    and databases.
 

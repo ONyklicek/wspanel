@@ -112,7 +112,7 @@ kořenové certifikační autority).
 
    Plovoucí IP zrcadlo převezme z primáru samo. **Rozhraní pro plovoucí IP**
    vyberte jen tehdy, když má server v té síti víc rozhraní.
-3. Počkejte na první synchronizaci. Na zrcadle musí být v tabulce **Kopie**
+3. Počkejte na první synchronizaci. V tabulce **Kopie** (na obou serverech) musí být
    všechny vrstvy **v pořádku**. Jak dlouho to trvá, závisí na velikosti
    webů a databází.
 

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"wspanel/agent/internal/fsx"
 	"wspanel/agent/internal/protocol"
@@ -301,6 +302,49 @@ func TestUnseededReplicaIsNotPromoted(t *testing.T) {
 	}
 	if got := unseededReplicas(env); len(got) != 0 {
 		t.Fatalf("seeded: %v", got)
+	}
+}
+
+// The primary shows its standby's sync: every hello of the standby says it.
+func TestHelloCarriesTheCopy(t *testing.T) {
+	env, _ := testEnv(t)
+	mirrorAs(t, env, rolePrimary, "n1", "n2")
+	if c := localHello(env).Copy; c != nil {
+		t.Fatalf("a primary copies nothing: %+v", c)
+	}
+	mirrorAs(t, env, roleStandby, "n2", "n1")
+	last := time.Now().UTC().Truncate(time.Second)
+	m := mirrorRuntime
+	m.mu.Lock()
+	layers, syncing, lastSync := m.Layers, m.Syncing, m.LastSync
+	m.Layers, m.Syncing, m.LastSync = map[string]*layerStatus{}, true, last
+	m.mu.Unlock()
+	t.Cleanup(func() {
+		m.mu.Lock()
+		m.Layers, m.Syncing, m.LastSync = layers, syncing, lastSync
+		m.mu.Unlock()
+	})
+	lag := 1.5
+	m.layer("mariadb", nil, "GTID 0-1-42", &lag)
+	m.layer("sites", errors.New(strings.Repeat("ž", helloErrorMax)), "", nil)
+
+	raw, err := json.Marshal(localHello(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var them helloInfo
+	if err := json.Unmarshal(raw, &them); err != nil {
+		t.Fatal(err)
+	}
+	c := them.Copy
+	if c == nil || !c.Syncing || !c.LastSync.Equal(last) {
+		t.Fatalf("the sync: %+v", c)
+	}
+	if l := c.Layers["mariadb"]; !l.OK || l.Detail != "GTID 0-1-42" || l.Lag == nil || *l.Lag != lag {
+		t.Errorf("mariadb: %+v", l)
+	}
+	if l := c.Layers["sites"]; l.OK || len(l.Error) > helloErrorMax+len("…") || !strings.HasSuffix(l.Error, "ž…") {
+		t.Errorf("a long error is cut: %d bytes", len(l.Error))
 	}
 }
 

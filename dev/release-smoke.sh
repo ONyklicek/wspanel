@@ -158,7 +158,11 @@ on 'cd /tmp && apt-get download -q frankenphp >/dev/null 2>&1 && dpkg -i franken
 for _ in $(seq 20); do [[ "$(on 'systemctl show -p ExecMainPID --value panel-web')" != "$before" ]] && break; sleep 1; done
 [[ "$(on 'systemctl show -p ExecMainPID --value panel-web')" != "$before" ]] || fail "an update of FrankenPHP did not restart the panel"
 on 'systemctl is-active --quiet panel-web && systemctl is-active --quiet panel-proxy' || fail "the panel or the proxy did not come back after a FrankenPHP update"
-for ext in pdo_mysql pdo_pgsql redis intl gd zip; do
+# What Laravel, Symfony and their usual packages (Horizon, Filament, Media
+# Library, Excel, JWT) require: there from the start, in both PHPs.
+for ext in ctype curl dom exif fileinfo filter hash iconv intl mbstring openssl pcntl pcre pdo_mysql pdo_pgsql pdo_sqlite posix \
+  redis apcu bcmath gd session simplexml sockets sodium tokenizer xml xmlreader xmlwriter zip zlib; do
+  on "php8.4 -r 'exit(extension_loaded(\"$ext\") ? 0 : 1);'" || fail "PHP 8.4 lacks $ext"
   on "echo '<?php exit(extension_loaded(\"$ext\") ? 0 : 1);' > /tmp/e.php && frankenphp php-cli /tmp/e.php" || fail "FrankenPHP's PHP lacks $ext"
 done
 
@@ -191,6 +195,25 @@ for _ in $(seq 20); do
   sleep 1
 done
 [[ $code == 200 ]] || { on 'journalctl -u "php8.4-fpm" --no-pager -n 20' >&2 || true; fail "the site answered $code"; }
+
+log "PHP-FPM comes back after a crash, however often"
+crashed() { # crashed UNIT TIMES: killed again and again, running afterwards
+  local pid new
+  for _ in $(seq "$2"); do
+    pid=$(on "systemctl show -P MainPID $1")
+    [[ ${pid:-0} != 0 ]] || return 1
+    on "kill -9 $pid" || return 1
+    for _ in $(seq 40); do
+      new=$(on "systemctl show -P MainPID $1")
+      [[ ${new:-0} != 0 && $new != "$pid" ]] && on "systemctl is-active --quiet $1" && break
+      sleep 1
+    done
+    [[ ${new:-0} != 0 && $new != "$pid" ]] || return 1
+  done
+}
+crashed php8.4-fpm 6 || fail "PHP-FPM did not come back after a crash"
+code=$(on 'curl -sk -o /dev/null -w "%{http_code}" --resolve app.localhost:443:127.0.0.1 https://app.localhost/')
+[[ $code == 200 ]] || fail "the site answered $code after PHP-FPM crashed"
 
 log "Static files: the site's own, never another owner's through a symlink"
 on 'u=$(stat -c %U /srv/sites/app.localhost) && cd /srv/sites/app.localhost/current/public \
@@ -255,6 +278,9 @@ for w in celery celerybeat; do
 done
 [[ "$(on 'systemctl list-units --state=active --no-legend "wspanel-web_dj_localhost-celery@*" | wc -l')" == 1 ]] || fail "the old Celery worker did not stop after the deploy"
 on 'journalctl -u "wspanel-web_dj_localhost-celery@*" --no-pager | grep -q "ready"' || fail "the Celery worker never got ready"
+# A worker that crashes comes back, and is never given up on.
+crashed "wspanel-web_dj_localhost-celery@$rel.service" 3 || fail "the Celery worker did not come back after a crash"
+[[ "$(on "systemctl show -P StartLimitIntervalUSec wspanel-web_dj_localhost-celery@$rel.service")" == 0 ]] || fail "a worker is given up on after some failures"
 # Python's patch update: just installed, so already the newest (the uv call itself is what is checked).
 # Long operations run in the background (AgentTasks): the test waits for them.
 out=$(tinker '$t = App\Support\AgentTasks::wait(app(App\Actions\Server\ManagePython::class)->upgrade("3.13"), 300); echo json_encode($t->output ?? ["status" => $t->status, "error" => $t->error]);')

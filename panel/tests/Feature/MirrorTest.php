@@ -321,6 +321,46 @@ class MirrorTest extends TestCase
             ->assertHasNoErrors()->assertNotified('Uloženo');
     }
 
+    public function test_automatic_failover_without_a_witness_is_stopped_in_the_form(): void
+    {
+        $this->state('primary');
+        $this->agent->shouldNotReceive('call')->with('mirror.settings', Mockery::any());
+
+        $this->pageAction(Livewire::test(MirrorPage::class), 'settings', ['witness' => [], 'auto_failover' => true, 'failover_after' => 60, 'sync_every' => 60, 'lan_address' => '192.168.1.10'])
+            ->assertHasErrors()->assertSee('Automatické přepnutí potřebuje aspoň jednoho svědka');
+    }
+
+    public function test_the_primary_shows_how_the_mirror_syncs(): void
+    {
+        $copy = ['syncing' => false, 'last_sync' => now()->subSeconds(20)->toIso8601String(), 'layers' => [
+            'mariadb' => ['ok' => true, 'detail' => 'GTID 0-1-42', 'lag_seconds' => 0.5, 'at' => now()->toIso8601String()],
+        ]];
+        // What the primary itself copied when it was a standby is not shown.
+        $own = ['mail' => ['ok' => false, 'error' => 'old news', 'at' => now()->subDay()->toIso8601String()]];
+        $this->state('primary', ['status' => ['layers' => $own, 'peer' => ['copy' => $copy]]]);
+        Livewire::test(MirrorPage::class)->assertSee('Poslední synchronizace:')->assertSee('MariaDB (replikace)')->assertSee('GTID 0-1-42')
+            ->assertDontSee('old news');
+
+        $this->state('primary', ['status' => ['peer' => ['copy' => ['syncing' => true] + $copy]]]);
+        Livewire::test(MirrorPage::class)->assertSee('právě běží');
+
+        $copy['layers']['sites'] = ['ok' => false, 'error' => 'rsync: connection unexpectedly closed', 'at' => now()->toIso8601String()];
+        $this->state('primary', ['status' => ['peer' => ['copy' => $copy]]]);
+        Livewire::test(MirrorPage::class)->assertSee('Soubory webů')->assertSee('rsync: connection unexpectedly closed');
+
+        $this->state('primary', ['status' => ['peer_up' => false, 'peer' => ['copy' => $copy]]]);
+        Livewire::test(MirrorPage::class)->assertSee('spojení přerušeno')->assertSee('poslední známý stav');
+    }
+
+    public function test_a_sync_that_is_not_known_yet_is_said(): void
+    {
+        $this->state('primary');
+        Livewire::test(MirrorPage::class)->assertSee('stav synchronizace neposílá');
+
+        $this->state('standby', ['status' => ['syncing' => true]]);
+        Livewire::test(MirrorPage::class)->assertSee('právě běží')->assertSee('První synchronizace ještě neskončila.');
+    }
+
     public function test_a_standby_refuses_a_new_site_before_storing_it(): void
     {
         $this->state('standby', ['status' => ['peer' => ['panel_url' => 'https://ldc1.firma.local']]]);

@@ -227,6 +227,7 @@ final class AgentMessages
             '/^the primary did not say where its databases ended$/' => 'Přepnutí neproběhlo, primár se vrátil do provozu: nepodařilo se zjistit poslední zápis v jeho databázích.',
             "/^the first copy of the sites' files has not finished.*$/" => 'První kopie souborů webů ještě neskončila. Počkejte na ni, nebo povýšení i tak potvrďte.',
             "/^the primary's web server still answers.*$/" => 'Webový server primáru stále odpovídá, selhalo jen spojení zrcadla. Nejdřív primár vypněte, nebo povýšení i tak potvrďte.',
+            '/^automatic failover needs a witness.*$/' => 'Automatické přepnutí potřebuje aspoň jednoho svědka (bránu LAN nebo jiný server, který vidí oba uzly). Přidejte ho, nebo automatické přepnutí vypněte.',
             '/^another change of role is running$/' => 'Právě probíhá jiná změna role: počkejte, až skončí.',
             '/^the standby does not answer or is not a standby$/' => 'Zrcadlo neodpovídá, nebo druhý server není v roli zrcadla.',
             '/^the databases did not catch up with the primary within 5 minutes.*$/' => 'Databáze zrcadla nedohnaly primár do 5 minut, přepnutí neproběhlo. Primár znovu obsluhuje weby; zkontrolujte zpoždění v Server → Zrcadlo → Kopie.',

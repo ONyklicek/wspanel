@@ -174,6 +174,7 @@ func MirrorRun(ctx context.Context, env *Env, logf func(string, ...any)) {
 	if env.Cfg.DryRun {
 		return
 	}
+	clearSnapshotLeftovers(env)
 	tick := time.NewTicker(mirrorTick)
 	defer tick.Stop()
 	var nextSync time.Time

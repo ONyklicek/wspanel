@@ -59,7 +59,7 @@ z Gitu nepotřebujete, soubory nahrajete přes SFTP:
 4. Otevřete web a dokončete instalaci.
 
 ::: warning Pozor
-PHP webu nesmí spouštět příkazy (`exec`, `shell_exec`, `proc_open`…) a vidí
+PHP webu nesmí volat `exec`, `shell_exec`, `system` a podobné funkce a vidí
 jen adresář svého webu. Pluginy, které to vyžadují, nebudou fungovat
 ([PHP](/sites/php)).
 :::

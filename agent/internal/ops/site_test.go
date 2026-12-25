@@ -144,8 +144,11 @@ func TestSiteCreateLaravel(t *testing.T) {
 	if !strings.Contains(string(edge), "reverse_proxy unix//run/panel-web/web.sock") || strings.Contains(string(edge), "/srv") || strings.Contains(string(edge), home) {
 		t.Errorf("edge must only forward, never serve files:\n%s", edge)
 	}
-	if !strings.Contains(string(pool), "proc_open") || !strings.Contains(string(pool), "putenv") {
-		t.Error("pool must disable proc_open and putenv")
+	if !strings.Contains(string(pool), "disable_functions] = exec,passthru,shell_exec,system,popen,pcntl_exec,putenv,dl\n") {
+		t.Error("the pool must allow proc_open and nothing else of the list")
+	}
+	if want := "env[PATH] = " + filepath.Join(env.Cfg.ToolsDir, "web_shop_example_com") + ":/usr/local/bin:/usr/bin:/bin\n"; !strings.Contains(string(pool), want) {
+		t.Errorf("pool missing %q", want)
 	}
 
 	// Validation must precede every reload.

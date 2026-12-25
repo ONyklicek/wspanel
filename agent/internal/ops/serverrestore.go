@@ -138,7 +138,8 @@ func restoreServerStateWith(ctx context.Context, env *Env, path string, recovery
 	extra := map[string]string{}
 	err = openServerArchive(path, recoveryKey, func(tr *tar.Reader, hdr *tar.Header) (bool, error) {
 		if target, ok := configPath(hdr.Name); ok {
-			if slices.Contains(opt.skipPaths, target) || (opt.skip != nil && opt.skip(target)) {
+			// Archives up to 1.30.0 carried the files of mounted disks.
+			if underMountStages(env.Cfg, target) || slices.Contains(opt.skipPaths, target) || (opt.skip != nil && opt.skip(target)) {
 				return false, nil
 			}
 			// The administrator's password belongs to the MongoDB that runs
@@ -179,6 +180,9 @@ func restoreServerStateWith(ctx context.Context, env *Env, path string, recovery
 		return man, rep, fmt.Errorf("unpacking the server backup failed: %w", err)
 	}
 	rep.ok("%d files of WSPanel's state and configuration", files)
+	if err := ensureMountStages(env); err != nil {
+		rep.problem("the folders of the sites' network disks: %v", err)
+	}
 
 	if p, ok := extra["panel/database.sqlite"]; ok {
 		db := filepath.Join(panelShared, "database.sqlite")

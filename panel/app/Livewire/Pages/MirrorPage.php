@@ -194,10 +194,56 @@ class MirrorPage extends Page
         return (array) ($this->state['status'] ?? []);
     }
 
+    /**
+     * The standby's sync: its own on the standby, on the primary as the
+     * standby said at their last contact. Null: not known (no contact yet, or
+     * the standby's older version does not say).
+     *
+     * @return array<string, mixed>|null
+     */
+    private function copy(): ?array
+    {
+        $c = match ($this->role()) {
+            'standby' => $this->runtime(),
+            'primary' => $this->runtime()['peer']['copy'] ?? null,
+            default => null,
+        };
+
+        return is_array($c) ? $c : null;
+    }
+
+    /** @return array{color: string, label: string, note: string} the sync in one line */
+    public function syncSummary(): array
+    {
+        $c = $this->copy();
+        $up = (bool) ($this->runtime()['peer_up'] ?? false);
+        if ($c === null) {
+            return ['color' => 'gray', 'label' => __('neznámé'), 'note' => $up && ($this->runtime()['peer']['role'] ?? '') === 'standby'
+                ? __('Zrcadlo má starší verzi WSPanelu, která stav synchronizace neposílá. Aktualizujte ho, nebo se podívejte v jeho panelu.')
+                : __('Zrcadlo se zatím neozvalo.')];
+        }
+        $last = $this->ago($c['last_sync'] ?? null);
+        $note = $last === '—' ? __('První synchronizace ještě neskončila.') : __('Poslední synchronizace: :ago', ['ago' => $last]);
+        $failed = collect((array) ($c['layers'] ?? []))->contains(fn ($l) => ! ($l['ok'] ?? false));
+
+        return match (true) {
+            ! $up => ['color' => 'danger', 'label' => __('spojení přerušeno'), 'note' => $note.' · '.__('Níže je poslední známý stav.')],
+            $failed => ['color' => 'danger', 'label' => __('chyba'), 'note' => $note],
+            (bool) ($c['syncing'] ?? false) => ['color' => 'info', 'label' => __('právě běží'), 'note' => $note],
+            $last === '—' => ['color' => 'gray', 'label' => __('čeká'), 'note' => $note],
+            default => ['color' => 'success', 'label' => __('v pořádku'), 'note' => $note],
+        };
+    }
+
     /** @return list<array{key: string, label: string, ok: bool, detail: string, error: string, lag: ?float, at: ?string}> */
     public function layers(): array
     {
         $have = (array) ($this->runtime()['layers'] ?? []);
+        if ($this->role() === 'primary') {
+            // The copy is the standby's; of its own the primary has only what
+            // concerns the pair (others are left from when it was a standby).
+            $have = array_intersect_key($have, ['vip' => 1, 'windns' => 1]) + (array) ($this->copy()['layers'] ?? []);
+        }
         $out = [];
         foreach (ManageMirror::LAYERS as $key => $label) {
             if (! isset($have[$key])) {
@@ -419,7 +465,9 @@ class MirrorPage extends Page
                 ])
                 ->form([
                     Tags::make('witness')->label(__('Svědci'))->placeholder('192.168.1.1')
-                        ->helperText(__('Brána LAN nebo jiný stroj, který vidí oba servery: IP (ping) nebo host:port (TCP, např. řadič domény 192.168.1.5:53). Zrcadlo se samo povýší jen tehdy, když primár neodpovídá a většina svědků ano; jinak je odříznuté ono.')),
+                        ->requiredIf('auto_failover', true)
+                        ->validationMessages(['required' => __('Automatické přepnutí potřebuje aspoň jednoho svědka: doplňte jeho adresu, nebo automatické přepnutí vypněte.')])
+                        ->helperText(__('Víc adres oddělte čárkou nebo mezerou. Brána LAN nebo jiný stroj, který vidí oba servery: IP (ping) nebo host:port (TCP, např. řadič domény 192.168.1.5:53). Zrcadlo se samo povýší jen tehdy, když primár neodpovídá a většina svědků ano; jinak je odříznuté ono.')),
                     Toggle::make('auto_failover')->label(__('Automatické přepnutí'))
                         ->helperText(__('Bez svědka ho nejde zapnout. Primár se při ztrátě spojení se zrcadlem i svědky sám odstaví (po polovině doby), aby nikdy neběžely dva primáry.')),
                     TextInput::make('failover_after')->label(__('Přepnout po (s)'))->integer()->rules(['integer', 'between:20,3600']),

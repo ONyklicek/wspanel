@@ -125,6 +125,72 @@ func TestAPromotionDropsSitesThePrimaryDeleted(t *testing.T) {
 	}
 }
 
+// Files on their way through the panel are in no archive: the mirror's
+// snapshot is made every minute.
+func TestArchivesLeaveUploadsOut(t *testing.T) {
+	env, _ := testEnv(t)
+	old := panelShared
+	panelShared = t.TempDir()
+	t.Cleanup(func() { panelShared = old })
+	private := filepath.Join(panelShared, "storage", "app", "private")
+	if err := os.MkdirAll(filepath.Join(private, "livewire-tmp"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"kept.txt", "livewire-tmp/import.zip"} {
+		if err := os.WriteFile(filepath.Join(private, f), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	key, err := signingKey(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mirror := range []bool{true, false} {
+		b, err := makeServerArchive(t.Context(), env, t.TempDir(), "snapshot-", mirror)
+		if err != nil {
+			t.Fatal(err)
+		}
+		kept := false
+		if err := openServerArchive(b.Path, key, func(_ *tar.Reader, hdr *tar.Header) (bool, error) {
+			kept = kept || strings.HasSuffix(hdr.Name, "/private/kept.txt")
+			if strings.Contains(hdr.Name, "livewire-tmp") {
+				t.Errorf("mirror %v: the archive carries %s", mirror, hdr.Name)
+			}
+			return false, nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if !kept {
+			t.Errorf("mirror %v: the panel's own files are missing", mirror)
+		}
+	}
+}
+
+func TestSnapshotLeftoversGo(t *testing.T) {
+	env, _ := testEnv(t)
+	for _, f := range []string{"out/.work-1/plain.tar.gz", "out/.server-1", "out/snapshot-20260101T000000Z.wspbak", ".snapshot-1", "snapshot.wspbak", "snapshot.wspbak.old", "mirror.json"} {
+		p := mirrorFile(env, f)
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clearSnapshotLeftovers(env)
+	if left, _ := os.ReadDir(mirrorFile(env, "out")); len(left) != 0 {
+		t.Errorf("left in out: %v", left)
+	}
+	if fileExists(mirrorFile(env, ".snapshot-1")) {
+		t.Error("a half-fetched snapshot stayed")
+	}
+	for _, f := range []string{"snapshot.wspbak", "snapshot.wspbak.old", "mirror.json"} {
+		if !fileExists(mirrorFile(env, f)) {
+			t.Errorf("%s is gone", f)
+		}
+	}
+}
+
 func TestGameServersStayOnTheirNode(t *testing.T) {
 	env, _ := testEnv(t)
 	if err := saveGame(env, gameState{ID: 7, Game: "minecraft", Flavor: "paper", Version: "1.21.10", Port: 25565, MemoryMB: 1024}); err != nil {

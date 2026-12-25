@@ -16,11 +16,11 @@ class ManagePhpSettings
     /** What can be set, with the label and the default PHP / the panel uses. */
     public const FIELDS = [
         'memory_limit' => ['Paměťový limit (memory_limit)', '256M'],
-        'upload_max_filesize' => ['Max. velikost nahraného souboru (upload_max_filesize)', '2M'],
-        'post_max_size' => ['Max. velikost požadavku (post_max_size)', '8M'],
+        'upload_max_filesize' => ['Max. velikost nahraného souboru (upload_max_filesize)', '64M'],
+        'post_max_size' => ['Max. velikost požadavku (post_max_size)', '72M'],
         'max_execution_time' => ['Max. doba běhu skriptu, s (max_execution_time)', '30'],
         'max_input_time' => ['Max. doba načítání vstupu, s (max_input_time)', '60'],
-        'max_input_vars' => ['Max. počet vstupních proměnných (max_input_vars)', '1000'],
+        'max_input_vars' => ['Max. počet vstupních proměnných (max_input_vars)', '5000'],
         'session.gc_maxlifetime' => ['Životnost session, s (session.gc_maxlifetime)', '1440'],
         'date.timezone' => ['Časové pásmo (date.timezone)', 'UTC'],
         'display_errors' => ['Zobrazovat chyby (display_errors)', 'off'],

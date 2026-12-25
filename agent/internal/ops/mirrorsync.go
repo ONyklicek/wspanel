@@ -41,6 +41,22 @@ func makeMirrorSnapshot(ctx context.Context, env *Env) (string, int64, error) {
 	return b.Path, b.Size, nil
 }
 
+// clearSnapshotLeftovers: what an agent killed in the middle of a snapshot
+// left behind (its own deferred removal did not run). Called before the loop
+// starts: nothing makes or fetches a snapshot yet.
+func clearSnapshotLeftovers(env *Env) {
+	out := mirrorFile(env, "out")
+	for _, g := range []string{
+		filepath.Join(out, ".work-*"), filepath.Join(out, ".server-*"), filepath.Join(out, "snapshot-*.wspbak"),
+		mirrorFile(env, ".snapshot-*"),
+	} {
+		m, _ := filepath.Glob(g)
+		for _, p := range m {
+			_ = os.RemoveAll(p)
+		}
+	}
+}
+
 func peerRecoveryKey(env *Env) ([]byte, error) {
 	b, err := os.ReadFile(mirrorFile(env, "peer-recovery.key"))
 	if err != nil {
@@ -362,8 +378,10 @@ func rsyncFrom(ctx context.Context, env *Env, module, dst string, filters []stri
 // itself is copied (with its owner and mode: PHP-FPM's TMPDIR, uploads and
 // sessions live there, so a promoted node must have it), its contents are
 // not; valkey/ is the site's own server's data (the standby keeps a
-// replica of its own).
-var siteSyncExcludes = []string{"/.trash/", "/*/tmp/*", "/*/valkey/"}
+// replica of its own). Of a site's network disks only the mount points come:
+// what is on them is on the NAS, and were one mounted here, the copy's
+// --delete would delete there.
+var siteSyncExcludes = []string{"/.trash/", "/*/tmp/*", "/*/valkey/", "/*/mounts/*/*"}
 
 // sourceLooksWhole: the primary's folder of a module still holds (at least
 // half of) what its state lists and this node already has a copy of (the

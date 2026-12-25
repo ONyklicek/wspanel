@@ -102,10 +102,9 @@ lp -d "$PRINTER" faktura.pdf
 lp -d Stitky -o raw stitek.zpl
 ```
 
-PHP-FPM webů nesmí spouštět příkazy (`exec` a `proc_open` jsou vypnuté),
-takže z webového požadavku `lp` nespustí. Tiskněte z úlohy ve frontě
-(worker) nebo z plánovače: tam PHP běží jako příkazová řádka a `lp` spustí.
-V Laravelu třeba:
+Z webového požadavku jde `lp` spustit jen přes `proc_open` (v Laravelu
+`Process`), `exec` je vypnutý. Lepší je tisknout z úlohy ve frontě (worker)
+nebo z plánovače, aby stránka na tiskárnu nečekala. V Laravelu třeba:
 
 ```php
 use Illuminate\Support\Facades\Process;

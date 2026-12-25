@@ -76,7 +76,7 @@ func startOwnFPM(ctx context.Context, env *Env, l siteLayout) error {
 		limits += fmt.Sprintf("CPUQuota=%d%%\n", l.OwnCPUPercent)
 	}
 	etc := filepath.Dir(filepath.Dir(config.ForVersion(env.Cfg.FPMPoolDir, l.PHPVersion)))
-	unit := fmt.Sprintf("# Managed by WSPanel agent: the own PHP-FPM of %s.\n[Unit]\nDescription=PHP-FPM of %s\nAfter=network.target\n\n"+
+	unit := fmt.Sprintf("# Managed by WSPanel agent: the own PHP-FPM of %s.\n[Unit]\nDescription=PHP-FPM of %s\nAfter=network.target\nStartLimitIntervalSec=0\n\n"+
 		"[Service]\nType=notify\n"+
 		// The version's ini and modules, then this instance's: its settings win.
 		"Environment=PHP_INI_SCAN_DIR=%s:%s\nExecStart=%s --nodaemonize --fpm-config %s\nExecReload=/bin/kill -USR2 $MAINPID\n"+

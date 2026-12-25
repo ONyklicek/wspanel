@@ -383,6 +383,9 @@ type helloInfo struct {
 	// Readiness: whether this standby could take over now (nil: not a
 	// standby, or an agent up to 1.29.2).
 	Readiness *switchReadiness `json:"readiness,omitempty"`
+	// Copy: how this standby's sync goes, for the primary's panel (nil: not
+	// a standby, or an agent up to 1.30.0).
+	Copy *copyStatus `json:"copy,omitempty"`
 }
 
 func localHello(env *Env) helloInfo {
@@ -395,6 +398,7 @@ func localHello(env *Env) helloInfo {
 		PanelURL: panelURL(env), VIP: heldVIP(st), Action: mirrorRuntime.currentAction(),
 		Auto: st.Auto, FailoverAfter: st.FailoverAfter, VIPConfig: vipConfigured(st), MailHost: mailHostName(env),
 		Continuous: true, Instances: len(allDBInstances(env)), Readiness: standbyReadiness(env),
+		Copy: standbyCopy(env),
 	}
 }
 
