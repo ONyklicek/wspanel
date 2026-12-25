@@ -835,8 +835,11 @@ have_layers() { # have_layers NODE TAG
 setup_layers() {
 	local o i dedmy
 	[[ -z ${DEDPG:-} ]] || return 0
+	# After an upgrade to a release line that is not out yet (--from): its apt
+	# channel does not exist, and apt-get update fails on it.
+	for i in "$P" "$S"; do on "$i" bash -c 'grep -rlZ "github.io/wspanel" /etc/apt/sources.list.d | xargs -0 -r rm -f'; done
 	o=$(agent_out "$P" engine.install '{"engine":"mongodb"}')
-	contains "MongoDB on the primary" "$o" mongodb
+	contains "MongoDB on the primary" "$o" '"installed":true'
 	o=$(agent "$P" db.create '{"engine":"mongodb","name":"shopm"}')
 	MONGO_PW=$(jqr "$P" .password <<<"$o")
 	agent "$P" site.create '{"domain":"ded.firma.local","framework":"laravel","php_version":"8.4"}' >/dev/null && ok "a site with a server of its own" || bad "site.create ded"
@@ -1153,6 +1156,29 @@ still_a_standby() { # still_a_standby WHEN
 }
 
 # The handbook's order: the standby first, then the primary.
+# Databases made on the published release, before its upgrade: MongoDB "oldm"
+# (as the application) and the dedicated PostgreSQL $OLDPG.
+oldm() { docker exec "$1" mongosh --quiet --norc "mongodb://oldm:$OLDM_PW@127.0.0.1:27017/oldm?authSource=oldm" --eval "$2" 2>&1 | tail -1; }
+oldpg() {
+	docker exec -i "$1" setpriv --reuid="wsd_$OLDPG" --regid="wsd_$OLDPG" --init-groups --reset-env -- \
+		psql -XqAt -v ON_ERROR_STOP=1 -h "/run/wspanel-db/$OLDPG" -p $((6000 + OLDPG)) -d oldpg <<<"$2" 2>&1 | tail -1
+}
+old_databases() {
+	local o
+	contains "MongoDB on $FROM" "$(agent_out "$P" engine.install '{"engine":"mongodb"}')" '"installed":true'
+	o=$(agent "$P" db.create '{"engine":"mongodb","name":"oldm"}')
+	OLDM_PW=$(jqr "$P" .password <<<"$o")
+	contains "a row in it" "$(oldm "$P" "print(db.t.insertOne({v: 'old'}).acknowledged)")" true
+	agent "$P" site.create '{"domain":"oldpg.firma.local","framework":"laravel","php_version":"8.4"}' >/dev/null && ok "a site for a dedicated server" || bad "site.create oldpg"
+	o=$(agent_out "$P" db.instance_create '{"domain":"oldpg.firma.local","engine":"postgresql","memory_mb":256}')
+	contains "a dedicated PostgreSQL on $FROM" "$o" '"engine":"postgresql"'
+	OLDPG=$(jqr "$P" .id <<<"$o")
+	agent "$P" db.create "{\"engine\":\"postgresql\",\"name\":\"oldpg\",\"domain\":\"oldpg.firma.local\",\"instance\":$OLDPG}" >/dev/null && ok "its database" || bad "db.create oldpg"
+	expect "a row in it" "$(oldpg "$P" "SET ROLE oldpg; CREATE TABLE t (v text); INSERT INTO t VALUES ('old') RETURNING v")" old
+	agent "$S" mirror.sync_now >/dev/null
+	eventually 900 "the $FROM standby has MongoDB" docker exec "$S" systemctl is-active mongod
+}
+
 scenario_rolling_upgrade() {
 	local to n
 	to=$(tar -xzOf "$BUNDLE" wspanel/VERSION)
@@ -1165,6 +1191,7 @@ scenario_rolling_upgrade() {
 	agent "$P" site.restart '{"domain":"wk.firma.local"}' >/dev/null 2>&1 # its first start: nothing ran before
 	for n in nd py; do agent "$P" site.restart "{\"domain\":\"$n.firma.local\"}" >/dev/null 2>&1; done
 	for n in cl $APPS; do eventually 120 "$n is served through the floating IP" app_answers "$n" "$VIP"; done
+	old_databases
 	wait_synced "$S"
 
 	upgrade_asked "$S" "the standby"
@@ -1186,6 +1213,14 @@ scenario_rolling_upgrade() {
 	wait_synced "$S"
 	for n in version settings; do eventually 180 "layer $n in order again" layer_ok "$S" "$n"; done
 	still_a_standby "after both"
+	# Copied by dumps so far, replicas from here on.
+	eventually 600 "MongoDB from $FROM replicates" layer_ok "$S" mongodb
+	eventually 600 "the dedicated PostgreSQL from $FROM replicates" layer_ok "$S" instances
+	expect "MongoDB from $FROM kept its data" "$(oldm "$P" "print(db.t.countDocuments({v: 'old'}))")" 1
+	expect "the dedicated PostgreSQL from $FROM kept its data" "$(oldpg "$P" "SELECT count(*) FROM t WHERE v = 'old'")" 1
+	oldm "$P" "db.t.insertOne({v: 'new'})" >/dev/null
+	oldpg "$P" "INSERT INTO t VALUES ('new')" >/dev/null
+	sleep 2
 	n=$(acked "$P" upgrade)
 	((n > 20)) && ok "the writer wrote ($n rows)" || bad "the writer wrote" "$n rows"
 	expect "MariaDB: every acknowledged row is on the standby" "$(lost_rows "$P" upgrade "$S")" 0
@@ -1195,6 +1230,8 @@ scenario_rolling_upgrade() {
 	docker kill "$P" >/dev/null && ok "the upgraded primary dies"
 	eventually $((FAILOVER * 3 + 60)) "the standby takes over by itself" is_role "$S" primary
 	for n in cl $APPS; do eventually 120 "after the failover: $n is served through the floating IP" app_answers "$n" "$VIP"; done
+	expect "after the failover: MongoDB from $FROM, old and new" "$(oldm "$S" "print(db.t.find().toArray().map(d => d.v).sort().join())")" new,old
+	expect "after the failover: the dedicated PostgreSQL from $FROM, old and new" "$(oldpg "$S" "SELECT string_agg(v, ',' ORDER BY v) FROM t")" new,old
 }
 
 scenario_version() {
