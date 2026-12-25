@@ -109,4 +109,15 @@ func TestTheReturnWaitsUntilTheMainServerHasEverything(t *testing.T) {
 	if !returnStatusOf(st).At.IsZero() {
 		t.Error("still counting down")
 	}
+
+	// The other node silent for a while (no tick at all), then in order
+	// again: a new wait, not the rest of the old one.
+	them.Readiness.Ready = true
+	tick()
+	returning.since = time.Now().Add(-returnAfter(st) - time.Minute)
+	returning.lastOK = time.Now().Add(-2 * returnBlip)
+	tick()
+	if at := returnStatusOf(st).At; returning.running || time.Until(at) < returnAfter(st)-time.Minute {
+		t.Errorf("returning at once after a long silence (at %v)", at)
+	}
 }

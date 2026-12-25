@@ -959,9 +959,11 @@ func unfenceLocked(ctx context.Context, env *Env) error {
 	if slices.Contains(env.Cfg.DBEngines, "mariadb") {
 		_, _ = writeFileIfChanged(env, filepath.Join(env.Cfg.MariaDBConfDir, mariadbMirrorCf), mariadbMirrorConfig(currentMirror(env).NodeID, false), 0o644, fsx.Root)
 	}
-	restoreFencedEdges(env, nil)
-	databasesReadOnly(ctx, env, false)
+	// The sites come after their databases: right after a boot those are
+	// still starting, and a site served before them could not write.
+	databasesWritable(ctx, env)
 	streamsReadOnly(ctx, env, false)
+	restoreFencedEdges(env, nil)
 	startSites(ctx, env, "start", slices.DeleteFunc(enabledUnits(env), func(u string) bool { return strings.HasPrefix(u, "wspanel-mirror-") }), &RestoreReport{})
 	for _, s := range []string{"postfix", "dovecot"} {
 		if res, err := env.Exec.Run(ctx, "systemctl", "is-enabled", s+".service"); err == nil && strings.TrimSpace(res.Stdout) == "enabled" {

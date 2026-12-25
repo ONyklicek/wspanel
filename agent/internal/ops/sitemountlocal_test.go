@@ -66,3 +66,24 @@ func TestForeignFilesInALocalFolderAreNoticed(t *testing.T) {
 		t.Error("the site's own file is not foreign")
 	}
 }
+
+// The client's group is shared by its sites: none may read another's disk.
+func TestALocalFolderIsClosedToTheClientsOtherSites(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "web")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o775); err != nil {
+		t.Fatal(err)
+	}
+	if err := giveFolder(dir, os.Getuid(), os.Getgid()); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Mode().Perm() != 0o700 {
+		t.Fatalf("mode %o, want 700", fi.Mode().Perm())
+	}
+}

@@ -301,9 +301,13 @@ scenario_local_disk() {
 	eventually 60 "the primary serves" is_role "$P" primary
 	docker exec "$P" bash -c "mkdir -p /mnt/data && mount -t tmpfs -o size=300m,mode=755 disk /mnt/data && mkdir /mnt/data/shop && echo old >/mnt/data/shop/old.txt"
 	contains "a folder with foreign files is not taken over silently" "$(agent "$P" site.mount '{"domain":"shop.firma.local","action":"add","mount":{"name":"data","type":"local","path":"/mnt/data/shop"}}' 2>&1)" "do not belong to the site"
+	docker exec "$P" bash -c "mkdir -p /mnt/data/deep/dir && chown $u /mnt/data/deep/dir && touch /mnt/data/deep/dir/x"
+	contains "nor when they are deeper in it" "$(agent "$P" site.mount '{"domain":"shop.firma.local","action":"add","mount":{"name":"data","type":"local","path":"/mnt/data/deep"}}' 2>&1)" "do not belong to the site"
 	contains "nor is one on the system disk" "$(agent "$P" site.mount '{"domain":"shop.firma.local","action":"add","mount":{"name":"data","type":"local","path":"/mnt/other"}}' 2>&1)" "system disk"
 	agent "$P" site.mount '{"domain":"shop.firma.local","action":"add","take_over":true,"mount":{"name":"data","type":"local","path":"/mnt/data/shop"}}' >/dev/null
+	expect "nobody but the site gets into the folder" "$(on "$P" stat -c '%U %a' /mnt/data/shop)" "$u 700"
 	check "the site reads what was there" docker exec "$P" runuser -u $u -- grep -qx old $site/old.txt
+	check "not even the client's other sites" bash -c "! docker exec $P setpriv --reuid=65534 --regid=\$(docker exec $P stat -c %g /mnt/data/shop) --clear-groups cat /mnt/data/shop/old.txt 2>/dev/null"
 	check "and writes to the disk" docker exec "$P" runuser -u $u -- sh -c "echo new >$site/new.txt"
 	expect "the file is on the disk" "$(on "$P" cat /mnt/data/shop/new.txt)" new
 	docker exec "$P" bash -c "head -c 200M /dev/urandom >/mnt/data/shop/big.bin"
@@ -409,7 +413,15 @@ scenario_agent_restart() {
 scenario_reboot() {
 	# Longer than a container restart, shorter than a failover.
 	for c in "$P" "$S"; do agent "$c" mirror.settings '{"failover_after":180}' >/dev/null; done
+	# A database slower than the rest, as after a reboot of a real server: the
+	# sites wait for it. Without a delay here it is up before anybody asks.
+	docker exec "$P" bash -c "mkdir -p /etc/systemd/system/mariadb.service.d && printf '[Service]\nExecStartPre=/bin/sleep 12\n' >/etc/systemd/system/mariadb.service.d/e2e-slow.conf"
 	docker restart -t 30 "$P" >/dev/null
+	# Without a pause: the gap this looks for lasted about three seconds.
+	local end=$((SECONDS + 240))
+	until served_at "$PIP" || ((SECONDS > end)); do sleep 0.2; done
+	check "from the first page it serves, the site can write" app_write "$P" first-page
+	docker exec "$P" bash -c "rm /etc/systemd/system/mariadb.service.d/e2e-slow.conf; systemctl daemon-reload"
 	eventually 240 "the primary is back" docker exec "$P" php /opt/wspanel/dev/agent-call.php agent.ping
 	contains "it waited for the standby before serving (the start gate)" "$(events "$P")" "po startu čeká na potvrzení zrcadla"
 	eventually 60 "the standby confirmed: it serves again" is_role "$P" primary

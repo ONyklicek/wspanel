@@ -176,6 +176,10 @@ func returnTick(ctx context.Context, env *Env, st *mirrorState, them *helloInfo,
 		}
 		return
 	}
+	// No hello for a while: no tick came here to notice, the wait starts over.
+	if now.Sub(returning.lastOK) > returnBlip {
+		returning.since = time.Time{}
+	}
 	returning.lastOK = now
 	if returning.since.IsZero() {
 		returning.since = now

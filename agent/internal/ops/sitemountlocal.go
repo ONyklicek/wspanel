@@ -2,7 +2,9 @@ package ops
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -114,10 +116,10 @@ func prepareLocalFolder(ctx context.Context, env *Env, st siteState, l siteLayou
 	}
 	m.Root = root
 	if created {
-		if err := os.Mkdir(m.Path, 0o750); err != nil {
+		if err := os.Mkdir(m.Path, 0o700); err != nil {
 			return err
 		}
-		return os.Chown(m.Path, owner.UID, owner.GID)
+		return giveFolder(m.Path, owner.UID, owner.GID)
 	}
 	fi, err := os.Lstat(m.Path)
 	if err != nil {
@@ -131,10 +133,7 @@ func prepareLocalFolder(ctx context.Context, env *Env, st siteState, l siteLayou
 		return err
 	}
 	if !foreign {
-		if err := os.Chown(m.Path, owner.UID, owner.GID); err != nil {
-			return err
-		}
-		return os.Chmod(m.Path, 0o750)
+		return giveFolder(m.Path, owner.UID, owner.GID)
 	}
 	if m.ReadOnly {
 		return nil // only read: whose the files are stays as it is
@@ -142,28 +141,51 @@ func prepareLocalFolder(ctx context.Context, env *Env, st siteState, l siteLayou
 	if !takeOver {
 		return protocol.Conflict("folder " + m.Path + " holds files that do not belong to the site: confirm giving them to it")
 	}
-	// -h, -P: links themselves, never what they point to; one filesystem.
+	// Closed before the files change hands: until then others may read them.
+	if err := os.Chmod(m.Path, 0o700); err != nil {
+		return err
+	}
+	// -h, -P: links themselves, never what they point to.
 	_, err = env.Exec.RunIO(ctx, nil, nil, "chown", "-R", "-h", "-P", "--", strconv.Itoa(owner.UID)+":"+strconv.Itoa(owner.GID), m.Path)
 	return err
 }
 
-// foreignContent: whether the folder holds anything not the site's (looked at
-// in its top level; lost+found is the filesystem's).
-func foreignContent(dir string, uid int) (bool, error) {
-	list, err := os.ReadDir(dir)
-	if err != nil {
-		return false, err
+// giveFolder makes the folder the site's and nobody else's. Its group is the
+// client's, shared by all the client's sites (see isolateHome), and the folder
+// is outside the site's home, so the group gets nothing. That also holds when
+// the site moves to another client while its files keep the old group.
+func giveFolder(dir string, uid, gid int) error {
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return err
 	}
-	for _, e := range list {
-		if e.Name() == "lost+found" {
-			continue
+	return os.Chown(dir, uid, gid)
+}
+
+// foreignContent: whether the folder holds anything not the site's, however
+// deep (lost+found is the filesystem's). Links are not followed.
+func foreignContent(dir string, uid int) (bool, error) {
+	foreign := false
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil // deleted meanwhile
+		}
+		if err != nil {
+			return err
+		}
+		if p == dir {
+			return nil
+		}
+		if p == filepath.Join(dir, "lost+found") && d.IsDir() {
+			return fs.SkipDir
 		}
 		var st syscall.Stat_t
-		if syscall.Lstat(filepath.Join(dir, e.Name()), &st) == nil && int(st.Uid) != uid {
-			return true, nil
+		if syscall.Lstat(p, &st) == nil && int(st.Uid) != uid {
+			foreign = true
+			return fs.SkipAll
 		}
-	}
-	return false, nil
+		return nil
+	})
+	return foreign, err
 }
 
 func isMountPoint(dir string) bool {
