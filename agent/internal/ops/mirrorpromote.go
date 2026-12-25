@@ -292,6 +292,9 @@ func promoteLocal(ctx context.Context, env *Env, reason string, auto, outage boo
 	}
 	restoreMirrorDumps(ctx, env, rebuilt, streams.mongo, rep)
 	artisan(ctx, env, rep, "migrate", "--force")
+	// Before the import: it encrypts with the primary's APP_KEY, and the
+	// cached configuration still has this node's old one.
+	artisan(ctx, env, rep, "optimize")
 	if exported {
 		if artisanOK(ctx, env, rep, "panel:mirror-node-local", "import", nodeLocal) {
 			_ = os.Remove(nodeLocal)
@@ -299,7 +302,6 @@ func promoteLocal(ctx context.Context, env *Env, reason string, auto, outage boo
 	} else {
 		rep.problem("this node's game servers could not be kept in the panel (export failed): they run, the panel lists the primary's")
 	}
-	artisan(ctx, env, rep, "optimize")
 
 	// Roles first: from here on the edge may serve the sites. The visitors
 	// (the floating IP, DNS) come only once it does.
@@ -748,6 +750,7 @@ func enforceFence(ctx context.Context, env *Env) {
 			_, _ = env.Exec.Run(ctx, "systemctl", "stop", u)
 		}
 	}
+	forgetStopped(ctx, env)
 	// After the sites are off: MongoDB and the dedicated servers may take
 	// seconds to answer, and nothing may be served meanwhile. (A primary
 	// that only waits for the standby's word after its start may serve

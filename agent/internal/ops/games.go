@@ -852,7 +852,6 @@ func writeGameUnit(ctx context.Context, env *Env, g gameState) error {
 		"SocketBindDeny=any",
 		fmt.Sprintf("MemoryMax=%dM", memMax),
 		"MemorySwapMax=0",
-		"SuccessExitStatus=143",
 		"Nice=5",
 	)
 	if g.CPUPercent > 0 {

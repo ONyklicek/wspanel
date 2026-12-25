@@ -183,7 +183,7 @@ func TestASharedPrinterIsOpenOnlyWhileTheServerShares(t *testing.T) {
 
 func TestCupsdConfKeepsAdministrationOnThisHost(t *testing.T) {
 	local := cupsdConf(cupsState{})
-	for _, want := range []string{"Listen localhost:631", "Listen /run/cups/cups.sock", "WebInterface No", "Browsing Off", "Require valid-user", "<Policy wspanel-lan>"} {
+	for _, want := range []string{"Listen localhost:631", "Listen /run/cups/cups.sock", "WebInterface No", "\nIdleExitTimeout 0\n", "Browsing Off", "Require valid-user", "<Policy wspanel-lan>"} {
 		if !strings.Contains(local, want) {
 			t.Errorf("local: missing %q", want)
 		}
@@ -218,6 +218,40 @@ func TestCupsdConfKeepsAdministrationOnThisHost(t *testing.T) {
 	admin = admin[:strings.Index(admin, "</Location>")]
 	if strings.Contains(admin, "192.168") {
 		t.Fatal("administration open to the network")
+	}
+}
+
+// Servers set up before CUPS was kept running get it with the update.
+func TestAnOlderCupsConfigurationIsRenewed(t *testing.T) {
+	env, dr := cupsEnv(t)
+	ctx := context.Background()
+	restarts := func() (n int) {
+		for _, c := range dr.Calls() {
+			if c.Name == "systemctl" && slices.Contains(c.Args, "restart") {
+				n++
+			}
+		}
+		return n
+	}
+	write := func(s string) {
+		if err := os.WriteFile(cupsdConfPath, []byte(s), 0o640); err != nil {
+			t.Fatal(err)
+		}
+	}
+	conf := cupsdConf(cupsState{})
+	write(strings.Replace(conf, "IdleExitTimeout 0\n", "", 1))
+	if changed, err := renderCupsdConf(ctx, env); err != nil || !changed || restarts() != 1 {
+		t.Fatalf("changed %v, %v, %d restarts", changed, err, restarts())
+	}
+	if b, _ := os.ReadFile(cupsdConfPath); string(b) != conf {
+		t.Fatalf("not renewed:\n%s", b)
+	}
+	if changed, _ := renderCupsdConf(ctx, env); changed || restarts() != 1 {
+		t.Fatal("restarted without a change")
+	}
+	write("Listen localhost:631\n")
+	if changed, _ := renderCupsdConf(ctx, env); changed || restarts() != 1 {
+		t.Fatal("somebody else's configuration was replaced")
 	}
 }
 

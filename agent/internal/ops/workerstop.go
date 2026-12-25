@@ -34,6 +34,61 @@ func RenderWorkerStopOnStart(ctx context.Context, env *Env, logf func(string, ..
 	}
 }
 
+// RenderCleanStopOnStart: the units of existing sites take the exit status
+// of an ordinary stop (143) for what it is. Without it a worker that was
+// stopped with its site (a mirror's node that does not serve) counted as
+// failed, and was reported. Nothing restarts.
+func RenderCleanStopOnStart(ctx context.Context, env *Env, logf func(string, ...any)) {
+	if env.Cfg.DryRun {
+		return
+	}
+	n := 0
+	_ = withMutate(env, func() error {
+		if n = renderCleanStop(env); n > 0 {
+			_, _ = env.Exec.Run(ctx, "systemctl", "daemon-reload")
+		}
+		return nil
+	})
+	if n > 0 {
+		logf("%d unit(s) of the sites take a stop for a success", n)
+	}
+	if mirrorSuppressesSites(env) {
+		fenceMu.Lock()
+		defer fenceMu.Unlock()
+		if r := currentMirror(env).Role; r == roleFenced || r == roleStandby {
+			forgetStopped(ctx, env)
+		}
+	}
+}
+
+func renderCleanStop(env *Env) int {
+	const signal, clean = "KillSignal=SIGTERM", "SuccessExitStatus=143"
+	n := 0
+	files, _ := filepath.Glob(filepath.Join(env.Cfg.SystemdDir, "wspanel-web_*.service"))
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil || !strings.HasPrefix(string(b), "# Managed by WSPanel agent") {
+			continue
+		}
+		lines := strings.Split(string(b), "\n")
+		i := slices.Index(lines, signal)
+		if i < 0 || !slices.Contains(lines, "Restart=always") || slices.Contains(lines, clean) {
+			continue
+		}
+		lines = slices.Insert(lines, i+1, clean)
+		if env.FS.WriteFile(f, []byte(strings.Join(lines, "\n")), 0o644, fsx.Root) == nil {
+			n++
+		}
+	}
+	return n
+}
+
+// forgetStopped: the sites' units are off on purpose on a node that does not
+// serve; one that did not end nicely is no failure there.
+func forgetStopped(ctx context.Context, env *Env) {
+	_, _ = env.Exec.Run(ctx, "systemctl", "reset-failed", "wspanel-web_*")
+}
+
 func renderWorkerStop(env *Env) int {
 	old := fmt.Sprintf("TimeoutStopSec=%d", workerDrainTimeout)
 	want := fmt.Sprintf("TimeoutStopSec=%d", workerStopTimeout)

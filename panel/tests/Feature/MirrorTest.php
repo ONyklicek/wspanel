@@ -6,16 +6,23 @@ use App\Actions\Server\ManageMirror;
 use App\Actions\Sites\CreateSite;
 use App\Enums\DnsProvider;
 use App\Livewire\Pages\MirrorPage;
+use App\Models\AlertState;
 use App\Models\Client;
 use App\Models\DnsZone;
 use App\Models\GameServer;
+use App\Models\Setting;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
 use App\Services\Notify\Alerts;
+use App\Services\Notify\Heartbeat;
+use App\Services\Notify\MonitoringExport;
+use Illuminate\Encryption\Encrypter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
 use Mockery;
@@ -377,7 +384,7 @@ class MirrorTest extends TestCase
 
     public function test_a_promotion_keeps_this_nodes_game_servers(): void
     {
-        $client = Client::factory()->create(['linux_group' => 'cl_acme']);
+        $client = Client::factory()->create(['linux_group' => 'cl_acme', 'created_at' => '2026-11-01 10:00:00']);
         GameServer::query()->forceCreate(['id' => 7, 'client_id' => $client->id, 'name' => 'Local', 'game' => 'minecraft', 'flavor' => 'paper', 'version' => '1.21.10', 'port' => 25565, 'memory_mb' => 2048, 'status' => 'active']);
         $file = tempnam(sys_get_temp_dir(), 'node-local');
         $this->artisan('panel:mirror-node-local', ['action' => 'export', 'path' => $file])->assertSuccessful();
@@ -385,7 +392,7 @@ class MirrorTest extends TestCase
         // The primary's database arrives: its own game server, its client ids.
         GameServer::query()->delete();
         Client::query()->delete();
-        $primaryClient = Client::factory()->create(['linux_group' => 'cl_acme']);
+        $primaryClient = Client::factory()->create(['linux_group' => 'cl_acme', 'created_at' => '2026-11-01 10:00:00']);
         GameServer::query()->forceCreate(['id' => 3, 'name' => 'Primary', 'game' => 'minecraft', 'flavor' => 'paper', 'version' => '1.21.10', 'port' => 25566, 'memory_mb' => 2048, 'status' => 'active']);
 
         $this->artisan('panel:mirror-node-local', ['action' => 'import', 'path' => $file])->assertSuccessful();
@@ -393,6 +400,69 @@ class MirrorTest extends TestCase
         $this->assertSame(['Local'], GameServer::query()->pluck('name')->all());
         $this->assertSame(7, GameServer::query()->value('id'));
         $this->assertSame($primaryClient->id, GameServer::query()->value('client_id'));
+        @unlink($file);
+    }
+
+    public function test_a_promotion_keeps_who_watches_this_node(): void
+    {
+        $this->assertTrue(MonitoringExport::enable('https://monitoring.example.com', 'key-of-this-node-0123456789', []));
+        Heartbeat::configure('https://hc-ping.com/11111111-1111-4111-8111-111111111111');
+        AlertState::query()->create(['key' => 'disk:/', 'level' => 'warning', 'title' => 'Ours', 'seen' => 3, 'notified_at' => now()]);
+        $file = tempnam(sys_get_temp_dir(), 'node-local');
+        $this->artisan('panel:mirror-node-local', ['action' => 'export', 'path' => $file])->assertSuccessful();
+        $this->assertSame(0600, fileperms($file) & 0777);
+
+        // The primary's database arrives, and with it the primary's APP_KEY.
+        $primary = new Encrypter(random_bytes(32), 'AES-256-CBC');
+        Crypt::swap($primary);
+        MonitoringExport::enable('https://monitoring.example.com', 'key-of-the-primary-0123456789', [5]);
+        Setting::put('monitor.state', ['theirs' => 1]);
+        Heartbeat::configure('https://hc-ping.com/22222222-2222-4222-8222-222222222222');
+        AlertState::query()->delete();
+        AlertState::query()->create(['key' => 'load', 'level' => 'warning', 'title' => 'Theirs', 'seen' => 3, 'notified_at' => now()]);
+
+        $this->artisan('panel:mirror-node-local', ['action' => 'import', 'path' => $file])->assertSuccessful();
+
+        $this->assertSame('key-of-this-node-0123456789', $primary->decryptString(Setting::get('monitor.key')));
+        $this->assertSame('https://hc-ping.com/11111111-1111-4111-8111-111111111111', Heartbeat::url());
+        $this->assertNull(Setting::get('monitor.state'));
+        $this->assertSame([5], MonitoringExport::errorSites());
+        $this->assertSame(['Ours'], AlertState::query()->pluck('title')->all());
+        @unlink($file);
+    }
+
+    public function test_what_is_kept_never_reaches_another_client(): void
+    {
+        // The group is the client's number: both nodes have a wsc_1.
+        $same = Client::factory()->create(['linux_group' => 'wsc_1', 'created_at' => '2026-11-01 10:00:00']);
+        $ours = Client::factory()->create(['linux_group' => 'wsc_2', 'created_at' => '2026-11-02 10:00:00']);
+        foreach (['a' => $same->id, 'b' => $ours->id, 'c' => null] as $key => $id) {
+            AlertState::query()->create(['key' => $key, 'level' => 'warning', 'title' => $key, 'seen' => 3, 'client_id' => $id]);
+        }
+        $server = GameServer::query()->forceCreate(['client_id' => $ours->id, 'name' => 'Local', 'game' => 'minecraft', 'flavor' => 'paper', 'version' => '1.21.10', 'port' => 25565, 'memory_mb' => 2048, 'status' => 'active']);
+        $file = tempnam(sys_get_temp_dir(), 'node-local');
+        $this->artisan('panel:mirror-node-local', ['action' => 'export', 'path' => $file])->assertSuccessful();
+
+        // The primary's second client is somebody else, under the same number.
+        DB::table('clients')->where('id', $ours->id)->update(['created_at' => '2026-11-05 10:00:00']);
+        $this->artisan('panel:mirror-node-local', ['action' => 'import', 'path' => $file])->assertSuccessful();
+
+        $this->assertSame(['a' => $same->id, 'b' => null, 'c' => null], AlertState::query()->orderBy('key')->pluck('client_id', 'key')->all());
+        $this->assertNull(GameServer::query()->findOrFail($server->id)->client_id);
+        @unlink($file);
+    }
+
+    public function test_a_node_nobody_watches_does_not_speak_for_the_primary(): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'node-local');
+        $this->artisan('panel:mirror-node-local', ['action' => 'export', 'path' => $file])->assertSuccessful();
+        MonitoringExport::enable('https://monitoring.example.com', 'key-of-the-primary-0123456789', []);
+        Heartbeat::configure('https://hc-ping.com/22222222-2222-4222-8222-222222222222');
+
+        $this->artisan('panel:mirror-node-local', ['action' => 'import', 'path' => $file])->assertSuccessful();
+
+        $this->assertFalse(MonitoringExport::enabled());
+        $this->assertNull(Heartbeat::url());
         @unlink($file);
     }
 

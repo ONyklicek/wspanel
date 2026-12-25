@@ -120,6 +120,9 @@ neodpovídá, neodeslané hlášení se zopakuje.
   vybraných webů. Známé tvary hesel a tokenů, e-mailové adresy a hodnoty v SQL dotazech se
   z textů předem odstraní.
   U naplánovaných úloh se posílá jen název příkazu, ne jeho parametry.
+- **V zrcadle má každý server svůj klíč.** Totéž platí pro Ping URL
+  Healthchecks.io. Při převzetí provozu si je server ponechá; se stejným
+  klíčem by oba mluvily za jeden a výpadek jednoho by nikdo nepoznal.
 - Jeden server má nejvýš 200 kontrol. Problémy toho, co se nevejde, se
   hlásí v kontrole **Ostatní problémy**.
 

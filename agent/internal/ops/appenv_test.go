@@ -127,6 +127,27 @@ func TestReleaseEnvMergesButThePanelsKeysWin(t *testing.T) {
 	}
 }
 
+func TestReleaseEnvLeavesTheBroadcasterReverbSet(t *testing.T) {
+	env, _ := testEnv(t)
+	for _, c := range []struct {
+		op   Handler
+		args map[string]any
+	}{
+		{siteCreate, map[string]any{"domain": "rv.example.com", "framework": "laravel", "php_version": "8.4"}},
+		{workerCreate, map[string]any{"domain": "rv.example.com", "worker": "reverb"}},
+	} {
+		if _, err := call(t, env, c.op, c.args); err != nil {
+			t.Fatal(err)
+		}
+	}
+	st, l, _ := loadSite(env, "rv.example.com")
+	in := parseDotenv("BROADCAST_DRIVER=pusher\nBROADCAST_CONNECTION=pusher\nAPP_NAME=x\n")
+	keys, _, kept := envFromRelease(in, panelManagedKeys(env, l, st, nil))
+	if strings.Join(keys, ",") != "APP_NAME" || strings.Join(kept, ",") != "BROADCAST_CONNECTION,BROADCAST_DRIVER" {
+		t.Errorf("taken %v, kept %v", keys, kept)
+	}
+}
+
 func TestDeployCommandsAreConsoleCommandsOnly(t *testing.T) {
 	ok := deployConfig{Repo: "https://github.com/a/b", Branch: "main", Keep: 5, Commands: []string{"install:permissions", "livewire:publish --assets", "erag:update-manifest"}}
 	if err := ok.validate(); err != nil {
