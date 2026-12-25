@@ -45,16 +45,15 @@ class MirrorNodeLocal extends Command
     private function export(string $path): int
     {
         $rows = DB::table('game_servers')->get()->map(fn ($r) => (array) $r)->all();
-        $groups = DB::table('clients')->whereIn('id', array_filter(array_column($rows, 'client_id')))->pluck('linux_group', 'id')->all();
-        foreach ($rows as &$r) {
-            $r['client_linux_group'] = $r['client_id'] !== null ? ($groups[$r['client_id']] ?? null) : null;
-        }
-        unset($r);
+        $alerts = DB::table('alert_states')->get()->map(fn ($r) => (array) $r)->all();
+        $groups = DB::table('clients')->pluck('linux_group', 'id')->all();
+        $withGroup = fn (array $r) => $r + ['client_linux_group' => $r['client_id'] !== null ? ($groups[$r['client_id']] ?? null) : null];
+        $rows = array_map($withGroup, $rows);
+        $alerts = array_map($withGroup, $alerts);
         $settings = DB::table('settings')->whereIn('key', self::KEYS)->get()->map(fn ($r) => (array) $r)->all();
         // Encrypted with this node's APP_KEY, which the primary's replaces.
         $monitorKey = Setting::get('monitor.key');
         $monitorKey = is_string($monitorKey) ? rescue(fn () => Crypt::decryptString($monitorKey), null, report: false) : null;
-        $alerts = DB::table('alert_states')->get()->map(fn ($r) => (array) $r)->all();
         $json = json_encode(['format' => 1, 'game_servers' => $rows, 'settings' => $settings, 'monitor_key' => $monitorKey, 'alerts' => $alerts], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         $tmp = $path.'.tmp';
         @unlink($tmp);
@@ -87,10 +86,12 @@ class MirrorNodeLocal extends Command
         // What this node has announced: it says when that is resolved, and
         // not what the primary announced.
         DB::table('alert_states')->delete();
-        $clients = DB::table('clients')->pluck('id')->flip();
+        // By the Linux group: this node's number of a client may be another
+        // client's in the primary's database.
+        $clients = DB::table('clients')->whereNotNull('linux_group')->pluck('id', 'linux_group')->all();
         foreach ((array) ($data['alerts'] ?? []) as $r) {
-            unset($r['id']);
-            $r['client_id'] = isset($clients[$r['client_id'] ?? 0]) ? $r['client_id'] : null;
+            $r['client_id'] = $clients[$r['client_linux_group'] ?? ''] ?? null; // null: the administrator only
+            unset($r['id'], $r['client_linux_group']);
             DB::table('alert_states')->insert($r);
         }
     }

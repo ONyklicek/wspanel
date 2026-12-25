@@ -22,6 +22,7 @@ use Illuminate\Encryption\Encrypter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
 use Mockery;
@@ -427,6 +428,25 @@ class MirrorTest extends TestCase
         $this->assertNull(Setting::get('monitor.state'));
         $this->assertSame([5], MonitoringExport::errorSites());
         $this->assertSame(['Ours'], AlertState::query()->pluck('title')->all());
+        @unlink($file);
+    }
+
+    public function test_a_kept_alert_never_reaches_another_client(): void
+    {
+        $ours = Client::factory()->create(['linux_group' => 'cl_acme']);
+        $gone = Client::factory()->create(['linux_group' => 'cl_gone']);
+        foreach (['a' => $ours->id, 'b' => $gone->id, 'c' => null] as $key => $id) {
+            AlertState::query()->create(['key' => $key, 'level' => 'warning', 'title' => $key, 'seen' => 3, 'client_id' => $id]);
+        }
+        $file = tempnam(sys_get_temp_dir(), 'node-local');
+        $this->artisan('panel:mirror-node-local', ['action' => 'export', 'path' => $file])->assertSuccessful();
+
+        // The primary's clients: the same numbers, other clients.
+        DB::table('clients')->where('id', $ours->id)->update(['linux_group' => 'cl_other']);
+        DB::table('clients')->where('id', $gone->id)->update(['linux_group' => 'cl_acme']);
+        $this->artisan('panel:mirror-node-local', ['action' => 'import', 'path' => $file])->assertSuccessful();
+
+        $this->assertSame(['a' => $gone->id, 'b' => null, 'c' => null], AlertState::query()->orderBy('key')->pluck('client_id', 'key')->all());
         @unlink($file);
     }
 
