@@ -801,8 +801,28 @@ scenario_certificates() {
 	eventually 30 "and renewed there" tls_trusted
 }
 
+# watched NODE [KEY]: the key the node reports to a monitoring with, as its
+# panel reads it; with KEY it is set first.
+watched() {
+	docker exec -i "$1" runuser -u panel -- php -d display_errors=stderr -- "${2:-}" <<'PHP'
+<?php
+chdir('/srv/panel/current');
+require 'vendor/autoload.php';
+(require 'bootstrap/app.php')->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+if (($argv[1] ?? '') !== '') {
+    App\Services\Notify\MonitoringExport::enable('https://monitoring.invalid', $argv[1], []);
+}
+echo Illuminate\Support\Facades\Crypt::decryptString(App\Models\Setting::get('monitor.key'));
+PHP
+}
+
 scenario_failover_and_back() {
 	local before
+	expect "the primary has a monitoring key" "$(watched "$P" key-of-the-primary-01)" key-of-the-primary-01
+	expect "the standby has its own" "$(watched "$S" key-of-the-standby-01)" key-of-the-standby-01
+	agent "$S" mirror.sync_now >/dev/null
+	sleep 5
+	wait_synced "$S"
 	write_row "$P" "before-outage"
 	eventually 30 "the last write reached the standby" has_row "$S" before-outage
 	before=$(rows "$P")
@@ -818,6 +838,7 @@ scenario_failover_and_back() {
 	expect "Valkey data kept" "$(valkey "$S" valkey GET greeting)" before
 	expect "the site's temp folder is there (uploads, sessions)" "$(on "$S" stat -c '%U %a' /srv/sites/shop.firma.local/tmp 2>&1)" "web_shop_firma_local 700"
 	check "and PHP can write a session into it" docker exec "$S" runuser -u web_shop_firma_local -- php -d session.save_path=/srv/sites/shop.firma.local/tmp -r 'session_start(); $_SESSION["x"]=1; session_write_close(); exit(is_file(session_save_path()."/sess_".session_id()) ? 0 : 1);'
+	expect "it reports to the monitoring under its own key" "$(watched "$S")" key-of-the-standby-01
 	expect "it keeps its own panel domain" "$(on "$S" jq -r .panel_domain /etc/panel-agent/agent.json)" "$S.firma.local"
 	expect "and its own APP_URL" "$(on "$S" sed -n 's/^APP_URL=//p' /srv/panel/shared/.env)" "https://$S.firma.local"
 	contains "the panel's users came along" "$(on "$S" sqlite3 /srv/panel/shared/database.sqlite 'SELECT count(*) FROM users')" ""
@@ -826,6 +847,7 @@ scenario_failover_and_back() {
 	docker start "$P" >/dev/null
 	eventually 240 "the old primary steps down" is_role "$P" fenced
 	eventually 60 "it serves no sites" no_edges "$P"
+	expect "its stopped workers do not count as failed" "$(on "$P" systemctl list-units --failed --no-legend --plain 'wspanel-web_*')" ""
 	eventually 90 "its MariaDB is read-only" read_only_is "$P" 1
 	never 30 "it never takes the floating IP" holds "$P"
 	expect "one holder" "$(holders)" 1
@@ -844,6 +866,8 @@ scenario_failover_and_back() {
 	contains "a planned switchover back" "$(agent "$S" mirror.switchover)" '"switched":true'
 	expect "the old primary is primary again" "$(role "$P")" primary
 	expect "and the other its standby" "$(role "$S")" standby
+	expect "it has its own monitoring key again" "$(watched "$P")" key-of-the-primary-01
+	expect "nothing of the other counts as failed" "$(on "$S" systemctl list-units --failed --no-legend --plain 'wspanel-web_*')" ""
 	eventually 60 "the floating IP is back" holds "$P"
 	eventually 60 "the other let go of it" not_holds "$S"
 	eventually 240 "served through the floating IP" served_at "$VIP"

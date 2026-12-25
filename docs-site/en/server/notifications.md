@@ -128,6 +128,9 @@ not answer, the unsent report is repeated.
   tokens, e-mail addresses and the values in SQL queries are taken out of
   the texts first. Of a scheduled task only the
   command's name is sent, not its options.
+- **In a mirror each server has a key of its own.** So it is with the Ping
+  URL of Healthchecks.io. A server keeps them when it takes over; with the
+  same key both would speak as one, and nobody would notice that one went down.
 - One server has 200 checks at most. Problems of what does not fit are
   reported in the check **Other problems**.
 
