@@ -379,7 +379,7 @@ func peerResume(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	if st.Role != roleFenced || st.Fenced != "switchover" || p.Epoch > st.Epoch {
 		return nil, errors.New("this node is not waiting for a switchover")
 	}
-	if err := unfenceToPrimary(context.WithoutCancel(ctx), env); err != nil {
+	if err := unfenceToPrimary(context.WithoutCancel(ctx), env, serveDecision{st, time.Now(), peerStillStands(env, st)}); err != nil {
 		return nil, err
 	}
 	return map[string]any{"serving": true}, nil

@@ -241,7 +241,7 @@ func TestMirrorFenceTakesSitesOffTheEdge(t *testing.T) {
 	if !mirrorSuppressesSites(env) {
 		t.Error("a fenced node keeps its sites off")
 	}
-	if err := unfenceToPrimary(context.Background(), env); err != nil {
+	if err := unfenceToPrimary(context.Background(), env, serveDecision{currentMirror(env), time.Now(), func(context.Context) bool { return false }}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(edge); err != nil {

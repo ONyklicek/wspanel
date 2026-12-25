@@ -109,7 +109,7 @@ func TestATakeoverDuringTheWaitKeepsTheFence(t *testing.T) {
 		})
 	}}
 	env.Exec = db
-	if err := unfenceToPrimary(context.Background(), env); !errors.Is(err, errFenceStays) {
+	if err := unfenceToPrimary(context.Background(), env, serveDecision{currentMirror(env), time.Now(), nil}); !errors.Is(err, errFenceStays) {
 		t.Errorf("served over a new fence: %v", err)
 	}
 	if st := currentMirror(env); st.Role != roleFenced || st.Fenced != "replaced" {
@@ -123,5 +123,35 @@ func TestATakeoverDuringTheWaitKeepsTheFence(t *testing.T) {
 	}
 	if last := db.calls[len(db.calls)-1]; !strings.Contains(last, "read_only = ON") {
 		t.Errorf("the database was left open: %q", last)
+	}
+}
+
+// The other node was asked a while ago: it is asked again, and its silence
+// is not a yes.
+func TestAnOldDecisionToServeIsMadeAgain(t *testing.T) {
+	for _, yes := range []bool{true, false} {
+		env, _ := testEnv(t)
+		if err := saveMirror(env, &mirrorState{Role: roleFenced, Fenced: "isolated", NodeID: "n1", Epoch: 3}); err != nil {
+			t.Fatal(err)
+		}
+		asked := 0
+		err := unfenceToPrimary(context.Background(), env, serveDecision{currentMirror(env), time.Now().Add(-time.Minute),
+			func(context.Context) bool { asked++; return yes }})
+		if asked != 1 || (err == nil) != yes || (currentMirror(env).Role == rolePrimary) != yes {
+			t.Errorf("answer %v: asked %d, %v, %s", yes, asked, err, currentMirror(env).Role)
+		}
+	}
+
+	// A decision about a fence that is another one by now.
+	env, _ := testEnv(t)
+	if err := saveMirror(env, &mirrorState{Role: roleFenced, Fenced: "replaced", NodeID: "n1", Epoch: 4}); err != nil {
+		t.Fatal(err)
+	}
+	old := &mirrorState{Role: roleFenced, Fenced: "isolated", NodeID: "n1", Epoch: 3}
+	if err := unfenceToPrimary(context.Background(), env, serveDecision{old, time.Now(), nil}); !errors.Is(err, errFenceStays) {
+		t.Errorf("an old fence was lifted: %v", err)
+	}
+	if (peerStillStands(env, old))(context.Background()) {
+		t.Error("a node that does not answer counts as a yes")
 	}
 }

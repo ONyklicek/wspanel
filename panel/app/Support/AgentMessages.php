@@ -90,7 +90,7 @@ final class AgentMessages
             '/^game servers \[([\d ]+)\] run (.+): delete them first$/' => 'Balíček $2 používají herní servery (#$1): nejdřív je smažte.',
             '/^package (\S+) extends (\S+): remove it first$/' => 'Balíček $1 rozšiřuje hru $2: nejdřív odeberte jeho.',
             '/^package (\S+) is already built in$/' => 'Balíček $1 je vestavěný.',
-            '/^the other server took over meanwhile: this one stays fenced$/' => 'Provoz mezitím převzal druhý server, tento zůstává odstavený.',
+            '/^the other server took over meanwhile or does not answer: this one stays fenced$/' => 'Druhý server mezitím převzal provoz nebo neodpovídá, tento zůstává odstavený.',
             '/^package (\S+) is already installed from the catalog$/' => 'Balíček $1 je už nainstalovaný z katalogu.',
             "/^package (\\S+) is already the administrator's own$/" => 'Balíček $1 už je nahraný jako vlastní.',
             '/^the game (\S+) is already added by (\S+)$/' => 'Hru $1 už přidává balíček $2.',

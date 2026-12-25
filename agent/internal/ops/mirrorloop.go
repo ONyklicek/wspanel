@@ -401,6 +401,7 @@ func fencedTick(ctx context.Context, env *Env, st *mirrorState, logf func(string
 	// What started with the system (the edge's sites, a database that came
 	// up writable) is taken off again.
 	keepFenced(ctx, env)
+	asked := time.Now()
 	them, err := helloPeer(ctx, env)
 	recordPeer(them, err)
 	if err == nil {
@@ -410,7 +411,7 @@ func fencedTick(ctx context.Context, env *Env, st *mirrorState, logf func(string
 		if err != nil {
 			them = nil
 		}
-		startingTick(ctx, env, st, them, logf)
+		startingTick(ctx, env, st, them, asked, logf)
 		return
 	}
 	if err == nil && st.Fenced == "switchover" && them.Role == roleStandby && them.Action == "" && them.Epoch <= st.Epoch &&
@@ -420,7 +421,7 @@ func fencedTick(ctx context.Context, env *Env, st *mirrorState, logf func(string
 		// node serves again rather than leave nobody serving.
 		logf("mirror: the switchover did not complete: serving again")
 		mirrorRuntime.event("warning", "plánované přepnutí nedoběhlo (zrcadlo provoz nepřevzalo): tento server znovu obsluhuje weby")
-		if err := unfenceToPrimary(context.WithoutCancel(ctx), env); err != nil {
+		if err := unfenceToPrimary(context.WithoutCancel(ctx), env, serveDecision{st, asked, peerStillStands(env, st)}); err != nil {
 			logf("mirror: unfencing failed: %v", err)
 		}
 		return
@@ -434,7 +435,7 @@ func fencedTick(ctx context.Context, env *Env, st *mirrorState, logf func(string
 	}
 	if them.Role == roleStandby && them.Epoch <= st.Epoch {
 		logf("mirror: the standby is back and did not take over: serving again")
-		if err := unfenceToPrimary(context.WithoutCancel(ctx), env); err != nil {
+		if err := unfenceToPrimary(context.WithoutCancel(ctx), env, serveDecision{st, asked, peerStillStands(env, st)}); err != nil {
 			logf("mirror: unfencing failed: %v", err)
 		}
 	}
