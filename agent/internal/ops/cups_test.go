@@ -149,6 +149,34 @@ func TestASitePrintsOnlyToThePrintersItWasGiven(t *testing.T) {
 	}
 }
 
+// A takeover brings the site with its printing password, not this node's list
+// of who may print.
+func TestATakeoverLetsTheSitesPrint(t *testing.T) {
+	env, dr := cupsEnv(t)
+	if _, err := call(t, env, siteCreate, map[string]string{"domain": "shop.example.com", "framework": "laravel", "php_version": "8.4"}); err != nil {
+		t.Fatal(err)
+	}
+	st, l, _ := loadSite(env, "shop.example.com")
+	st.Printing = &printingConfig{Printers: []string{"Labels", "Ghost"}, Default: "Labels", Password: "from-the-primary"}
+	if err := saveSiteState(env, st); err != nil {
+		t.Fatal(err)
+	}
+	rep := &RestoreReport{}
+	renewSitePrinting(context.Background(), env, rep)
+
+	passwd, _ := os.ReadFile(cupsPasswd)
+	user, hash, _ := strings.Cut(strings.TrimSpace(string(passwd)), ":")
+	if user != l.User || !sha512CryptMatches("from-the-primary", hash) {
+		t.Errorf("passwords: %q", passwd)
+	}
+	if calls := strings.Join(lpadminCalls(dr), "\n"); !strings.Contains(calls, "-p Labels -u allow:root,"+l.User+" ") {
+		t.Errorf("access:\n%s", calls)
+	}
+	if len(rep.Problems) != 1 || !strings.Contains(rep.Problems[0], "Ghost") {
+		t.Errorf("a printer this server does not have is reported: %v", rep.Problems)
+	}
+}
+
 func TestASharedPrinterIsOpenOnlyWhileTheServerShares(t *testing.T) {
 	env, dr := cupsEnv(t)
 	// The server does not share: even a printer marked shared keeps its list.

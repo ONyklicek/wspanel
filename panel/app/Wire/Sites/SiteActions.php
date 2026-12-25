@@ -266,7 +266,7 @@ final class SiteActions
         return Action::make('checkHealth')
             ->label(__('Ověřit odezvu'))
             ->icon('outline:heart')
-            ->visible(fn (Site $record) => $record->isOperational())
+            ->visible(fn (Site $record) => $record->isOperational() && ! $record->standsBy())
             ->action(function (Site $record) {
                 app(CheckSiteHealth::class)->handle($record);
                 $record->health_ok

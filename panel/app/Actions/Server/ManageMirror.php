@@ -89,6 +89,12 @@ class ManageMirror
         return (string) ($this->cached()['role'] ?? '');
     }
 
+    /** A standby or a fenced node: the mirrored sites run on the other one. */
+    public function standsBy(): bool
+    {
+        return in_array($this->role(), ['standby', 'fenced'], true);
+    }
+
     /** This node's id in the mirror (null outside one, or when unknown). */
     public function nodeId(): ?string
     {
@@ -119,7 +125,7 @@ class ManageMirror
      */
     public function assertServes(): void
     {
-        if (in_array($this->role(), ['standby', 'fenced'], true)) {
+        if ($this->standsBy()) {
             $url = $this->activePanelUrl();
             throw new AgentException('conflict', __('Tento server je zrcadlo: weby, databáze a poštu zakládejte na aktivním serveru:').' '.($url ?: __('v jeho panelu')), 'panel');
         }

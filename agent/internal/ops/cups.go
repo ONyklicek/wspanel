@@ -1262,6 +1262,40 @@ func setSitePrinting(ctx context.Context, env *Env, st *siteState, l siteLayout,
 	return writePrintingEnv(ctx, env, l, cfg)
 }
 
+// renewSitePrinting: after a takeover, the sites that came from the primary
+// may print here: their passwords, and who may print to this node's printers
+// (the printers are each node's own, matched by name).
+func renewSitePrinting(ctx context.Context, env *Env, rep *RestoreReport) {
+	var wanted []string
+	for _, st := range allSiteStates(env.Cfg) {
+		if st.Printing != nil {
+			wanted = append(wanted, st.Printing.Printers...)
+		}
+	}
+	if !cupsInstalled(env) {
+		if len(wanted) > 0 {
+			rep.problem("sites print, and printing is not installed on this server (Server → Tisk)")
+		}
+		return
+	}
+	if err := writeCupsPasswords(env, ""); err != nil {
+		rep.problem("printing: %v", err)
+		return
+	}
+	shared := printersShared(ctx, env)
+	for _, n := range sortedKeys(shared) {
+		if err := applyPrinterAccess(ctx, env, n, shared[n], ""); err != nil {
+			rep.problem("printer %s: %v", n, err)
+		}
+	}
+	slices.Sort(wanted)
+	for _, n := range slices.Compact(wanted) {
+		if _, ok := shared[n]; !ok {
+			rep.problem("printer %s of the sites is not on this server (Server → Tisk)", n)
+		}
+	}
+}
+
 // printersShared: which printers are marked shared (lpoptions).
 func printersShared(ctx context.Context, env *Env) map[string]bool {
 	m := map[string]bool{}

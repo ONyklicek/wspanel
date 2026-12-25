@@ -192,21 +192,26 @@ class OverviewDashboard extends Dashboard implements ConfiguresRoutes, ProvidesN
     private function hostingStats(): array
     {
         $sites = Site::query()->where('status', SiteStatus::Active)->get();
-        $failing = $sites->where('enabled', true)->where('health_ok', false)->count();
-        $services = Service::query()->get();
+        $standby = $sites->filter(fn (Site $s) => $s->standsBy())->count();
+        $failing = $sites->where('enabled', true)->where('health_ok', false)->reject(fn (Site $s) => $s->standsBy() || $s->runsElsewhere())->count();
+        $services = Service::query()->with('site')->get();
         $certs = Certificate::query()->get();
         $badCerts = $certs->whereIn('status', ['expired', 'missing', 'expiring'])->count();
 
         return [
             Stat::make(__('Weby'), (string) $sites->count())
-                ->description($failing ? __(':failing neodpovídá', ['failing' => $failing]) : __('všechny odpovídají'))
+                ->description(match (true) {
+                    $failing > 0 => __(':failing neodpovídá', ['failing' => $failing]),
+                    $standby > 0 => __('záložní kopie, běží na aktivním serveru'),
+                    default => __('všechny odpovídají'),
+                })
                 ->icon('outline:globe-alt')->color($failing ? 'danger' : 'success'),
-            // Workers waiting for their site's first deploy are not counted: not a fault, nothing to run yet.
-            Stat::make(__('Služby'), ($live = $services->reject(fn (Service $s) => $s->isWaitingForDeploy()))->where('active_state', 'active')->count().' / '.$live->count())
+            // Workers waiting for their site's first deploy, or on a standby for a takeover, are not counted: not a fault.
+            Stat::make(__('Služby'), ($live = $services->reject(fn (Service $s) => $s->isWaitingForDeploy() || $s->standsBy()))->where('active_state', 'active')->count().' / '.$live->count())
                 ->description(match (true) {
                     ($failed = $services->where('active_state', 'failed')->count()) > 0 => $failed.__(' v chybě'),
                     ($stopped = $live->where('active_state', '!=', 'active')->count()) > 0 => Lang::count($stopped, ':count zastavená', ':count zastavené', ':count zastavených'),
-                    ($waiting = $services->count() - $live->count()) > 0 => __('běží; :n čeká na první deploy', ['n' => $waiting]),
+                    ($waiting = $services->filter(fn (Service $s) => $s->isWaitingForDeploy())->count()) > 0 => __('běží; :n čeká na první deploy', ['n' => $waiting]),
                     default => __('všechny běží'),
                 })
                 ->icon('outline:server-stack')->color($services->where('active_state', 'failed')->count() ? 'danger' : ($live->where('active_state', '!=', 'active')->count() ? 'warning' : 'success')),

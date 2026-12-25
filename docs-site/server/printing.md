@@ -162,6 +162,8 @@ nestáhne. Tiskárnu jen pro vybrané weby nesdílejte.
 ## Co panel nedělá
 
 - Webové rozhraní CUPS (port 631) je vypnuté: vše jde přes panel.
-- Tiskárny a jejich fronty nejsou v záloze serveru ani na zrcadle. Po
-  obnově na nový server nebo po přepnutí na zrcadlo je přidejte znovu;
-  přidělení webům zůstane.
+- Tiskárny a jejich fronty nejsou v záloze serveru; po obnově na nový
+  server je přidejte znovu, přidělení webům zůstane.
+- Na zrcadlo se tiskárny nekopírují. Přidejte je předem na obou serverech
+  **pod stejnými názvy**: server, který převezme provoz, pak webům tisk povolí
+  sám. Chybějící tiskárnu uvede v událostech zrcadla.
