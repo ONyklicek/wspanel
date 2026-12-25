@@ -196,7 +196,7 @@ for _ in $(seq 20); do
 done
 [[ $code == 200 ]] || { on 'journalctl -u "php8.4-fpm" --no-pager -n 20' >&2 || true; fail "the site answered $code"; }
 
-log "Workers and PHP-FPM come back after a crash, however often"
+log "PHP-FPM comes back after a crash, however often"
 crashed() { # crashed UNIT TIMES: killed again and again, running afterwards
   local pid new
   for _ in $(seq "$2"); do
@@ -211,9 +211,6 @@ crashed() { # crashed UNIT TIMES: killed again and again, running afterwards
     [[ ${new:-0} != 0 && $new != "$pid" ]] || return 1
   done
 }
-worker=$(on "systemctl list-units --all --plain --no-legend 'wspanel-web_app_localhost-*queue*' | awk 'NR==1 {print \$1}'")
-[[ -n $worker ]] || fail "the queue worker has no unit"
-on "systemctl show -P Restart -P StartLimitIntervalUSec $worker | paste -sd' '" | grep -qE '^(always 0|0 always)$' || fail "$worker is given up on after some failures"
 crashed php8.4-fpm 6 || fail "PHP-FPM did not come back after a crash"
 code=$(on 'curl -sk -o /dev/null -w "%{http_code}" --resolve app.localhost:443:127.0.0.1 https://app.localhost/')
 [[ $code == 200 ]] || fail "the site answered $code after PHP-FPM crashed"
@@ -281,6 +278,9 @@ for w in celery celerybeat; do
 done
 [[ "$(on 'systemctl list-units --state=active --no-legend "wspanel-web_dj_localhost-celery@*" | wc -l')" == 1 ]] || fail "the old Celery worker did not stop after the deploy"
 on 'journalctl -u "wspanel-web_dj_localhost-celery@*" --no-pager | grep -q "ready"' || fail "the Celery worker never got ready"
+# A worker that crashes comes back, and is never given up on.
+crashed "wspanel-web_dj_localhost-celery@$rel.service" 3 || fail "the Celery worker did not come back after a crash"
+[[ "$(on "systemctl show -P StartLimitIntervalUSec wspanel-web_dj_localhost-celery@$rel.service")" == 0 ]] || fail "a worker is given up on after some failures"
 # Python's patch update: just installed, so already the newest (the uv call itself is what is checked).
 # Long operations run in the background (AgentTasks): the test waits for them.
 out=$(tinker '$t = App\Support\AgentTasks::wait(app(App\Actions\Server\ManagePython::class)->upgrade("3.13"), 300); echo json_encode($t->output ?? ["status" => $t->status, "error" => $t->error]);')

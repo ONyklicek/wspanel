@@ -584,6 +584,36 @@ SRC
   apt_update
 fi
 systemctl mask frankenphp.service >/dev/null 2>&1 || true
+# Extensions a newer WSPanel adds to a running server: wspanel-agent's trigger
+# (of the version still installed) would restart the edge for them, and every
+# site would refuse connections meanwhile. The edge and the panel's router do
+# not use them; a site in worker mode has them after its next restart or
+# deploy. An update of FrankenPHP itself still restarts everything, below.
+add_frankenphp_extensions() {
+  local ext policy=/usr/sbin/policy-rc.d plan missing=() rc=0
+  [[ "$(dpkg-query -W -f='${Status}' frankenphp 2>/dev/null)" == *"ok installed" && ! -e $policy ]] || return 0
+  for ext in "${FRANKENPHP_EXTENSIONS[@]}"; do
+    [[ "$(dpkg-query -W -f='${Status}' "php-zts-$ext" 2>/dev/null)" == *"ok installed" ]] || missing+=("php-zts-$ext")
+  done
+  [[ ${#missing[@]} -gt 0 ]] || return 0
+  # Only when nothing that runs is replaced or removed.
+  plan="$(apt-get install -s --no-install-recommends "${missing[@]}" 2>/dev/null)" || return 0
+  ! grep -qE '^(Inst [^ ]+ \[|Remv )' <<<"$plan" || return 0
+  log "FrankenPHP extensions: ${missing[*]#php-zts-}"
+  # Holds only while this installer lives, whatever happens to it.
+  cat > "$policy" <<POLICY
+#!/bin/sh
+# Managed by the WSPanel installer, removed right after its FrankenPHP step.
+[ -d /proc/$$ ] || exit 0
+case "\$1" in panel-web.service|panel-proxy.service|wspanel-*) exit 101 ;; esac
+exit 0
+POLICY
+  chmod 0755 "$policy"
+  apt-get install -y -q --no-install-recommends "${missing[@]}" || rc=$?
+  rm -f "$policy"
+  [[ $rc -eq 0 ]] || log "will be tried again with FrankenPHP itself"
+}
+add_frankenphp_extensions
 # FrankenPHP's repository sits behind a CDN that answers 5xx (522) for one
 # file or another for minutes at a time: apt's own retries are too quick for
 # that, so the whole install is tried again after a pause.
