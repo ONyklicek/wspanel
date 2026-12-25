@@ -9,8 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -355,7 +353,7 @@ func transferSourceControl(ctx context.Context, env *Env, raw json.RawMessage) (
 	switch p.Action {
 	case "maintenance_on", "maintenance_off", "unmove":
 	case "move":
-		ca, err := os.ReadFile(filepath.Join(env.Cfg.ProxyStorage, "pki", "authorities", "local", "root.crt"))
+		ca, err := sitesRootCA(env.Cfg)
 		if err != nil {
 			return nil, protocol.Conflict("this server's local CA is not there yet: give the site its internal certificate first")
 		}

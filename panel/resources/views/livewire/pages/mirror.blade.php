@@ -11,8 +11,10 @@
         @if ($this->role() === 'fenced')
             <x-wire::callout color="danger" icon="outline:shield-exclamation" :heading="__('Tento server je odstavený')">
                 {{ __('Neobsluhuje weby ani poštu a databáze jsou jen pro čtení. Důvod:') }}
-                <strong>{{ match ($state['fenced'] ?? '') { 'isolated' => __('ztratil spojení se zrcadlem i se svědky (sám se vrátí, když zrcadlo nepřevzalo provoz)'), 'replaced' => __('druhý server převzal provoz'), 'switchover' => __('plánované přepnutí'), 'starting' => __('po startu čeká na potvrzení zrcadla (sám začne obsluhovat, jakmile zrcadlo odpoví, nebo po době přepnutí, když zrcadlo mlčí, svědek odpovídá a plovoucí IP nikdo nedrží)'), default => $state['fenced'] ?? '' } }}</strong>.
-                {{ __('Když je druhý server primár, připojte tento zpět jako jeho zrcadlo.') }}
+                <strong>{{ match ($state['fenced'] ?? '') { 'isolated' => __('ztratil spojení se zrcadlem i se svědky (sám se vrátí, když zrcadlo nepřevzalo provoz)'), 'replaced' => ($state['rejoin'] ?? false) ? __('druhý server převzal provoz plánovaně; tento server se sám připojí zpět jako zrcadlo') : ($this->rejoinsAsHome() ? __('druhý server převzal provoz při výpadku; tento je hlavní, proto se sám připojí zpět a pak převezme provoz') : __('druhý server převzal provoz')), 'switchover' => __('plánované přepnutí'), 'starting' => __('po startu čeká na potvrzení zrcadla (sám začne obsluhovat, jakmile zrcadlo odpoví, nebo po době přepnutí, když zrcadlo mlčí, svědek odpovídá a plovoucí IP nikdo nedrží)'), default => $state['fenced'] ?? '' } }}</strong>.
+                @unless (($state['rejoin'] ?? false) || $this->rejoinsAsHome())
+                    {{ __('Když je druhý server primár, připojte tento zpět jako jeho zrcadlo.') }}
+                @endunless
             </x-wire::callout>
         @elseif ($this->role() === 'standby' && ! empty($rt['primary_down_since']) && ! str_starts_with($rt['primary_down_since'], '0001'))
             <x-wire::callout color="danger" icon="outline:exclamation-triangle" :heading="__('Primár neodpovídá')">
@@ -100,6 +102,13 @@
                     @endif
                     <dt class="text-gray-500">{{ __('Automaticky') }}</dt>
                     <dd><x-wire::badge :color="($state['auto_failover'] ?? false) ? 'success' : 'gray'">{{ ($state['auto_failover'] ?? false) ? __('ano, po :s s', ['s' => $state['failover_after'] ?? 60]) : __('ne (ručně)') }}</x-wire::badge></dd>
+                    @if ($home = $this->homeServer())
+                        <dt class="text-gray-500">{{ __('Hlavní server') }}</dt>
+                        <dd><x-wire::badge :color="$home['color']">{{ $home['name'] }}</x-wire::badge></dd>
+                        @if ($home['note'] !== '')
+                            <dd class="col-span-2 text-xs text-gray-600 dark:text-gray-300">{{ $home['note'] }}</dd>
+                        @endif
+                    @endif
                     <dt class="text-gray-500">{{ __('Svědci') }}</dt>
                     <dd class="space-y-1">
                         @forelse ((array) ($state['witness'] ?? []) as $w)
@@ -166,6 +175,35 @@
                                     <span class="block break-words text-red-600">{{ $l['error'] }}</span>
                                 @endif
                             </span>
+                        </li>
+                    @endforeach
+                </ul>
+            </x-wire::section>
+        @endif
+
+        @if ($inPair && ($mirrored = $this->mirroredSites()))
+            <x-wire::section :heading="__('Weby v zrcadle')" :description="__('Co se z každého webu kopíruje na zrcadlo a co se spustí, až převezme provoz.')">
+                <ul class="divide-y divide-gray-100 text-sm dark:divide-white/5">
+                    @foreach ($mirrored as $s)
+                        <li class="space-y-1 py-2" wire:key="mirrored-site-{{ $s['domain'] }}">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="font-medium">{{ $s['domain'] }}</span>
+                                @if ($s['disabled'])
+                                    <x-wire::badge size="xs" color="gray">{{ __('vypnutý') }}</x-wire::badge>
+                                @endif
+                                @foreach ($s['parts'] as $p)
+                                    <x-wire::badge size="xs" :color="match ($p['ok']) { true => 'success', false => 'danger', null => 'gray' }">{{ $p['label'] }}: {{ match ($p['ok']) { true => __('v pořádku'), false => __('chyba'), null => __('neznámé') } }}</x-wire::badge>
+                                @endforeach
+                            </div>
+                            @if ($s['workers'] !== '')
+                                <p class="text-xs text-gray-500">{{ __('Po převzetí se spustí: :list', ['list' => $s['workers']]) }}</p>
+                            @endif
+                            @if ($s['local'] !== '')
+                                <p class="text-xs text-amber-600">{{ __('Jen na primáru, nekopíruje se: :list. Po převzetí tato data nebudou dostupná, dokud se provoz nevrátí.', ['list' => $s['local']]) }}</p>
+                            @endif
+                            @if ($s['mounts'] !== '')
+                                <p class="text-xs text-amber-600">{{ __('Nekopíruje se obsah síťových disků: :list. Po převzetí se připojí na druhém serveru, pokud jsou odtud dostupné.', ['list' => $s['mounts']]) }}</p>
+                            @endif
                         </li>
                     @endforeach
                 </ul>

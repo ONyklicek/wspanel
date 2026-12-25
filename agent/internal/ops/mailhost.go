@@ -613,6 +613,8 @@ type mailEdgeDomain struct {
 	Webmail, Autoconfig bool
 	Internal            bool // no public CA can issue for the domain
 	LocalCA             bool // Let's Encrypt first, then the internal CA
+	InternalTLS         string
+	SitesCA             bool // the internal CA is the mirror's shared one
 }
 
 // mailEdgeBlock renders the edge's mail hosts.
@@ -624,7 +626,8 @@ func mailEdgeBlock(env *Env, st *mailState, names []string) ([]byte, error) {
 	for _, d := range names {
 		md := st.Domains[d]
 		data.Domains = append(data.Domains, mailEdgeDomain{Name: d, Webmail: md.Webmail, Autoconfig: md.Autoconfig,
-			Internal: isInternalDomain(d), LocalCA: md.LocalCA})
+			Internal: isInternalDomain(d), LocalCA: md.LocalCA,
+			InternalTLS: internalTLS(env.Cfg), SitesCA: sitesCA(env.Cfg)})
 	}
 	return render("mail-edge.caddy.tmpl", data)
 }
@@ -653,6 +656,18 @@ func writeMailEdge(ctx context.Context, env *Env, st *mailState, names []string)
 	}
 	_, err = env.Exec.Run(ctx, "systemctl", "reload", env.Cfg.ProxyUnit)
 	return err
+}
+
+// renderMailEdge brings the edge's mail hosts up to the current templates.
+func renderMailEdge(ctx context.Context, env *Env) error {
+	if !fsx.Exists(env.Cfg.MailEdgeFile) || !fsx.Exists(mailStatePath(env)) {
+		return nil
+	}
+	st, err := loadMail(env)
+	if err != nil {
+		return err
+	}
+	return writeMailEdge(ctx, env, st, sortedKeys(st.Domains))
 }
 
 // mailHostName is the host mail clients use (MX, IMAP, SMTP).
@@ -1189,15 +1204,15 @@ func syncMailCert(ctx context.Context, env *Env) error {
 		return nil
 	}
 	host := mailHostName(env)
-	crts, _ := filepath.Glob(filepath.Join(env.Cfg.ProxyStorage, "certificates", "*", host, host+".crt"))
-	if len(crts) == 0 {
+	file := newestCert(env.Cfg, host)
+	if file == "" {
 		return nil
 	}
-	crt, err := os.ReadFile(crts[0])
+	crt, err := os.ReadFile(file)
 	if err != nil {
 		return err
 	}
-	key, err := os.ReadFile(strings.TrimSuffix(crts[0], ".crt") + ".key")
+	key, err := os.ReadFile(strings.TrimSuffix(file, ".crt") + ".key")
 	if err != nil {
 		return err
 	}

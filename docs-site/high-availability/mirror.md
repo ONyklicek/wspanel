@@ -52,6 +52,13 @@ s odkazem na panel aktivního serveru.
 Při převzetí si každý server ponechá svou doménu panelu a svou certifikační
 autoritu. Převezme jen data a nastavení webů.
 
+**Certifikáty webů** (Let's Encrypt i vlastní) se kopírují i s klíči. Weby
+s [interním certifikátem](/network/certificates) mají na obou serverech
+společnou autoritu: kořenový certifikát serveru, na kterém jste zrcadlo
+nastavili. Počítače, které mu věří, proto po přepnutí nic neinstalují.
+Společná autorita se nastaví sama, jakmile oba servery mají stejnou verzi
+a obsluhuje server, na kterém zrcadlo vzniklo.
+
 ## Co se kopíruje
 
 Kopírují se všechny weby, pošta a databáze. Výjimkou jsou herní servery
@@ -89,6 +96,18 @@ může zapisovat i do databáze na zrcadle. Taková transakce by zastavila
 replikaci. Zrcadlo ji pozná, ohlásí a repliku znovu naplní z primáru.
 Předchozí obsah se nejdřív uloží do
 `/var/backups/wspanel/mirror/mariadb-before-seed-….sql.gz`.
+:::
+
+Část **Weby v zrcadle** na stránce Zrcadlo ukazuje po webech, co se kopíruje a
+v jakém je to stavu, které workery se spustí po převzetí a které síťové disky
+se nekopírují. Názvy databází ukazuje jen panel primáru.
+
+::: details Podrobnosti: co na zrcadle běží
+Databáze a Valkey/Redis na zrcadle běží jako repliky primáru. Weby, workery a
+naplánované úlohy tam schválně stojí: jinak by se stejná úloha zpracovala
+dvakrát a zápisy by se rozešly s primárem. Při převzetí se nejdřív spustí
+Valkey/Redis webů, pak workery. Do minuty agent dvakrát zkontroluje, že běží, co
+neběží, spustí znovu, a když to nepomůže, ohlásí to v událostech.
 :::
 
 ## Web mimo zrcadlo
@@ -231,10 +250,10 @@ porty na nový primár.
 | **Kopie není v pořádku** (některá vrstva selhala, replika je pozadu) | Plánované přepnutí odmítne a řekne, co chybí | Obsluhuje dál, vůbec se nezastaví |
 | **Plánované přepnutí nedoběhne** | Provoz nepřevezme | Zrcadlo ho **hned vrátí do provozu**. Když se s ním nespojí, začne znovu obsluhovat sám do 2 minut |
 | **Selhalo jen spojení zrcadla**, web primáru odpovídá | Ruční povýšení odmítne, dokud ho nepotvrdíte: běžely by dva primáry | Běží dál |
-| **Starý primár naběhne** po povýšení zrcadla | – | Zůstane odstavený (dozví se o novějším povýšení). Pak ho **Připojte zpět jako zrcadlo** |
+| **Starý primár naběhne** po povýšení zrcadla | – | Zůstane odstavený (dozví se o novějším povýšení). Je-li nastavený jako [hlavní](#automaticky-navrat), sám se připojí a vrátí se do provozu. Jinak ho **Připojte zpět jako zrcadlo** |
 | **Primár se restartuje**, zrcadlo provoz nepřevzalo | – | Po startu neobsluhuje, dokud zrcadlo nepotvrdí, že je stále zrcadlem (obvykle do sekundy) |
 | **Výpadek proudu u obou**, vrátí se jen primár | – | Po startu čeká po dobu přepnutí. Když zrcadlo mlčí, svědek odpovídá a plovoucí IP nikdo nedrží, začne obsluhovat |
-| **Údržba primáru** | – | **Plánované přepnutí**: primár přestane přijímat zápisy, zrcadlo ho dožene a převezme provoz **bez ztráty dat**, primár se stane zrcadlem |
+| **Údržba primáru** | – | **Plánované přepnutí**: primár přestane přijímat zápisy, zrcadlo ho dožene a převezme provoz **bez ztráty dat**, primár se stane zrcadlem (sám, i když přepnutí spustíte na zrcadle tlačítkem **Povýšit na primár**) |
 
 ::: details Podrobnosti: jak se zabrání dvěma primárům
 **Epocha** je čítač, který se zvýší s každým povýšením. Zrcadlo ji uloží hned
@@ -257,6 +276,33 @@ Restart samotné služby panelu (například při aktualizaci) bránou neprochá
 Obsluhující primár navíc každých 5 sekund hlídá, že jeho MariaDB a PostgreSQL
 přijímají zápisy, a jinak je vrátí do zápisu a ohlásí to.
 :::
+
+### Automatický návrat na hlavní server {#automaticky-navrat}
+
+V **Nastavení → Hlavní server** vyberte server, na kterém má provoz běžet.
+Stačí to nastavit na jednom z nich. Když hlavní server vypadne a zrcadlo
+převezme provoz:
+
+1. Po návratu se hlavní server **sám připojí zpět**, ať výpadek trval minutu,
+   nebo týden. Co měl jen on, se uloží stranou (viz níže).
+2. Doplní si data z druhého serveru.
+3. Jakmile je kopie úplná a oba servery jsou nastavenou dobu v pořádku
+   (výchozí je 10 minut), provoz se na něj **plánovaně přepne, bez ztráty dat**.
+   Weby jsou při tom asi 10–20 sekund nedostupné. Běžící deploy se nepřeruší,
+   návrat na něj počká.
+
+Kdy se provoz vrátí, ukazuje stránka Zrcadlo v části **Přepnutí**. Data na
+[místním disku](/sites/tools) návrat nezdržují.
+
+Provoz se sám **nevrací**:
+
+- po ručním plánovaném přepnutí (třeba kvůli údržbě),
+- po třetím výpadku hlavního serveru za 24 hodin; tehdy se hlavní server ani
+  sám nepřipojí zpět,
+- po třech nepovedených návratech.
+
+V posledních dvou případech to panel ohlásí. Po kontrole serveru přepněte ručně,
+nebo znovu uložte nastavení zrcadla. Volba platí od příštího výpadku.
 
 ### Návrat po výpadku
 

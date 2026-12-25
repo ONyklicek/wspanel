@@ -53,6 +53,9 @@ type mirrorRuntimeState struct {
 	Syncing          bool                    `json:"syncing"`
 	LastSync         time.Time               `json:"last_sync,omitzero"`
 	Events           []mirrorEvent           `json:"events"`
+
+	sites []mirroredSite  // standby: the primary's sites, as of the last sync
+	kvUp  map[string]bool // standby: domain → its Valkey/Redis replica is connected
 }
 
 var mirrorRuntime = &mirrorRuntimeState{Layers: map[string]*layerStatus{}}
@@ -268,6 +271,7 @@ func standbyTick(ctx context.Context, env *Env, st *mirrorState, logf func(strin
 		mirrorRuntime.PrimaryDownSince, mirrorRuntime.Probes = time.Time{}, nil
 		mirrorRuntime.mu.Unlock()
 		checkPairSettings(env, st, them)
+		adoptHome(env, st, them)
 		return them.Role == rolePrimary
 	}
 	// The link failed: is the primary down, or only its agent?
@@ -337,7 +341,7 @@ func standbyTick(ctx context.Context, env *Env, st *mirrorState, logf func(strin
 		unseededLogged = false
 		go func() {
 			logf("mirror: the primary has been down for %s, promoting this node", down.Round(time.Second))
-			if _, err := promoteLocal(context.WithoutCancel(ctx), env, "automatické přepnutí: primár neodpovídal "+down.Round(time.Second).String(), true); err != nil {
+			if _, err := promoteLocal(context.WithoutCancel(ctx), env, "automatické přepnutí: primár neodpovídal "+down.Round(time.Second).String(), true, true); err != nil {
 				logf("mirror: promotion failed: %v", err)
 			}
 		}()
@@ -360,6 +364,9 @@ func primaryTick(ctx context.Context, env *Env, st *mirrorState, logf func(strin
 		m.IsolatedSince = time.Time{}
 		m.mu.Unlock()
 		checkPairSettings(env, st, them)
+		adoptHome(env, st, them)
+		ensureSitesCA(ctx, env, st, logf)
+		returnTick(ctx, env, st, them, logf)
 		return
 	}
 	if !st.Auto {
@@ -388,13 +395,17 @@ func primaryTick(ctx context.Context, env *Env, st *mirrorState, logf func(strin
 }
 
 // fencedTick: an isolated node comes back by itself when the standby did
-// not take over; one the standby replaced waits to rejoin (by hand).
+// not take over; one the standby replaced rejoins when it is the main server, or waits for
+// the administrator.
 func fencedTick(ctx context.Context, env *Env, st *mirrorState, logf func(string, ...any)) {
 	// What started with the system (the edge's sites, a database that came
 	// up writable) is taken off again.
 	keepFenced(ctx, env)
 	them, err := helloPeer(ctx, env)
 	recordPeer(them, err)
+	if err == nil {
+		adoptHome(env, st, them)
+	}
 	if st.Fenced == reasonStarting {
 		if err != nil {
 			them = nil
@@ -412,6 +423,10 @@ func fencedTick(ctx context.Context, env *Env, st *mirrorState, logf func(string
 		if err := unfenceToPrimary(context.WithoutCancel(ctx), env); err != nil {
 			logf("mirror: unfencing failed: %v", err)
 		}
+		return
+	}
+	if err == nil && (st.Fenced == "replaced" || st.Fenced == "switchover") {
+		rejoinAfterSwitchover(ctx, env, st, them, logf)
 		return
 	}
 	if err != nil || st.Fenced != "isolated" {

@@ -308,7 +308,7 @@ func processStates(ctx context.Context, env *Env, units []string) ([]Process, er
 // Log sources of a site. Files inside the site home are read as the site
 // user (the user controls that tree: a planted symlink must not make root
 // read /etc/shadow for it).
-var siteLogSources = []string{"app", "worker", "task", "php", "framework"}
+var siteLogSources = []string{"app", "worker", "task", "valkey", "php", "framework"}
 
 type siteLogsParams struct {
 	Domain string `json:"domain"`
@@ -337,7 +337,8 @@ func siteLogs(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 	}
 	n := strconv.Itoa(p.Lines)
 	journal := func(unit string) (any, error) {
-		if !fsx.Exists(filepath.Join(env.Cfg.SystemdDir, unit)) {
+		// (Of a worker's instances the file is their template.)
+		if !fsx.Exists(filepath.Join(env.Cfg.SystemdDir, strings.Replace(unit, "@*.", "@.", 1))) {
 			return nil, protocol.NotFound(unit + " does not exist")
 		}
 		res, err := env.Exec.Run(ctx, "journalctl", "--unit", unit, "--lines", n, "--no-pager", "--output", "short-iso", "--quiet")
@@ -349,6 +350,8 @@ func siteLogs(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 	switch p.Source {
 	case "app":
 		return journal(l.AppUnit)
+	case "valkey": // the site's own server, Valkey or Redis
+		return journal(valkeyPaths(env, l).Unit)
 	case "worker":
 		if err := validate.OneOf("name", p.Name, WorkerTypes); err != nil {
 			return nil, err

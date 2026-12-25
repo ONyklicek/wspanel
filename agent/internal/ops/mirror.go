@@ -101,10 +101,20 @@ type mirrorState struct {
 	SyncEvery     int            `json:"sync_every"`
 	Repl          mirrorRepl     `json:"repl"`
 	Fenced        string         `json:"fenced,omitempty"` // why this node stopped serving
-	Since         time.Time      `json:"since"`            // of the current role
-	PromotedAt    time.Time      `json:"promoted_at,omitzero"`
-	WinDNS        *winDNSConfig  `json:"windns,omitempty"`
-	VIP           *mirrorVIP     `json:"vip,omitempty"` // the floating IP the serving node holds
+	// Rejoin: fenced by a planned switchover that the other node completed:
+	// nothing was lost, this node becomes its standby by itself.
+	Rejoin     bool          `json:"rejoin,omitempty"`
+	Since      time.Time     `json:"since"` // of the current role
+	PromotedAt time.Time     `json:"promoted_at,omitzero"`
+	WinDNS     *winDNSConfig `json:"windns,omitempty"`
+	VIP        *mirrorVIP    `json:"vip,omitempty"` // the floating IP the serving node holds
+	// The main server and the way back to it (mirrorreturn.go).
+	Home         string      `json:"home,omitempty"`          // node id
+	HomeAt       time.Time   `json:"home_at,omitzero"`        // when it was decided: the newer decision counts on both nodes
+	ReturnAfter  int         `json:"return_after,omitempty"`  // seconds in order before the return; 0 = the default
+	ReturnDue    bool        `json:"return_due,omitempty"`    // serving in its place since an outage
+	Outages      []time.Time `json:"outages,omitempty"`       // its recent ones
+	ReturnFailed int         `json:"return_failed,omitempty"` // returns that did not work, in a row
 }
 
 var mirrorMu sync.Mutex // the state file
@@ -492,6 +502,8 @@ func mirrorSettings(_ context.Context, env *Env, raw json.RawMessage) (any, erro
 		SyncEvery     *int      `json:"sync_every"`
 		LANAddress    *string   `json:"lan_address"`
 		PublicIPv4    *string   `json:"public_ipv4"`
+		Home          *string   `json:"home"`         // node id of the main server, "" = none
+		ReturnAfter   *int      `json:"return_after"` // seconds
 	}
 	if err := decode(raw, &p); err != nil {
 		return nil, err
@@ -538,6 +550,18 @@ func mirrorSettings(_ context.Context, env *Env, raw json.RawMessage) (any, erro
 		if p.Auto != nil {
 			st.Auto = *p.Auto
 		}
+		if p.Home != nil || p.ReturnAfter != nil {
+			home, after := st.Home, st.ReturnAfter
+			if p.Home != nil {
+				home = *p.Home
+			}
+			if p.ReturnAfter != nil {
+				after = *p.ReturnAfter
+			}
+			if err := setHome(st, home, after); err != nil {
+				return err
+			}
+		}
 		// Without a witness a standby cannot tell "the primary is down"
 		// from "I am cut off": no automatic failover then. Checked on the
 		// result, whichever fields this request changed.
@@ -559,7 +583,8 @@ func mirrorPublic(st *mirrorState) map[string]any {
 		"role": st.Role, "node_id": st.NodeID, "name": st.Name, "epoch": st.Epoch, "port": st.Port,
 		"address": st.Address, "lan_address": st.LANAddress, "public_ipv4": st.PublicIPv4,
 		"peer": st.Peer, "witness": st.Witness, "auto_failover": st.Auto, "failover_after": st.FailoverAfter,
-		"sync_every": st.SyncEvery, "fenced": st.Fenced, "since": st.Since, "promoted_at": st.PromotedAt,
+		"sync_every": st.SyncEvery, "fenced": st.Fenced, "rejoin": st.Rejoin, "since": st.Since, "promoted_at": st.PromotedAt,
+		"home": st.Home, "return_after": int(returnAfter(st).Seconds()), "return": returnStatusOf(st),
 	}
 	if st.Pairing != nil {
 		out["pairing"] = map[string]any{"expires": st.Pairing.Expires, "peer_address": st.Pairing.PeerAddr}
@@ -591,6 +616,8 @@ func mirrorStatusOp(_ context.Context, env *Env, raw json.RawMessage) (any, erro
 	}
 	out["dns_hosts"] = servedHosts(env, extra)
 	out["node_sites"] = nodeSites(env)
+	out["mirrored_sites"] = mirroredSites(env)
+	out["copy"] = standbyCopy(env)
 	unseeded := []string{}
 	if st.Role == roleStandby {
 		unseeded = append(unseeded, unseededReplicas(env)...)

@@ -6,10 +6,12 @@ use App\Actions\Server\ManageMirror;
 use App\Actions\System\ManagePublicAddress;
 use App\Livewire\Concerns\TranslatesPageText;
 use App\Livewire\Concerns\WatchesBackgroundJobs;
+use App\Models\Site;
 use App\Services\Agent\AgentException;
 use App\Support\AgentMessages;
 use App\Support\Toast;
 use App\Wire\Actions\Action;
+use App\Wire\Forms\Options;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Number;
 use NyonCode\WireForms\Components\Select;
@@ -260,6 +262,43 @@ class MirrorPage extends Page
     }
 
     /**
+     * What the mirror holds of each site and what it lacks. Null: this server
+     * does not know (yet, or its agent is older).
+     *
+     * @return list<array{domain: string, disabled: bool, parts: list<array{label: string, ok: bool|null}>, workers: string, mounts: string, local: string}>|null
+     */
+    public function mirroredSites(): ?array
+    {
+        if (! is_array($this->state['mirrored_sites'] ?? null)) {
+            return null;
+        }
+        $copy = $this->role() === 'standby' ? ($this->state['copy'] ?? null) : $this->copy();
+        $layer = fn (string $key): ?bool => isset($copy['layers'][$key]) ? (bool) ($copy['layers'][$key]['ok'] ?? false) : null;
+        // Which database is whose is in the panel of the serving server only.
+        $sites = $this->role() === 'primary' ? Site::with('databases')->get()->keyBy('domain') : collect();
+
+        return collect($this->state['mirrored_sites'])->map(function (array $s) use ($copy, $layer, $sites) {
+            $parts = [['label' => __('soubory'), 'ok' => $layer('sites')]];
+            foreach ($sites->get($s['domain'])?->databases ?? [] as $db) {
+                $engine = $db->isDedicated() ? 'instances' : $db->engine->value;
+                $parts[] = ['label' => __('databáze :name', ['name' => $db->name]), 'ok' => $layer($engine)];
+            }
+            if (($s['kv'] ?? '') !== '') {
+                $parts[] = ['label' => $s['kv'] === 'redis' ? 'Redis' : 'Valkey', 'ok' => $layer('kv') === null ? null : (bool) ($copy['kv_up'][$s['domain']] ?? $layer('kv'))];
+            }
+
+            return [
+                'domain' => (string) $s['domain'],
+                'disabled' => (bool) ($s['disabled'] ?? false),
+                'parts' => $parts,
+                'workers' => implode(', ', (array) ($s['workers'] ?? [])),
+                'mounts' => implode(', ', (array) ($s['mounts'] ?? [])),
+                'local' => implode(', ', (array) ($s['local_disks'] ?? [])),
+            ];
+        })->values()->all();
+    }
+
+    /**
      * Sites left out of the mirror this node knows of: where each runs.
      *
      * @return list<array{domain: string, node: string, here: bool, databases: string}>
@@ -274,6 +313,49 @@ class MirrorPage extends Page
             'here' => (bool) ($s['here'] ?? false),
             'databases' => collect($s['databases'] ?? [])->pluck('name')->join(', '),
         ])->values()->all();
+    }
+
+    /** @return array<string, string> */
+    private function homeOptions(): array
+    {
+        $peer = (array) ($this->state['peer'] ?? []);
+
+        return ['' => __('žádný (provoz se sám nevrací)')]
+            + array_filter([(string) ($this->state['node_id'] ?? '') => (string) ($this->state['name'] ?? ''), (string) ($peer['node_id'] ?? '') => (string) ($peer['name'] ?? '')]);
+    }
+
+    /** This fenced server is the main one: it rejoins by itself. */
+    public function rejoinsAsHome(): bool
+    {
+        $r = (array) ($this->runtime()['peer']['return'] ?? []);
+
+        return ($this->state['home'] ?? '') !== '' && $this->state['home'] === ($this->state['node_id'] ?? null)
+            && ($r['due'] ?? false) && ($r['blocked'] ?? '') === '';
+    }
+
+    /**
+     * The main server and how the way back to it goes. Null: none is set.
+     *
+     * @return array{name: string, color: string, note: string}|null
+     */
+    public function homeServer(): ?array
+    {
+        $home = (string) ($this->state['home'] ?? '');
+        if ($home === '' || ! $this->paired()) {
+            return null;
+        }
+        // The serving node decides: on the other one it is what that node said.
+        $r = (array) (($this->role() === 'primary' ? $this->state['return'] ?? null : $this->runtime()['peer']['return'] ?? null) ?? []);
+        $at = (string) ($r['at'] ?? '');
+        [$color, $note] = match (true) {
+            ! ($r['due'] ?? false) => ['gray', ''],
+            ($r['blocked'] ?? '') === 'outages' => ['danger', __('Návrat je zastavený: 3 výpadky za 24 hodin. Zkontrolujte server, pak přepněte ručně, nebo znovu uložte nastavení.')],
+            ($r['blocked'] ?? '') === 'failed' => ['danger', __('Návrat je zastavený: třikrát se nepovedl. Důvod je v událostech. Pak přepněte ručně, nebo znovu uložte nastavení.')],
+            $at !== '' && ! str_starts_with($at, '0001') => ['info', __('Provoz se vrátí :when.', ['when' => Carbon::parse($at)->isPast() ? __('během chvíle') : Carbon::parse($at)->diffForHumans()])],
+            default => ['warning', __('Provoz se vrátí, až bude hlavní server připojený a kopie úplná.')],
+        };
+
+        return ['name' => $this->homeOptions()[$home] ?? $home, 'color' => $color, 'note' => $note];
     }
 
     /** @return list<array{at: string, level: string, message: string}> */
@@ -462,6 +544,8 @@ class MirrorPage extends Page
                     'sync_every' => (int) ($this->state['sync_every'] ?? 60),
                     'lan_address' => (string) ($this->state['lan_address'] ?? ''),
                     'public_ipv4' => (string) ($this->state['public_ipv4'] ?? ''),
+                    'home' => (string) ($this->state['home'] ?? ''),
+                    'return_after' => intdiv((int) ($this->state['return_after'] ?? 600), 60),
                 ])
                 ->form([
                     Tags::make('witness')->label(__('Svědci'))->placeholder('192.168.1.1')
@@ -471,6 +555,13 @@ class MirrorPage extends Page
                     Toggle::make('auto_failover')->label(__('Automatické přepnutí'))
                         ->helperText(__('Bez svědka ho nejde zapnout. Primár se při ztrátě spojení se zrcadlem i svědky sám odstaví (po polovině doby), aby nikdy neběžely dva primáry.')),
                     TextInput::make('failover_after')->label(__('Přepnout po (s)'))->integer()->rules(['integer', 'between:20,3600']),
+                    Select::make('home')->label(__('Hlavní server'))->options($this->homeOptions())->live()
+                        ->visible(fn () => $this->paired() && array_key_exists('home', $this->state))
+                        ->rules([Options::rule($this->homeOptions())])
+                        ->helperText(__('Po výpadku se hlavní server sám připojí zpět, doplní si data a pak převezme provoz (weby jsou při tom asi 10–20 s nedostupné). Na délce výpadku nezáleží. Po ručním přepnutí se provoz sám nevrací. Stačí nastavit na jednom serveru.')),
+                    TextInput::make('return_after')->label(__('Vrátit provoz po (min)'))->integer()->rules(['nullable', 'integer', 'between:1,1440'])
+                        ->visible(fn ($get) => $this->paired() && array_key_exists('home', $this->state) && ($get('home') ?? '') !== '')
+                        ->helperText(__('Jak dlouho musí být oba servery v pořádku a kopie úplná.')),
                     TextInput::make('sync_every')->label(__('Synchronizace souborů a stavu každých (s)'))->integer()->rules(['integer', 'between:15,3600'])
                         ->helperText(__('Databáze se replikují průběžně; změny na primáru (deploy, nastavení) spouští synchronizaci hned.')),
                     TextInput::make('lan_address')->label(__('IP pro lokální DNS'))->rules(['required', 'ip']),
@@ -487,7 +578,10 @@ class MirrorPage extends Page
                             'lan_address' => (string) $data['lan_address'],
                             'public_ipv4' => (string) ($data['public_ipv4'] ?? ''),
                             'auto_failover' => (bool) ($data['auto_failover'] ?? false),
-                        ]);
+                        ] + ($this->paired() && array_key_exists('home', $this->state) ? [
+                            'home' => (string) ($data['home'] ?? ''),
+                            'return_after' => 60 * ((int) ($data['return_after'] ?? 0) ?: 10),
+                        ] : []));
                         Toast::success(__('Uloženo'));
                     } catch (AgentException $e) {
                         Toast::error(__('Nastavení se nepodařilo uložit'), $e->getMessage());

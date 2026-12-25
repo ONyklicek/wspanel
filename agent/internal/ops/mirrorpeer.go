@@ -379,7 +379,12 @@ type helloInfo struct {
 	// Continuous: MongoDB and the dedicated database servers can be
 	// replicated from this node (an older agent only hands out dumps).
 	Continuous bool `json:"continuous,omitempty"`
-	Instances  int  `json:"instances,omitempty"` // dedicated database servers
+	// The main server (mirrorreturn.go), as this node knows it.
+	Home        string        `json:"home,omitempty"`
+	HomeAt      time.Time     `json:"home_at,omitzero"`
+	ReturnAfter int           `json:"return_after,omitempty"`
+	Return      *returnStatus `json:"return,omitempty"`
+	Instances   int           `json:"instances,omitempty"` // dedicated database servers
 	// Readiness: whether this standby could take over now (nil: not a
 	// standby, or an agent up to 1.29.2).
 	Readiness *switchReadiness `json:"readiness,omitempty"`
@@ -399,6 +404,7 @@ func localHello(env *Env) helloInfo {
 		Auto: st.Auto, FailoverAfter: st.FailoverAfter, VIPConfig: vipConfigured(st), MailHost: mailHostName(env),
 		Continuous: true, Instances: len(allDBInstances(env)), Readiness: standbyReadiness(env),
 		Copy: standbyCopy(env),
+		Home: st.Home, HomeAt: st.HomeAt, ReturnAfter: st.ReturnAfter, Return: returnStatusOf(st),
 	}
 }
 

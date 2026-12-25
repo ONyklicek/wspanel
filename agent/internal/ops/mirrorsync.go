@@ -267,6 +267,7 @@ func syncCycle(ctx context.Context, env *Env, all bool) error {
 	primarySites, snapErr := snapshotSites(env)
 	if snapErr == nil {
 		pruneParkedOnStandby(env, primarySites)
+		recordMirroredSites(env, primarySites)
 	}
 	sitesErr := snapErr
 	var copied []string

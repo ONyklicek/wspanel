@@ -225,7 +225,7 @@ func layout(cfg config.Config, st siteState) (siteLayout, error) {
 	}
 	switch l.TLS {
 	case "internal":
-		l.TLSDirective = "tls internal"
+		l.TLSDirective = internalTLS(cfg)
 	case "custom":
 		l.TLSDirective = "tls " + filepath.Join(cfg.ProxyCertDir, st.Domain+".crt") + " " + filepath.Join(cfg.ProxyCertDir, st.Domain+".key")
 	}

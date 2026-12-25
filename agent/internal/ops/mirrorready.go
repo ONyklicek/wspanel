@@ -87,6 +87,7 @@ type copyStatus struct {
 	Layers   map[string]layerStatus `json:"layers"`
 	Syncing  bool                   `json:"syncing"`
 	LastSync time.Time              `json:"last_sync,omitzero"`
+	KVUp     map[string]bool        `json:"kv_up,omitempty"` // domains whose Valkey/Redis replica is connected
 }
 
 // helloErrorMax: a layer's error goes along with every hello; what does not
@@ -101,7 +102,7 @@ func standbyCopy(env *Env) *copyStatus {
 	m := mirrorRuntime
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	c := &copyStatus{Layers: map[string]layerStatus{}, Syncing: m.Syncing, LastSync: m.LastSync}
+	c := &copyStatus{Layers: map[string]layerStatus{}, Syncing: m.Syncing, LastSync: m.LastSync, KVUp: m.kvUp}
 	for k, l := range m.Layers {
 		s := *l
 		if len(s.Error) > helloErrorMax {

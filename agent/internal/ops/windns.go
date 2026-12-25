@@ -335,6 +335,9 @@ var promotedEpoch atomic.Int64
 
 // mayPointDNS: this primary may write its records now.
 func mayPointDNS(st *mirrorState) bool {
+	if takingOver.Load() {
+		return false // its sites are not served yet
+	}
 	if st.Peer == nil || peerConfirmsNotServing(st.Epoch) {
 		return true
 	}

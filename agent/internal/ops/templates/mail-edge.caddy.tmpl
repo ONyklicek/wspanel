@@ -1,11 +1,13 @@
 {{- define "mail-edge-tls"}}
 {{- if .Internal}}
-	tls internal
+	{{.InternalTLS}}
 {{- else if .LocalCA}}
 	# Let's Encrypt, or the server's own CA where it does not issue.
 	tls {
 		issuer acme
-		issuer internal
+		issuer internal{{if .SitesCA}} {
+			ca sites
+		}{{end}}
 	}
 {{- end}}
 {{- end -}}

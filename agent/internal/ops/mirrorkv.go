@@ -88,7 +88,7 @@ func syncKVReplicas(ctx context.Context, env *Env, sites []siteState) {
 	}
 	keep := map[string]bool{}
 	var failed []string
-	up := 0
+	up, connected := 0, map[string]bool{}
 	for _, d := range domains {
 		st := byDomain[d]
 		l, err := layout(env.Cfg, st)
@@ -108,8 +108,12 @@ func syncKVReplicas(ctx context.Context, env *Env, sites []siteState) {
 		}
 		if linkUp {
 			up++
+			connected[d] = true
 		}
 	}
+	mirrorRuntime.mu.Lock()
+	mirrorRuntime.kvUp = connected
+	mirrorRuntime.mu.Unlock()
 	removeStaleKVReplicas(ctx, env, keep)
 	err = nil
 	if len(failed) > 0 {

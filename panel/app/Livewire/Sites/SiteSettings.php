@@ -79,14 +79,12 @@ class SiteSettings extends ViewPage
     {
         $mounts = app(ManageSiteMounts::class)->list($site);
         if ($mounts === []) {
-            return [__('Žádný. Připojte SMB sdílení (NAS, Windows), FTP nebo SFTP server: web do něj bude zapisovat jako do vlastní složky.')];
+            return [__('Žádný. Připojte SMB sdílení (NAS, Windows), FTP nebo SFTP server, nebo složku na dalším disku serveru: web do něj bude zapisovat jako do vlastní složky.')];
         }
 
         return collect($mounts)->map(function (array $m) {
             $d = $m['mount'];
-            $source = $d['type'] === 'smb'
-                ? '//'.$d['host'].'/'.$d['share'].(($d['path'] ?? '') !== '' ? '/'.$d['path'] : '')
-                : $d['type'].'://'.$d['host'].'/'.($d['path'] ?? '');
+            $source = ManageSiteMounts::source($d);
 
             return $d['name'].' · '.($m['active'] === 'active' ? __('připojeno') : __('NEPŘIPOJENO')).(($d['read_only'] ?? false) ? ' · '.__('jen čtení') : '')
                 .' · '.$source.' → '.$m['path'];
@@ -193,7 +191,7 @@ class SiteSettings extends ViewPage
                             : null,
                     ])),
                 ]),
-            Section::make('mounts')->label(__('Síťové disky'))->icon('outline:server-stack')
+            Section::make('mounts')->label(__('Disky'))->icon('outline:server-stack')
                 ->visible(fn () => $this->open('mountAdd', '', $site) !== null)
                 ->headerActions(self::present([
                     $this->open('mountAdd', __('Připojit disk'), $site, 'outline:plus'),

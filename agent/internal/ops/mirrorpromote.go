@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -99,7 +100,7 @@ func mirrorPromote(ctx context.Context, env *Env, raw json.RawMessage) (any, err
 			return nil, protocol.Conflict("the primary's web server still answers (port " + port + "), only the mirror's link is down: stop the primary first, or confirm the promotion despite it (allow_primary_up)")
 		}
 	}
-	return promoteLocal(ctx, env, "ručně: primár neodpovídá", false)
+	return promoteLocal(ctx, env, "ručně: primár neodpovídá", false, !p.AllowPrimaryUp)
 }
 
 func orNone(s string) string {
@@ -156,7 +157,7 @@ func promotePlanned(ctx context.Context, env *Env, reason string) (any, error) {
 	if err := catchUp(ctx, env, pos); err != nil {
 		return giveUp(err)
 	}
-	return promoteLocal(ctx, env, reason, false)
+	return promoteLocal(ctx, env, reason, false, false)
 }
 
 // catchUp: a last full cycle, proven complete, and every replica at the
@@ -204,7 +205,7 @@ func catchUp(ctx context.Context, env *Env, pos switchPositions) error {
 
 // promoteLocal makes this standby the primary: its replicas take writes,
 // the primary's state is applied, the sites start, DNS follows.
-func promoteLocal(ctx context.Context, env *Env, reason string, auto bool) (*RestoreReport, error) {
+func promoteLocal(ctx context.Context, env *Env, reason string, auto, outage bool) (*RestoreReport, error) {
 	if !mirrorRuntime.setAction("promoting") {
 		return nil, protocol.Conflict("another change of role is running")
 	}
@@ -268,9 +269,10 @@ func promoteLocal(ctx context.Context, env *Env, reason string, auto bool) (*Res
 		skipPaths:      []string{installFlags},
 		skipAccountsOf: append([]string{"mariadb", "postgresql"}, streams.accounts()...), // they came with replication
 		// The node's own certificate authority (--local-certs): the
-		// certificates its clients trust stay valid. Parked sites are
+		// certificates its panel's clients trust stay valid (the sites have
+		// the mirror's shared one, sitesca.go). Parked sites are
 		// written below.
-		skipUnder: []string{filepath.Join(env.Cfg.ProxyStorage, "pki", "authorities", "local"), parkedDir(env.Cfg)},
+		skipUnder: []string{authorityDir(env.Cfg, "local"), parkedDir(env.Cfg)},
 		skip:      skipForeign,
 	})
 	settleParked(env, foreign, rep)
@@ -299,9 +301,13 @@ func promoteLocal(ctx context.Context, env *Env, reason string, auto bool) (*Res
 	}
 	artisan(ctx, env, rep, "optimize")
 
-	// Roles first: from here on the edge may serve the sites.
+	// Roles first: from here on the edge may serve the sites. The visitors
+	// (the floating IP, DNS) come only once it does.
+	takingOver.Store(true)
+	defer takingOver.Store(false)
 	_, _ = updateMirror(env, func(s *mirrorState) error {
-		s.Role, s.Since, s.PromotedAt, s.Fenced = rolePrimary, time.Now().UTC(), time.Now().UTC(), ""
+		s.Role, s.Since, s.PromotedAt, s.Fenced, s.Rejoin = rolePrimary, time.Now().UTC(), time.Now().UTC(), "", false
+		s.tookOver(outage, s.Since)
 		return nil
 	})
 	promotedEpoch.Store(epoch)
@@ -333,6 +339,7 @@ func promoteLocal(ctx context.Context, env *Env, reason string, auto bool) (*Res
 	startServing(ctx, env, append(man.Enabled, ownUnits...), keep, rep)
 	_ = os.Remove(ownUnitsFile(env))
 	// The floating IP right when the sites serve: the LAN follows in a second.
+	takingOver.Store(false)
 	reconcileVIP(ctx, env)
 	dropStaleKVData(ctx, env)
 	artisan(ctx, env, rep, "panel:sync")
@@ -351,6 +358,136 @@ func problemsSuffix(rep *RestoreReport) string {
 	return "; problémy: " + strings.Join(rep.Problems, "; ")
 }
 
+// takingOver: this node is already the primary, its sites do not run yet.
+var takingOver atomic.Bool
+
+// mountStartWait: how long a takeover waits for a site's network disk. Its
+// unit goes on trying by itself (a NAS that is down, or was the old
+// primary): the sites do not stay down with it.
+const mountStartWait = 10 * time.Second
+
+// sitesUnits: what runs for the sites served here, by what they are set up
+// with: each one's Valkey or Redis, its application and its workers. The
+// units enabled in systemd alone are not enough: a server started by hand
+// runs without being enabled, and was missing after the takeover.
+func sitesUnits(env *Env) []string {
+	var out []string
+	for _, st := range allSiteStates(env.Cfg) {
+		l, err := layout(env.Cfg, st)
+		if err != nil || st.Disabled || (st.Node != "" && st.Node != currentMirror(env).NodeID) {
+			continue
+		}
+		if v := valkeyPaths(env, l); st.Valkey != nil && fsx.Exists(v.UnitFile) {
+			out = append(out, v.Unit)
+		}
+		if _, err := currentRelease(l); err == nil {
+			out = append(out, siteWorkerInstances(env, l)...)
+		}
+	}
+	return out
+}
+
+// servingUnits: everything to stop when this node stops serving: what starts
+// with the system, and what the sites have running besides.
+func servingUnits(env *Env) []string {
+	out := append(enabledUnits(env), sitesUnits(env)...)
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// startSites starts the given units and what the sites are set up with: the
+// data servers first (the workers fail without them), and looks a moment
+// later whether everything runs.
+func startSites(ctx context.Context, env *Env, verb string, units []string, rep *RestoreReport) int {
+	for _, u := range sitesUnits(env) {
+		if !slices.Contains(units, u) {
+			units = append(units, u)
+		}
+	}
+	var data, rest []string
+	for _, u := range units {
+		if isDataUnit(u) {
+			data = append(data, u)
+		} else {
+			rest = append(rest, u)
+		}
+	}
+	n := startUnits(ctx, env, verb, data, rep) + startUnits(ctx, env, verb, rest, rep)
+	go checkSitesRun(context.WithoutCancel(ctx), env, sitesUnits(env))
+	return n
+}
+
+// sitesRunCheck: when the units are looked at after a takeover. A worker that
+// failed while its database was starting has had time to come back.
+var sitesRunCheck = []time.Duration{10 * time.Second, 50 * time.Second}
+
+// checkSitesRun starts again what did not stay up, and says what will not.
+func checkSitesRun(ctx context.Context, env *Env, units []string) {
+	if env.Cfg.DryRun || len(units) == 0 {
+		return
+	}
+	for i, wait := range sitesRunCheck {
+		time.Sleep(wait)
+		if currentMirror(env).Role != rolePrimary {
+			return
+		}
+		procs, err := processStates(ctx, env, units)
+		if err != nil {
+			continue
+		}
+		var down []string
+		for _, p := range procs {
+			if p.Active != "active" {
+				down = append(down, p.Unit)
+			}
+		}
+		if len(down) == 0 {
+			return
+		}
+		if i == len(sitesRunCheck)-1 {
+			mirrorRuntime.event("danger", "po převzetí neběží: %s (web → Procesy, tlačítko Log ukáže důvod)", strings.Join(down, ", "))
+			return
+		}
+		mirrorRuntime.event("warning", "po převzetí neběží, spouští se znovu: %s", strings.Join(down, ", "))
+		startUnits(ctx, env, "start", down, &RestoreReport{})
+	}
+}
+
+// startUnits enables the units and starts them (verb: start or restart), a
+// few at a time: one after another, every slow one kept all the sites off
+// the edge. Returns how many started.
+func startUnits(ctx context.Context, env *Env, verb string, units []string, rep *RestoreReport) int {
+	errs := make([]error, len(units))
+	slots := make(chan struct{}, 8)
+	var wg sync.WaitGroup
+	for i, u := range units {
+		wg.Add(1)
+		slots <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-slots }()
+			_, _ = env.Exec.Run(ctx, "systemctl", "enable", u)
+			if strings.HasPrefix(u, "wspanel-mount-") {
+				mctx, cancel := context.WithTimeout(ctx, mountStartWait)
+				defer cancel()
+				_, errs[i] = env.Exec.Run(mctx, "systemctl", verb, u)
+				return
+			}
+			_, errs[i] = env.Exec.Run(ctx, "systemctl", verb, u)
+		}()
+	}
+	wg.Wait()
+	started := 0
+	for i, u := range units {
+		if errs[i] != nil {
+			rep.problem("unit %s: %v", u, errs[i])
+		} else {
+			started++
+		}
+	}
+	return started
+}
+
 // startServing: the sites' units, PHP-FPM, the web tiers, the edge, mail.
 func startServing(ctx context.Context, env *Env, enabled []string, keep map[string]bool, rep *RestoreReport) {
 	_, _ = env.Exec.Run(ctx, "systemctl", "daemon-reload")
@@ -358,18 +495,8 @@ func startServing(ctx context.Context, env *Env, enabled []string, keep map[stri
 	for _, v := range env.Cfg.PHPVersions {
 		_, _ = env.Exec.Run(ctx, "systemctl", "restart", config.ForVersion(env.Cfg.FPMUnit, v))
 	}
-	started := 0
-	for _, u := range enabled {
-		if strings.HasPrefix(u, "wspanel-mirror-") {
-			continue
-		}
-		_, _ = env.Exec.Run(ctx, "systemctl", "enable", u)
-		if _, err := env.Exec.Run(ctx, "systemctl", "restart", u); err != nil {
-			rep.problem("unit %s: %v", u, err)
-		} else {
-			started++
-		}
-	}
+	units := slices.DeleteFunc(slices.Clone(enabled), func(u string) bool { return strings.HasPrefix(u, "wspanel-mirror-") })
+	started := startSites(ctx, env, "restart", units, rep)
 	rep.ok("%d units of the sites started", started)
 	for _, u := range []string{"panel-static.service", "panel-web.service", env.Cfg.ProxyUnit} {
 		if _, err := env.Exec.Run(ctx, "systemctl", "restart", u); err != nil {
@@ -559,6 +686,8 @@ func fenceLocal(ctx context.Context, env *Env, reason string) error {
 		if s.Role != rolePrimary && s.Role != roleFenced {
 			return protocol.Conflict("only a primary is fenced")
 		}
+		// The other node says it took over what this one handed to it.
+		s.Rejoin = s.Role == roleFenced && reason == "replaced" && (s.Fenced == "switchover" || s.Rejoin)
 		s.Role, s.Fenced, s.Since = roleFenced, reason, time.Now().UTC()
 		return nil
 	})
@@ -613,7 +742,7 @@ func enforceFence(ctx context.Context, env *Env) {
 		_, _ = env.Exec.Run(ctx, "systemctl", "stop", s+".service")
 	}
 	handingOver, standby := currentMirror(env).Fenced == "switchover", currentMirror(env).Role == roleStandby
-	for _, u := range enabledUnits(env) {
+	for _, u := range servingUnits(env) {
 		if !strings.HasPrefix(u, "wspanel-mirror-") && u != "wspanel-site-guard.service" && !(handingOver && isDataUnit(u)) &&
 			!(standby && strings.HasPrefix(u, "wspanel-db-")) { // a replica of the primary's
 			_, _ = env.Exec.Run(ctx, "systemctl", "stop", u)
@@ -833,11 +962,7 @@ func unfenceLocked(ctx context.Context, env *Env) error {
 	restoreFencedEdges(env, nil)
 	databasesReadOnly(ctx, env, false)
 	streamsReadOnly(ctx, env, false)
-	for _, u := range enabledUnits(env) {
-		if !strings.HasPrefix(u, "wspanel-mirror-") {
-			_, _ = env.Exec.Run(ctx, "systemctl", "start", u)
-		}
-	}
+	startSites(ctx, env, "start", slices.DeleteFunc(enabledUnits(env), func(u string) bool { return strings.HasPrefix(u, "wspanel-mirror-") }), &RestoreReport{})
 	for _, s := range []string{"postfix", "dovecot"} {
 		if res, err := env.Exec.Run(ctx, "systemctl", "is-enabled", s+".service"); err == nil && strings.TrimSpace(res.Stdout) == "enabled" {
 			_, _ = env.Exec.Run(ctx, "systemctl", "start", s+".service")
@@ -859,7 +984,7 @@ func unfenceToPrimary(ctx context.Context, env *Env) error {
 		return err
 	}
 	_, err := updateMirror(env, func(s *mirrorState) error {
-		s.Role, s.Fenced, s.Since = rolePrimary, "", time.Now().UTC()
+		s.Role, s.Fenced, s.Since, s.Rejoin = rolePrimary, "", time.Now().UTC(), false
 		return nil
 	})
 	mirrorRuntime.event("info", "tento server znovu obsluhuje weby (zrcadlo provoz nepřevzalo)")
@@ -896,6 +1021,8 @@ func mirrorRejoin(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 	if err := decode(raw, &struct{}{}); err != nil {
 		return nil, err
 	}
+	rejoinMu.Lock()
+	defer rejoinMu.Unlock()
 	st := currentMirror(env)
 	if st.Role != roleFenced {
 		return nil, protocol.Conflict("only a fenced node rejoins")
@@ -943,7 +1070,7 @@ func mirrorRejoin(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 	// Those of its own sites left out of the mirror are enabled again when
 	// it serves (a switchover back).
 	saveOwnLocalUnits(env)
-	for _, u := range enabledUnits(env) {
+	for _, u := range servingUnits(env) {
 		if !strings.HasPrefix(u, "wspanel-mirror-") && u != "wspanel-site-guard.service" {
 			_, _ = env.Exec.Run(ctx, "systemctl", "disable", "--now", u)
 		}
@@ -955,7 +1082,8 @@ func mirrorRejoin(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 		return nil, err
 	}
 	if _, err := updateMirror(env, func(s *mirrorState) error {
-		s.Role, s.Fenced, s.Since, s.Epoch = roleStandby, "", time.Now().UTC(), them.Epoch
+		s.Role, s.Fenced, s.Since, s.Epoch, s.Rejoin = roleStandby, "", time.Now().UTC(), them.Epoch, false
+		s.ReturnDue, s.ReturnFailed = false, 0
 		return nil
 	}); err != nil {
 		return nil, err
@@ -965,6 +1093,42 @@ func mirrorRejoin(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 	mirrorRuntime.event("info", "připojeno zpět jako zrcadlo serveru %s; co měl jen tento server, je uloženo v %s", them.Name, backup)
 	mirrorWake()
 	return map[string]any{"role": roleStandby, "backup": backup}, nil
+}
+
+// rejoinMu: the switchover's own rejoin, the loop's and the panel's button
+// never run at once.
+var rejoinMu sync.Mutex
+
+const rejoinRetry = 30 * time.Second
+
+// rejoinTried: when the loop last tried, and what it last reported (one
+// event per reason, not one per try). The loop only.
+var (
+	rejoinTried    time.Time
+	rejoinReported string
+)
+
+// rejoinAfterSwitchover: a node that handed over as planned follows the new
+// primary, whichever of the two the switchover was started on, and tries
+// again when it did not work (the new primary is busy, a restart).
+func rejoinAfterSwitchover(ctx context.Context, env *Env, st *mirrorState, them *helloInfo, logf func(string, ...any)) {
+	// (Still "switchover": the new primary's last word did not arrive.)
+	if !(st.Rejoin || st.Fenced == "switchover" || homeRejoins(st, them)) || them.Role != rolePrimary || them.Action != "" || time.Since(rejoinTried) < rejoinRetry {
+		return
+	}
+	rejoinTried = time.Now()
+	if _, err := mirrorRejoin(context.WithoutCancel(ctx), env, json.RawMessage("{}")); err != nil {
+		if currentMirror(env).Role != roleFenced {
+			return // the switchover's own came first
+		}
+		logf("mirror: rejoining after the switchover: %v", err)
+		if err.Error() != rejoinReported {
+			rejoinReported = err.Error()
+			mirrorRuntime.event("warning", "připojení zpět jako zrcadlo se zatím nepovedlo, zkouší se dál: %v", err)
+		}
+		return
+	}
+	rejoinReported = ""
 }
 
 // mirrorSwitchover (panel / CLI on the primary): the standby takes over
@@ -989,7 +1153,8 @@ func mirrorSwitchover(ctx context.Context, env *Env, raw json.RawMessage) (any, 
 		return nil, fmt.Errorf("the standby did not take over: %w", err)
 	}
 	// This node was fenced during the handover; now it follows the new primary.
-	if _, err := mirrorRejoin(ctx, env, nil); err != nil {
+	// (The loop does the same: it may have been first, and it tries again.)
+	if _, err := mirrorRejoin(ctx, env, nil); err != nil && currentMirror(env).Role != roleStandby {
 		return map[string]any{"switched": true, "rejoin_error": err.Error()}, nil
 	}
 	return map[string]any{"switched": true, "standby": out}, nil

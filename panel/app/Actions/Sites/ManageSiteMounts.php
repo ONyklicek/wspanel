@@ -9,13 +9,14 @@ use App\Services\Agent\AgentException;
 use App\Support\AgentTasks;
 
 /**
- * A site's network disks (SMB share, FTP/FTPS or SFTP server) mounted at
+ * A site's disks (SMB share, FTP/FTPS or SFTP server, a folder on a disk of
+ * the server itself) mounted at
  * <home>/mounts/<name>, writable by the site. The agent keeps the list and
  * the passwords; the panel never stores either.
  */
 class ManageSiteMounts
 {
-    public const TYPES = ['smb' => 'SMB (Windows, NAS, Samba)', 'ftp' => 'FTP / FTPS', 'sftp' => 'SFTP (SSH)'];
+    public const TYPES = ['smb' => 'SMB (Windows, NAS, Samba)', 'ftp' => 'FTP / FTPS', 'sftp' => 'SFTP (SSH)', 'local' => 'Místní disk (jen na tomto serveru)'];
 
     public const SMB_VERSIONS = ['3.1.1' => 'SMB 3.1.1', '3.0' => 'SMB 3.0', '2.1' => 'SMB 2.1', '2.0' => 'SMB 2.0', '1.0' => 'SMB 1 (staré NAS)'];
 
@@ -32,6 +33,24 @@ class ManageSiteMounts
     public function list(Site $site): array
     {
         return $this->listed[$site->domain] ??= rescue(fn () => $this->agent->call('site.mounts', ['domain' => $site->domain])['mounts'] ?? [], [], report: false);
+    }
+
+    /** Where a disk is from, as people write it. */
+    public static function source(array $mount): string
+    {
+        $path = (string) ($mount['path'] ?? '');
+
+        return match ($mount['type'] ?? '') {
+            'local' => $path,
+            'smb' => '//'.$mount['host'].'/'.$mount['share'].($path !== '' ? '/'.$path : ''),
+            default => ($mount['type'] ?? '').'://'.($mount['host'] ?? '').'/'.$path,
+        };
+    }
+
+    /** @return list<array{mount: string, free: int, total: int}> the server's own disks a site can have a folder on */
+    public function localDisks(Site $site): array
+    {
+        return rescue(fn () => $this->agent->call('site.mounts', ['domain' => $site->domain])['disks'] ?? [], [], report: false);
     }
 
     /**
@@ -62,9 +81,9 @@ class ManageSiteMounts
      *
      * @throws AgentException
      */
-    public function add(Site $site, array $mount, string $password): AgentTask
+    public function add(Site $site, array $mount, string $password, bool $takeOver = false): AgentTask
     {
-        return $this->change($site, 'add', $mount, $password, __('Připojení disku :name', ['name' => $mount['name'] ?? '']), __('Disk :name připojen', ['name' => $mount['name'] ?? '']));
+        return $this->change($site, 'add', $mount, $password, __('Připojení disku :name', ['name' => $mount['name'] ?? '']), __('Disk :name připojen', ['name' => $mount['name'] ?? '']), $takeOver ? ['take_over' => true] : []);
     }
 
     /** @throws AgentException */
@@ -86,7 +105,10 @@ class ManageSiteMounts
         if ($task->status !== AgentTask::DONE) {
             return;
         }
-        if (($out['writable'] ?? null) === false) {
+        if (($out['writable'] ?? null) === false && ($out['type'] ?? '') === 'local') {
+            $task->update(['done_title' => __('Disk připojen, ale web na něj nemůže zapisovat'),
+                'body' => __('Složka nepatří uživateli webu. Disk odpojte a připojte znovu s volbou Předat soubory webu.')]);
+        } elseif (($out['writable'] ?? null) === false) {
             $task->update(['done_title' => __('Disk připojen, ale účet na něj nesmí zapisovat'),
                 'body' => __('Soubory na disku patří uživateli webu, zápis odmítl server SMB/FTP. Dejte účtu právo zápisu (u Windows sdílení „Změnit“ ve sdílení i v zabezpečení NTFS, u NAS čtení i zápis ke sdílené složce), pak disk připojte znovu. Nebo ho připojte jen pro čtení.')]);
         } elseif (($out['not_visible_to'] ?? []) !== []) {
@@ -99,10 +121,11 @@ class ManageSiteMounts
 
     /**
      * @param  array<string, mixed>  $mount
+     * @param  array<string, mixed>  $extra
      */
-    private function change(Site $site, string $action, array $mount, ?string $password, string $title, string $done): AgentTask
+    private function change(Site $site, string $action, array $mount, ?string $password, string $title, string $done, array $extra = []): AgentTask
     {
-        $params = ['domain' => $site->domain, 'action' => $action, 'mount' => $mount];
+        $params = ['domain' => $site->domain, 'action' => $action, 'mount' => $mount] + $extra;
         if ($password !== null) {
             $params['password'] = $password;
         }
