@@ -12,7 +12,7 @@ CORE=(pairing replication)
 # A code in the right shape (it decodes) that no primary issued.
 WELLFORMED_CODE=WSPM1-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA-AAAAAAAAAAAAAAAAAAAAAAAA
 SCENARIOS=(
-	wrong-role guard floating-ip windns settings source-guard
+	wrong-role guard floating-ip windns settings source-guard network-disks
 	partition witness-down standby-down flapping agent-restart reboot
 	switchover-under-load failover-under-load failover-and-back fenced-reboot power-cut isolation promotion-race
 	switchover-incomplete switchover-unsafe switchover-every-layer failover-every-layer two-primaries switchover-cycles app-slots root-write-on-standby site-domains deleted-site game-servers site-local version unpair
@@ -28,6 +28,7 @@ describe() {
 	windns) echo "Windows DNS points at the floating IP and keeps away from other names" ;;
 	settings) echo "both nodes must agree (failover time, floating IP, version)" ;;
 	source-guard) echo "an emptied folder on the primary never empties the copy" ;;
+	network-disks) echo "a site's network disk: not in the snapshot, not copied, and never deleted from through the standby" ;;
 	partition) echo "nodes cut apart while both see the witness: no takeover" ;;
 	witness-down) echo "the primary down and no witness: no takeover" ;;
 	standby-down) echo "the standby fails: the primary serves on without a break" ;;
@@ -263,6 +264,29 @@ scenario_source_guard() {
 	eventually 180 "back in order once the folder is back" layer_ok "$S" sites
 	check "nothing was lost" docker exec "$S" test -f /srv/sites/shop.firma.local/current/public/index.html
 }
+
+# A NAS stands in as a tmpfs, mounted as the agent does it: at the stage below
+# its state and bound into the site. The standby has one mounted too.
+scenario_network_disks() {
+	local stage=/var/lib/panel-agent/mnt/shop.firma.local/nas site=/srv/sites/shop.firma.local/mounts/nas c
+	for c in "$P" "$S"; do
+		docker exec "$c" bash -c "mkdir -p $stage $site && mount -t tmpfs -o size=300m nas $stage && mount --bind $stage $site"
+	done
+	docker exec "$P" bash -c "head -c 200M /dev/urandom >$stage/big.bin"
+	docker exec "$S" bash -c "echo keep >$stage/only-here.txt"
+	check "the primary's disk is mounted in the site" docker exec "$P" test -f "$site/big.bin"
+	docker exec "$P" bash -c "echo after-disk >/srv/sites/shop.firma.local/current/public/disk.txt"
+	agent "$S" mirror.sync_now >/dev/null
+	never 90 "the disk is not in the primary's snapshot" snapshot_over "$P" 150
+	eventually 120 "the site's files are copied meanwhile" docker exec "$S" grep -qx after-disk /srv/sites/shop.firma.local/current/public/disk.txt
+	check "the disk's files are not copied" absent "$S" "$site/big.bin"
+	expect "nothing is deleted on the standby's disk" "$(on "$S" cat "$site/only-here.txt" 2>/dev/null)" keep
+	check "the copy is in order" layer_ok "$S" sites
+	for c in "$P" "$S"; do docker exec "$c" bash -c "umount $site; umount $stage; rmdir $site $stage"; done
+	docker exec "$P" rm -f /srv/sites/shop.firma.local/current/public/disk.txt
+	wait_synced "$S"
+}
+snapshot_over() { [[ $(docker exec "$1" du -sm /var/lib/panel-agent/mirror/out 2>/dev/null | cut -f1) -gt $2 ]]; } # snapshot_over NODE MB
 
 # ---------------------------------------------------------------- not an outage
 
