@@ -6,11 +6,16 @@ import (
 	"time"
 
 	"wspanel/agent/internal/config"
+	"wspanel/agent/internal/protocol"
 )
 
 // installMongo: MongoDB from its own repository with the PHP extension for
 // every PHP version (mongodb.sh), then the panel can use it.
 func installMongo(ctx context.Context, env *Env) (any, error) {
+	// Its Debian repository lists arm64, but has no server for it.
+	if hostArch != "amd64" {
+		return nil, protocol.Invalid("MongoDB has no server for Debian on arm64: it installs on amd64 only")
+	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Minute)
 	defer cancel()
 	args := append([]string{mongoAdminPath(env)}, env.Cfg.PHPVersions...)

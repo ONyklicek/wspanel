@@ -66,6 +66,8 @@ before you close the window.
 
 The [Installing](/en/installation/install) page describes every question
 and option.
+To manage WSPanel as a system package, follow
+[Installing through apt](/en/installation/apt).
 
 ## 2. Sign in and turn on two-factor sign-in
 

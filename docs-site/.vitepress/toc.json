@@ -42,6 +42,11 @@
         "en": "Installing"
       },
       {
+        "path": "apt",
+        "cs": "Instalace přes apt",
+        "en": "Installing through apt"
+      },
+      {
         "path": "hyper-v",
         "cs": "Windows a Hyper-V",
         "en": "Windows and Hyper-V"
