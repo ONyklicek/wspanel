@@ -55,6 +55,9 @@ type deployConfig struct {
 	// NoPackageCache: Composer, npm and uv download every package again
 	// instead of keeping a cache in the site's tmp/ (see packageCacheEnv).
 	NoPackageCache bool `json:"no_package_cache,omitempty"`
+	// AppVersion: the deployed tag (or short commit) is written into the
+	// site's env file as APP_VERSION (see appversion.go).
+	AppVersion bool `json:"app_version,omitempty"`
 }
 
 var deployCommandRe = regexp.MustCompile(`^[a-z][a-z0-9:_-]{0,63}( [A-Za-z0-9=:_.,/@-]{1,100}){0,8}$`)
@@ -149,11 +152,24 @@ func deployConfigure(ctx context.Context, env *Env, raw json.RawMessage) (any, e
 	if err := p.deployConfig.validate(); err != nil {
 		return nil, err
 	}
-	st, _, err := loadSite(env, p.Domain)
+	st, l, err := loadSite(env, p.Domain)
 	if err != nil {
 		return nil, err
 	}
 	cfg := p.deployConfig
+	if st.Deploy != nil && st.Deploy.AppVersion && !cfg.AppVersion {
+		// Nothing would keep it up to date any more: no version is better
+		// than an old one. Not under a deploy, which writes the same file.
+		release, err := claimSite(p.Domain)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+		if _, err := writeAppVersion(ctx, env, l, ""); err != nil {
+			return nil, err
+		}
+		refreshAppConfig(ctx, env, l)
+	}
 	st.Deploy = &cfg
 	if err := saveSiteState(env, st); err != nil {
 		return nil, err
@@ -200,8 +216,9 @@ type deployRecord struct {
 	Status   string    `json:"status"` // running | success | failed | rolled_back
 	Commit   string    `json:"commit,omitempty"`
 	Error    string    `json:"error,omitempty"`
-	Ref      string    `json:"ref,omitempty"`    // tag, branch or commit deployed (default: the configured branch)
-	Source   string    `json:"source,omitempty"` // git | artifact
+	Ref      string    `json:"ref,omitempty"`     // tag, branch or commit deployed (default: the configured branch)
+	Source   string    `json:"source,omitempty"`  // git | artifact
+	Version  string    `json:"version,omitempty"` // the tag, or the short commit (APP_VERSION)
 }
 
 func historyPath(env *Env, domain string) string {
@@ -399,8 +416,11 @@ func deployRun(ctx context.Context, env *Env, raw json.RawMessage) (any, error) 
 	}
 
 	result, err := d.run(ctx)
+	if err != nil || result == "rolled_back" {
+		d.restoreVersion()
+	}
 	rec.Finished = time.Now().UTC()
-	rec.Commit = d.commit
+	rec.Commit, rec.Version = d.commit, d.version
 	switch {
 	case err != nil:
 		rec.Status, rec.Error = "failed", err.Error()
@@ -450,6 +470,10 @@ type deployment struct {
 	followCurrent bool
 	// refused: why the new release was not let to visitors
 	refused string
+	// version of the release; oldVersion puts the previous one's back into
+	// the env file (nil: nothing was written)
+	version    string
+	oldVersion func() error
 }
 
 func (d *deployment) logf(format string, a ...any) { fmt.Fprintf(d.log, format, a...) }
@@ -565,6 +589,8 @@ func (d *deployment) run(ctx context.Context) (string, error) {
 		d.logf("commit %s\n", d.commit)
 	}
 
+	d.version = d.findVersion(ctx)
+
 	// 2. Shared files and directories.
 	if err := d.mergeReleaseEnv(ctx); err != nil {
 		cleanup()
@@ -575,6 +601,10 @@ func (d *deployment) run(ctx context.Context) (string, error) {
 		return "", err
 	}
 	if err := d.ensureAppSecrets(ctx); err != nil {
+		cleanup()
+		return "", err
+	}
+	if err := d.setVersion(ctx); err != nil {
 		cleanup()
 		return "", err
 	}
@@ -676,6 +706,7 @@ func (d *deployment) run(ctx context.Context) (string, error) {
 				if err := d.switchTo(ctx, previous); err != nil {
 					return fmt.Errorf("rollback failed: %w", err)
 				}
+				d.restoreVersion() // before its processes start again
 				d.restartServices(ctx)
 				result = "rolled_back"
 			}
@@ -1044,6 +1075,16 @@ func deployRollback(ctx context.Context, env *Env, raw json.RawMessage) (any, er
 	}
 	var logBuf strings.Builder
 	d := &deployment{env: env, l: l, cfg: cfg, release: target, log: &logBuf}
+	d.version = releaseVersion(env, p.Domain, cfg.Branch, target)
+	if err := d.setVersion(ctx); err != nil {
+		return nil, err
+	}
+	done := false
+	defer func() {
+		if !done {
+			d.restoreVersion()
+		}
+	}()
 	if ownProcess(l) && !l.Disabled {
 		slot, err := d.startSlot(ctx, target)
 		if errors.Is(err, errNotAnswering) {
@@ -1071,6 +1112,7 @@ func deployRollback(ctx context.Context, env *Env, raw json.RawMessage) (any, er
 		}
 		d.restartServices(ctx)
 	}
+	done = true
 	ok, why := d.healthy(ctx)
 	return map[string]any{"current": target, "previous": current, "healthy": ok, "health_error": why, "log": logBuf.String()}, nil
 }

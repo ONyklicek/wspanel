@@ -428,7 +428,7 @@ class SiteDeploy extends ViewPage
             ->color('gray')
             ->modalHeading(__('Nastavení deploye'))
             ->modalWidth('2xl')
-            ->fillFormUsing(fn () => ['commands' => implode("\n", $this->config['commands'] ?? []), 'env_from_deploy' => (bool) ($this->config['env_from_deploy'] ?? false), 'maintenance' => (bool) ($this->config['maintenance'] ?? false), 'extensions_auto' => ! ($this->config['manual_extensions'] ?? false), 'no_package_cache' => (bool) ($this->config['no_package_cache'] ?? false)]
+            ->fillFormUsing(fn () => ['commands' => implode("\n", $this->config['commands'] ?? []), 'env_from_deploy' => (bool) ($this->config['env_from_deploy'] ?? false), 'maintenance' => (bool) ($this->config['maintenance'] ?? false), 'extensions_auto' => ! ($this->config['manual_extensions'] ?? false), 'no_package_cache' => (bool) ($this->config['no_package_cache'] ?? false), 'app_version' => (bool) ($this->config['app_version'] ?? false)]
                 + ($this->config ?? ['repo' => '', 'branch' => 'main', 'migrate' => true, 'assets' => true, 'auto_rollback' => true, 'keep' => 5])
                 + ['opcache_production' => $this->opcacheProduction, 'rollback_on_regression' => $site->rollback_on_regression])
             ->form([
@@ -480,6 +480,9 @@ class SiteDeploy extends ViewPage
                 Toggle::make('env_from_deploy')
                     ->label(__('Konfigurace z deploye má přednost (.env z CI / GitHub Secrets)'))
                     ->helperText(__('Vypnuto: klíče, které nastavil panel (databáze, pošta, Valkey, Reverb), zůstanou panelové a zbytek doplní .env z releasu. Zapnuto: platí .env z releasu celý; panel hlídá jen port, na kterém poslouchá Reverb.')),
+                Toggle::make('app_version')
+                    ->label(__('Předat aplikaci nasazenou verzi (APP_VERSION)'))
+                    ->helperText(__('Každý deploy zapíše do .env webu nasazený tag (v1.4.0), u deploye z větve zkrácený commit. Při návratu na starší release se vrátí i jeho verze. Laravel ji čte v config/app.php: \'version\' => env(\'APP_VERSION\'). Platí od dalšího deploye; vypnutím se klíč z .env odebere.')),
                 Toggle::make('opcache_production')
                     ->label(__('Produkční OPcache (nekontrolovat změny souborů)'))
                     ->helperText(__('Rychlejší. Ruční úpravy přes SFTP se pak projeví až po restartu webu nebo dalším deployi.'))

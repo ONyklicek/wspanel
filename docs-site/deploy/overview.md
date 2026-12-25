@@ -93,6 +93,7 @@ do `shared/`.
 | **Držet releasů** | kolik verzí nechat na disku pro rychlý rollback (2 až 10) |
 | **Vlastní příkazy po deployi (artisan)** | u Symfony `bin/console`, viz níže |
 | **Konfigurace z deploye má přednost (.env z CI / GitHub Secrets)** | viz [.env z CI](/deploy/ci#env-z-github-secrets) |
+| **Předat aplikaci nasazenou verzi (APP_VERSION)** | každý deploy zapíše verzi do `.env` webu, viz [Verze aplikace](#verze-aplikace-app-version) |
 | **Produkční OPcache (nekontrolovat změny souborů)** | jen v režimu Classic; rychlejší, ruční úpravy přes SFTP se projeví až po restartu nebo dalším deployi |
 
 ## Bez výpadku (zero-downtime)
@@ -187,6 +188,28 @@ Další → .env**.
   až po **Restartovat**.
 
 Podrobněji o proměnných: [Proměnné prostředí](/sites/environment).
+
+## Verze aplikace (APP_VERSION)
+
+Aplikace se dozví, která verze je nasazená, když v **Deploy → Nastavení**
+zapnete **Předat aplikaci nasazenou verzi (APP_VERSION)**. Každý deploy
+(tlačítko, webhook, sledování repozitáře i build z CI) pak zapíše do `.env` webu:
+
+- **tag**, když se nasazuje release nebo tag (`APP_VERSION="v1.4.0"`),
+- **zkrácený commit**, když se nasazuje větev (`APP_VERSION="f7037c4"`).
+
+V Laravelu ji zpřístupněte v `config/app.php` a čtěte přes `config('app.version')`:
+
+```php
+'version' => env('APP_VERSION', 'dev'),
+```
+
+- Platí od dalšího deploye po zapnutí.
+- Když deploy selže nebo se web vrátí na starší release, vrátí se i jeho verze.
+- Zapnutý přepínač má přednost před `APP_VERSION` z CI a z Prostředí.
+- Vypnutím se klíč z `.env` odebere.
+
+Nasazenou verzi ukazuje i **Přehled** webu, bez ohledu na přepínač.
 
 ## Řešení problémů
 

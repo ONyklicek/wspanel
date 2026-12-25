@@ -97,6 +97,7 @@ repository or in `shared/`.
 | **Keep releases** | how many versions to keep on disk for a quick rollback (2 to 10) |
 | **Custom commands after the deploy (artisan)** | `bin/console` for Symfony, see below |
 | **The deploy's configuration wins (.env from CI / GitHub Secrets)** | see [.env from CI](/en/deploy/ci#env-from-github-secrets) |
+| **Tell the application its deployed version (APP_VERSION)** | each deploy writes the version into the site's `.env`, see [Application version](#application-version-app-version) |
 | **Production OPcache (do not check for file changes)** | Classic mode only; faster, but manual edits over SFTP apply only after a restart or the next deploy |
 
 ## Zero downtime
@@ -197,6 +198,29 @@ The application's configuration is in a shared file common to all releases
   sites and workers after **Restart**.
 
 More about variables: [Environment variables](/en/sites/environment).
+
+## Application version (APP_VERSION)
+
+The application learns which version is deployed once you turn on **Tell the
+application its deployed version (APP_VERSION)** in **Deploy → Settings**. Each
+deploy (the button, a webhook, watching the repository or a build from CI) then
+writes into the site's `.env`:
+
+- the **tag** when a release or a tag is deployed (`APP_VERSION="v1.4.0"`),
+- the **short commit** when a branch is deployed (`APP_VERSION="f7037c4"`).
+
+In Laravel, expose it in `config/app.php` and read it with `config('app.version')`:
+
+```php
+'version' => env('APP_VERSION', 'dev'),
+```
+
+- It applies from the next deploy after you turn it on.
+- When a deploy fails or the site goes back to an older release, that release's version comes back too.
+- While on, it wins over an `APP_VERSION` from CI and from the site's environment settings.
+- Turning it off removes the key from `.env`.
+
+The site's **Overview** shows the deployed version whether this is on or off.
 
 ## Troubleshooting
 
