@@ -20,11 +20,23 @@ document.addEventListener('livewire:navigated', nameTab);
 
 // A tag field (addresses, domains, witnesses) keeps only what Enter or a comma
 // turned into a tag: text typed and left there was dropped on save without a
-// word. Leaving the field makes it a tag. Not while suggestions are offered:
-// the click that leaves the field may be choosing one of them.
-document.addEventListener('focusout', (event) => {
-    const field = event.target.closest?.('[x-data^="wireTagsInput"]');
-    if (! field || ! event.target.matches('input[x-model="input"]') || ! event.target.value.trim()) return;
+// word, and a pasted list became one tag. Leaving the field or Enter makes a
+// tag of each value; none of the panel's tags holds a space or a comma.
+const keepTyped = (input) => {
+    const field = input.closest?.('[x-data^="wireTagsInput"]');
+    if (! field || ! input.matches('input[x-model="input"]')) return false;
+    const values = input.value.split(/[\s,;]+/).filter(Boolean);
     const tags = window.Alpine?.$data(field);
-    if (tags && ! tags.showDropdown) tags.addTag(tags.input);
-});
+    // While suggestions are offered, the click that leaves the field may be
+    // choosing one of them.
+    if (! tags || ! values.length || tags.showDropdown) return false;
+    values.forEach((value) => tags.addTag(value));
+    return true;
+};
+document.addEventListener('focusout', (event) => keepTyped(event.target));
+document.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && keepTyped(event.target)) {
+        event.preventDefault();
+        event.stopPropagation();
+    }
+}, true);

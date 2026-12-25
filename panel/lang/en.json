@@ -3205,7 +3205,7 @@
     "Nastavení zrcadla": "Mirror settings",
     "Platí pro tento server. Automatické přepnutí nastavte stejně na obou.": "For this server. Set automatic failover the same on both.",
     "Svědci": "Witnesses",
-    "Brána LAN nebo jiný stroj, který vidí oba servery: IP (ping) nebo host:port (TCP, např. řadič domény 192.168.1.5:53). Zrcadlo se samo povýší jen tehdy, když primár neodpovídá a většina svědků ano; jinak je odříznuté ono.": "The LAN gateway or another machine both servers see: an IP (ping) or host:port (TCP, e.g. a domain controller 192.168.1.5:53). The mirror promotes itself only when the primary does not answer and most witnesses do; otherwise it is the one cut off.",
+    "Víc adres oddělte čárkou nebo mezerou. Brána LAN nebo jiný stroj, který vidí oba servery: IP (ping) nebo host:port (TCP, např. řadič domény 192.168.1.5:53). Zrcadlo se samo povýší jen tehdy, když primár neodpovídá a většina svědků ano; jinak je odříznuté ono.": "Separate more addresses with a comma or a space. The LAN gateway or another machine both servers see: an IP (ping) or host:port (TCP, e.g. a domain controller 192.168.1.5:53). The mirror promotes itself only when the primary does not answer and most witnesses do; otherwise it is the one cut off.",
     "Automatické přepnutí": "Automatic failover",
     "Bez svědka ho nejde zapnout. Primár se při ztrátě spojení se zrcadlem i svědky sám odstaví (po polovině doby), aby nikdy neběžely dva primáry.": "It cannot be turned on without a witness. A primary that loses the mirror and the witnesses fences itself (after half the time), so two primaries never run.",
     "Přepnout po (s)": "Fail over after (s)",
