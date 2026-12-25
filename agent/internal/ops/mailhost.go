@@ -46,6 +46,9 @@ type mailDomain struct {
 	Webmail    bool      `json:"webmail"`
 	Autoconfig bool      `json:"autoconfig"`
 	Spam       *mailSpam `json:"spam,omitempty"` // nil = the server's levels
+	// LocalCA: the hosts fall back to the internal CA when Let's Encrypt does
+	// not issue (KeepLocalCerts).
+	LocalCA bool `json:"local_ca,omitempty"`
 }
 
 // mailSpam: a domain's sender lists (address or @domain). Applied per
@@ -157,14 +160,18 @@ func RenderMailOnStart(ctx context.Context, env *Env, logf func(string, ...any))
 
 // saveMail stores the state and renders everything from it.
 func saveMail(ctx context.Context, env *Env, st *mailState) error {
+	if err := writeMailState(env, st); err != nil {
+		return err
+	}
+	return renderMail(ctx, env, st)
+}
+
+func writeMailState(env *Env, st *mailState) error {
 	b, _ := json.MarshalIndent(st, "", "  ")
 	if err := env.FS.MkdirAll(env.Cfg.StateDir, 0o700, fsx.Root); err != nil {
 		return err
 	}
-	if err := env.FS.WriteFile(mailStatePath(env), b, 0o600, fsx.Root); err != nil {
-		return err
-	}
-	return renderMail(ctx, env, st)
+	return env.FS.WriteFile(mailStatePath(env), b, 0o600, fsx.Root)
 }
 
 // DMARCLocalPart receives the DMARC aggregate reports of a mail domain
@@ -604,20 +611,28 @@ func mailSpamSet(ctx context.Context, env *Env, raw json.RawMessage) (any, error
 type mailEdgeDomain struct {
 	Name                string
 	Webmail, Autoconfig bool
+	Internal            bool // no public CA can issue for the domain
+	LocalCA             bool // Let's Encrypt first, then the internal CA
 }
 
-// writeMailEdge renders the edge's mail hosts. Checked before the edge
-// reloads; a host another block already serves puts the old file back.
-func writeMailEdge(ctx context.Context, env *Env, st *mailState, names []string) error {
+// mailEdgeBlock renders the edge's mail hosts.
+func mailEdgeBlock(env *Env, st *mailState, names []string) ([]byte, error) {
 	data := struct {
 		Host    string
 		Domains []mailEdgeDomain
 	}{Host: mailHostName(env)}
 	for _, d := range names {
 		md := st.Domains[d]
-		data.Domains = append(data.Domains, mailEdgeDomain{Name: d, Webmail: md.Webmail, Autoconfig: md.Autoconfig})
+		data.Domains = append(data.Domains, mailEdgeDomain{Name: d, Webmail: md.Webmail, Autoconfig: md.Autoconfig,
+			Internal: isInternalDomain(d), LocalCA: md.LocalCA})
 	}
-	block, err := render("mail-edge.caddy.tmpl", data)
+	return render("mail-edge.caddy.tmpl", data)
+}
+
+// writeMailEdge writes the edge's mail hosts. Checked before the edge
+// reloads; a host another block already serves puts the old file back.
+func writeMailEdge(ctx context.Context, env *Env, st *mailState, names []string) error {
+	block, err := mailEdgeBlock(env, st, names)
 	if err != nil {
 		return err
 	}

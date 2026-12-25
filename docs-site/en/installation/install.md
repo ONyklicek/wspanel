@@ -150,8 +150,8 @@ installation.
 | `--yes` | | asks nothing; missing options take their defaults |
 | `--panel-domain=` | | the panel's domain; required unless you give `--panel-port` |
 | `--panel-port=` | `443` | the panel's port, e.g. `8443` |
-| `--acme-email=` | `admin@<panel>` | the e-mail address for Let's Encrypt |
-| `--local-certs` | | certificates from the server's own certificate authority instead of Let's Encrypt (internal network) |
+| `--acme-email=` | `admin@<panel>` | the e-mail address for Let's Encrypt; none by default for a panel on an internal network |
+| `--local-certs` | | the panel's certificate from the server's own certificate authority (a panel on an internal network); each site has its own setting, and sites on public domains get Let's Encrypt |
 | `--admin-name=`, `--admin-email=` | | the panel's first administrator |
 | `--db=` | `none` | `mariadb`, `postgres`, `mariadb,postgres` or `none` |
 | `--php=` | `8.4` | PHP-FPM versions, e.g. `8.3,8.4` |

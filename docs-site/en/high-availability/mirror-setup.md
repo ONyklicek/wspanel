@@ -45,9 +45,9 @@ curl -fsSL https://github.com/onyklicek/wspanel/releases/latest/download/get.sh 
 ```
 
 `--local-certs` is needed because an internal domain cannot get a certificate
-from Let's Encrypt. The panel and sites get a certificate from the panel's own
-certificate authority. Sites that should also be reachable from the internet
-get a public certificate as soon as they have a public domain.
+from Let's Encrypt. The panel and sites on internal domains get a certificate
+from the server's own certificate authority, sites on public domains from
+Let's Encrypt.
 
 ::: tip
 If the mirror will also carry email with mailboxes, set the same mail server

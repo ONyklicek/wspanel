@@ -57,6 +57,7 @@ func main() {
 	firstSlots := flag.Bool("first-slots", false, "move the worker sites to the slot an agent before 1.29 knows and exit (wspanel-rollback; the agent stopped)")
 	phpPin := flag.Bool("php-pin", false, "write the apt pin that keeps PHP newer than the newest set up (the agent's, or one of the versions given as arguments) off the server, print that version, and exit (install.sh)")
 	tuneDB := flag.Bool("tune-db", false, "size the shared database servers' memory for this server's RAM, print the units to restart, and exit (install.sh)")
+	keepLocalCerts := flag.Bool("keep-local-certs", false, "keep the sites with automatic certificates on the internal CA, print them, and exit (install.sh, before the edge's local_certs option goes)")
 	flag.Parse()
 	if *rsyncRelay {
 		if err := ops.RunRsyncRelay(flag.Args()); err != nil {
@@ -98,6 +99,21 @@ func main() {
 		}
 		fmt.Println(ceiling)
 		os.Exit(0)
+	}
+	if *keepLocalCerts {
+		cfg, err := config.Load(*cfgPath)
+		if err == nil {
+			var domains []string
+			domains, err = ops.KeepLocalCerts(&ops.Env{Cfg: cfg, FS: &fsx.FS{DryRun: cfg.DryRun}})
+			for _, d := range domains {
+				fmt.Println(d)
+			}
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
 	}
 	if *tuneDB {
 		cfg, err := config.Load(*cfgPath)

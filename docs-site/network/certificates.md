@@ -64,8 +64,17 @@ všude, kde Let's Encrypt nejde použít:
 - weby jen ve vnitřní síti (intranet, `*.firma.lan`),
 - panel dostupný jen z vnitřní sítě nebo přes IP adresu a port, například
   `https://10.0.0.5:8443`,
-- testovací a vývojové instalace (instalace s volbou `--local-certs` vydává
-  certifikáty z interní CA pro panel i weby).
+- testovací a vývojové instalace.
+
+Volba instalace `--local-certs` dá interní certifikát jen panelu. Panel tak
+může být třeba na `panel.firma.local` a weby na veřejných doménách mít
+certifikát od Let's Encrypt.
+
+::: info Servery nainstalované s `--local-certs` ve verzi 1.29.2 nebo starší
+Interní certifikát tam měly všechny weby, i když v nastavení bylo Let's
+Encrypt. Po aktualizaci jim zůstane a nastavení ho ukáže. Weby na veřejných
+doménách přepněte na Let's Encrypt v **Nastavení → Domény a HTTPS → HTTPS**.
+:::
 
 Autorita vznikne s prvním webem, který interní certifikát používá. Certifikáty
 vydává a obnovuje sama.

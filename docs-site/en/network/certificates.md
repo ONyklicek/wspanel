@@ -67,8 +67,17 @@ useful wherever Let's Encrypt cannot be used:
 - sites on the internal network only (an intranet, `*.company.lan`),
 - a panel reachable only from the internal network or by IP address and port,
   for example `https://10.0.0.5:8443`,
-- test and development installs (installing with `--local-certs` issues
-  certificates from the internal CA for both the panel and the sites).
+- test and development installs.
+
+The installation option `--local-certs` gives the internal certificate to the
+panel only. The panel can be at `panel.company.local`, for example, while sites
+on public domains have certificates from Let's Encrypt.
+
+::: info Servers installed with `--local-certs` in version 1.29.2 or older
+All sites had an internal certificate there, even when their setting said
+Let's Encrypt. They keep it after the upgrade, and the setting shows it. Switch
+sites on public domains to Let's Encrypt in their HTTPS settings.
+:::
 
 The authority is created with the first site that uses an internal
 certificate. It issues and renews certificates by itself.

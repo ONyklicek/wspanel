@@ -1,9 +1,21 @@
+{{- define "mail-edge-tls"}}
+{{- if .Internal}}
+	tls internal
+{{- else if .LocalCA}}
+	# Let's Encrypt, or the server's own CA where it does not issue.
+	tls {
+		issuer acme
+		issuer internal
+	}
+{{- end}}
+{{- end -}}
 # Managed by WSPanel agent (mail.json). Per mail domain: its webmail and the
 # addresses mail clients look up their settings at. Do not edit by hand.
 {{- range .Domains}}
 {{- if .Webmail}}
 
 webmail.{{.Name}} {
+{{- template "mail-edge-tls" .}}
 	encode zstd gzip
 	header {
 		X-Frame-Options SAMEORIGIN
@@ -22,6 +34,7 @@ webmail.{{.Name}} {
 {{- if .Autoconfig}}
 
 autoconfig.{{.Name}}, autodiscover.{{.Name}} {
+{{- template "mail-edge-tls" .}}
 	header -Server
 	# Thunderbird (and others reading its format).
 	@thunderbird path /mail/config-v1.1.xml /.well-known/autoconfig/mail/config-v1.1.xml

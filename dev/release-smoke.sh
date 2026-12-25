@@ -78,6 +78,11 @@ if [[ -n "$FROM" ]]; then
   on 'rm /etc/apt/preferences.d/smoke-no-php86'
   out=$(tinker '$s = app(App\Actions\Sites\CreateSite::class)->handle(["domain" => "old.localhost", "mode" => "classic", "framework" => "php", "php_version" => "8.4", "tls" => "internal"]); echo $s->status->value;')
   [[ $out == active ]] || fail "a site on $FROM: $out"
+  # A public domain with automatic certificates: up to 1.29.2 --local-certs
+  # gave it one from the server's own CA all the same.
+  out=$(tinker '$s = app(App\Actions\Sites\CreateSite::class)->handle(["domain" => "kept.example.com", "mode" => "classic", "framework" => "php", "php_version" => "8.4", "tls" => "auto"]); echo $s->status->value;')
+  [[ $out == active ]] || fail "a site on a public domain on $FROM: $out"
+  forced=$(on 'grep -cE "^[[:space:]]*local_certs" /etc/panel-proxy/Caddyfile || true')
 fi
 if [[ $MODE == bundle ]]; then
   docker cp "$BUNDLE" "$NAME:/root/bundle.tar.gz"
@@ -161,6 +166,14 @@ if [[ -n "$FROM" ]]; then
   log "The site from $FROM after the upgrade"
   code=$(on 'curl -sk -o /dev/null -w "%{http_code}" --resolve old.localhost:443:127.0.0.1 https://old.localhost/')
   [[ $code =~ ^(200|403|404)$ ]] || fail "the site from $FROM answered $code after the upgrade"
+  if [[ $forced != 0 ]]; then
+    log "Certificates: the internal CA by the site's own setting, no longer the whole edge's"
+    on '! grep -qE "^[[:space:]]*local_certs" /etc/panel-proxy/Caddyfile' || fail "the edge still forces the internal CA on every site"
+    issuer=$(on 'echo | openssl s_client -connect 127.0.0.1:443 -servername kept.example.com 2>/dev/null | openssl x509 -noout -issuer')
+    [[ $issuer == *"Caddy Local Authority"* ]] || fail "kept.example.com lost its certificate: $issuer"
+    mode=$(tinker 'app(App\Actions\SyncCertificatesAndTasks::class)->certificates(); echo App\Models\Site::where("domain", "kept.example.com")->value("tls_mode");')
+    [[ $mode == internal ]] || fail "the panel shows $mode for kept.example.com, not its internal certificate"
+  fi
   on '! dpkg-query -W -f="\${Status}" wspanel-frankenphp 2>/dev/null | grep -q "ok installed"' || fail "the old wspanel-frankenphp package is still installed"
 fi
 
