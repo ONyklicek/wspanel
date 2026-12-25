@@ -14,17 +14,17 @@ u webu, správu verzí a rozšíření na serveru a práci s FrankenPHP.
 1. Na detailu webu otevřete **Nastavení → Běh a PHP → PHP nastavení** (nebo
    **Další → PHP nastavení**).
 2. Vyplňte jen hodnoty, které chcete změnit. Prázdné pole znamená výchozí
-   hodnotu PHP.
+   hodnotu z tabulky.
 3. Uložte.
 
 | Nastavení | Výchozí | Příklad | Poznámka |
 |---|---|---|---|
 | `memory_limit` | `256M` | `512M` | 16M–8G, `-1` = bez limitu |
-| `upload_max_filesize` | `2M` | `64M` | největší nahrávaný soubor |
-| `post_max_size` | `8M` | `64M` | celý požadavek; nastavte aspoň jako `upload_max_filesize` |
+| `upload_max_filesize` | `64M` | `256M` | největší nahrávaný soubor |
+| `post_max_size` | `72M` | `260M` | celý požadavek; nastavte aspoň jako `upload_max_filesize` |
 | `max_execution_time` | `30` | `120` | sekundy |
 | `max_input_time` | `60` | `120` | sekundy |
-| `max_input_vars` | `1000` | `5000` | velké formuláře (WooCommerce, Shopware…) |
+| `max_input_vars` | `5000` | `10000` | velké formuláře (WooCommerce, Shopware…) |
 | `session.gc_maxlifetime` | `1440` | `7200` | životnost session v sekundách |
 | `date.timezone` | `UTC` | `Europe/Prague` | výběr ze seznamu |
 | `display_errors` | vypnuto | | na produkci nechte vypnuté, chyby jsou v logu webu |
@@ -95,7 +95,7 @@ používají, jejich rozšíření a verzi označenou jako výchozí pro nové w
 
 ### Rozšíření pro jednotlivé weby
 
-Stejně jako PHP selektory profesionálních hostingů má každá verze PHP **základní sadu** pro všechny weby: intl, mbstring, xml, curl, zip, gd, bcmath, ovladače databází, redis, apcu a OPcache. Ostatní rozšíření si web zapíná sám:
+Stejně jako PHP selektory profesionálních hostingů má každá verze PHP **základní sadu** pro všechny weby: intl, mbstring, xml, curl, zip, gd, bcmath, ovladače databází, redis, apcu a OPcache, a s nimi vše, co je součástí PHP (ctype, dom, exif, fileinfo, iconv, openssl, sockets, sodium, tokenizer…, na příkazové řádce i pcntl). Je v ní všechno, co vyžadují Laravel, Symfony, Horizon a Filament; stejně tak v režimu Worker (FrankenPHP). Nový web proto nic doinstalovat nemusí. Ostatní rozšíření si web zapíná sám:
 
 - **Nastavení webu → Běh a PHP → Rozšíření PHP:** zaškrtnutá rozšíření načte jen tento web. Platí v jeho PHP-FPM i v PHP na příkazové řádce, tedy pro deploy, SSH, workery a naplánované úlohy. Co server ještě nemá, panel nainstaluje a ostatním webům nechá vypnuté.
 - **Server → PHP → Rozsah rozšíření:** správce může nainstalované rozšíření zapnout pro všechny weby dané verze, nebo ho nechat jen webům, které si ho zapnou. U rozšíření je to vidět na štítku „vybrané weby“.

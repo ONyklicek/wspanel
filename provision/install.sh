@@ -38,7 +38,7 @@ declare -A FRANKENPHP_KEY_FPR=(
 )
 # The extensions the panel's sites get (what FrankenPHP's static build had;
 # the rest is in php-zts-cli itself). More: apt install php-zts-<name>.
-FRANKENPHP_EXTENSIONS=(amqp apcu ast bcmath brotli bz2 dba deepclone ftp gd gettext gmp igbinary imagick
+FRANKENPHP_EXTENSIONS=(amqp apcu ast bcmath brotli bz2 curl dba deepclone fileinfo ftp gd gettext gmp igbinary imagick
   intl ldap lz4 memcached msgpack mysqli parallel pdo-mysql pdo-pgsql pdo-sqlite pgsql protobuf redis
   shmop soap sqlite3 ssh2 sysvmsg sysvsem sysvshm tidy xlswriter xsl xz yaml zip zstd)
 FNM_VERSION="v1.39.0"

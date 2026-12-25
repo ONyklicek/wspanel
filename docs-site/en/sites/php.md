@@ -14,18 +14,18 @@ FrankenPHP.
 
 1. On the site detail, open **Settings → Runtime and PHP → PHP settings** (or
    **More → PHP settings**).
-2. Fill in only the values you want to change. An empty field means PHP's
-   default.
+2. Fill in only the values you want to change. An empty field means the
+   default in the table.
 3. Save.
 
 | Setting | Default | Example | Note |
 |---|---|---|---|
 | `memory_limit` | `256M` | `512M` | 16M–8G, `-1` = no limit |
-| `upload_max_filesize` | `2M` | `64M` | the largest uploaded file |
-| `post_max_size` | `8M` | `64M` | the whole request; set it at least to `upload_max_filesize` |
+| `upload_max_filesize` | `64M` | `256M` | the largest uploaded file |
+| `post_max_size` | `72M` | `260M` | the whole request; set it at least to `upload_max_filesize` |
 | `max_execution_time` | `30` | `120` | seconds |
 | `max_input_time` | `60` | `120` | seconds |
-| `max_input_vars` | `1000` | `5000` | large forms (WooCommerce, Shopware…) |
+| `max_input_vars` | `5000` | `10000` | large forms (WooCommerce, Shopware…) |
 | `session.gc_maxlifetime` | `1440` | `7200` | session lifetime in seconds |
 | `date.timezone` | `UTC` | `Europe/London` | chosen from a list |
 | `display_errors` | off | | keep it off in production; errors go to the site's log |
@@ -100,7 +100,7 @@ sites.
 
 ### Extensions per site
 
-Like the PHP selectors of professional hosting, each PHP version has a **base set** for every site: intl, mbstring, xml, curl, zip, gd, bcmath, the database drivers, redis, apcu and OPcache. A site turns any other extension on for itself:
+Like the PHP selectors of professional hosting, each PHP version has a **base set** for every site: intl, mbstring, xml, curl, zip, gd, bcmath, the database drivers, redis, apcu and OPcache, and with them everything that comes with PHP (ctype, dom, exif, fileinfo, iconv, openssl, sockets, sodium, tokenizer…, on the command line pcntl too). It holds all that Laravel, Symfony, Horizon and Filament require, and so does the Worker mode (FrankenPHP): a new site has nothing to install. A site turns any other extension on for itself:
 
 - **Site settings → Runtime and PHP → PHP extensions:** the ticked extensions are loaded by this site only. That covers its PHP-FPM and its command-line PHP, so deploys, SSH, workers and scheduled tasks. What the server does not have yet, the panel installs and leaves off for the other sites.
 - **Server → PHP → Extension scope:** an administrator can turn an installed extension on for every site of a version, or leave it to the sites that turn it on. A “chosen sites” badge marks which.
