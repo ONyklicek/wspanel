@@ -46,6 +46,7 @@ const (
 	cupsFWComment  = "wspanel cups"
 	cupsPort       = 631
 	cupsEnvHeading = "Printing (WSPanel)"
+	cupsdConfHead  = "# Managed by WSPanel (Server → Tisk): changes here are overwritten."
 )
 
 // cupsState: what the panel set for the whole server (state dir: in the
@@ -221,7 +222,11 @@ func cupsStatus(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 // Administration stays on this host (lpadmin as root).
 func cupsdConf(st cupsState) string {
 	var b strings.Builder
-	b.WriteString("# Managed by WSPanel (Server → Tisk): changes here are overwritten.\n")
+	b.WriteString(cupsdConfHead + "\n")
+	// Always running: Debian starts cupsd on demand (-l), and without the web
+	// interface it ends after a minute without work. Only the local socket
+	// wakes it again, not port 631, which the sites print through.
+	b.WriteString("IdleExitTimeout 0\n")
 	b.WriteString("LogLevel warn\nPageLogFormat\nMaxLogSize 1m\nErrorPolicy retry-job\nMaxJobs 500\nPreserveJobHistory 7d\nPreserveJobFiles 1d\n")
 	b.WriteString("WebInterface No\nDefaultShared No\nDefaultAuthType Basic\n")
 	b.WriteString("Listen /run/cups/cups.sock\n")
@@ -276,6 +281,47 @@ func cupsdConf(st cupsState) string {
 	return b.String()
 }
 
+// writeCupsdConf restarts CUPS when its configuration changed.
+func writeCupsdConf(ctx context.Context, env *Env, st cupsState) (bool, error) {
+	conf := cupsdConf(st)
+	if old, _ := os.ReadFile(cupsdConfPath); string(old) == conf {
+		return false, nil
+	}
+	if err := env.FS.WriteFile(cupsdConfPath, []byte(conf), 0o640, fsx.Root); err != nil {
+		return false, err
+	}
+	if _, err := env.Exec.Run(ctx, "systemctl", "restart", "cups.service"); err != nil {
+		return true, err
+	}
+	waitForCups(ctx, env)
+	return true, nil
+}
+
+// RenderCupsOnStart: a print server set up by an older version gets this
+// version's cupsd.conf. One the panel did not write is left alone.
+func RenderCupsOnStart(ctx context.Context, env *Env, logf func(string, ...any)) {
+	if env.Cfg.DryRun {
+		return
+	}
+	_ = withMutate(env, func() error {
+		changed, err := renderCupsdConf(ctx, env)
+		if err != nil {
+			logf("the configuration of CUPS: %v", err)
+		} else if changed {
+			logf("CUPS has a new configuration and was restarted")
+		}
+		return nil
+	})
+}
+
+func renderCupsdConf(ctx context.Context, env *Env) (bool, error) {
+	old, err := os.ReadFile(cupsdConfPath)
+	if err != nil || !strings.HasPrefix(string(old), cupsdConfHead) {
+		return false, nil
+	}
+	return writeCupsdConf(ctx, env, loadCupsState(env))
+}
+
 // applyCupsServer writes cupsd.conf, restarts CUPS when it changed and lets
 // the shared networks through the firewall.
 func applyCupsServer(ctx context.Context, env *Env, st cupsState) error {
@@ -285,16 +331,8 @@ func applyCupsServer(ctx context.Context, env *Env, st cupsState) error {
 	if err := env.FS.WriteFile(cupsPAMPath, []byte(cupsPAM()), 0o644, fsx.Root); err != nil {
 		return err
 	}
-	conf := cupsdConf(st)
-	old, _ := os.ReadFile(cupsdConfPath)
-	if string(old) != conf {
-		if err := env.FS.WriteFile(cupsdConfPath, []byte(conf), 0o640, fsx.Root); err != nil {
-			return err
-		}
-		if _, err := env.Exec.Run(ctx, "systemctl", "restart", "cups.service"); err != nil {
-			return err
-		}
-		waitForCups(ctx, env)
+	if _, err := writeCupsdConf(ctx, env, st); err != nil {
+		return err
 	}
 	var subnets []string
 	if st.Shared {
