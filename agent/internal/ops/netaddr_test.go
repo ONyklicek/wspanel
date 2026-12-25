@@ -122,3 +122,23 @@ func TestNetworkdKeepsIPv6(t *testing.T) {
 		}
 	}
 }
+
+func TestANewSettingHasToReachItsGateway(t *testing.T) {
+	plan := netPlan{Interface: "eno1", Method: "static", Address: "192.0.2.10", Prefix: 24, Gateway: "192.0.2.1"}
+	good := netNow{netPlan: plan}
+	yes, no := func() bool { return true }, func() bool { return false }
+	if err := netProblem(plan, good, yes); err != nil {
+		t.Error(err)
+	}
+	if err := netProblem(plan, good, no); err == nil || err.Error() != "the gateway 192.0.2.1 does not answer" {
+		t.Errorf("a silent gateway: %v", err)
+	}
+	other := good
+	other.Gateway = "192.0.2.254"
+	if netProblem(plan, other, yes) == nil {
+		t.Error("the route leads through another gateway")
+	}
+	if err := netProblem(netPlan{Interface: "eno1", Method: "dhcp"}, other, no); err != nil {
+		t.Errorf("DHCP chooses its own gateway: %v", err)
+	}
+}

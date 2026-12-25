@@ -354,10 +354,10 @@ func sysSetAddress(ctx context.Context, env *Env, raw json.RawMessage) (any, err
 	}
 	netLast = nil
 	if !env.Cfg.DryRun {
-		// Whether the gateway answers ARP at all: only then its silence later
-		// means something.
-		gwAnswers := p.Method == "static" && gatewayAnswers(p.Interface, p.Gateway)
-		go runNetTrial(context.WithoutCancel(ctx), env, m, now, t, gwAnswers)
+		// Only the gateway in use may be silent: it works, and does not
+		// answer the probe. A new one that is silent may be a typing error.
+		gwSilent := p.Method == "static" && p.Gateway == now.Gateway && !gatewayAnswers(p.Interface, p.Gateway)
+		go runNetTrial(context.WithoutCancel(ctx), env, m, now, t, gwSilent)
 	}
 	return map[string]any{"started": true, "until": t.Until}, nil
 }
@@ -385,11 +385,11 @@ func gatewayAnswers(iface, gw string) bool {
 	return err == nil && mac != ""
 }
 
-func runNetTrial(ctx context.Context, env *Env, m netManager, now netNow, t *netTrial, gwAnswers bool) {
+func runNetTrial(ctx context.Context, env *Env, m netManager, now netNow, t *netTrial, gwSilent bool) {
 	time.Sleep(500 * time.Millisecond) // the answer gets out first
 	err := m.apply(ctx, env, now, t.Plan)
 	if err == nil {
-		err = netWorks(ctx, env, t.Plan, gwAnswers)
+		err = netWorks(ctx, env, t.Plan, gwSilent)
 	}
 	reconcileVIP(ctx, env) // the floating IP went with the interface
 	if err != nil {
@@ -405,19 +405,14 @@ func runNetTrial(ctx context.Context, env *Env, m netManager, now netNow, t *net
 	watchNetTrial(ctx, env)
 }
 
-// netWorks: the address is there, with a route out, and the gateway answers.
-func netWorks(ctx context.Context, env *Env, p netPlan, gwAnswers bool) error {
+// netWorks: the address is there, with a route out through the gateway asked
+// for, and that gateway answers (gwSilent: it did not before either).
+func netWorks(ctx context.Context, env *Env, p netPlan, gwSilent bool) error {
 	end := time.Now().Add(netUpWait)
 	for {
 		now, err := mainInterface(ctx, env)
-		switch {
-		case err != nil:
-		case now.Interface != p.Interface || now.Address == "":
-			err = fmt.Errorf("no address on %s", p.Interface)
-		case p.Method == "static" && now.Address != p.Address:
-			err = fmt.Errorf("%s has the address %s", p.Interface, now.Address)
-		case p.Method == "static" && gwAnswers && !gatewayAnswers(p.Interface, p.Gateway):
-			err = fmt.Errorf("the gateway %s does not answer", p.Gateway)
+		if err == nil {
+			err = netProblem(p, now, func() bool { return gwSilent || gatewayAnswers(p.Interface, p.Gateway) })
 		}
 		if err == nil {
 			return nil
@@ -427,6 +422,23 @@ func netWorks(ctx context.Context, env *Env, p netPlan, gwAnswers bool) error {
 		}
 		time.Sleep(netCheckEvery)
 	}
+}
+
+// netProblem: what of the plan is not so.
+func netProblem(p netPlan, now netNow, gwAnswers func() bool) error {
+	switch {
+	case now.Interface != p.Interface || now.Address == "":
+		return fmt.Errorf("no address on %s", p.Interface)
+	case p.Method != "static":
+		return nil
+	case now.Address != p.Address:
+		return fmt.Errorf("%s has the address %s", p.Interface, now.Address)
+	case now.Gateway != p.Gateway:
+		return fmt.Errorf("the default route leads through %s", orDash(now.Gateway))
+	case !gwAnswers():
+		return fmt.Errorf("the gateway %s does not answer", p.Gateway)
+	}
+	return nil
 }
 
 // watchNetTrial goes back when nobody confirms in time.
