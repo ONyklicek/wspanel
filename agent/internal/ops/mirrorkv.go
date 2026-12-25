@@ -29,8 +29,13 @@ func kvReplicaPaths(env *Env, user string) (unitFile, conf, runDir, socket strin
 
 // kvPorts: the tunnel port of each site (kept, so a replica's config does not change).
 func kvPorts(env *Env, domains []string) (map[string]int, error) {
+	return tunnelPortsFor(env, "kv-ports.json", domains, tunnelPortKVBase, tunnelPortKVMax)
+}
+
+// tunnelPortsFor: a port of the range for each name, remembered in file.
+func tunnelPortsFor(env *Env, file string, domains []string, base, last int) (map[string]int, error) {
 	ports := map[string]int{}
-	if b, err := os.ReadFile(mirrorFile(env, "kv-ports.json")); err == nil {
+	if b, err := os.ReadFile(mirrorFile(env, file)); err == nil {
 		_ = json.Unmarshal(b, &ports)
 	}
 	used := map[int]bool{}
@@ -41,21 +46,21 @@ func kvPorts(env *Env, domains []string) (map[string]int, error) {
 		}
 		used[p] = true
 	}
-	next := tunnelPortKVBase
+	next := base
 	for _, d := range domains {
 		if _, ok := ports[d]; ok {
 			continue
 		}
-		for used[next] && next <= tunnelPortKVMax {
+		for used[next] && next <= last {
 			next++
 		}
-		if next > tunnelPortKVMax {
+		if next > last {
 			return nil, fmt.Errorf("no tunnel port left for %s", d)
 		}
 		ports[d], used[next] = next, true
 	}
 	b, _ := json.Marshal(ports)
-	return ports, writeMirrorFile(env, "kv-ports.json", b)
+	return ports, writeMirrorFile(env, file, b)
 }
 
 var requirepassRe = regexp.MustCompile(`(?m)^requirepass (\S+)$`)

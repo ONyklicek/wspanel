@@ -134,6 +134,11 @@ cleanup() {
 }
 trap cleanup EXIT
 install -d -o mongodb -g mongodb -m 0700 "$BOOT"
+# The mirror's settings name addresses to listen on (the agent puts them back).
+if [[ -e /etc/systemd/system/mongod.service.d/wspanel-mirror.conf ]]; then
+  rm -f /etc/systemd/system/mongod.service.d/wspanel-mirror.conf
+  systemctl daemon-reload
+fi
 write_conf "$BOOT/mongod.sock" "$BOOT"
 systemctl restart mongod
 wait_mongod "$SOCK_URI/admin"

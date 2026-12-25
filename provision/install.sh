@@ -761,6 +761,7 @@ install -m 0755 "$HERE/files/dmarc-receive" /usr/lib/wspanel/files/dmarc-receive
 # ClamAV for incoming mail (optional, switched on in the panel).
 install -m 0755 "$HERE/clamav.sh" /usr/lib/wspanel/clamav.sh
 install -m 0755 "$HERE/mongodb.sh" /usr/lib/wspanel/mongodb.sh
+install -m 0755 "$HERE/mongodb-mirror.sh" /usr/lib/wspanel/mongodb-mirror.sh
 # The OPcache report the agent reads through each version's idle pool.
 install -d -m 0755 /usr/lib/wspanel/files
 install -m 0644 "$HERE/files/opcache-status.php" /usr/lib/wspanel/files/opcache-status.php

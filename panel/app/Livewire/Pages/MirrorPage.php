@@ -139,6 +139,8 @@ class MirrorPage extends Page
         $engine = match ($b['engine'] ?? '') {
             'mariadb' => 'MariaDB',
             'postgresql' => 'PostgreSQL',
+            'mongodb' => 'MongoDB',
+            'instances' => __('Vyhrazený DB server'),
             default => (string) ($b['engine'] ?? ''),
         };
         $error = trim((string) ($b['error'] ?? ''));

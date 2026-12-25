@@ -56,7 +56,7 @@ func TestMirrorDumpsAreCompleteAndRestorable(t *testing.T) {
 	fail := false
 	primary.Exec.(*executor.DryRun).Responder = dumps(archive, &fail)
 	man := serverManifest{Databases: []dbRef{{Engine: "mongodb", Name: "shop"}}}
-	dumpOthers(t.Context(), standby, man)
+	dumpOthers(t.Context(), standby, man, func(dbRef) bool { return false })
 	file := filepath.Join(dumpsDir(standby), "mongodb--shop.archive.gz")
 	restored := func() string {
 		t.Helper()
@@ -75,7 +75,7 @@ func TestMirrorDumpsAreCompleteAndRestorable(t *testing.T) {
 		t.Fatalf("restored %q", got)
 	}
 	fail = true
-	dumpOthers(t.Context(), standby, man)
+	dumpOthers(t.Context(), standby, man, func(dbRef) bool { return false })
 	if l := mirrorRuntime.Layers["dumps"]; l == nil || l.OK {
 		t.Fatalf("a dump cut short passes: %+v", l)
 	}
@@ -83,7 +83,7 @@ func TestMirrorDumpsAreCompleteAndRestorable(t *testing.T) {
 		t.Fatalf("the last good dump is gone: %q", got)
 	}
 	// Gone on the primary: gone here.
-	dumpOthers(t.Context(), standby, serverManifest{Databases: []dbRef{{Engine: "mongodb", Name: "other"}}})
+	dumpOthers(t.Context(), standby, serverManifest{Databases: []dbRef{{Engine: "mongodb", Name: "other"}}}, func(dbRef) bool { return false })
 	if fsx.Exists(file) {
 		t.Error("the dump of a dropped database stayed")
 	}

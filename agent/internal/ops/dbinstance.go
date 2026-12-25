@@ -75,6 +75,14 @@ func (i dbInstance) engine(env *Env) dbEngine {
 	return mariadb{socket: filepath.Join(i.runDir(env), "mysqld.sock")}
 }
 
+// socketFile: what a client connects to.
+func (i dbInstance) socketFile(env *Env) string {
+	if i.Engine == "postgresql" {
+		return filepath.Join(i.runDir(env), ".s.PGSQL."+strconv.Itoa(i.pgPort()))
+	}
+	return filepath.Join(i.runDir(env), "mysqld.sock")
+}
+
 func dbInstanceDir(env *Env) string { return filepath.Join(env.Cfg.StateDir, "db-instances") }
 func dbInstancePath(env *Env, id int) string {
 	return filepath.Join(dbInstanceDir(env), strconv.Itoa(id)+".json")
@@ -329,7 +337,7 @@ local-infile = 0
 
 [client]
 socket = %[5]s/mysqld.sock
-`, i.Domain, "", i.dataDir(env), filepath.Join(i.home(env), "tmp"), i.runDir(env), pool, conns)
+`, i.Domain, "", i.dataDir(env), filepath.Join(i.home(env), "tmp"), i.runDir(env), pool, conns) + instanceMirrorConf(env)
 }
 
 func (i dbInstance) limitLines() []string {

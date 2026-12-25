@@ -220,7 +220,7 @@ final class AgentMessages
             '/^(?:the standby did not take over|the primary did not hand over): (.+)$/s' => fn (array $m) => (string) self::cs($m[1]),
             '/^the peer refused [a-z_]+: (.+)$/s' => fn (array $m) => (string) self::cs($m[1]),
             "/^(?:this standby has )?no copy of the primary's state yet.*$/" => 'Zrcadlo ještě nemá kopii stavu primáru: první synchronizace neskončila. Průběh ukazuje Server → Zrcadlo, přepněte po jejím dokončení.',
-            "/^the (?:standby's )?replica of (.+?) is being seeded from the primary.*$/" => fn (array $m) => 'Zrcadlo ještě nemá všechna data ('.strtr($m[1], ['mariadb' => 'MariaDB', 'postgresql' => 'PostgreSQL']).' se plní z primáru). Nic se nezměnilo; přepněte, až se plnění dokončí.',
+            "/^the (?:standby's )?replica of (.+?) is being seeded from the primary.*$/" => fn (array $m) => 'Zrcadlo ještě nemá všechna data ('.strtr($m[1], ['mariadb' => 'MariaDB', 'postgresql' => 'PostgreSQL', 'mongodb' => 'MongoDB', 'instances' => 'vyhrazený DB server']).' se plní z primáru). Nic se nezměnilo; přepněte, až se plnění dokončí.',
             "/^the standby's copy is not complete, nothing was switched and the primary serves on: (.+)$/s" => fn (array $m) => 'Přepnutí neproběhlo a primár obsluhuje dál: kopie na zrcadle není úplná ('.trim($m[1]).').',
             '/^the last sync: (.+)$/s' => fn (array $m) => 'Přepnutí neproběhlo, primár se vrátil do provozu: poslední synchronizace selhala ('.trim($m[1]).').',
             '/^the primary did not say where its databases ended$/' => 'Přepnutí neproběhlo, primár se vrátil do provozu: nepodařilo se zjistit poslední zápis v jeho databázích.',

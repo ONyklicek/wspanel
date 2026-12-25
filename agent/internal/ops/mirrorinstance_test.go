@@ -47,7 +47,7 @@ func TestPromotionRebuildsDedicatedServers(t *testing.T) {
 
 	// Without the dump nothing is touched.
 	rep := &RestoreReport{}
-	rebuildInstances(t.Context(), env, users, []string{"mariadb/shop"}, rep)
+	rebuildInstances(t.Context(), env, users, []string{"mariadb/shop"}, nil, rep)
 	if len(rep.Problems) != 1 || !fsx.Exists(filepath.Join(i.dataDir(env), "ibdata1")) {
 		t.Fatalf("no dump: %+v", rep)
 	}
@@ -61,7 +61,7 @@ func TestPromotionRebuildsDedicatedServers(t *testing.T) {
 	must(saveDump(f, strings.NewReader("INSERT the rows"), ".sql.gz", false))
 	must(f.Close())
 	rep = &RestoreReport{}
-	done := rebuildInstances(t.Context(), env, users, []string{"mariadb/shop"}, rep)
+	done := rebuildInstances(t.Context(), env, users, []string{"mariadb/shop"}, nil, rep)
 	if len(rep.Problems) != 0 || !done["mariadb/shop"] {
 		t.Fatalf("%+v %v", rep, done)
 	}
@@ -87,7 +87,7 @@ func TestPromotionRebuildsDedicatedServers(t *testing.T) {
 	}
 	// And the shared server does not get a second copy.
 	n := len(dr.Calls())
-	restoreMirrorDumps(t.Context(), env, done, rep)
+	restoreMirrorDumps(t.Context(), env, done, false, rep)
 	if len(dr.Calls()) != n {
 		t.Errorf("restored twice: %v", dr.Calls()[n:])
 	}

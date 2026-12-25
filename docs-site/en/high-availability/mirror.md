@@ -67,7 +67,8 @@ All sites, email and databases are copied. The exceptions are game servers
 | Email (mailboxes) | rsync | every minute |
 | MariaDB | GTID replication, the mirror is read-only | continuous (seconds) |
 | PostgreSQL | streaming replication (hot standby) | continuous |
-| MongoDB, dedicated database servers | dumps of individual databases | every 5 minutes |
+| MongoDB | a replica set, the mirror is a hidden read-only member | continuous |
+| Dedicated database servers (MariaDB, PostgreSQL) | a replica of each server, like the shared ones | continuous |
 | Each site's Valkey / Redis | a replica under the site's user | continuous |
 
 The mirror connects to the primary over a single encrypted, mutually
@@ -306,18 +307,27 @@ incomplete copy, or while the primary's web server still answers.
 ## What does not survive an outage
 
 - On an **unplanned** outage, whatever the primary wrote but had not yet
-  passed on is lost: for MariaDB and PostgreSQL usually a fraction of
-  a second, for files and email at most the sync interval (60 s), for MongoDB
-  and dedicated database servers up to 5 minutes.
+  passed on is lost: for databases (MariaDB, PostgreSQL, MongoDB and dedicated
+  database servers) usually a fraction of a second, for files and email at
+  most the sync interval (60 s).
 - Email waiting in the primary's outgoing queue is not on the mirror. Sending
   servers will try to deliver it again.
 - A **planned switchover** loses nothing, there or back. The mirror first
-  copies everything, including fresh dumps of MongoDB and dedicated database
-  servers, while the primary serves. Then the primary stops accepting writes,
+  copies everything while the primary serves. Then the primary stops accepting writes,
   the mirror copies the rest and checks that it has the last write too. If any
   of that fails, nothing is switched.
-- A **dedicated database server** is set up again on the mirror from the last
-  dump when it takes over. With a large database the switchover takes longer.
+- While the replica of **MongoDB or a dedicated database server** is being
+  filled or is not in order, the mirror copies their databases as dumps every
+  5 minutes (the layer **MongoDB and dedicated DBs (dumps)**). An outage at
+  that time uses whichever is newer.
+
+::: tip The first time
+Replication restarts MongoDB and each dedicated database server on the primary
+once, usually for a few seconds. It happens at the first sync with the mirror,
+so also after upgrading WSPanel to a version with this replication. The mirror
+needs as much memory for dedicated servers as the primary, because their
+replicas run on it.
+:::
 
 ::: warning
 The mirror does not replace backups. Data you delete on the primary is

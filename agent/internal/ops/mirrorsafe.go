@@ -36,7 +36,7 @@ const (
 
 // copyLayers: the layers that hold data or what serving it needs. "version",
 // "settings" and "vip" say something about the pair, not about the copy.
-var copyLayers = []string{"state", "accounts", "software", "sites", "mail", "mariadb", "postgresql", "dumps", "kv"}
+var copyLayers = []string{"state", "accounts", "software", "sites", "mail", "mariadb", "postgresql", "mongodb", "instances", "dumps", "kv"}
 
 // copyProblems: what keeps the copy from being complete. Every layer a sync
 // cycle checks must be in order and checked since then (zero: whenever).
@@ -53,6 +53,12 @@ func copyProblems(env *Env, since time.Time) []string {
 			if slices.Contains(m.Peer.DBEngines, e) {
 				need = append(need, e)
 			}
+		}
+		if m.Peer.Continuous && slices.Contains(m.Peer.DBEngines, "mongodb") {
+			need = append(need, "mongodb")
+		}
+		if m.Peer.Continuous && m.Peer.Instances > 0 {
+			need = append(need, "instances")
 		}
 	}
 	var out []string
@@ -77,7 +83,7 @@ func replicasBehind() []string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var out []string
-	for _, e := range []string{"mariadb", "postgresql"} {
+	for _, e := range []string{"mariadb", "postgresql", "mongodb", "instances"} {
 		if l := m.Layers[e]; l != nil && l.Lag != nil && *l.Lag > switchMaxLag {
 			out = append(out, fmt.Sprintf("%s: %.0f s behind the primary", e, *l.Lag))
 		}
@@ -128,7 +134,7 @@ func prepareSwitch(ctx context.Context, env *Env) error {
 			}
 		}
 		if err == nil {
-			if e := unseededReplicas(env); len(e) > 0 {
+			if e := seedingReplicas(env); len(e) > 0 {
 				return errSeeding(e)
 			}
 			return nil
@@ -148,12 +154,15 @@ type switchPositions struct {
 	MariaDB  string           `json:"mariadb_gtid,omitempty"`
 	Postgres string           `json:"postgres_lsn,omitempty"`
 	KV       map[string]int64 `json:"kv_offsets,omitempty"` // site → replication offset
+	MongoDB  string           `json:"mongodb_optime,omitempty"`
+	// Instances: the dedicated servers' (id → GTID or LSN).
+	Instances map[string]string `json:"instances,omitempty"`
 }
 
 // lastPositions: read after the fence; one that cannot be read stops the
 // switchover (without it nobody knows whether the standby has everything).
 func lastPositions(ctx context.Context, env *Env) (*switchPositions, error) {
-	p := &switchPositions{KV: map[string]int64{}}
+	p := &switchPositions{KV: map[string]int64{}, Instances: map[string]string{}}
 	// PostgreSQL takes a reloaded setting over with a delay, MariaDB's
 	// read_only does not bind administrators: only a position that stands
 	// still says that nobody writes.
@@ -178,27 +187,58 @@ func lastPositions(ctx context.Context, env *Env) (*switchPositions, error) {
 		}
 		return "", errors.New("it still takes writes, or has no position")
 	}
-	if slices.Contains(env.Cfg.DBEngines, "mariadb") {
-		pos, err := settled(func() (string, bool, error) {
-			v, err := (mariadb{}).sql(ctx, env, "SELECT @@read_only, @@gtid_binlog_pos")
+	mariadbPos := func(m mariadb) func() (string, bool, error) {
+		return func() (string, bool, error) {
+			v, err := m.sql(ctx, env, "SELECT @@read_only, @@gtid_binlog_pos")
 			ro, pos, _ := strings.Cut(strings.TrimSpace(v), "\t")
 			return pos, ro == "1", err
-		})
+		}
+	}
+	postgresPos := func(e postgres) func() (string, bool, error) {
+		return func() (string, bool, error) {
+			v, err := e.psql(ctx, env, "postgres", "SELECT current_setting('default_transaction_read_only'), pg_current_wal_lsn()")
+			ro, pos, _ := strings.Cut(strings.TrimSpace(v), "|")
+			return pos, ro == "on", err
+		}
+	}
+	if slices.Contains(env.Cfg.DBEngines, "mariadb") {
+		pos, err := settled(mariadbPos(mariadb{}))
 		if err != nil {
 			return nil, fmt.Errorf("MariaDB's last position: %w", err)
 		}
 		p.MariaDB = pos
 	}
 	if slices.Contains(env.Cfg.DBEngines, "postgresql") {
-		pos, err := settled(func() (string, bool, error) {
-			v, err := (postgres{}).psql(ctx, env, "postgres", "SELECT current_setting('default_transaction_read_only'), pg_current_wal_lsn()")
-			ro, pos, _ := strings.Cut(strings.TrimSpace(v), "|")
-			return pos, ro == "on", err
-		})
+		pos, err := settled(postgresPos(postgres{}))
 		if err != nil {
 			return nil, fmt.Errorf("PostgreSQL's last position: %w", err)
 		}
 		p.Postgres = pos
+	}
+	// Those the standby replicates; the others it takes as fresh dumps.
+	for _, i := range allDBInstances(env) {
+		if !instanceIsSource(env, i) {
+			continue
+		}
+		read := mariadbPos(mariadb{})
+		switch e := i.engine(env).(type) {
+		case mariadb:
+			read = mariadbPos(e)
+		case postgres:
+			read = postgresPos(e)
+		}
+		pos, err := settled(read)
+		if err != nil {
+			return nil, fmt.Errorf("the last position of the dedicated %s server of %s: %w", i.Engine, i.Domain, err)
+		}
+		p.Instances[strconv.Itoa(i.ID)] = pos
+	}
+	if mongoIsMember(env) {
+		pos, err := settled(func() (string, bool, error) { return mongoPosition(ctx, env) })
+		if err != nil {
+			return nil, fmt.Errorf("MongoDB's last position: %w", err)
+		}
+		p.MongoDB = pos
 	}
 	for _, st := range mirroredOnly(allSiteStates(env.Cfg)) {
 		if st.Valkey == nil {
@@ -287,8 +327,7 @@ func stopWriters(ctx context.Context, env *Env) {
 	}
 	// Every client, administrators too (read_only does not bind them); the
 	// replication to the standby stays.
-	if slices.Contains(env.Cfg.DBEngines, "mariadb") {
-		m := mariadb{}
+	killMariaDB := func(m mariadb) {
 		out, _ := m.sql(ctx, env, "SELECT id FROM information_schema.processlist WHERE id <> CONNECTION_ID() AND command NOT IN ('Binlog Dump', 'Daemon') AND user NOT IN ('system user', 'event_scheduler')")
 		for _, id := range strings.Fields(out) {
 			if _, err := strconv.ParseUint(id, 10, 64); err == nil {
@@ -296,8 +335,22 @@ func stopWriters(ctx context.Context, env *Env) {
 			}
 		}
 	}
+	killPostgres := func(e postgres) {
+		_, _ = e.psql(ctx, env, "postgres", "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE backend_type = 'client backend' AND pid <> pg_backend_pid()")
+	}
+	if slices.Contains(env.Cfg.DBEngines, "mariadb") {
+		killMariaDB(mariadb{})
+	}
 	if slices.Contains(env.Cfg.DBEngines, "postgresql") {
-		_, _ = (postgres{}).psql(ctx, env, "postgres", "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE backend_type = 'client backend' AND pid <> pg_backend_pid()")
+		killPostgres(postgres{})
+	}
+	for _, i := range allDBInstances(env) {
+		switch e := i.engine(env).(type) {
+		case mariadb:
+			killMariaDB(e)
+		case postgres:
+			killPostgres(e)
+		}
 	}
 }
 

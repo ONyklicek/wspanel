@@ -42,9 +42,10 @@ func dumpInstanceUsers(ctx context.Context, env *Env, i dbInstance, w io.Writer)
 // rebuildInstances sets the dedicated servers up on this node and fills them
 // from the dumps. usersDir holds the accounts of the primary's servers; one
 // without them there is not the primary's any more (or the primary is of a
-// version that does not send them). Returns the databases (engine/name) it
+// version that does not send them). replicas: those promoted in place, they
+// need nothing more. Returns the databases (engine/name) it
 // took care of.
-func rebuildInstances(ctx context.Context, env *Env, usersDir string, dedicated []string, rep *RestoreReport) map[string]bool {
+func rebuildInstances(ctx context.Context, env *Env, usersDir string, dedicated []string, replicas map[int]bool, rep *RestoreReport) map[string]bool {
 	done := map[string]bool{}
 	for _, i := range allDBInstances(env) {
 		users := filepath.Join(usersDir, filepath.Base(instanceUsersName(i.ID)))
@@ -63,6 +64,9 @@ func rebuildInstances(ctx context.Context, env *Env, usersDir string, dedicated 
 		}
 		for _, n := range i.Databases {
 			done[i.Engine+"/"+n] = true
+		}
+		if replicas[i.ID] {
+			continue
 		}
 		if err := rebuildInstance(ctx, env, i, users); err != nil {
 			rep.problem("the dedicated %s server of %s: %v (its data are in the mirror's dumps)", i.Engine, i.Domain, err)
@@ -85,34 +89,7 @@ func rebuildInstance(ctx context.Context, env *Env, i dbInstance, users string) 
 			return fmt.Errorf("no copy of its database %s", n)
 		}
 	}
-	if err := stopInstance(ctx, env, i); err != nil {
-		return err
-	}
-	// What this node had of it (it was the primary before) is older than the
-	// dumps: kept aside, the last one only.
-	if fsx.Exists(i.home(env)) {
-		old := i.home(env) + ".before-promotion"
-		if err := os.RemoveAll(old); err != nil {
-			return err
-		}
-		if err := os.Rename(i.home(env), old); err != nil {
-			return err
-		}
-	}
-	if i.Engine == "postgresql" {
-		if i.PGVersion = installedPGVersion(env); i.PGVersion == "" {
-			return errors.New("no PostgreSQL server binaries found in /usr/lib/postgresql")
-		}
-		if err := os.RemoveAll(i.pgConfDir(env)); err != nil { // pg_createcluster refuses an existing one
-			return err
-		}
-	}
-	if _, err := user.Lookup(i.user()); err != nil && !env.Cfg.DryRun {
-		if err := addInstanceUser(ctx, env, i); err != nil {
-			return err
-		}
-	}
-	if err := setUpDBInstance(ctx, env, i, l.User); err != nil {
+	if err := freshInstance(ctx, env, &i, l.User, ".before-promotion"); err != nil {
 		return err
 	}
 	f, err := os.Open(users)
@@ -138,6 +115,38 @@ func rebuildInstance(ctx context.Context, env *Env, i dbInstance, users string) 
 		}
 	}
 	return saveDBInstance(env, i)
+}
+
+// freshInstance: the server set up again, empty and running. What this node
+// had of it (it was the primary before, or its replica) is kept aside under
+// the given suffix, the last one only.
+func freshInstance(ctx context.Context, env *Env, i *dbInstance, siteUser, suffix string) error {
+	if err := stopInstance(ctx, env, *i); err != nil {
+		return err
+	}
+	if fsx.Exists(i.home(env)) {
+		old := i.home(env) + suffix
+		if err := os.RemoveAll(old); err != nil {
+			return err
+		}
+		if err := os.Rename(i.home(env), old); err != nil {
+			return err
+		}
+	}
+	if i.Engine == "postgresql" {
+		if i.PGVersion = installedPGVersion(env); i.PGVersion == "" {
+			return errors.New("no PostgreSQL server binaries found in /usr/lib/postgresql")
+		}
+		if err := os.RemoveAll(i.pgConfDir(env)); err != nil { // pg_createcluster refuses an existing one
+			return err
+		}
+	}
+	if _, err := user.Lookup(i.user()); err != nil && !env.Cfg.DryRun {
+		if err := addInstanceUser(ctx, env, *i); err != nil {
+			return err
+		}
+	}
+	return setUpDBInstance(ctx, env, *i, siteUser)
 }
 
 // stopInstance: the old server is down for certain before its folder is

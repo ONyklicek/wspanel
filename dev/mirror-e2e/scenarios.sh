@@ -15,7 +15,7 @@ SCENARIOS=(
 	wrong-role guard floating-ip windns settings source-guard
 	partition witness-down standby-down flapping agent-restart reboot
 	switchover-under-load failover-under-load failover-and-back fenced-reboot power-cut isolation promotion-race
-	switchover-incomplete switchover-unsafe switchover-every-layer two-primaries switchover-cycles app-slots root-write-on-standby site-domains deleted-site game-servers site-local version unpair
+	switchover-incomplete switchover-unsafe switchover-every-layer failover-every-layer two-primaries switchover-cycles app-slots root-write-on-standby site-domains deleted-site game-servers site-local version unpair
 )
 
 describe() {
@@ -48,6 +48,7 @@ describe() {
 	switchover-incomplete) echo "a switchover the standby never completes: the primary serves again" ;;
 	switchover-unsafe) echo "a copy that breaks before, or after, the primary stops: nothing is switched, nothing is lost" ;;
 	switchover-every-layer) echo "MongoDB, dedicated MariaDB and PostgreSQL, files and Valkey written seconds before a switchover: there, back and there again" ;;
+	failover-every-layer) echo "the primary dies while MongoDB and dedicated servers are written: at most a second is lost" ;;
 	two-primaries) echo "the mirror's link down while the primary serves: no promotion without a confirmation" ;;
 	deleted-site) echo "a site deleted on the other node does not come back" ;;
 	game-servers) echo "game servers stay on their node across switchovers" ;;
@@ -830,8 +831,10 @@ have_layers() { # have_layers NODE TAG
 	expect "$2: Valkey is there" "$(valkey "$1" valkey GET "$2" 2>&1 | tail -1)" "$2"
 }
 
-scenario_switchover_every_layer() {
-	local o i from to dedmy
+# setup_layers: MongoDB and two dedicated servers, once.
+setup_layers() {
+	local o i dedmy
+	[[ -z ${DEDPG:-} ]] || return 0
 	o=$(agent_out "$P" engine.install '{"engine":"mongodb"}')
 	contains "MongoDB on the primary" "$o" mongodb
 	o=$(agent "$P" db.create '{"engine":"mongodb","name":"shopm"}')
@@ -840,7 +843,7 @@ scenario_switchover_every_layer() {
 	o=$(agent_out "$P" db.instance_create '{"domain":"ded.firma.local","engine":"mariadb","memory_mb":256}')
 	contains "its dedicated MariaDB" "$o" '"engine":"mariadb"'
 	o=$(jqr "$P" .id <<<"$o")
-	dedmy=$o
+	dedmy=$o DEDMY=$o
 	agent "$P" db.create "{\"engine\":\"mariadb\",\"name\":\"ded\",\"domain\":\"ded.firma.local\",\"instance\":$o}" >/dev/null && ok "its database" || bad "db.create ded"
 	ded "$P" "CREATE TABLE t (id INT AUTO_INCREMENT PRIMARY KEY, v VARCHAR(40))" && ok "a table in it" || bad "a table in it"
 	# On another site: a site's .env names one database.
@@ -857,9 +860,22 @@ scenario_switchover_every_layer() {
 		"for k in 1 2 3; do systemctl restart wspanel-db-$i && sleep 0.1 && systemctl stop wspanel-db-$i || exit 1; done; systemctl start wspanel-db-$i"
 	eventually 30 "and serves again" ded "$P" "SELECT 1"
 	agent "$S" mirror.sync_now >/dev/null
-	eventually 900 "the standby installs MongoDB and copies both" layer_ok "$S" dumps
+	eventually 900 "the standby installs MongoDB and replicates it" layer_ok "$S" mongodb
+	eventually 300 "and the dedicated servers" layer_ok "$S" instances
 	eventually 300 "the software is the same" layer_ok "$S" software
 	eventually 300 "the standby is ready" mget_is "$S" .readiness.ready true
+}
+
+scenario_switchover_every_layer() {
+	local o i from to
+	setup_layers
+	write_layers "$P" live
+	eventually 10 "MongoDB follows within seconds" mongo_has "$S" live
+	eventually 10 "the dedicated PostgreSQL too" dedpg_has "$S" live
+	eventually 10 "and the dedicated MariaDB" ded_has "$S" live
+	contains "the standby's MongoDB refuses writes" "$(mongo_app "$S" "db.t.insertOne({v: 'no'})" 2>&1)" "not primary"
+	agent "$S" mirror.sync_now >/dev/null
+	eventually 400 "no dumps are kept of what is replicated" no_dumps "$S"
 
 	# Each time written seconds before the switchover: a regular dump would
 	# be minutes old.
@@ -877,6 +893,65 @@ scenario_switchover_every_layer() {
 		eventually 600 "switchover $i: the other copies again" mget_is "$from" .readiness.ready true
 		if [[ $from == "$P" ]]; then from=$S to=$P; else from=$P to=$S; fi
 	done
+}
+
+mongo_has() { [[ $(mongo_js "$1" "db.getMongo().setReadPref('secondaryPreferred'); print(db.t.countDocuments({v: '$2'}))" 2>&1 | tail -1) == 1 ]]; }
+dedpg_has() { [[ $(dedpg "$1" "SELECT count(*) FROM t WHERE v = '$2'" 2>&1 | tail -1) == 1 ]]; }
+ded_root() { docker exec -i "$1" mariadb -N --socket="/run/wspanel-db/$DEDMY/mysqld.sock" ded <<<"$2"; } # over the server's own socket
+ded_has() { [[ $(ded_root "$1" "SELECT count(*) FROM t WHERE v = '$2'" 2>&1 | tail -1) == 1 ]]; }
+no_dumps() { [[ -z $(docker exec "$1" bash -c 'ls /var/lib/panel-agent/mirror/dumps 2>/dev/null') ]]; }
+
+# Three writers, each noting (on disk) what its server acknowledged.
+start_layer_writers() { # start_layer_writers NODE
+	docker exec "$1" bash -c 'rm -f /root/acked-lm /root/acked-lp /root/acked-ly'
+	docker exec -d "$1" bash -c "mongosh --quiet --norc 'mongodb://shopm:$MONGO_PW@127.0.0.1:27017/shopm?authSource=shopm' --eval '
+		const fs = require(\"fs\");
+		for (let i = 1; i < 6000; i++) { db.w.insertOne({_id: i}); fs.appendFileSync(\"/root/acked-lm\", i + \"\\n\"); sleep(100); }'"
+	docker exec -d "$1" bash -c "for ((i = 1; i < 6000; i++)); do
+		setpriv --reuid=wsd_$DEDPG --regid=wsd_$DEDPG --init-groups --reset-env -- psql -Xq -v ON_ERROR_STOP=1 -h /run/wspanel-db/$DEDPG -p $((6000 + DEDPG)) -d dedpg -c \"INSERT INTO t (v) VALUES ('w-\$i')\" && echo \$i >> /root/acked-lp
+		sleep 0.1; done"
+	docker exec -d "$1" bash -c "for ((i = 1; i < 6000; i++)); do
+		mariadb --socket=/run/wspanel-db/$DEDMY/mysqld.sock ded -e \"INSERT INTO t (v) VALUES ('w-\$i')\" && echo \$i >> /root/acked-ly
+		sleep 0.1; done"
+}
+# layer_loss NAME ACKED HAVE: numbers acknowledged but missing.
+layer_loss() {
+	local n lost
+	n=$(grep -c . <<<"$2" || true)
+	lost=$(comm -23 <(sort <<<"$2") <(sort <<<"$3") | grep -c . || true)
+	((n > 20)) && ok "$1: written ($n)" || bad "$1: written" "$n (> 20)"
+	((lost <= 10)) && ok "$1: at most a second lost ($lost of $n)" || bad "$1: loss" "$lost of $n"
+}
+
+scenario_failover_every_layer() {
+	local o
+	setup_layers
+	wait_synced "$S"
+	eventually 300 "the standby is ready" mget_is "$S" .readiness.ready true
+	write_layers "$P" before-crash
+	wait_synced "$S"
+	start_layer_writers "$P"
+	sleep 15
+	docker kill "$P" >/dev/null && ok "the primary dies (SIGKILL) while all are written"
+	eventually $((FAILOVER * 3 + 120)) "the standby takes over" is_role "$S" primary
+	eventually 240 "and serves" served_at "$VIP"
+	expect "taken over without a problem" "$(events "$S" | grep "tento server je teď primár" | tail -1 | sed -n 's/.*problémy: //p')" ""
+	have_layers "$S" before-crash
+	docker start "$P" >/dev/null
+	eventually 240 "the old primary is back (fenced)" is_role "$P" fenced
+	layer_loss MongoDB "$(docker exec "$P" cat /root/acked-lm)" "$(mongo_js "$S" "db.w.find().forEach(d => print(d._id))")"
+	layer_loss "dedicated PostgreSQL" "$(docker exec "$P" cat /root/acked-lp)" "$(dedpg "$S" "SELECT substr(v, 3) FROM t WHERE v LIKE 'w-%'")"
+	layer_loss "dedicated MariaDB" "$(docker exec "$P" cat /root/acked-ly)" "$(ded_root "$S" "SELECT substr(v, 3) FROM t WHERE v LIKE 'w-%'")"
+	write_layers "$S" after-crash
+	contains "the old primary rejoins" "$(agent "$P" mirror.rejoin)" '"role":"standby"'
+	eventually 600 "and is filled again" mget_is "$P" .readiness.ready true
+	eventually 30 "MongoDB there" mongo_has "$P" after-crash
+	eventually 30 "the dedicated PostgreSQL there" dedpg_has "$P" after-crash
+	eventually 30 "the dedicated MariaDB there" ded_has "$P" after-crash
+	check "what it had alone is kept" docker exec "$P" bash -c 'ls -d /var/lib/mongodb.before-rejoin-*'
+	o=$(agent_out "$S" mirror.switchover)
+	contains "and the switchover back" "$o" '"switched":true'
+	have_layers "$P" after-crash
 }
 
 scenario_two_primaries() {

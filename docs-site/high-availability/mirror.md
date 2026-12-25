@@ -65,7 +65,8 @@ Kopírují se všechny weby, pošta a databáze. Výjimkou jsou herní servery
 | Pošta (schránky) | rsync | každou minutu |
 | MariaDB | replikace GTID, zrcadlo je jen pro čtení | průběžně (sekundy) |
 | PostgreSQL | streaming replikace (hot standby) | průběžně |
-| MongoDB, vyhrazené DB servery | výpisy jednotlivých databází | každých 5 minut |
+| MongoDB | replica set, zrcadlo je skrytý člen jen pro čtení | průběžně |
+| Vyhrazené DB servery (MariaDB, PostgreSQL) | replika každého serveru, stejně jako u sdílených | průběžně |
 | Valkey / Redis každého webu | replika pod uživatelem webu | průběžně |
 
 Zrcadlo se k primáru připojuje jedním šifrovaným spojením se vzájemným
@@ -290,18 +291,26 @@ kopii, nebo když web primáru ještě odpovídá.
 ## Co nepřežije výpadek
 
 - Při **neplánovaném** výpadku se ztratí, co primár zapsal a nestihl předat:
-  u MariaDB a PostgreSQL obvykle zlomek sekundy, u souborů a pošty nejvýš
-  interval synchronizace (60 s), u MongoDB a vyhrazených DB serverů až
-  5 minut.
+  u databází (MariaDB, PostgreSQL, MongoDB i vyhrazených DB serverů) obvykle
+  zlomek sekundy, u souborů a pošty nejvýš interval synchronizace (60 s).
 - Pošta, která čekala ve frontě primáru k odeslání, na zrcadle není.
   Odesílající servery ji zkusí doručit znovu.
 - **Plánované přepnutí** nic neztratí, tam ani zpět. Zrcadlo nejdřív zkopíruje
-  všechno včetně čerstvých výpisů MongoDB a vyhrazených DB serverů, zatímco
-  primár obsluhuje. Pak primár přestane přijímat zápisy, zrcadlo zkopíruje
+  všechno, zatímco primár obsluhuje. Pak primár přestane přijímat zápisy, zrcadlo zkopíruje
   zbytek a ověří, že má i poslední zápis. Když se cokoli z toho nepovede,
   k přepnutí nedojde.
-- **Vyhrazený DB server** si zrcadlo při převzetí postaví znovu z posledního
-  výpisu. U velké databáze to prodlouží přepnutí.
+- Dokud se replika **MongoDB nebo vyhrazeného DB serveru** plní nebo není
+  v pořádku, kopíruje zrcadlo jejich databáze výpisem každých 5 minut
+  (vrstva **MongoDB a vyhrazené DB (výpisy)**). Při výpadku v té době použije
+  to, co je novější.
+
+::: tip První zapnutí
+MongoDB i každý vyhrazený DB server se kvůli replikaci na primáru jednou
+restartuje, obvykle na pár sekund. Stane se to při první synchronizaci se
+zrcadlem, tedy i po aktualizaci WSPanelu na verzi s touto replikací. Zrcadlo
+potřebuje pro vyhrazené servery stejně paměti jako primár, protože na něm
+jejich repliky běží.
+:::
 
 ::: warning Pozor
 Zrcadlo zálohy nenahrazuje. Data, která na primáru smažete, se smažou i na

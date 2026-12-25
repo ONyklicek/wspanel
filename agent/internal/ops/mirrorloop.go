@@ -314,6 +314,10 @@ func standbyTick(ctx context.Context, env *Env, st *mirrorState, logf func(strin
 		// A replica being seeded (after a switchover back, a rejoin, a
 		// database put back into the mirror) holds part of the data or none:
 		// a primary made of it would serve empty sites.
+		// (A promotion that runs already clears the marks itself.)
+		if mirrorRuntime.busy() {
+			return false
+		}
 		if e := unseededReplicas(env); len(e) > 0 {
 			if !unseededLogged {
 				unseededLogged = true
