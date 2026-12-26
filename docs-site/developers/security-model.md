@@ -16,6 +16,7 @@ dodržet. Bezpečnost z pohledu správce serveru popisuje příručka v
 | Internet → hrana | kdokoli | `panel-proxy` jako neprivilegovaný uživatel, TLS, omezení přístupu k panelu (`--panel-allow`), fail2ban |
 | prohlížeč → panel | přihlášený uživatel | Fortify, 2FA a passkeys, gates, globální scope klienta |
 | API → panel | držitel tokenu | token `wspa_…` uložený jen jako hash, příznak zápisu, expirace, rate limit |
+| telefon → panel | spárovaný telefon | každý požadavek podepsaný klíčem ze Secure Enclave, nonce, práva telefonu, Face ID pro nebezpečné akce ([Mobilní API](/developers/mobile-api)) |
 | panel → agent | proces `panel` | socket 0660 `root:panel`, kontrola UID, whitelist operací, validace |
 | agent → systém | – | allowlist binárek s absolutními cestami, žádný shell, pevné prostředí |
 | web → web | uživatel `web_<doména>` | vlastní uživatel a skupina, oprávnění `/srv/sites` 0751, omezení loopback portů |

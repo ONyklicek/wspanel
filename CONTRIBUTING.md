@@ -19,7 +19,8 @@ In short:
 1. Branch from `main`, one pull request per topic.
 2. `make test` and `(cd panel && vendor/bin/pint --dirty)` before pushing.
 3. Tests for every feature and fix; the handbook updated in both languages for
-   anything users will see; `docs/openapi.yaml` for any REST API change.
+   anything users will see; `docs/openapi.yaml` for any REST API change
+   (`docs/openapi-app.yaml` for the mobile API).
 
 Please do not report security vulnerabilities in public issues; see the
 [security model](https://onyklicek.github.io/wspanel/en/developers/security-model#reporting-a-vulnerability).

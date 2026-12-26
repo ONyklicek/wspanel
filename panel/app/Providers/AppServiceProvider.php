@@ -106,6 +106,8 @@ class AppServiceProvider extends ServiceProvider
         // Game servers: while the module is on, for administrators and clients
         // (who see their own, narrowed by the OwnedByClient scope).
         Gate::define('games', fn (User $user): bool => Features::games());
+        // Pairing phones: everybody their own, while the module is on.
+        Gate::define('mobile', fn (User $user): bool => Features::mobile());
         // Which games servers can run (game packages): the administrators, while the module is on.
         Gate::define('game-packages', fn (User $user): bool => $user->isAdmin() && Features::games());
         // Printing (Server → Tisk): the administrators, while CUPS is installed.
@@ -183,6 +185,9 @@ class AppServiceProvider extends ServiceProvider
         ]);
         RateLimiter::for('webhooks', fn (Request $request) => Limit::perMinute(30)->by(($request->route('hook') ?? '').'|'.$request->ip()));
         RateLimiter::for('api-v1', fn (Request $request) => Limit::perMinute(120)->by(hash('sha256', (string) $request->bearerToken()).'|'.$request->ip()));
+        // By address only: the device header is not proven yet when this runs.
+        RateLimiter::for('app-api', fn (Request $request) => Limit::perMinute(300)->by('app|'.$request->ip()));
+        RateLimiter::for('app-pair', fn (Request $request) => Limit::perMinute(10)->by('app-pair|'.$request->ip()));
         RateLimiter::for('ci-deploy', fn (Request $request) => Limit::perMinute(60)->by(($request->route('hook') ?? '').'|'.$request->ip()));
     }
 }

@@ -16,6 +16,7 @@ Security from the server administrator's point of view is in the handbook's
 | internet → edge | anyone | `panel-proxy` as an unprivileged user, TLS, panel access restriction (`--panel-allow`), fail2ban |
 | browser → panel | a signed-in user | Fortify, 2FA and passkeys, gates, the client global scope |
 | API → panel | a token holder | `wspa_…` token stored only as a hash, write flag, expiry, rate limit |
+| phone → panel | a paired phone | every request signed with a Secure Enclave key, nonce, what the phone may do, Face ID for dangerous actions ([Mobile API](/en/developers/mobile-api)) |
 | panel → agent | the `panel` process | socket 0660 `root:panel`, UID check, operation whitelist, validation |
 | agent → system | – | binary allowlist with absolute paths, no shell, fixed environment |
 | site → site | user `web_<domain>` | its own user and group, `/srv/sites` mode 0751, loopback port restrictions |

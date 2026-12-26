@@ -31,4 +31,15 @@ final class Features
     {
         Setting::put('feature.games', $on);
     }
+
+    /** The mobile app's API and the pairing of phones: off unless chosen. */
+    public static function mobile(): bool
+    {
+        return (bool) Setting::get('feature.mobile', false);
+    }
+
+    public static function setMobile(bool $on): void
+    {
+        Setting::put('feature.mobile', $on);
+    }
 }

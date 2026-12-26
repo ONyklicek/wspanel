@@ -1,0 +1,114 @@
+---
+description: "Protokol mobilní aplikace WSPanelu: párování QR kódem, podepsané požadavky, potvrzení Face ID, práva telefonu a identita serveru."
+---
+
+# Mobilní API
+
+Mobilní aplikace ovládá panel přes `/api/app/v1`. API je součást panelu a je
+dostupné jen tam, kde je dostupný panel: v místní síti, nebo přes VPN, kterou
+provozuje správce sítě. Modul se zapíná v **Server → Moduly**; vypnutý
+odpovídá na všechno 404 bez podpisu.
+
+Od [REST API v1](/reference/api) se liší tím, že nemá tokeny. Každý požadavek
+podepisuje klíč, který telefon neopustí. Endpointy popisuje
+[openapi-app.yaml](https://github.com/ONyklicek/wspanel/blob/main/docs/openapi-app.yaml).
+
+## Klíče
+
+Všechny klíče jsou ECDSA P-256, podpis je SHA-256 v DER. Veřejný klíč se
+posílá jako bod X9.63 (65 bajtů, začíná `0x04`), klíče i podpisy v base64
+s doplněním `=`.
+
+| Klíč | Kde je | K čemu |
+|---|---|---|
+| `public_key` | Secure Enclave, Android Keystore | podpis každého požadavku |
+| `confirm_key` | tamtéž, použitelný jen po Face ID nebo otisku | potvrzení nebezpečné akce |
+| klíč serveru | panel, šifrovaný (`ServerIdentity`) | podpis každé odpovědi |
+
+**ID serveru** je prvních 32 hexadecimálních znaků SHA-256 bodu jeho klíče.
+Aplikace rozlišuje panely podle něj, ne podle adresy. Pro každý panel
+a každé párování vytvoří nové klíče.
+
+## Párování
+
+1. Uživatel v panelu zadá heslo, zvolí, co telefon smí, a dostane QR kód
+   (platí 5 minut, jednou):
+   `wspanel://pair?v=1&u=<adresa>&n=<název>&k=<klíč serveru>&c=<kód>&ca=<SHA-256 kořenového certifikátu>`.
+   `ca` je jen u serveru, který má vlastní certifikační autoritu.
+2. Telefon vytvoří oba klíče a pošle `POST /pair`. Podepíše ho oběma:
+   účel `pair` v `X-WSPanel-Signature`, `pair-confirm`
+   v `X-WSPanel-Confirmation`. ID zařízení je v podepsané zprávě prázdné.
+3. Panel i aplikace ukážou stejný šestimístný kód. Uživatel ho v panelu
+   potvrdí do 10 minut. Vyfocený QR kód proto nestačí.
+4. Aplikace se ptá `GET /session`, dokud `status` není `active`.
+
+Šestimístný kód: SHA-256 řádků `wspanel-app-v1`, `code`, ID serveru,
+`public_key`, `confirm_key`, kód z QR (oddělené `\n`); první 4 bajty jako
+big-endian číslo modulo 1 000 000, doplněné nulami.
+
+## Podpis požadavku
+
+Hlavičky `X-WSPanel-Device`, `X-WSPanel-Time` (Unix, sekundy),
+`X-WSPanel-Nonce` (22–64 znaků `A-Za-z0-9_-`, pokaždé nový)
+a `X-WSPanel-Signature`. Podepisují se řádky oddělené `\n`, bez nového řádku
+na konci:
+
+```text
+wspanel-app-v1
+request
+<server id>
+<device id>
+<METHOD>
+<path?query>
+<X-WSPanel-Time>
+<X-WSPanel-Nonce>
+<sha256(body), hex>
+```
+
+- Cesta s dotazem přesně tak, jak se posílá, včetně kódování.
+- Čas se smí lišit o 120 sekund. Chyba `clock_skew` nese `server_time`,
+  podle kterého si aplikace hodiny srovná.
+- Opakovaný požadavek dostane `409 replayed`. Nové odeslání potřebuje nový
+  nonce i podpis.
+- `multipart/form-data` a přepsání metody se odmítají, podepsat je nejde.
+
+**Nebezpečná akce** bez potvrzení vrátí `428 confirmation_required`. Aplikace
+pošle nový požadavek s `X-WSPanel-Confirmation`: stejná zpráva, na druhém
+řádku `confirm`, podepsaná klíčem `confirm_key`. Potvrzení platí jen pro ten
+jeden požadavek.
+
+## Podpis odpovědi
+
+Odpověď, včetně chyby, nese `X-WSPanel-Signature` nad řádky
+`wspanel-app-v1`, `response`, ID serveru, nonce požadavku, stavový kód,
+SHA-256 těla. Aplikace nepodepsané nebo špatně podepsané odpovědi nevěří.
+Podpis nenahrazuje TLS: obsah chrání před čtením jen TLS.
+
+## Kontrolní hodnoty
+
+```text
+server key (k)     BGsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT+NC4v4af5uO5+tKfA+eFivOM1drMV7Oy7ZAaDe/UfU=
+server id          698bea63dc44a344663ff1429aea1084
+public_key         BGsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT+NC4v4af5uO5+tKfA+eFivOM1drMV7Oy7ZAaDe/UfU=
+confirm_key        BHzyexiNA09+ilI4AwS1GsPAiWnid/IbNaYLSPxHZpl4B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E=
+code               AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+verification code  454890
+
+device             0198c0de-0000-7000-8000-000000000001
+request            GET /api/app/v1/session
+time               1798300000
+nonce              AAAAAAAAAAAAAAAAAAAAAAAA
+sha256(message)    fa12caa684a552849538a5635043092843375a7fc16570e46d5a77c36576607c
+```
+
+## Nový endpoint
+
+1. Routa v `routes/app-api.php` s `DeviceMay` (`read`, `operate`, `manage`).
+   Test `MobileApiTest` hlídá, že ji má každá.
+2. Mazání, obnova, firewall, restart serveru a přepnutí zrcadla navíc
+   s `ConfirmedOnDevice`.
+3. Oprávnění uživatele přes stejné gates a scope jako v panelu a validace
+   vstupu na serveru: formuláře panelu API nechrání.
+4. Popis v `docs/openapi-app.yaml`.
+
+Audit agenta u operace uvádí uživatele i telefon (`App\Support\Actor`).

@@ -1,0 +1,162 @@
+openapi: 3.1.0
+info:
+  title: WSPanel mobile API
+  version: "1"
+  description: |
+    For the mobile app. Every request is signed by the paired phone and every
+    answer by the panel; how is in
+    https://onyklicek.github.io/wspanel/en/developers/mobile-api. While the
+    module is off, every path answers an unsigned 404.
+servers:
+  - url: https://panel.example.com/api/app/v1
+security:
+  - device: []
+components:
+  securitySchemes:
+    device:
+      type: apiKey
+      in: header
+      name: X-WSPanel-Signature
+      description: "ECDSA P-256 / SHA-256 (DER, base64) over the canonical message; sent with X-WSPanel-Device, X-WSPanel-Time and X-WSPanel-Nonce"
+  parameters:
+    Device: { name: X-WSPanel-Device, in: header, required: true, schema: { type: string, format: uuid } }
+    Time: { name: X-WSPanel-Time, in: header, required: true, description: "Unix time, at most 120 s off", schema: { type: string, pattern: "^\\d{10}$" } }
+    Nonce: { name: X-WSPanel-Nonce, in: header, required: true, description: new for every request, schema: { type: string, pattern: "^[A-Za-z0-9_-]{22,64}$" } }
+    Confirmation: { name: X-WSPanel-Confirmation, in: header, required: true, description: "the same message, purpose confirm (pair-confirm when pairing), signed with confirm_key", schema: { type: string } }
+  headers:
+    Signature: { description: "the panel's signature of this answer", schema: { type: string } }
+  schemas:
+    Error:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          type: string
+          enum: [unsignable_request, unauthenticated, clock_skew, replayed, device_revoked, device_pending, account_suspended,
+            two_factor_required, ability_required, confirmation_required, confirmation_invalid, invalid_key, pairing_expired]
+        message: { type: string, description: for developers; the app shows its own text }
+        server_time: { type: integer, description: with clock_skew }
+        ability: { $ref: "#/components/schemas/Ability", description: with ability_required }
+    Ability: { type: string, enum: [read, operate, manage], description: each includes the ones before it }
+    Pending:
+      type: object
+      required: [status]
+      properties: { status: { const: pending } }
+    Session:
+      type: object
+      required: [status, device, user, server, features]
+      properties:
+        status: { const: active }
+        device:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            ability: { $ref: "#/components/schemas/Ability" }
+            paired_at: { type: string, format: date-time }
+        user:
+          type: object
+          properties:
+            name: { type: string }
+            email: { type: string }
+            role: { type: string, enum: [admin, client] }
+            locale: { type: [string, "null"] }
+        server:
+          type: object
+          properties:
+            id: { type: string, description: must be the id the app paired with }
+            url: { type: string, format: uri }
+            version: { type: [string, "null"] }
+            time: { type: string, format: date-time }
+            timezone: { type: string }
+        features: { type: array, items: { type: string, enum: [clients, games] } }
+  responses:
+    Refused:
+      description: "Refused; error says why (400, 401, 403, 409)"
+      headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    ConfirmationRequired:
+      description: "confirmation_required: send a new request with X-WSPanel-Confirmation"
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    TooMany:
+      description: "Too many requests (300 a minute per address, 10 for pairing); Retry-After says when"
+paths:
+  /pair:
+    post:
+      summary: Hand over the phone's keys after scanning the QR code
+      security: []
+      parameters:
+        - { name: X-WSPanel-Signature, in: header, required: true, description: "purpose pair, signed with public_key", schema: { type: string } }
+        - $ref: "#/components/parameters/Confirmation"
+        - $ref: "#/components/parameters/Time"
+        - $ref: "#/components/parameters/Nonce"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, name, platform, public_key, confirm_key]
+              properties:
+                code: { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
+                name: { type: string, maxLength: 100 }
+                platform: { type: string, enum: [ios, android] }
+                model: { type: [string, "null"], maxLength: 100 }
+                app_version: { type: [string, "null"], maxLength: 40 }
+                public_key: { type: string, description: "X9.63 point, base64" }
+                confirm_key: { type: string, description: "X9.63 point, base64" }
+      responses:
+        "201":
+          description: Waits to be confirmed in the panel
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      device_id: { type: string, format: uuid }
+                      status: { const: pending }
+                      expires_at: { type: string, format: date-time }
+        "410": { description: "pairing_expired: the code was used or has expired", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "422": { description: "invalid_key, or invalid fields (message and errors, no error)" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /session:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    get:
+      summary: Whether the phone is confirmed; then who it acts as and what it may do
+      responses:
+        "200":
+          description: The session
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { oneOf: [{ $ref: "#/components/schemas/Pending" }, { $ref: "#/components/schemas/Session" }] }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    delete:
+      summary: Unpair this phone
+      responses:
+        "204": { description: Unpaired }
+        default: { $ref: "#/components/responses/Refused" }
+  /session/confirmation-check:
+    post:
+      summary: Check that the key behind Face ID works
+      parameters:
+        - $ref: "#/components/parameters/Device"
+        - $ref: "#/components/parameters/Time"
+        - $ref: "#/components/parameters/Nonce"
+        - $ref: "#/components/parameters/Confirmation"
+      responses:
+        "200": { description: It does }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        default: { $ref: "#/components/responses/Refused" }
