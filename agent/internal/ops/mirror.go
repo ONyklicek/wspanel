@@ -306,6 +306,9 @@ func mirrorInit(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 		}
 		if st.Role == roleNone {
 			st.Role, st.Since, st.Epoch = rolePrimary, time.Now().UTC(), 1
+			// The server a mirror is made for is its main one, until
+			// somebody chooses otherwise; the standby takes it over.
+			st.Home, st.HomeAt = st.NodeID, st.Since
 		}
 		return nil
 	})

@@ -46,7 +46,7 @@ func TestASitesOwnPortsAreForTheEdgeTheAgentAndTheSiteOnly(t *testing.T) {
 	if !loaded {
 		t.Error("the guard was not loaded")
 	}
-	if unit := read(t, filepath.Join(env.Cfg.SystemdDir, siteGuardUnit)); !strings.Contains(unit, "Before=network-pre.target") {
+	if unit := read(t, filepath.Join(env.Cfg.SystemdDir, siteGuardUnit)); !strings.Contains(unit, "Before=network-pre.target") || !strings.Contains(unit, "RequiresMountsFor="+env.Cfg.StateDir+"\n") {
 		t.Error("the guard is not loaded at boot before the sites' servers start")
 	}
 

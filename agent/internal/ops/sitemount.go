@@ -422,6 +422,8 @@ func siteMountChange(ctx context.Context, env *Env, raw json.RawMessage) (any, e
 		}
 		_, _ = env.Exec.Run(ctx, "systemctl", "daemon-reload")
 		_, _ = env.Exec.Run(ctx, "systemctl", "reset-failed", unit)
+		// A node that stopped serving took it out of the system's start.
+		_, _ = env.Exec.Run(ctx, "systemctl", "enable", unit)
 		if _, err := env.Exec.Run(ctx, "systemctl", "restart", unit); err != nil {
 			return nil, fmt.Errorf("the disk did not connect: %s", mountFailure(ctx, env, unit))
 		}
@@ -744,6 +746,53 @@ func hostKeyFingerprints(file string) []string {
 		}
 		sum := sha256.Sum256(blob)
 		out = append(out, f[1]+" SHA256:"+base64.RawStdEncoding.EncodeToString(sum[:]))
+	}
+	return out
+}
+
+// siteMountUnits: the units of the site's disks that are there.
+func siteMountUnits(env *Env, st siteState, l siteLayout) []string {
+	var out []string
+	for _, m := range st.Mounts {
+		if u := mountUnit(l.User, m.Name); fileIn(env.Cfg.SystemdDir, u) {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+// MountSitesOnStart: a disk that is not enabled was left off by a takeover
+// of an older version. It is connected again, unless the sites are off here.
+func MountSitesOnStart(ctx context.Context, env *Env, logf func(string, ...any)) {
+	if env.Cfg.DryRun {
+		return
+	}
+	for _, u := range disksLeftOff(env) {
+		if mirrorSuppressesSites(env) {
+			return
+		}
+		if n := startUnits(ctx, env, "start", []string{u}, &RestoreReport{}); n > 0 {
+			logf("%s was off and is connected again", u)
+		}
+	}
+}
+
+func disksLeftOff(env *Env) []string {
+	if mirrorSuppressesSites(env) {
+		return nil
+	}
+	enabled, node := enabledUnits(env), currentMirror(env).NodeID
+	var out []string
+	for _, st := range allSiteStates(env.Cfg) {
+		l, err := layout(env.Cfg, st)
+		if err != nil || st.Disabled || (st.Node != "" && st.Node != node) {
+			continue
+		}
+		for _, u := range siteMountUnits(env, st, l) {
+			if !slices.Contains(enabled, u) {
+				out = append(out, u)
+			}
+		}
 	}
 	return out
 }

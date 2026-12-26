@@ -370,9 +370,10 @@ var takingOver atomic.Bool
 const mountStartWait = 10 * time.Second
 
 // sitesUnits: what runs for the sites served here, by what they are set up
-// with: each one's Valkey or Redis, its application and its workers. The
-// units enabled in systemd alone are not enough: a server started by hand
-// runs without being enabled, and was missing after the takeover.
+// with: each one's Valkey or Redis, its disks, its application and its
+// workers. The units enabled in systemd alone are not enough: a server
+// started by hand runs without being enabled, and was missing after the
+// takeover; so was a disk that was off on the node taken over from.
 func sitesUnits(env *Env) []string {
 	var out []string
 	for _, st := range allSiteStates(env.Cfg) {
@@ -383,6 +384,7 @@ func sitesUnits(env *Env) []string {
 		if v := valkeyPaths(env, l); st.Valkey != nil && fsx.Exists(v.UnitFile) {
 			out = append(out, v.Unit)
 		}
+		out = append(out, siteMountUnits(env, st, l)...)
 		if _, err := currentRelease(l); err == nil {
 			out = append(out, siteWorkerInstances(env, l)...)
 		}

@@ -70,6 +70,13 @@ func TestMirrorPairing(t *testing.T) {
 	if p.Role != rolePrimary || s.Role != roleStandby {
 		t.Fatalf("roles %q %q", p.Role, s.Role)
 	}
+	if p.Home != p.NodeID {
+		t.Errorf("the first primary is the main server, not %q", p.Home)
+	}
+	adoptHome(standby, s, &helloInfo{Home: p.Home, HomeAt: p.HomeAt})
+	if h := currentMirror(standby).Home; h != p.NodeID {
+		t.Errorf("the standby's main server is %q", h)
+	}
 	if p.Peer == nil || p.Peer.NodeID != s.NodeID || s.Peer == nil || s.Peer.NodeID != p.NodeID {
 		t.Fatalf("peers %+v %+v", p.Peer, s.Peer)
 	}
