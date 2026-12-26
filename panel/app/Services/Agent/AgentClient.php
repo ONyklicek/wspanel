@@ -2,6 +2,8 @@
 
 namespace App\Services\Agent;
 
+use App\Support\Actor;
+
 /**
  * Talks to panel-agent over its Unix socket: one JSON request per connection.
  * The panel never executes system commands itself — everything privileged
@@ -32,7 +34,7 @@ class AgentClient
         try {
             stream_set_timeout($conn, $this->timeout);
             $payload = json_encode(
-                ['op' => $op, 'params' => (object) $params],
+                ['op' => $op, 'params' => (object) $params] + (($actor = Actor::describe()) !== '' ? ['actor' => $actor] : []),
                 JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES,
             );
             fwrite($conn, $payload."\n");

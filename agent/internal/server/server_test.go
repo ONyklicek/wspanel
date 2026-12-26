@@ -64,7 +64,7 @@ func TestSocketRoundTrip(t *testing.T) {
 		return r
 	}
 
-	if r := send(`{"op":"agent.ping"}`); !r.OK {
+	if r := send(`{"op":"agent.ping","actor":"jana@example.com (#3)"}`); !r.OK {
 		t.Fatalf("ping: %+v", r)
 	}
 	if r := send(`{"op":"shell.exec","params":{"cmd":"id"}}`); r.OK || r.Error.Code != protocol.CodeUnknownOp {
@@ -79,6 +79,9 @@ func TestSocketRoundTrip(t *testing.T) {
 	a.Close()
 	log, _ := os.ReadFile(cfg.AuditLog)
 	lines := strings.Split(strings.TrimSpace(string(log)), "\n")
+	if !strings.Contains(lines[0], `"actor":"jana@example.com (#3)"`) || strings.Contains(lines[1], "actor") {
+		t.Fatalf("audit log without who asked:\n%s", log)
+	}
 	if len(lines) != 2 || !strings.Contains(lines[1], `"op":"shell.exec"`) || strings.Contains(lines[1], "cmd") {
 		t.Fatalf("audit log:\n%s", log)
 	}

@@ -38,6 +38,9 @@ carries **one request and one response**, each a single line of JSON (at most
 {"op": "site.enable", "params": {"domain": "example.com"}}
 ```
 
+The optional request field `actor` says who asked the panel for the operation. It
+is for the audit log only: the panel claims it, and it grants nothing.
+
 ```json
 {"ok": true, "output": {"domain": "example.com", "enabled": true, "changed": true}, "job_id": null}
 ```

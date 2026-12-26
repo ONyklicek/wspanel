@@ -15,6 +15,7 @@ type Entry struct {
 	Op         string          `json:"op"`
 	Params     json.RawMessage `json:"params,omitempty"`
 	PeerUID    int64           `json:"peer_uid"`
+	Actor      string          `json:"actor,omitempty"` // who, as the panel says
 	OK         bool            `json:"ok"`
 	Error      string          `json:"error,omitempty"`
 	DurationMS int64           `json:"duration_ms"`

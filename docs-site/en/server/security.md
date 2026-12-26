@@ -227,6 +227,9 @@ agent to carry out: which operation, when, with which parameters and with
 what result. Sensitive values (`.env` contents, passwords, keys, tokens)
 are never written to the audit.
 
+Each operation also says who asked for it: the user, and the API token or
+phone they came with. Jobs the panel starts by itself have no user.
+
 The full log is on the server in `/var/log/panel-agent/audit.log`. It is
 archived monthly (or at 100 MB) and 24 older files are kept.
 

@@ -13,6 +13,9 @@ const MaxRequestBytes = 1 << 20
 type Request struct {
 	Op     string          `json:"op"`
 	Params json.RawMessage `json:"params,omitempty"`
+	// Actor is who asked the panel for it (a user, their phone), for the audit
+	// log only. It is the panel's word: it grants nothing.
+	Actor string `json:"actor,omitempty"`
 }
 
 type Response struct {
