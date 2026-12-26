@@ -4,15 +4,20 @@ namespace App\Http\Controllers\Api\App;
 
 use App\Actions\Mobile\ManageMobileDevices;
 use App\Http\Middleware\AuthenticateDevice;
+use App\Jobs\SendPush;
 use App\Models\MobileDevice;
+use App\Models\NotificationChannel;
 use App\Services\Mobile\P256;
+use App\Services\Mobile\PushRelay;
 use App\Services\Mobile\RequestSignature;
 use App\Services\Mobile\ServerIdentity;
 use App\Support\Features;
 use App\Support\PanelRelease;
+use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Str;
 
 /** Mobile API: pairing a phone and what it is paired with (docs/openapi-app.yaml). */
 class SessionController
@@ -79,6 +84,7 @@ class SessionController
             'user' => ['name' => $user->name, 'email' => $user->email, 'role' => $user->isAdmin() ? 'admin' : 'client', 'locale' => $user->locale],
             'server' => ['id' => $this->identity->id(), 'url' => rtrim((string) config('app.url'), '/'), 'version' => PanelRelease::current(),
                 'time' => now()->toIso8601String(), 'timezone' => (string) config('app.timezone')],
+            'push' => $this->pushState($device),
             'features' => array_keys(array_filter(['clients' => $user->can('clients'), 'games' => Features::games()])),
         ]]);
     }
@@ -87,6 +93,65 @@ class SessionController
     public function confirmationCheck(): JsonResponse
     {
         return response()->json(['data' => ['confirmed' => true]]);
+    }
+
+    /**
+     * PUT /session/push: the phone registered with the relay and hands over
+     * what the panel needs to notify it, and about what.
+     */
+    public function push(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'relay' => ['required', 'string', 'max:255'],
+            'registration' => ['required', 'string', 'regex:/^[A-Za-z0-9_-]{16,64}$/D'],
+            'send_key' => ['required', 'string', 'regex:/^[A-Za-z0-9_-]{32,128}$/D'],
+            'secret' => ['required', 'string', function (string $attribute, mixed $value, Closure $fail) {
+                $key = is_string($value) ? base64_decode($value, true) : false;
+                if ($key === false || strlen($key) !== 32 || base64_encode($key) !== $value) {
+                    $fail('The secret must be 32 bytes in base64.');
+                }
+            }],
+            'events' => ['required', 'array', 'min:1'],
+            'events.*' => ['string', 'distinct', 'in:'.implode(',', array_keys(NotificationChannel::EVENTS))],
+        ]);
+        // Only the relay the administrator chose: a phone cannot point the panel elsewhere.
+        if (PushRelay::url() === null || rtrim($data['relay'], '/') !== PushRelay::url()) {
+            return AuthenticateDevice::refuse(409, 'push_unavailable', 'The panel does not use this relay.');
+        }
+        $device = $this->device($request);
+        $device->update(['push_relay' => PushRelay::url(), 'push_id' => $data['registration'], 'push_key' => $data['send_key'],
+            'push_secret' => $data['secret'], 'push_events' => array_values($data['events']), 'push_error' => null]);
+
+        return response()->json(['data' => $this->pushState($device)]);
+    }
+
+    /** DELETE /session/push: no more notifications to this phone. */
+    public function pushOff(Request $request): Response
+    {
+        $this->device($request)->update(MobileDevice::NO_PUSH + ['push_error' => null]);
+
+        return response()->noContent();
+    }
+
+    /** POST /session/push/test: one notification to this phone. */
+    public function pushTest(Request $request): JsonResponse
+    {
+        $device = $this->device($request);
+        if (! $device->hasPush()) {
+            return AuthenticateDevice::refuse(409, 'push_unavailable', 'The phone is not registered for notifications.');
+        }
+        SendPush::dispatch($device->id, ['id' => (string) Str::uuid(), 'event' => 'test', 'title' => __('Zkušební notifikace'),
+            'body' => __('Notifikace z panelu fungují.'), 'at' => now()->toIso8601String()]);
+
+        return response()->json(['data' => ['queued' => true]], 202);
+    }
+
+    /** @return array<string, mixed> relay null = the panel sends no notifications */
+    private function pushState(MobileDevice $device): array
+    {
+        return ['relay' => PushRelay::url(), 'registered' => $device->hasPush(), 'registration' => $device->hasPush() ? $device->push_id : null,
+            'events' => $device->hasPush() ? $device->push_events : [], 'available_events' => array_keys(NotificationChannel::EVENTS),
+            'last_sent_at' => $device->push_sent_at?->toIso8601String(), 'error' => $device->push_error];
     }
 
     /** DELETE /session: the phone unpairs itself. */

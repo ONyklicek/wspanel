@@ -4798,5 +4798,14 @@
     "Web je vypnutý.": "The site is switched off.",
     "Tahle operace už běží.": "This operation is already running.",
     "To není záloha tohoto webu.": "That is not a backup of this site.",
-    "Ve stavu, ve kterém služba je, to nejde.": "The service cannot do that in its current state."
+    "Ve stavu, ve kterém služba je, to nejde.": "The service cannot do that in its current state.",
+    "Zkušební notifikace": "Test notification",
+    "Notifikace z panelu fungují.": "Notifications from the panel work.",
+    "nedoručeno": "not delivered",
+    "Notifikace do telefonu": "Phone notifications",
+    "Notifikace doručuje Apple a smí mu je předat jen vydavatel aplikace přes svou předávací službu. Panel jí posílá obsah zašifrovaný klíčem telefonu, přečíst ho nemůže. Panel jen odesílá ven, zvenku dostupný být nemusí.": "Apple delivers the notifications and takes them only from the app's publisher, through its relay. The panel sends the relay a content encrypted with the phone's key, which it cannot read. The panel only sends out; it need not be reachable from outside.",
+    "Adresa předávací služby": "Relay address",
+    "Jen HTTPS; adresu uvádí vydavatel aplikace. Prázdné = vypnuto. Po změně se telefony přihlásí znovu, až v nich aplikaci otevřete.": "HTTPS only; the app's publisher states the address. Empty = off. After a change the phones register anew once you open the app.",
+    "Notifikace do telefonu vypnuty": "Phone notifications switched off",
+    "Notifikace do telefonu zapnuty": "Phone notifications switched on"
 }

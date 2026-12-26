@@ -6,6 +6,7 @@ use App\Actions\Mobile\ManageMobileDevices;
 use App\Enums\DeviceAbility;
 use App\Models\MobileDevice;
 use App\Models\MobilePairing;
+use App\Services\Mobile\PushRelay;
 use App\Support\Toast;
 use App\Wire\Actions\Action;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
@@ -95,6 +96,10 @@ class MobileDeviceTable extends Component
                     ->colorUsing(fn ($state) => collect(DeviceAbility::cases())->first(fn (DeviceAbility $a) => $a->getLabel() === $state)?->getColor() ?? 'gray'),
                 TextColumn::make('last_used_at')->label(__('Naposledy'))->formatStateUsing(fn ($state) => $state?->diffForHumans() ?? __('nepoužit'))
                     ->description(fn (MobileDevice $d) => $d->last_ip),
+                BadgeColumn::make('push')->label(__('Notifikace'))->visible(fn () => PushRelay::url() !== null)
+                    ->state(fn (MobileDevice $d) => $d->hasPush() ? ($d->push_error === null ? __('zapnuto') : __('nedoručeno')) : __('vypnuto'))
+                    ->colors([__('zapnuto') => 'success', __('nedoručeno') => 'warning', __('vypnuto') => 'gray'])
+                    ->tooltip(fn (MobileDevice $d) => $d->push_error),
                 TextColumn::make('approved_at')->label(__('Připojen'))->formatStateUsing(fn ($state) => $state?->format('j. n. Y')),
             ])
             ->headerActions([

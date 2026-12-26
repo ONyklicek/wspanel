@@ -55,7 +55,7 @@ class ManageMobileDevices
     public function cancel(User $user): void
     {
         MobilePairing::query()->where('user_id', $user->id)->delete();
-        MobileDevice::acrossUsers()->where('user_id', $user->id)->whereNull('approved_at')->whereNull('revoked_at')->update(['revoked_at' => now()]);
+        MobileDevice::acrossUsers()->where('user_id', $user->id)->whereNull('approved_at')->whereNull('revoked_at')->update(['revoked_at' => now()] + MobileDevice::NO_PUSH);
     }
 
     /**
@@ -112,7 +112,7 @@ class ManageMobileDevices
     public function revoke(MobileDevice $device): void
     {
         if ($device->revoked_at === null) {
-            $device->update(['revoked_at' => now()]);
+            $device->update(['revoked_at' => now()] + MobileDevice::NO_PUSH);
             Log::notice('mobile: phone removed', ['device' => $device->id, 'name' => $device->name, 'user_id' => $device->user_id]);
         }
     }
@@ -121,7 +121,7 @@ class ManageMobileDevices
     public function revokeAll(User $user): void
     {
         $this->cancel($user);
-        $n = MobileDevice::acrossUsers()->where('user_id', $user->id)->whereNull('revoked_at')->update(['revoked_at' => now()]);
+        $n = MobileDevice::acrossUsers()->where('user_id', $user->id)->whereNull('revoked_at')->update(['revoked_at' => now()] + MobileDevice::NO_PUSH);
         if ($n > 0) {
             Log::notice('mobile: all phones removed', ['user' => $user->email, 'count' => $n]);
         }

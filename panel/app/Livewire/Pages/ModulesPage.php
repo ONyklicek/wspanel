@@ -30,6 +30,8 @@ use App\Models\MobileDevice;
 use App\Models\Setting;
 use App\Services\Agent\AgentException;
 use App\Services\Agent\SystemInfo;
+use App\Services\Mobile\PushRelay;
+use App\Services\Notify\MonitoringExport;
 use App\Support\Features;
 use App\Support\RuntimeLifecycle;
 use App\Support\Toast;
@@ -37,6 +39,7 @@ use App\Wire\Actions\Action;
 use App\Wire\Forms\Options;
 use NyonCode\WireForms\Components\Radio;
 use NyonCode\WireForms\Components\Select;
+use NyonCode\WireForms\Components\TextInput;
 use NyonCode\WirePanels\Pages\Page;
 
 /**
@@ -602,6 +605,27 @@ class ModulesPage extends Page
                     Features::setMobile(true);
                     Toast::success(__('Mobilní aplikace zapnuta'));
                     $this->redirect(self::url());
+                }),
+            Action::make('mobilePush')
+                ->label(__('Notifikace do telefonu'))
+                ->icon('outline:bell-alert')
+                ->color('gray')
+                ->visible(fn () => Features::mobile())
+                ->modalDescription(__('Notifikace doručuje Apple a smí mu je předat jen vydavatel aplikace přes svou předávací službu. Panel jí posílá obsah zašifrovaný klíčem telefonu, přečíst ho nemůže. Panel jen odesílá ven, zvenku dostupný být nemusí.'))
+                ->fillFormUsing(fn () => ['url' => PushRelay::url()])
+                ->form([
+                    TextInput::make('url')->label(__('Adresa předávací služby'))->placeholder('https://push.example.com')->maxLength(255)
+                        ->helperText(__('Jen HTTPS; adresu uvádí vydavatel aplikace. Prázdné = vypnuto. Po změně se telefony přihlásí znovu, až v nich aplikaci otevřete.'))
+                        ->rules(['nullable', function (string $attribute, mixed $value, \Closure $fail): void {
+                            if (is_string($value) && $value !== '' && MonitoringExport::address($value) === null) {
+                                $fail(__('Zadejte adresu začínající https://, bez přihlašovacích údajů a parametrů.'));
+                            }
+                        }]),
+                ])
+                ->action(function (array $data) {
+                    $url = trim((string) ($data['url'] ?? ''));
+                    PushRelay::configure($url === '' ? null : $url);
+                    Toast::success($url === '' ? __('Notifikace do telefonu vypnuty') : __('Notifikace do telefonu zapnuty'));
                 }),
             Action::make('disableMobile')
                 ->label(__('Vypnout mobilní aplikaci'))

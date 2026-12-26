@@ -3,10 +3,16 @@
 namespace App\Services\Notify;
 
 use App\Enums\NotificationChannelType;
+use App\Jobs\SendPush;
+use App\Models\MobileDevice;
 use App\Models\NotificationChannel;
 use App\Models\User;
+use App\Services\Mobile\PushRelay;
+use App\Support\Features;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -32,7 +38,28 @@ class Notifier
             }
         }
 
+        $this->push($event, $users, $title, $body);
+
         return $sent;
+    }
+
+    /**
+     * To the phones of these users that want it, through the queue: a relay
+     * that is away must not hold up the other channels.
+     *
+     * @param  Collection<int, User>  $users
+     */
+    private function push(string $event, Collection $users, string $title, string $body): void
+    {
+        if (! Features::mobile() || PushRelay::url() === null) {
+            return;
+        }
+        $message = ['id' => (string) Str::uuid(), 'event' => $event, 'title' => $title, 'body' => $body, 'at' => now()->toIso8601String()];
+        foreach (MobileDevice::acrossUsers()->active()->whereIn('user_id', $users->pluck('id'))->whereNotNull('push_id')->get() as $device) {
+            if ($device->hasPush() && in_array($event, $device->push_events ?? [], true)) {
+                SendPush::dispatch($device->id, $message);
+            }
+        }
     }
 
     public function send(NotificationChannel $channel, string $title, string $body = ''): bool

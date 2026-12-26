@@ -183,7 +183,7 @@ class MobileApiTest extends TestCase
                 $this->assertMatchesRegularExpression('/DeviceMay:(operate|manage)/', $all, $route->uri());
             }
             // Deleting anything but the pairing itself is dangerous.
-            if (in_array('DELETE', $route->methods(), true) && $route->getName() !== 'api.app.session.destroy') {
+            if (in_array('DELETE', $route->methods(), true) && ! in_array($route->getName(), ['api.app.session.destroy', 'api.app.session.push.off'], true)) {
                 $this->assertStringContainsString(ConfirmedOnDevice::class, $all, $route->uri());
             }
         }
