@@ -4788,5 +4788,15 @@
     "Jsem na telefonu: otevřít aplikaci": "I am on the phone: open the app",
     "QR kód už neplatí": "The QR code is no longer valid",
     "Zobrazte nový tlačítkem Připojit telefon.": "Show a new one with Pair a phone.",
-    "Připojené telefony": "Paired phones"
+    "Připojené telefony": "Paired phones",
+    "Vypnutí selhalo": "Switching off failed",
+    "Zapnutí selhalo": "Switching on failed",
+    "Web už je zapnutý.": "The site is already on.",
+    "Právě běží deploy.": "A deploy is running.",
+    "Na tento release se vrátit nejde: na serveru není, nebo na něm web už běží.": "Cannot go back to this release: it is not on the server, or the site already runs on it.",
+    "Web na tomto serveru neběží.": "The site does not run on this server.",
+    "Web je vypnutý.": "The site is switched off.",
+    "Tahle operace už běží.": "This operation is already running.",
+    "To není záloha tohoto webu.": "That is not a backup of this site.",
+    "Ve stavu, ve kterém služba je, to nejde.": "The service cannot do that in its current state."
 }

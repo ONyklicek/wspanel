@@ -33,8 +33,10 @@ a každé párování vytvoří nové klíče.
 
 1. Uživatel v panelu zadá heslo, zvolí, co telefon smí, a dostane QR kód
    (platí 5 minut, jednou):
-   `wspanel://pair?v=1&u=<adresa>&n=<název>&k=<klíč serveru>&c=<kód>&ca=<SHA-256 kořenového certifikátu>`.
-   `ca` je jen u serveru, který má vlastní certifikační autoritu.
+   `wspanel://pair?v=1&u=<adresa>&n=<název>&k=<klíč serveru>&c=<kód>&r=<kořenový certifikát>`.
+   `r` (DER v base64url bez `=`) je jen u panelu s certifikátem od vlastní
+   autority serveru. Server ho při spojení neposílá; aplikace mu věří jen
+   pro tento panel a dál ověřuje název i platnost certifikátu.
 2. Telefon vytvoří oba klíče a pošle `POST /pair`. Podepíše ho oběma:
    účel `pair` v `X-WSPanel-Signature`, `pair-confirm`
    v `X-WSPanel-Confirmation`. ID zařízení je v podepsané zprávě prázdné.
@@ -102,6 +104,24 @@ time               1798300000
 nonce              AAAAAAAAAAAAAAAAAAAAAAAA
 sha256(message)    fa12caa684a552849538a5635043092843375a7fc16570e46d5a77c36576607c
 ```
+
+## Co API umí
+
+| Oblast | Čtení (`read`) | Provoz (`operate`) | Plná správa (`manage`) |
+|---|---|---|---|
+| Server | přehled, grafy, úlohy | – | – |
+| Weby | seznam, detail, logy, chyby | restart, zapnutí, **vypnutí**, stav chyby | – |
+| Deploye | historie, průběh | spuštění, **rollback** | – |
+| Zálohy webů a databází | seznam | záloha teď | **obnova**, **smazání** |
+| Služby (jen správce) | seznam | start, reload, reset, **restart** | **zastavení** |
+
+Tučné akce potřebují potvrzení na telefonu. Platí užší z práv telefonu
+a uživatele: klient vidí jen své weby a databáze, cizí záznam je `404`.
+
+Dlouhé operace odpoví `202` a `data.task`; průběh je na `GET /tasks/{id}`,
+dokud `status` není `done` nebo `failed`. Deploy vrací `data.release` a jeho
+výstup se čte po částech podle `offset`. Služba, na které běží panel, se
+ovládne hned a `task` je `null`.
 
 ## Nový endpoint
 

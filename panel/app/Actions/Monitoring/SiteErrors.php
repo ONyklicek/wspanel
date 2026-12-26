@@ -29,6 +29,13 @@ class SiteErrors
 
     public function __construct(private readonly AgentClient $agent, private readonly Notifier $notifier) {}
 
+    /** What a person decided about an issue: open, resolved (told again when it returns) or ignored. */
+    public function setStatus(SiteErrorIssue $issue, string $status): void
+    {
+        abort_unless(in_array($status, ['open', 'resolved', 'ignored'], true), 422);
+        $issue->update(['status' => $status, 'resolved_at' => $status === 'resolved' ? now() : null]);
+    }
+
     public function collectAll(): int
     {
         $n = 0;

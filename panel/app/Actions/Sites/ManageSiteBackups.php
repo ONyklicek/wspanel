@@ -76,6 +76,12 @@ class ManageSiteBackups
      */
     public function restore(Site $site, string $file, bool $files, bool $databases): AgentTask
     {
+        if (! $files && ! $databases) {
+            throw new AgentException('invalid_params', __('Zvolte soubory, databáze nebo obojí.'), 'panel');
+        }
+        if (self::path($site, $file) === null) {
+            throw new AgentException('invalid_params', __('To není záloha tohoto webu.'), 'panel');
+        }
         // Only the site's own databases: the agent restores nothing else from
         // the archive, whatever its manifest says.
         $job = $this->agent->call('site.restore', [
@@ -119,6 +125,9 @@ class ManageSiteBackups
     /** @throws AgentException */
     public function delete(Site $site, string $file): void
     {
+        if (self::path($site, $file) === null) {
+            throw new AgentException('invalid_params', __('To není záloha tohoto webu.'), 'panel');
+        }
         $this->agent->call('site.backup_delete', ['domain' => $site->domain, 'backup' => $file]);
     }
 

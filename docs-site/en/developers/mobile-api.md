@@ -33,8 +33,11 @@ keys for every panel and every pairing.
 
 1. The user enters their password in the panel, chooses what the phone may do
    and gets a QR code (good for 5 minutes, once):
-   `wspanel://pair?v=1&u=<address>&n=<name>&k=<server key>&c=<code>&ca=<SHA-256 of the root certificate>`.
-   `ca` is there only on a server with its own certificate authority.
+   `wspanel://pair?v=1&u=<address>&n=<name>&k=<server key>&c=<code>&r=<root certificate>`.
+   `r` (DER in base64url without `=`) is there only when the panel's
+   certificate is from the server's own authority. The server does not send it
+   when connecting; the app trusts it for this panel only and still checks the
+   certificate's name and validity.
 2. The phone makes both keys and sends `POST /pair`, signed with both: purpose
    `pair` in `X-WSPanel-Signature`, `pair-confirm` in
    `X-WSPanel-Confirmation`. The device id in the signed message is empty.
@@ -102,6 +105,25 @@ time               1798300000
 nonce              AAAAAAAAAAAAAAAAAAAAAAAA
 sha256(message)    fa12caa684a552849538a5635043092843375a7fc16570e46d5a77c36576607c
 ```
+
+## What the API can do
+
+| Area | Read (`read`) | Operate (`operate`) | Full management (`manage`) |
+|---|---|---|---|
+| Server | overview, charts, tasks | – | – |
+| Sites | list, detail, logs, errors | restart, switch on, **switch off**, state of an error | – |
+| Deploys | history, progress | start, **rollback** | – |
+| Backups of sites and databases | list | back up now | **restore**, **delete** |
+| Services (administrator only) | list | start, reload, reset, **restart** | **stop** |
+
+Actions in bold need a confirmation on the phone. The narrower of the phone's
+and the user's permissions applies: a client sees only its own sites and
+databases, anything else is a `404`.
+
+Long operations answer `202` with `data.task`; `GET /tasks/{id}` says how it
+goes until `status` is `done` or `failed`. A deploy returns `data.release` and
+its output is read in parts by `offset`. A service the panel runs on is
+controlled at once and `task` is `null`.
 
 ## A new endpoint
 

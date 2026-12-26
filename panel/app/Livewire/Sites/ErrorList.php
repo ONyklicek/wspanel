@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Sites;
 
+use App\Actions\Monitoring\SiteErrors;
 use App\Models\Site;
 use App\Models\SiteErrorIssue;
 use App\Support\Toast;
@@ -87,7 +88,7 @@ class ErrorList extends Component
     private function setStatus(SiteErrorIssue $record, string $status): void
     {
         abort_unless($record->site_id === $this->getSite()->id, 404);
-        $record->update(['status' => $status, 'resolved_at' => $status === 'resolved' ? now() : null]);
+        app(SiteErrors::class)->setStatus($record, $status);
         Toast::success(match ($status) {
             'resolved' => __('Označeno jako vyřešené: když se chyba vrátí, panel dá vědět'),
             'ignored' => __('Chyba se ignoruje'),

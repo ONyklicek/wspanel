@@ -1,0 +1,257 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\DeviceAbility;
+use App\Models\AgentTask;
+use App\Models\Backup;
+use App\Models\Client;
+use App\Models\Database;
+use App\Models\Service;
+use App\Models\Site;
+use App\Models\SiteErrorIssue;
+use App\Models\User;
+use App\Services\Agent\AgentClient;
+use App\Services\Agent\AgentException;
+use App\Services\Mobile\P256;
+use App\Support\Features;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
+use Mockery;
+use Mockery\MockInterface;
+use Tests\Concerns\SignsAsPhone;
+use Tests\TestCase;
+
+class MobileOperationsTest extends TestCase
+{
+    use RefreshDatabase;
+    use SignsAsPhone;
+
+    private MockInterface $agent;
+
+    private string $phoneId;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->agent = Mockery::mock(AgentClient::class);
+        $this->agent->shouldReceive('call')->andReturn([])->byDefault();
+        $this->agent->shouldReceive('call')->with('sys.versions')->andReturn(['panel_units' => ['panel-web.service']])->byDefault();
+        $this->app->instance(AgentClient::class, $this->agent);
+        Features::setMobile(true);
+        $this->key = P256::generate();
+        $this->faceId = P256::generate();
+    }
+
+    private function as(User $user, DeviceAbility $ability = DeviceAbility::Manage): void
+    {
+        $this->phoneId = $this->device($user, $ability)->id;
+    }
+
+    /** @param  array<string, mixed>|null  $body */
+    private function send(string $method, string $path, ?array $body = null, bool $confirm = false): TestResponse
+    {
+        return $this->phone($method, '/api/app/v1'.$path, ['device' => $this->phoneId, 'confirm' => $confirm] + ($body === null ? [] : ['body' => json_encode($body)]));
+    }
+
+    /** @param  array<string, mixed>  $with */
+    private function site(string $domain = 'app.cz', array $with = []): Site
+    {
+        return Site::acrossClients()->create($with + ['domain' => $domain, 'mode' => 'classic', 'framework' => 'laravel', 'php_version' => '8.4', 'status' => 'active', 'enabled' => true]);
+    }
+
+    private function service(string $unit, string $type = 'system', string $state = 'active'): Service
+    {
+        return Service::create(['unit' => $unit, 'type' => $type, 'load_state' => 'loaded', 'active_state' => $state, 'sub_state' => 'running', 'enabled_state' => 'enabled', 'synced_at' => now()]);
+    }
+
+    public function test_a_client_reaches_only_its_own_things_and_nothing_of_the_server(): void
+    {
+        [$alice, $bob] = Client::factory()->count(2)->create();
+        $own = $this->site('alice.cz', ['client_id' => $alice->id]);
+        $foreign = $this->site('bob.cz', ['client_id' => $bob->id]);
+        $db = Database::acrossClients()->create(['engine' => 'mariadb', 'name' => 'bob', 'client_id' => $bob->id]);
+        $issue = SiteErrorIssue::withoutGlobalScopes()->create(['site_id' => $foreign->id, 'fingerprint' => 'x', 'level' => 'error', 'type' => 'E', 'message' => 'm', 'location' => '', 'source' => 'php', 'trace' => [], 'count' => 1, 'first_seen' => now(), 'last_seen' => now(), 'status' => 'open']);
+        $this->as(User::factory()->forClient($alice)->create());
+
+        $this->send('GET', '/sites')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.domain', 'alice.cz');
+        $this->send('GET', "/sites/{$own->id}")->assertOk();
+        foreach (['', '/logs?source=php', '/errors', '/deploys', '/backups'] as $path) {
+            $this->send('GET', "/sites/{$foreign->id}{$path}")->assertNotFound()->assertJsonPath('error', 'not_found');
+        }
+        $this->send('POST', "/sites/{$foreign->id}/restart")->assertNotFound();
+        $this->send('POST', "/sites/{$foreign->id}/disable", confirm: true)->assertNotFound();
+        // Another client's error is not reached through an own site either.
+        $this->send('POST', "/sites/{$own->id}/errors/{$issue->id}", ['status' => 'resolved'])->assertNotFound();
+        $this->send('GET', '/databases')->assertJsonCount(0, 'data');
+        $this->send('POST', "/databases/{$db->id}/backups")->assertNotFound();
+        $this->send('GET', '/services')->assertForbidden()->assertJsonPath('error', 'forbidden');
+        $this->send('POST', '/services/'.$this->service('postfix.service')->id.'/restart', confirm: true)->assertForbidden();
+        $this->send('GET', '/metrics')->assertForbidden();
+        $this->send('GET', '/overview')->assertOk()->assertJsonPath('data.server', null)->assertJsonPath('data.sites.total', 1);
+    }
+
+    public function test_the_overview_says_how_the_server_is_and_lives_without_the_agent(): void
+    {
+        $this->as(User::factory()->create());
+        $this->site(with: ['health_ok' => false, 'health_checked_at' => now()]);
+        $this->agent->shouldReceive('call')->with('sys.metrics')->once()->andReturn(['cpus' => 4, 'cpu' => ['percent' => 12.5], 'load' => [0.5, 0.4, 0.3], 'memory' => ['used' => 2, 'total' => 8],
+            'filesystems' => [['mount' => '/', 'total' => 100, 'used' => 91, 'free' => 9]], 'uptime_seconds' => 90061]);
+        $this->send('GET', '/overview')->assertOk()->assertJsonPath('data.server.cpu_percent', 12.5)->assertJsonPath('data.server.uptime_seconds', 90061)
+            ->assertJsonPath('data.sites.failing', 1)->assertJsonPath('data.attention.0.level', 'danger');
+
+        $this->travel(1)->minutes();
+        $this->agent->shouldReceive('call')->with('sys.metrics')->andThrow(new AgentException('unreachable', 'down'));
+        $this->send('GET', '/overview')->assertOk()->assertJsonPath('data.server', null);
+    }
+
+    public function test_a_restart_runs_in_the_background_and_can_be_followed(): void
+    {
+        $site = $this->site();
+        $this->as(User::factory()->create(), DeviceAbility::Operate);
+        $this->agent->shouldReceive('call')->once()->with('site.restart', ['domain' => 'app.cz', 'workers' => true])->andReturn(['restarted' => ['php']]);
+        $id = $this->send('POST', "/sites/{$site->id}/restart")->assertStatus(202)->assertJsonPath('data.task.site_id', $site->id)->json('data.task.id');
+        $this->send('GET', "/tasks/{$id}")->assertOk()->assertJsonPath('data.status', 'done')->assertJsonPath('data.detail', 'php');
+
+        AgentTask::create(['op' => 'site.restart', 'status' => 'running', 'title' => 't', 'done_title' => 'd', 'subject_type' => $site->getMorphClass(), 'subject_id' => $site->id, 'started_at' => now(), 'job_id' => 'x']);
+        $this->send('POST', "/sites/{$site->id}/restart")->assertConflict()->assertJsonPath('error', 'conflict');
+    }
+
+    public function test_a_task_never_shows_its_raw_output_nor_another_users(): void
+    {
+        $other = User::factory()->create();
+        $client = User::factory()->forClient()->create();
+        $make = fn (User $u) => AgentTask::create(['op' => 'x', 'status' => 'done', 'title' => 't', 'done_title' => 'd', 'user_id' => $u->id, 'output' => ['password' => 'tajne'], 'started_at' => now(), 'finished_at' => now()]);
+        [$own, $foreign] = [$make($client), $make($other)];
+        $this->as($client);
+        $this->assertStringNotContainsString('tajne', (string) $this->send('GET', "/tasks/{$own->id}")->assertOk()->getContent());
+        $this->send('GET', "/tasks/{$foreign->id}")->assertNotFound();
+        $this->send('GET', '/tasks')->assertJsonCount(1, 'data');
+    }
+
+    public function test_switching_a_site_off_needs_a_confirmation_and_the_state_is_checked(): void
+    {
+        $site = $this->site();
+        $this->as(User::factory()->create(), DeviceAbility::Operate);
+        $this->agent->shouldReceive('call')->once()->with('site.disable', ['domain' => 'app.cz'])->andReturn([]);
+        $this->send('POST', "/sites/{$site->id}/disable")->assertStatus(428);
+        $this->send('POST', "/sites/{$site->id}/disable", confirm: true)->assertStatus(202);
+        $this->assertFalse($site->fresh()->enabled);
+        $this->send('POST', "/sites/{$site->id}/disable", confirm: true)->assertConflict();
+        $this->send('POST', "/sites/{$site->id}/restart")->assertConflict();
+        $this->send('POST', "/sites/{$site->id}/deploys")->assertConflict();
+        $this->send('POST', "/sites/{$site->id}/enable")->assertStatus(202);
+        $this->assertTrue($site->fresh()->enabled);
+    }
+
+    public function test_a_deploy_its_log_and_a_rollback(): void
+    {
+        $site = $this->site();
+        $this->as(User::factory()->create(), DeviceAbility::Operate);
+        $history = ['deploys' => [['id' => 'r3', 'status' => 'success', 'started' => now()->toIso8601String(), 'finished' => now()->toIso8601String(), 'ref' => 'v3', 'commit' => 'abc', 'error' => null]],
+            'releases' => ['r1', 'r2', 'r3'], 'current' => 'r3', 'config' => ['repo' => 'git@x:y', 'branch' => 'main'], 'running' => false];
+        $this->agent->shouldReceive('call')->with('deploy.history', ['domain' => 'app.cz'])->andReturn($history);
+        $this->send('GET', "/sites/{$site->id}/deploys")->assertOk()->assertJsonPath('data.rollback_to', ['r2', 'r1'])->assertJsonPath('data.branch', 'main')->assertJsonPath('data.deploys.0.ref', 'v3');
+
+        $this->agent->shouldReceive('call')->once()->with('deploy.run', ['domain' => 'app.cz', 'ref' => 'v4'])->andReturn([]);
+        $this->send('POST', "/sites/{$site->id}/deploys", ['ref' => 'v4'])->assertStatus(202)->assertJsonPath('data.release', 'r3');
+        $this->send('POST', "/sites/{$site->id}/deploys", ['ref' => '../etc'])->assertUnprocessable()->assertJsonPath('error', 'invalid')->assertJsonStructure(['errors' => ['ref']]);
+
+        $this->agent->shouldReceive('call')->with('deploy.log', ['domain' => 'app.cz', 'id' => 'r3', 'offset' => 5])->andReturn(['content' => 'ok', 'offset' => 7, 'status' => 'success']);
+        $this->send('GET', "/sites/{$site->id}/deploys/r3/log?offset=5")->assertOk()->assertExactJson(['data' => ['text' => 'ok', 'offset' => 7, 'status' => 'success']]);
+
+        $this->agent->shouldReceive('call')->once()->with('deploy.rollback', ['domain' => 'app.cz', 'release' => 'r2'])->andReturn(['current' => 'r2', 'healthy' => true]);
+        $this->send('POST', "/sites/{$site->id}/rollback", ['release' => 'r2'])->assertStatus(428);
+        foreach (['r3', 'r9'] as $not) {
+            $this->send('POST', "/sites/{$site->id}/rollback", ['release' => $not], confirm: true)->assertUnprocessable();
+        }
+        $this->send('POST', "/sites/{$site->id}/rollback", ['release' => 'r2'], confirm: true)->assertStatus(202)->assertJsonPath('data.task.status', 'done');
+    }
+
+    public function test_logs_come_only_from_the_sources_the_site_has(): void
+    {
+        $site = $this->site();
+        $this->as(User::factory()->create(), DeviceAbility::Read);
+        $this->agent->shouldReceive('call')->once()->with('site.logs', ['domain' => 'app.cz', 'source' => 'php', 'lines' => 50])->andReturn(['text' => 'řádek']);
+        $this->send('GET', "/sites/{$site->id}/logs?source=php&lines=50")->assertOk()->assertJsonPath('data.text', 'řádek');
+        $this->send('GET', "/sites/{$site->id}/logs?source=worker")->assertUnprocessable();
+        $this->send('GET', "/sites/{$site->id}/logs?source=php&lines=5000")->assertUnprocessable();
+    }
+
+    public function test_application_errors_are_listed_and_resolved(): void
+    {
+        $site = $this->site();
+        $issue = SiteErrorIssue::create(['site_id' => $site->id, 'fingerprint' => 'x', 'level' => 'error', 'type' => 'TypeError', 'message' => 'm', 'location' => 'a.php:1', 'source' => 'php', 'trace' => ['#0'], 'count' => 3, 'first_seen' => now(), 'last_seen' => now(), 'status' => 'open']);
+        $this->as(User::factory()->create(), DeviceAbility::Operate);
+        $this->send('GET', "/sites/{$site->id}/errors")->assertJsonPath('data.0.type', 'TypeError')->assertJsonPath('data.0.count', 3);
+        $this->send('POST', "/sites/{$site->id}/errors/{$issue->id}", ['status' => 'nonsense'])->assertUnprocessable();
+        $this->send('POST', "/sites/{$site->id}/errors/{$issue->id}", ['status' => 'resolved'])->assertOk();
+        $this->assertNotNull($issue->fresh()->resolved_at);
+    }
+
+    public function test_restoring_and_deleting_backups_needs_full_management_and_a_confirmation(): void
+    {
+        $site = $this->site();
+        $file = 'app.cz-20261226T020000Z.tar.gz';
+        $user = User::factory()->create();
+        $this->agent->shouldReceive('call')->with('site.backups', ['domain' => 'app.cz'])->andReturn(['backups' => [['file' => $file, 'size' => 5, 'created' => '2026-12-26T02:00:00Z']]]);
+        $this->as($user, DeviceAbility::Operate);
+        $this->send('GET', "/sites/{$site->id}/backups")->assertOk()->assertJsonPath('data.backups.0.file', $file);
+        $this->send('POST', "/sites/{$site->id}/backups/{$file}/restore", ['files' => true, 'databases' => false], confirm: true)->assertForbidden()->assertJsonPath('ability', 'manage');
+
+        [$this->key, $this->faceId] = [P256::generate(), P256::generate()];
+        $this->as($user);
+        $this->agent->shouldReceive('call')->once()->with('site.restore', ['domain' => 'app.cz', 'backup' => $file, 'files' => true, 'databases' => [], 'confirm' => 'app.cz'])->andReturn(['job_id' => 'j1']);
+        $url = "/sites/{$site->id}/backups/{$file}";
+        $this->send('POST', $url.'/restore', ['files' => true, 'databases' => false])->assertStatus(428);
+        $this->send('POST', $url.'/restore', [], confirm: true)->assertUnprocessable();
+        $this->send('POST', $url.'/restore', ['files' => false, 'databases' => false], confirm: true)->assertUnprocessable();
+        $this->send('POST', "/sites/{$site->id}/backups/other.cz-20261226T020000Z.tar.gz/restore", ['files' => true, 'databases' => false], confirm: true)->assertUnprocessable();
+        $this->send('POST', $url.'/restore', ['files' => true, 'databases' => false], confirm: true)->assertStatus(202)->assertJsonPath('data.task.status', 'running');
+
+        $this->agent->shouldReceive('call')->once()->with('site.backup_delete', ['domain' => 'app.cz', 'backup' => $file])->andReturn([]);
+        $this->send('DELETE', $url)->assertStatus(428);
+        $this->send('DELETE', $url, confirm: true)->assertNoContent();
+    }
+
+    public function test_a_database_is_restored_only_from_its_own_backup(): void
+    {
+        [$a, $b] = array_map(fn (string $n) => Database::create(['engine' => 'mariadb', 'name' => $n]), ['shop', 'blog']);
+        $backup = Backup::create(['database_id' => $b->id, 'file' => 'blog-20261226T020000Z.sql.gz', 'size' => 1, 'taken_at' => now()]);
+        $this->as(User::factory()->create());
+        $this->send('POST', "/databases/{$a->id}/backups/{$backup->id}/restore", confirm: true)->assertNotFound();
+        $this->agent->shouldReceive('call')->once()->with('db.restore', ['engine' => 'mariadb', 'name' => 'blog', 'backup' => $backup->file, 'confirm' => 'blog'])->andReturn(['job_id' => 'j']);
+        $this->send('POST', "/databases/{$b->id}/backups/{$backup->id}/restore", confirm: true)->assertStatus(202);
+    }
+
+    public function test_services_do_what_their_state_allows_and_the_panels_own_never_stop(): void
+    {
+        $postfix = $this->service('postfix.service');
+        $panel = $this->service('panel-web.service', 'web');
+        $this->as(User::factory()->create());
+        $this->agent->shouldReceive('call')->with('sys.services')->andReturn(array_map(fn (string $u) => ['unit' => $u, 'load' => 'loaded', 'active' => 'active', 'sub' => 'running'], ['postfix.service', 'panel-web.service']));
+        $list = collect($this->send('GET', '/services')->assertOk()->json('data'))->keyBy('unit');
+        $this->assertSame(['stop', 'restart'], $list['postfix.service']['actions']);
+        $this->assertSame(['restart', 'reload'], $list['panel-web.service']['actions']);
+        $this->assertTrue($list['panel-web.service']['panel']);
+
+        $this->send('POST', "/services/{$postfix->id}/start")->assertConflict();
+        $this->send('POST', "/services/{$postfix->id}/restart")->assertStatus(428);
+        $this->send('POST', "/services/{$panel->id}/stop", confirm: true)->assertConflict();
+        $this->agent->shouldReceive('call')->once()->with('service.stop', ['service' => 'system', 'unit' => 'postfix.service'])->andReturn([]);
+        $this->send('POST', "/services/{$postfix->id}/stop", confirm: true)->assertStatus(202);
+        // The panel's own unit at once: no task to follow.
+        $this->agent->shouldReceive('call')->once()->with('service.reload', ['service' => 'web'])->andReturn([]);
+        $this->send('POST', "/services/{$panel->id}/reload")->assertOk()->assertJsonPath('data.task', null);
+    }
+
+    public function test_what_the_agent_refuses_is_said_with_a_code(): void
+    {
+        $site = $this->site();
+        $this->as(User::factory()->create());
+        foreach (['conflict' => [409, 'conflict'], 'not_found' => [404, 'not_found'], 'invalid_params' => [422, 'invalid'], 'op_failed' => [502, 'operation_failed']] as $code => [$status, $error]) {
+            $this->agent->shouldReceive('call')->with('site.backups', Mockery::any())->once()->andThrow(new AgentException($code, 'why'));
+            $this->send('GET', "/sites/{$site->id}/backups")->assertStatus($status)->assertJsonPath('error', $error)->assertJsonPath('message', 'why');
+        }
+    }
+}

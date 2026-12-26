@@ -3,11 +3,11 @@
 namespace App\Actions\Mobile;
 
 use App\Actions\Clients\Impersonation;
-use App\Actions\Sites\ManageTls;
 use App\Enums\DeviceAbility;
 use App\Models\MobileDevice;
 use App\Models\MobilePairing;
 use App\Models\User;
+use App\Services\Mobile\PanelCertificate;
 use App\Services\Mobile\ServerIdentity;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -22,7 +22,8 @@ use Illuminate\Support\Str;
  */
 class ManageMobileDevices
 {
-    public function __construct(private readonly ServerIdentity $identity, private readonly Impersonation $impersonation) {}
+    public function __construct(private readonly ServerIdentity $identity, private readonly Impersonation $impersonation,
+        private readonly PanelCertificate $certificate) {}
 
     /**
      * A new QR code; the user's earlier unused ones stop working.
@@ -134,12 +135,11 @@ class ManageMobileDevices
     private function uri(string $code): string
     {
         $url = rtrim((string) config('app.url'), '/');
-        $pem = rescue(fn () => (string) (app(ManageTls::class)->rootCa()['pem'] ?? ''), '', report: false);
-        $ca = $pem !== '' ? @openssl_x509_fingerprint($pem, 'sha256') : false;
+        $root = $this->certificate->root();
 
         return 'wspanel://pair?'.http_build_query(array_filter([
             'v' => 1, 'u' => $url, 'n' => Str::limit((string) (parse_url($url, PHP_URL_HOST) ?: config('app.name')), 100, ''),
-            'k' => $this->identity->publicKey(), 'c' => $code, 'ca' => $ca ?: null,
+            'k' => $this->identity->publicKey(), 'c' => $code, 'r' => $root === null ? null : rtrim(strtr(base64_encode($root), '+/', '-_'), '='),
         ]), '', '&', PHP_QUERY_RFC3986);
     }
 }
