@@ -11,6 +11,7 @@ use App\Http\Middleware\EnsureAccountActive;
 use App\Http\Middleware\EnsureTwoFactor;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\UsePanelAddress;
+use App\Services\Agent\AgentException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -84,6 +85,21 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->appendToGroup('web', EnsureTwoFactor::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // The mobile API: what the agent (or the panel before it) refused, and why.
+        $exceptions->render(function (AgentException $e, Request $request) {
+            if (! $request->is('api/app/*')) {
+                return null;
+            }
+            [$status, $code] = match ($e->errorCode) {
+                'conflict' => [409, 'conflict'],
+                'not_found' => [404, 'not_found'],
+                'invalid_params' => [422, 'invalid'],
+                'forbidden', 'limit_reached' => [403, 'forbidden'],
+                default => [502, 'operation_failed'],
+            };
+
+            return response()->json(['error' => $code, 'message' => $e->getMessage()], $status);
+        });
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

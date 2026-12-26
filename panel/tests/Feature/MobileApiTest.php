@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Actions\Clients\Impersonation;
 use App\Actions\Mobile\ManageMobileDevices;
+use App\Actions\Sites\ManageTls;
 use App\Enums\DeviceAbility;
 use App\Http\Middleware\AuthenticateDevice;
 use App\Http\Middleware\ConfirmedOnDevice;
@@ -16,6 +17,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Services\Agent\AgentClient;
 use App\Services\Mobile\P256;
+use App\Services\Mobile\PanelCertificate;
 use App\Services\Mobile\RequestSignature;
 use App\Services\Mobile\ServerIdentity;
 use App\Support\Actor;
@@ -29,17 +31,13 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Livewire\Livewire;
 use Mockery;
+use Tests\Concerns\SignsAsPhone;
 use Tests\TestCase;
 
 class MobileApiTest extends TestCase
 {
     use RefreshDatabase;
-
-    /** @var array{private: string, public: string} */
-    private array $key;
-
-    /** @var array{private: string, public: string} */
-    private array $faceId;
+    use SignsAsPhone;
 
     protected function setUp(): void
     {
@@ -50,33 +48,6 @@ class MobileApiTest extends TestCase
         Features::setMobile(true);
         $this->key = P256::generate();
         $this->faceId = P256::generate();
-    }
-
-    /**
-     * A request as the app makes it. $with changes what is sent after signing.
-     *
-     * @param  array{device?: string, body?: string, time?: int, nonce?: string, confirm?: bool, purpose?: string, server?: string, with?: array<string, string>}  $o
-     */
-    private function phone(string $method, string $uri, array $o = []): TestResponse
-    {
-        $body = $o['body'] ?? '';
-        $time = (string) ($o['time'] ?? now()->getTimestamp());
-        $nonce = $o['nonce'] ?? Str::random(32);
-        $message = fn (string $purpose) => implode("\n", ['wspanel-app-v1', $purpose, $o['server'] ?? app(ServerIdentity::class)->id(), $o['device'] ?? '',
-            $method, $uri, $time, $nonce, hash('sha256', $body)]);
-        $purpose = $o['purpose'] ?? 'request';
-        $headers = [RequestSignature::TIME => $time, RequestSignature::NONCE => $nonce, 'Content-Type' => 'application/json', 'Accept' => 'application/json',
-            RequestSignature::SIGNATURE => P256::sign($message($purpose), $this->key['private'])];
-        if (isset($o['device'])) {
-            $headers[RequestSignature::DEVICE] = $o['device'];
-        }
-        if ($o['confirm'] ?? false) {
-            $headers[RequestSignature::CONFIRMATION] = P256::sign($message($purpose === 'pair' ? 'pair-confirm' : 'confirm'), $this->faceId['private']);
-        }
-        // Each request stands alone, as in production.
-        Auth::forgetGuards();
-
-        return $this->call($method, $o['with']['uri'] ?? $uri, [], [], [], $this->transformHeadersToServerVars(array_diff_key($o['with'] ?? [], ['uri' => 1, 'body' => 1]) + $headers), $o['with']['body'] ?? $body);
     }
 
     private function code(User $user, DeviceAbility $ability = DeviceAbility::Manage): string
@@ -90,12 +61,6 @@ class MobileApiTest extends TestCase
     {
         return $this->phone('POST', '/api/app/v1/pair', ['purpose' => 'pair', 'confirm' => $confirm, 'body' => json_encode([
             'code' => $code, 'name' => 'iPhone Jana', 'platform' => 'ios', 'public_key' => $this->key['public'], 'confirm_key' => $this->faceId['public']])]);
-    }
-
-    private function device(User $user, DeviceAbility $ability = DeviceAbility::Manage): MobileDevice
-    {
-        return MobileDevice::acrossUsers()->create(['user_id' => $user->id, 'name' => 'iPhone', 'platform' => 'ios', 'ability' => $ability,
-            'public_key' => $this->key['public'], 'confirm_key' => $this->faceId['public'], 'verification_code' => '123456', 'approved_at' => now()]);
     }
 
     public function test_a_phone_is_paired_with_the_qr_code_and_works_only_once_confirmed_in_the_panel(): void
@@ -213,6 +178,10 @@ class MobileApiTest extends TestCase
             $all = implode(' ', $route->gatherMiddleware());
             $this->assertStringContainsString(AuthenticateDevice::class, $all, $route->uri());
             $this->assertStringContainsString(DeviceMay::class.':', $all, $route->uri());
+            // What changes anything is not for a phone that may only read (its own pairing aside).
+            if (! in_array('GET', $route->methods(), true) && ! str_starts_with((string) $route->getName(), 'api.app.session')) {
+                $this->assertMatchesRegularExpression('/DeviceMay:(operate|manage)/', $all, $route->uri());
+            }
             // Deleting anything but the pairing itself is dangerous.
             if (in_array('DELETE', $route->methods(), true) && $route->getName() !== 'api.app.session.destroy') {
                 $this->assertStringContainsString(ConfirmedOnDevice::class, $all, $route->uri());
@@ -276,6 +245,44 @@ class MobileApiTest extends TestCase
         $this->actingAs($user);
         Auth::guard('web')->logoutOtherDevices('password');
         $this->assertNotNull($device->fresh()->revoked_at);
+    }
+
+    public function test_the_qr_code_carries_the_panels_own_root_certificate_only_when_it_uses_it(): void
+    {
+        $make = function (string $name): array {
+            $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+            $cert = openssl_csr_sign(openssl_csr_new(['commonName' => $name], $key), null, $key, 30);
+            openssl_x509_export($cert, $pem);
+
+            return [$cert, $pem];
+        };
+        [$own, $pem] = $make('Local root');
+        [$public] = $make('Public');
+        $agent = Mockery::mock(AgentClient::class);
+        $agent->shouldReceive('call')->with('ssl.root_ca')->andReturn(['pem' => $pem]);
+        $this->app->instance(AgentClient::class, $agent);
+        $root = function (array $served): ?string {
+            $this->app->instance(PanelCertificate::class, new class(app(ManageTls::class), $served) extends PanelCertificate
+            {
+                /** @param list<\OpenSSLCertificate> $chain */
+                public function __construct(ManageTls $tls, private readonly array $chain)
+                {
+                    parent::__construct($tls);
+                }
+
+                protected function served(): array
+                {
+                    return $this->chain;
+                }
+            });
+            parse_str((string) parse_url(app(ManageMobileDevices::class)->start(User::factory()->create(), DeviceAbility::Read)['uri'], PHP_URL_QUERY), $q);
+
+            return $q['r'] ?? null;
+        };
+
+        $this->assertSame(openssl_x509_fingerprint($pem, 'sha256'), hash('sha256', (string) base64_decode(strtr((string) $root([$own]), '-_', '+/'))));
+        $this->assertNull($root([$public]));
+        $this->assertNotNull($root([])); // the panel could not be asked
     }
 
     public function test_required_two_factor_applies_to_phones(): void

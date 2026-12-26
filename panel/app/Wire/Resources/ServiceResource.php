@@ -8,8 +8,6 @@ use App\Enums\ServiceType;
 use App\Livewire\Server\ListServices;
 use App\Models\Service;
 use App\Services\Agent\AgentException;
-use App\Services\Agent\SystemInfo;
-use App\Support\AgentTasks;
 use App\Support\Toast;
 use App\Wire\Actions\Action;
 use Illuminate\Support\Facades\Gate;
@@ -92,20 +90,17 @@ final class ServiceResource implements DescribesResource, ProvidesNavigation, Pr
             ])
             ->actions([
                 ActionGroup::make([
-                    self::control('start', __('Spustit'), 'outline:play', 'success')->visible(fn (Service $record) => ! $record->isRunning()),
-                    self::control('restart', __('Restartovat'), 'outline:arrow-path', 'warning')
+                    self::control('start', 'outline:play', 'success'),
+                    self::control('restart', 'outline:arrow-path', 'warning')
                         ->requiresConfirmation()
-                        ->modalDescription(fn (Service $record) => self::isPanelUnit($record)
+                        ->modalDescription(fn (Service $record) => $record->isPanelUnit()
                             ? __('Na této službě běží i panel. Během restartu bude panel na pár sekund nedostupný.')
                             : __('Služba se zastaví a znovu spustí. Probíhající požadavky se přeruší.')),
-                    self::control('reload', __('Načíst konfiguraci'), 'outline:arrow-path-rounded-square', 'info')
-                        ->visible(fn (Service $record) => $record->isRunning() && $record->type->supportsReload()),
-                    self::control('reset', __('Reset po chybě'), 'outline:wrench', 'warning')
-                        ->visible(fn (Service $record) => $record->isFailed())
+                    self::control('reload', 'outline:arrow-path-rounded-square', 'info'),
+                    self::control('reset', 'outline:wrench', 'warning')
                         ->requiresConfirmation()
                         ->modalDescription(__('Vymaže chybový stav (i limit pokusů o start) a službu znovu spustí.')),
-                    self::control('stop', __('Zastavit'), 'outline:stop', 'danger')
-                        ->visible(fn (Service $record) => $record->isRunning() && ! self::isPanelUnit($record))
+                    self::control('stop', 'outline:stop', 'danger')
                         ->requiresConfirmation(),
                     Action::make('removeWorker')->label(__('Odebrat worker'))->icon('outline:trash')->color('danger')
                         ->visible(fn (Service $record) => $record->type === ServiceType::Worker && $record->site !== null)
@@ -125,29 +120,19 @@ final class ServiceResource implements DescribesResource, ProvidesNavigation, Pr
             ->perPage(50);
     }
 
-    private static function control(string $verb, string $label, string $icon, string $color): Action
+    private static function control(string $verb, string $icon, string $color): Action
     {
-        return Action::make($verb)->busyWhile('service.'.$verb)->label($label)->icon($icon)->color($color)
-            ->action(function (Service $record) use ($verb, $label) {
-                // The panel's own units at once: the queue worker would be restarting itself.
-                if (self::isPanelUnit($record)) {
-                    try {
-                        app(ControlService::class)->handle($record, $verb);
-                        Toast::success("{$record->label()}: {$label} – hotovo");
-                    } catch (AgentException $e) {
-                        Toast::error("{$record->label()}: {$label} selhalo", $e->getMessage());
+        return Action::make($verb)->busyWhile('service.'.$verb)->label(ControlService::labels()[$verb])->icon($icon)->color($color)
+            ->visible(fn (Service $record) => app(ControlService::class)->allows($record, $verb))
+            ->action(function (Service $record) use ($verb) {
+                $name = $record->label().': '.ControlService::labels()[$verb];
+                try {
+                    if (app(ControlService::class)->run($record, $verb) === null) {
+                        Toast::success($name.' – '.__('hotovo'));
                     }
-
-                    return;
+                } catch (AgentException $e) {
+                    Toast::error(__(':title selhalo', ['title' => $name]), $e->getMessage());
                 }
-                // A database or a game may take long to stop: in the background.
-                AgentTasks::queue('service.'.$verb, ['title' => "{$record->label()}: {$label}", 'done' => "{$record->label()}: {$label} – hotovo"],
-                    ControlService::class, 'handle', [$record, $verb], $record);
             });
-    }
-
-    private static function isPanelUnit(Service $record): bool
-    {
-        return in_array($record->unit, app(SystemInfo::class)->panelUnits(), true);
     }
 }

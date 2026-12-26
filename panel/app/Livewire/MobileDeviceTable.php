@@ -59,7 +59,7 @@ class MobileDeviceTable extends Component
 
     public function qr(): string
     {
-        $svg = (new Writer(new ImageRenderer(new RendererStyle(280, 2), new SvgImageBackEnd)))->writeString($this->uri);
+        $svg = (new Writer(new ImageRenderer(new RendererStyle(360, 2), new SvgImageBackEnd)))->writeString($this->uri);
 
         return trim(substr($svg, (int) strpos($svg, "\n") + 1)); // without the XML declaration
     }

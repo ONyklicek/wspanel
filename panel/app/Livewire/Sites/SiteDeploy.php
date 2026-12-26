@@ -6,6 +6,7 @@ use App\Actions\Sites\ManageCiToken;
 use App\Actions\Sites\ManageDeploys;
 use App\Actions\Sites\ManageGitHub;
 use App\Actions\Sites\ManageWebhook;
+use App\Actions\Sites\OperateSite;
 use App\Enums\Framework;
 use App\Enums\SiteMode;
 use App\Forms\Components\CodeIde;
@@ -681,10 +682,13 @@ class SiteDeploy extends ViewPage
             ])
             // Restarting the processes and waiting for the site to answer: in the background.
             ->action(function (array $data) {
-                $task = AgentTasks::queue('deploy.rollback', [
-                    'title' => __('Rollback :domain na :release', ['domain' => $this->site()->domain, 'release' => $data['release']]),
-                    'done' => __('Rollback dokončen'),
-                ], ManageDeploys::class, 'rollbackQueued', [$this->site(), (string) $data['release']], $this->site());
+                try {
+                    $task = app(OperateSite::class)->rollback($this->site(), (string) $data['release']);
+                } catch (AgentException $e) {
+                    Toast::error(__('Rollback selhal'), $e->getMessage());
+
+                    return;
+                }
                 if (! $task->isRunning()) {
                     $this->refreshHistory();
                 }

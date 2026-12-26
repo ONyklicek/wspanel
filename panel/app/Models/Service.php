@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Actions\Databases\ManageDatabaseInstances;
 use App\Enums\ServiceType;
 use App\Models\Concerns\FollowsParentOwner;
+use App\Services\Agent\SystemInfo;
 use App\Wire\Resources\ServiceResource;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -127,6 +128,12 @@ class Service extends Model
         $site = collect(rescue(fn () => app(ManageDatabaseInstances::class)->list(), [], report: false))->firstWhere('id', $id)['domain'] ?? null;
 
         return __('Vyhrazená :engine', ['engine' => $engine]).($site ? " · {$site}" : '');
+    }
+
+    /** The panel runs on it: it can be restarted, not stopped. */
+    public function isPanelUnit(): bool
+    {
+        return in_array($this->unit, app(SystemInfo::class)->panelUnits(), true);
     }
 
     public function isRunning(): bool

@@ -30,6 +30,7 @@ use App\Actions\Sites\ManageValkey;
 use App\Actions\Sites\ManageWebRules;
 use App\Actions\Sites\ManageWorkers;
 use App\Actions\Sites\ManageXhprof;
+use App\Actions\Sites\OperateSite;
 use App\Actions\Sites\SiteTasks;
 use App\Enums\Framework;
 use App\Enums\SiteMode;
@@ -159,10 +160,7 @@ final class SiteActions
             ->form([Toggle::make('workers')->label(__('Restartovat i workery (fronty, Horizon, Reverb…)'))->default(true)])
             ->modalSubmitActionLabel(__('Restartovat'))
             // The app process and workers may take a while to stop: the queue worker waits, not the modal.
-            ->action(fn (Site $record, array $data) => AgentTasks::queue('site.restart', [
-                'title' => __('Restart webu :domain', ['domain' => $record->domain]),
-                'done' => __(':domain restartován', ['domain' => $record->domain]),
-            ], ControlSite::class, 'restartQueued', [$record, (bool) ($data['workers'] ?? false)], $record, 'site-restart:'.$record->id));
+            ->action(fn (Site $record, array $data) => self::attempt(__('Restart selhal'), fn () => app(OperateSite::class)->restart($record, (bool) ($data['workers'] ?? false))));
     }
 
     public static function disable(): Action
@@ -177,10 +175,7 @@ final class SiteActions
             ->modalDescription(__('Návštěvníci uvidí stránku „Web je dočasně vypnutý“ (HTTP 503). Zastaví se proces aplikace, workery i naplánované úlohy a po restartu serveru se samy nespustí. Soubory, databáze ani nastavení se nemění.'))
             ->modalSubmitActionLabel(__('Vypnout'))
             // Stopping the app and its workers waits for them: the queue worker does, not the modal.
-            ->action(fn (Site $record) => AgentTasks::queue('site.disable', [
-                'title' => __('Vypnutí webu :domain', ['domain' => $record->domain]),
-                'done' => __(':domain je vypnutý', ['domain' => $record->domain]),
-            ], ControlSite::class, 'disable', [$record], $record));
+            ->action(fn (Site $record) => self::attempt(__('Vypnutí selhalo'), fn () => app(OperateSite::class)->disable($record)));
     }
 
     public static function enable(): Action
@@ -190,10 +185,7 @@ final class SiteActions
             ->icon('outline:play')
             ->color('success')
             ->visible(fn (Site $record) => $record->isOperational() && ! $record->enabled)
-            ->action(fn (Site $record) => AgentTasks::queue('site.enable', [
-                'title' => __('Zapnutí webu :domain', ['domain' => $record->domain]),
-                'done' => __(':domain je zapnutý', ['domain' => $record->domain]),
-            ], ControlSite::class, 'enable', [$record], $record));
+            ->action(fn (Site $record) => self::attempt(__('Zapnutí selhalo'), fn () => app(OperateSite::class)->enable($record)));
     }
 
     public static function switchMode(): Action

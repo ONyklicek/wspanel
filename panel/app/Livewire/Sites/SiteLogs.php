@@ -3,7 +3,6 @@
 namespace App\Livewire\Sites;
 
 use App\Actions\Sites\ControlSite;
-use App\Enums\Framework;
 use App\Models\Site;
 use App\Services\Agent\AgentException;
 use Illuminate\Contracts\View\View;
@@ -34,19 +33,7 @@ class SiteLogs extends Component
     /** @return array<string, string> */
     public function sources(): array
     {
-        $site = $this->getSite();
-        $sources = [];
-        if (! $site->mode->isApp()) {
-            $sources['php'] = __('PHP chyby');
-        }
-        if (in_array($site->framework, [Framework::Laravel, Framework::Symfony], true)) {
-            $sources['framework'] = $site->framework === Framework::Laravel ? __('Laravel (laravel.log)') : __('Symfony (prod.log)');
-        }
-        if ($site->services()->where('type', 'app')->exists()) {
-            $sources['app'] = __('Proces aplikace');
-        }
-
-        return $sources;
+        return app(ControlSite::class)->logSources($this->getSite());
     }
 
     public function mount(): void

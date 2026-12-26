@@ -33,10 +33,12 @@ components:
         error:
           type: string
           enum: [unsignable_request, unauthenticated, clock_skew, replayed, device_revoked, device_pending, account_suspended,
-            two_factor_required, ability_required, confirmation_required, confirmation_invalid, invalid_key, pairing_expired]
+            two_factor_required, ability_required, confirmation_required, confirmation_invalid, invalid_key, pairing_expired,
+            forbidden, not_found, method_not_allowed, conflict, invalid, too_many_requests, operation_failed, server_error]
         message: { type: string, description: for developers; the app shows its own text }
         server_time: { type: integer, description: with clock_skew }
         ability: { $ref: "#/components/schemas/Ability", description: with ability_required }
+        errors: { type: object, description: "with invalid: field => messages", additionalProperties: { type: array, items: { type: string } } }
     Ability: { type: string, enum: [read, operate, manage], description: each includes the ones before it }
     Pending:
       type: object
@@ -70,9 +72,115 @@ components:
             time: { type: string, format: date-time }
             timezone: { type: string }
         features: { type: array, items: { type: string, enum: [clients, games] } }
+    Task:
+      type: object
+      properties:
+        id: { type: integer }
+        op: { type: string }
+        status: { type: string, enum: [running, done, failed] }
+        title: { type: string, description: to show }
+        detail: { type: [string, "null"], description: the result or why it failed }
+        site_id: { type: [integer, "null"] }
+        started_at: { type: [string, "null"], format: date-time }
+        finished_at: { type: [string, "null"], format: date-time }
+    Site:
+      type: object
+      properties:
+        id: { type: integer }
+        domain: { type: string }
+        url: { type: string }
+        runtime: { type: string, description: to show }
+        framework: { type: string }
+        enabled: { type: boolean }
+        operational: { type: boolean, description: "false: being made, broken, or run by the other node; it cannot be operated" }
+        state: { type: string, description: to show }
+        level: { type: string, enum: [success, warning, danger, info, gray], description: a colour for the state }
+    SiteDetail:
+      allOf:
+        - $ref: "#/components/schemas/Site"
+        - type: object
+          properties:
+            aliases: { type: array, items: { type: string } }
+            problem: { type: [string, "null"] }
+            health_checked_at: { type: [string, "null"], format: date-time }
+            databases: { type: array, items: { type: object, properties: { id: { type: integer }, name: { type: string }, engine: { type: string } } } }
+            services: { type: array, items: { type: object, properties: { label: { type: string }, state: { type: string }, state_label: { type: string } } } }
+            log_sources: { type: array, description: what /logs can be asked for, items: { type: object, properties: { id: { type: string }, label: { type: string } } } }
+            open_errors: { type: integer }
+            last_deploy: { type: [object, "null"], properties: { release: { type: string }, status: { type: string, enum: [running, success, failed, rolled_back] }, version: { type: string }, started_at: { type: [string, "null"], format: date-time } } }
+    Issue:
+      type: object
+      properties:
+        id: { type: integer }
+        status: { type: string, enum: [open, resolved, ignored] }
+        level: { type: string, enum: [error, warning] }
+        type: { type: string }
+        message: { type: string }
+        location: { type: [string, "null"] }
+        trace: { type: array, items: { type: string } }
+        count: { type: integer }
+        first_seen: { type: [string, "null"], format: date-time }
+        last_seen: { type: [string, "null"], format: date-time }
+        first_release: { type: [string, "null"] }
+        last_release: { type: [string, "null"] }
+    Overview:
+      type: object
+      properties:
+        attention: { type: array, items: { type: object, properties: { level: { type: string, enum: [danger, warning, info] }, title: { type: string }, detail: { type: [string, "null"] } } } }
+        server: { oneOf: [{ $ref: "#/components/schemas/Load" }, { type: "null" }], description: "null for a client, or while the server's agent does not answer" }
+        sites: { type: object, properties: { total: { type: integer }, off: { type: integer }, failing: { type: integer } } }
+        tasks: { type: array, description: running now, items: { $ref: "#/components/schemas/Task" } }
+    Load:
+      type: object
+      properties:
+        cpu_percent: { type: number }
+        cpus: { type: integer }
+        load: { type: array, items: { type: number }, description: "1, 5 and 15 minutes" }
+        memory: { type: object, properties: { used: { type: integer }, total: { type: integer } }, description: bytes }
+        filesystems: { type: array, items: { type: object, properties: { mount: { type: string }, used: { type: integer }, total: { type: integer } } } }
+        uptime_seconds: { type: [integer, "null"] }
+    Point:
+      type: object
+      properties:
+        t: { type: integer, description: Unix time }
+        cpu: { type: [number, "null"] }
+        load1: { type: [number, "null"] }
+        mem_used: { type: [number, "null"] }
+        mem_total: { type: [number, "null"] }
+        net_rx: { type: [number, "null"] }
+        net_tx: { type: [number, "null"] }
+        io_read: { type: [number, "null"] }
+        io_write: { type: [number, "null"] }
+        disk_percent: { type: [number, "null"] }
+    Deploys:
+      type: object
+      properties:
+        configured: { type: boolean, description: "false: no repository set, a deploy cannot start" }
+        branch: { type: [string, "null"] }
+        running: { type: boolean }
+        current: { type: [string, "null"] }
+        rollback_to: { type: array, items: { type: string }, description: "releases a rollback can go to, newest first" }
+        deploys: { type: array, items: { type: object, properties: { release: { type: string }, status: { type: string, enum: [running, success, failed, rolled_back] }, ref: { type: [string, "null"] }, commit: { type: [string, "null"] }, started_at: { type: [string, "null"], format: date-time }, finished_at: { type: [string, "null"], format: date-time }, error: { type: [string, "null"] } } } }
+    Service:
+      type: object
+      properties:
+        id: { type: integer }
+        label: { type: string }
+        unit: { type: string }
+        type: { type: string }
+        site_id: { type: [integer, "null"] }
+        state: { type: string, description: "active, inactive, failed, activating, deactivating, reloading" }
+        state_label: { type: string }
+        panel: { type: boolean, description: the panel runs on it; a restart cuts it off for a few seconds }
+        actions: { type: array, items: { type: string, enum: [start, stop, restart, reload, reset] }, description: what it can do in this state }
+        checked_at: { type: [string, "null"], format: date-time }
   responses:
+    Started:
+      description: "Runs in the background; follow data.task at /tasks/{id}. A 200 with task null: already done"
+      headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+      content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { task: { oneOf: [{ $ref: "#/components/schemas/Task" }, { type: "null" }] } } } } } } }
     Refused:
-      description: "Refused; error says why (400, 401, 403, 409)"
+      description: "Refused; error says why (400, 401, 403, 404, 409, 422, 502). Anything outside the user's reach is a 404"
       headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
       content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
     ConfirmationRequired:
@@ -124,7 +232,7 @@ paths:
                       confirm_key: { type: string, description: must be the app's own }
                       expires_at: { type: string, format: date-time }
         "410": { description: "pairing_expired: the code was used or has expired", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
-        "422": { description: "invalid_key, or invalid fields (message and errors, no error)" }
+        "422": { description: "invalid_key, or invalid with errors by field" }
         "429": { $ref: "#/components/responses/TooMany" }
         default: { $ref: "#/components/responses/Refused" }
   /session:
@@ -162,4 +270,481 @@ paths:
       responses:
         "200": { description: It does }
         "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        default: { $ref: "#/components/responses/Refused" }
+  /overview:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    get:
+      summary: What needs attention, the sites, running tasks and the server load
+      description: "ability read"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Overview" } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /metrics:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    get:
+      summary: Averages for charts (administrators)
+      description: "ability read"
+      parameters:
+        - { name: range, in: query, required: false, schema: { type: string, enum: [1h, 24h, 7d, 30d], default: 24h } }
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Point" } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /tasks:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    get:
+      summary: The newest 50 background tasks
+      description: "ability read"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Task" } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /tasks/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: How a background task goes
+      description: "ability read"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Task" } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    get:
+      summary: Sites
+      description: "ability read"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Site" } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: One site
+      description: "ability read"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SiteDetail" } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/restart:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: Restart without an outage
+      description: "ability operate"
+      requestBody: { content: { application/json: { schema: { type: object, properties: { workers: { type: boolean, default: true } } } } } }
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/enable:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: Switch on
+      description: "ability operate"
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/disable:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: Switch off; visitors get a 503
+      description: "ability operate; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/logs:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: The end of a log
+      description: "ability read"
+      parameters:
+        - { name: source, in: query, required: true, schema: { type: string, description: "one of the site's log_sources" } }
+        - { name: lines, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 1000, default: 200 } }
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { text: { type: string } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/errors:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: The newest 100 application errors
+      description: "ability read"
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, enum: [open, resolved, ignored], default: open } }
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Issue" } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/errors/{issue}:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+      - { name: issue, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: Resolve, ignore or reopen
+      description: "ability operate"
+      requestBody: { content: { application/json: { schema: { type: object, required: [status], properties: { status: { type: string, enum: [open, resolved, ignored] } } } } } }
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Issue" } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/deploys:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: Deploys and the releases to go back to
+      description: "ability read"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Deploys" } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    post:
+      summary: Deploy the set branch, or a ref
+      description: "ability operate"
+      requestBody: { content: { application/json: { schema: { type: object, properties: { ref: { type: [string, "null"], maxLength: 100, description: "tag, branch or commit" } } } } } }
+      responses:
+        "202":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { release: { type: [string, "null"], description: follow its log } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/deploys/{release}/log:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+      - { name: release, in: path, required: true, schema: { type: string } }
+    get:
+      summary: What a deploy wrote since the offset
+      description: "ability read"
+      parameters:
+        - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { text: { type: string }, offset: { type: integer, description: ask with it next time }, status: { type: string, description: running until it ends } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/rollback:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: Go back to a release; database migrations are not undone
+      description: "ability operate; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [release], properties: { release: { type: string, maxLength: 64 } } } } } }
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/backups:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: Whole-site backups on the server
+      description: "ability read"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { schedule: { type: object, properties: { frequency: { type: string, enum: ["off", daily, weekly] }, keep: { type: [integer, "null"] }, databases: { type: boolean } } }, backups: { type: array, items: { type: object, properties: { file: { type: string }, size: { type: integer }, created_at: { type: [string, "null"], format: date-time }, before_restore: { type: boolean, description: a snapshot made by a restore } } } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    post:
+      summary: Back up now
+      description: "ability operate"
+      requestBody: { content: { application/json: { schema: { type: object, properties: { databases: { type: boolean, default: true } } } } } }
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/backups/{file}:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+      - { name: file, in: path, required: true, schema: { type: string } }
+    delete:
+      summary: Delete a backup from the server
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      responses:
+        "204": { description: Done }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/backups/{file}/restore:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+      - { name: file, in: path, required: true, schema: { type: string } }
+    post:
+      summary: Restore; the present state is backed up first
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [files, databases], description: at least one true, properties: { files: { type: boolean }, databases: { type: boolean } } } } } }
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /databases:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    get:
+      summary: Databases
+      description: "ability read"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, properties: { id: { type: integer }, name: { type: string }, engine: { type: string }, size: { type: [integer, "null"] }, site_id: { type: [integer, "null"] }, site: { type: [string, "null"] } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /databases/{database}/backups:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: database, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: Backups of a database
+      description: "ability read"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { schedule: { type: object, properties: { frequency: { type: string, enum: ["off", daily, weekly] }, keep: { type: [integer, "null"] } } }, backups: { type: array, items: { type: object, properties: { id: { type: integer }, file: { type: string }, size: { type: integer }, created_at: { type: [string, "null"], format: date-time }, before_restore: { type: boolean, description: a snapshot made by a restore } } } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    post:
+      summary: Back up now
+      description: "ability operate"
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /databases/{database}/backups/{backup}:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: database, in: path, required: true, schema: { type: integer } }
+      - { name: backup, in: path, required: true, schema: { type: integer } }
+    delete:
+      summary: Delete a backup
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      responses:
+        "204": { description: Done }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /databases/{database}/backups/{backup}/restore:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: database, in: path, required: true, schema: { type: integer } }
+      - { name: backup, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: Overwrite the database with a backup; a snapshot is made first
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /services:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    get:
+      summary: Services of the server (administrators)
+      description: "ability read"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Service" } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /services/{service}/start:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: service, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: Start
+      description: "ability operate"
+      responses:
+        "200": { $ref: "#/components/responses/Started" }
+        "202": { $ref: "#/components/responses/Started" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /services/{service}/reload:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: service, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: Load the configuration
+      description: "ability operate"
+      responses:
+        "200": { $ref: "#/components/responses/Started" }
+        "202": { $ref: "#/components/responses/Started" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /services/{service}/reset:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: service, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: Clear a failure and start
+      description: "ability operate"
+      responses:
+        "200": { $ref: "#/components/responses/Started" }
+        "202": { $ref: "#/components/responses/Started" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /services/{service}/restart:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: service, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: Restart
+      description: "ability operate; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      responses:
+        "200": { $ref: "#/components/responses/Started" }
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /services/{service}/stop:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: service, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: Stop
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      responses:
+        "200": { $ref: "#/components/responses/Started" }
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
         default: { $ref: "#/components/responses/Refused" }
