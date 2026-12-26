@@ -209,7 +209,7 @@ func (s *Server) Dispatch(ctx context.Context, req protocol.Request, peer int64)
 	}
 
 	entry := audit.Entry{
-		Time: start.UTC(), Op: req.Op, Params: audit.Redact(req.Op, req.Params), PeerUID: peer, OK: err == nil,
+		Time: start.UTC(), Op: req.Op, Params: audit.Redact(req.Op, req.Params), PeerUID: peer, Actor: audit.CleanActor(req.Actor), OK: err == nil,
 		DurationMS: time.Since(start).Milliseconds(), DryRun: s.Env.Cfg.DryRun,
 	}
 	if !ok {
@@ -277,7 +277,7 @@ func (s *Server) startJob(ctx context.Context, op ops.Op, req protocol.Request, 
 		if err == nil {
 			mirrorNudge(s.Env, op.Name)
 		}
-		entry := audit.Entry{Time: j.Started, Op: op.Name, Params: audit.Redact(op.Name, req.Params), PeerUID: peer, OK: err == nil,
+		entry := audit.Entry{Time: j.Started, Op: op.Name, Params: audit.Redact(op.Name, req.Params), PeerUID: peer, Actor: audit.CleanActor(req.Actor), OK: err == nil,
 			DurationMS: j.Finished.Sub(j.Started).Milliseconds(), DryRun: s.Env.Cfg.DryRun, Error: j.Error}
 		if s.Audit != nil {
 			_ = s.Audit.Write(entry)

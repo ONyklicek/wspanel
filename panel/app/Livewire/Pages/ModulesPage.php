@@ -26,6 +26,7 @@ use App\Models\Database;
 use App\Models\DnsZone;
 use App\Models\GameServer;
 use App\Models\MailDomain;
+use App\Models\MobileDevice;
 use App\Models\Setting;
 use App\Services\Agent\AgentException;
 use App\Services\Agent\SystemInfo;
@@ -72,6 +73,16 @@ class ModulesPage extends Page
     public function gamesEnabled(): bool
     {
         return Features::games();
+    }
+
+    public function mobileEnabled(): bool
+    {
+        return Features::mobile();
+    }
+
+    public function mobileCount(): int
+    {
+        return MobileDevice::acrossUsers()->active()->count();
     }
 
     public function gameCount(): int
@@ -579,6 +590,29 @@ class ModulesPage extends Page
                     }
                     Features::setGames(false);
                     Toast::success(__('Herní servery vypnuty'));
+                    $this->redirect(self::url());
+                }),
+            Action::make('enableMobile')
+                ->label(__('Zapnout mobilní aplikaci'))
+                ->icon('outline:device-phone-mobile')
+                ->visible(fn () => ! Features::mobile())
+                ->requiresConfirmation()
+                ->modalDescription(__('V menu účtu přibude Mobilní aplikace, kde si každý uživatel připojí svůj telefon QR kódem. API aplikace je dostupné jen tam, kde je dostupný panel.'))
+                ->action(function () {
+                    Features::setMobile(true);
+                    Toast::success(__('Mobilní aplikace zapnuta'));
+                    $this->redirect(self::url());
+                }),
+            Action::make('disableMobile')
+                ->label(__('Vypnout mobilní aplikaci'))
+                ->icon('outline:device-phone-mobile')
+                ->color('gray')
+                ->visible(fn () => Features::mobile())
+                ->requiresConfirmation()
+                ->modalDescription(__('Připojené telefony se k panelu nedostanou, dokud modul znovu nezapnete.'))
+                ->action(function () {
+                    Features::setMobile(false);
+                    Toast::success(__('Mobilní aplikace vypnuta'));
                     $this->redirect(self::url());
                 }),
             Action::make('enableClients')

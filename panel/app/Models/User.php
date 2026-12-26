@@ -3,6 +3,7 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Actions\Mobile\ManageMobileDevices;
 use App\Enums\UserRole;
 use Database\Factories\UserFactory;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -25,6 +26,9 @@ class User extends Authenticatable implements PasskeyUser
 
     use PasskeyAuthenticatable;
     use TwoFactorAuthenticatable;
+
+    /** Signing in hashes the same password again (PanelUserProvider): not a new password. */
+    public bool $rehashing = false;
 
     /**
      * Get the attributes that should be cast.
@@ -50,6 +54,13 @@ class User extends Authenticatable implements PasskeyUser
             $actor = auth()->id();
             if ($user->isDirty('password') && $actor !== null && $actor !== $user->id) {
                 throw new AuthorizationException(__('Heslo jiného uživatele měnit nelze. Ať si ho změní sám, případně přes „Zapomenuté heslo“.'));
+            }
+        });
+        // Whoever knew the old password may have paired a phone with it: a new
+        // password (or signing out everywhere) removes the phones.
+        static::updated(function (User $user): void {
+            if ($user->wasChanged('password') && ! $user->rehashing) {
+                app(ManageMobileDevices::class)->revokeAll($user);
             }
         });
     }

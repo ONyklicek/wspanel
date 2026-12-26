@@ -38,6 +38,9 @@ jde **jeden požadavek a jedna odpověď**, každý jako jeden řádek JSON
 {"op": "site.enable", "params": {"domain": "example.com"}}
 ```
 
+Nepovinné pole `actor` požadavku říká, kdo operaci v panelu vyvolal. Je jen pro
+audit: tvrdí ho panel a žádné právo nedává.
+
 ```json
 {"ok": true, "output": {"domain": "example.com", "enabled": true, "changed": true}, "job_id": null}
 ```

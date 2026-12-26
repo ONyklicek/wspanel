@@ -13,6 +13,11 @@
         <x-slot:footer>{{ __('Při instalaci:') }} <span class="font-mono">install.sh --clients=yes</span></x-slot:footer>
     </x-panel.card>
 
+    <x-panel.card :actions="[$this->moduleAction('enableMobile'), $this->moduleAction('disableMobile')]" :heading="__('Mobilní aplikace')" :description="__('Ovládání panelu z telefonu. Telefon se připojí QR kódem, každý požadavek podepisuje klíčem, který ho nikdy neopustí, a nebezpečné akce potvrzuje Face ID nebo otiskem.')">
+        <x-slot:status><x-wire::badge :color="($this->mobileEnabled()) ? 'success' : 'gray'">{{ ($this->mobileEnabled()) ? __('zapnuto') : __('vypnuto') }}</x-wire::badge></x-slot:status>
+        <p class="text-sm text-gray-600 dark:text-gray-300">@if ($this->mobileEnabled()){{ __('Připojených telefonů: :n. Panel nemusí být na internetu, telefon se k němu dostane přes VPN.', ['n' => $this->mobileCount()]) }}@else{{ __('Po zapnutí přibude v menu účtu Mobilní aplikace.') }}@endif</p>
+    </x-panel.card>
+
     <x-panel.card :actions="[$this->moduleAction('installMail'), $this->moduleAction('uninstallMail')]" :heading="__('Pošta: schránky (IMAP, POP3, antispam)')" :description="__('Příjem pošty pro domény webů, schránky s kvótou, aliasy, přeposílání a automatické odpovědi, odesílání z poštovních programů přes 587/465, antispam Rspamd. Odesílání pošty z webů funguje i bez toho.')">
         <x-slot:status><x-wire::badge :color="($this->mailHosting()) ? 'success' : 'gray'">{{ ($this->mailHosting()) ? __('nainstalováno') : __('nenainstalováno') }}</x-wire::badge></x-slot:status>
         <p class="text-sm text-gray-600 dark:text-gray-300">@if ($this->mailHosting()){{ __('Domény a schránky spravujete v menu Pošta; poštu pro doménu zapnete i při zakládání webu. Odinstalovat jde, když nezbývá žádná doména.') }}@else{{ __('Doinstaluje Dovecot a Rspamd; instalace trvá pár minut, panel mezitím můžete dál používat.') }}@endif</p>

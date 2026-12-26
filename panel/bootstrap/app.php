@@ -63,6 +63,9 @@ return Application::configure(basePath: dirname(__DIR__))
                 Route::delete('/game-packages/{id}', [GamesController::class, 'remove'])->where('id', '[a-z0-9][a-z0-9-]{1,40}')->name('game-packages.remove');
             });
 
+            // The mobile app's API: paired phones, every request signed.
+            require __DIR__.'/../routes/app-api.php';
+
             // Deploy API for CI pipelines: bearer token, no session.
             Route::middleware('throttle:ci-deploy')->prefix('api/deploy/{hook}')->group(function () {
                 Route::post('/', [CiDeployController::class, 'trigger'])->name('api.deploy.trigger');

@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\ApiToken;
+use App\Support\Actor;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -25,6 +26,7 @@ class AuthenticateApiToken
             return response()->json(['error' => 'this token is read-only'], 403);
         }
         auth()->setUser($user);
+        Actor::via('API: '.$token->name);
         if ($token->last_used_at === null || $token->last_used_at->lt(now()->subMinute())) {
             $token->forceFill(['last_used_at' => now()])->saveQuietly();
         }

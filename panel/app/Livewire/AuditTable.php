@@ -67,7 +67,7 @@ class AuditTable extends Component
             'result' => $e['ok'] ? 'OK' : 'chyba',
             'error' => $e['error'] ?? null,
             'duration' => $e['duration_ms'].' ms',
-            'peer' => match ($e['peer_uid'] ?? null) {
+            'peer' => filled($e['actor'] ?? null) ? (string) $e['actor'] : match ($e['peer_uid'] ?? null) {
                 0 => 'root (timer)', null, -1 => '—', default => 'panel'
             },
         ])->all();
@@ -84,7 +84,7 @@ class AuditTable extends Component
                 TextColumn::make('params')->label(__('Parametry'))->fontFamily('mono')->searchable(),
                 BadgeColumn::make('result')->label(__('Výsledek'))->colors(['OK' => 'success', 'chyba' => 'danger'])->tooltip(fn ($r) => $r->error),
                 TextColumn::make('duration')->label(__('Trvání')),
-                TextColumn::make('peer')->label(__('Kdo'))->textColor('gray'),
+                TextColumn::make('peer')->label(__('Kdo'))->textColor('gray')->searchable(),
             ])
             ->filters([
                 SelectFilter::make('kind')->label(__('Druh'))->options(['change' => __('Jen změny'), 'read' => __('Jen čtení')])->default('change'),

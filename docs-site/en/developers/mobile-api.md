@@ -1,0 +1,117 @@
+---
+description: "The protocol of the WSPanel mobile app: pairing with a QR code, signed requests, Face ID confirmation, what a phone may do and the server's identity."
+---
+
+# Mobile API
+
+The mobile app runs the panel through `/api/app/v1`. The API is part of the
+panel and reachable only where the panel is: in the local network, or over a
+VPN run by whoever manages the network. The module is switched on in
+**Server → Modules**; while off, everything answers 404, unsigned.
+
+Unlike [REST API v1](/en/reference/api) it has no tokens. Every request is
+signed by a key that never leaves the phone. The endpoints are described in
+[openapi-app.yaml](https://github.com/ONyklicek/wspanel/blob/main/docs/openapi-app.yaml).
+
+## Keys
+
+All keys are ECDSA P-256, a signature is SHA-256 in DER. A public key travels
+as the X9.63 point (65 bytes, starting with `0x04`); keys and signatures are
+in base64 with `=` padding.
+
+| Key | Where it is | What for |
+|---|---|---|
+| `public_key` | Secure Enclave, Android Keystore | signs every request |
+| `confirm_key` | the same, usable only after Face ID or a fingerprint | confirms a dangerous action |
+| the server's key | the panel, encrypted (`ServerIdentity`) | signs every answer |
+
+The **server id** is the first 32 hexadecimal characters of the SHA-256 of its
+key's point. The app tells panels apart by it, not by address. It makes new
+keys for every panel and every pairing.
+
+## Pairing
+
+1. The user enters their password in the panel, chooses what the phone may do
+   and gets a QR code (good for 5 minutes, once):
+   `wspanel://pair?v=1&u=<address>&n=<name>&k=<server key>&c=<code>&ca=<SHA-256 of the root certificate>`.
+   `ca` is there only on a server with its own certificate authority.
+2. The phone makes both keys and sends `POST /pair`, signed with both: purpose
+   `pair` in `X-WSPanel-Signature`, `pair-confirm` in
+   `X-WSPanel-Confirmation`. The device id in the signed message is empty.
+3. The app checks the answer's signature and that it carries its own keys;
+   otherwise it ends the pairing and shows no code. Then the panel and the app show the same six-digit code. The user confirms it in
+   the panel within 10 minutes. A photographed QR code is therefore not enough.
+4. The app asks `GET /session` until `status` is `active`.
+
+The six-digit code: SHA-256 of the lines `wspanel-app-v1`, `code`, server id,
+`public_key`, `confirm_key`, the code from the QR, `salt` from the answer (joined with `\n`); the first
+4 bytes as a big-endian number modulo 1,000,000, padded with zeros.
+
+## Signing a request
+
+Headers `X-WSPanel-Device`, `X-WSPanel-Time` (Unix, seconds),
+`X-WSPanel-Nonce` (22–64 characters of `A-Za-z0-9_-`, new every time) and
+`X-WSPanel-Signature`. What is signed are lines joined with `\n`, with no
+newline at the end:
+
+```text
+wspanel-app-v1
+request
+<server id>
+<device id>
+<METHOD>
+<path?query>
+<X-WSPanel-Time>
+<X-WSPanel-Nonce>
+<sha256(body), hex>
+```
+
+- The path and query exactly as sent, encoding included.
+- The time may be 120 seconds off. The `clock_skew` error carries
+  `server_time` for the app to correct itself by.
+- A repeated request gets `409 replayed`. Sending again needs a new nonce and
+  signature.
+- `multipart/form-data` and method overrides are refused: they cannot be signed.
+
+A **dangerous action** without a confirmation answers
+`428 confirmation_required`. The app sends a new request with
+`X-WSPanel-Confirmation`: the same message with `confirm` on the second line,
+signed with `confirm_key`. It is good for that one request only.
+
+## Signing an answer
+
+An answer, errors included, carries `X-WSPanel-Signature` over the lines
+`wspanel-app-v1`, `response`, server id, the request's nonce, status code,
+SHA-256 of the body. The app does not trust an answer without it or with a
+wrong one. It does not replace TLS: only TLS keeps the content from being read.
+
+## Test values
+
+```text
+server key (k)     BGsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT+NC4v4af5uO5+tKfA+eFivOM1drMV7Oy7ZAaDe/UfU=
+server id          698bea63dc44a344663ff1429aea1084
+public_key         BGsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT+NC4v4af5uO5+tKfA+eFivOM1drMV7Oy7ZAaDe/UfU=
+confirm_key        BHzyexiNA09+ilI4AwS1GsPAiWnid/IbNaYLSPxHZpl4B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E=
+code               AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+salt               BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+verification code  176421
+
+device             0198c0de-0000-7000-8000-000000000001
+request            GET /api/app/v1/session
+time               1798300000
+nonce              AAAAAAAAAAAAAAAAAAAAAAAA
+sha256(message)    fa12caa684a552849538a5635043092843375a7fc16570e46d5a77c36576607c
+```
+
+## A new endpoint
+
+1. A route in `routes/app-api.php` with `DeviceMay` (`read`, `operate`,
+   `manage`). `MobileApiTest` checks that every one has it.
+2. Deleting, restoring, the firewall, a server restart and a mirror switchover
+   also with `ConfirmedOnDevice`.
+3. The user's permissions through the same gates and scopes as in the panel,
+   and input validated on the server: the panel's forms do not protect the API.
+4. Its description in `docs/openapi-app.yaml`.
+
+The agent's audit log names the user and the phone of an operation
+(`App\Support\Actor`).

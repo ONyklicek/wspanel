@@ -215,6 +215,9 @@ na dobu s nejmenší návštěvností.
 agenta provést: kterou operaci, kdy, s jakými parametry a s jakým výsledkem. Citlivé hodnoty (obsah
 `.env`, hesla, klíče, tokeny) se do auditu nezapisují.
 
+U operace je i to, kdo ji vyvolal: uživatel, případně jeho API token nebo
+telefon. Bez uživatele jsou úlohy, které panel spouští sám.
+
 Celý log je na serveru v `/var/log/panel-agent/audit.log`. Archivuje se
 měsíčně (nebo po 100 MB) a uchovává se 24 starších souborů.
 
