@@ -87,6 +87,39 @@ Odpověď, včetně chyby, nese `X-WSPanel-Signature` nad řádky
 SHA-256 těla. Aplikace nepodepsané nebo špatně podepsané odpovědi nevěří.
 Podpis nenahrazuje TLS: obsah chrání před čtením jen TLS.
 
+## Notifikace
+
+Panel posílá notifikace jen ven, přes **předávací službu** vydavatele aplikace
+(jen ten smí mluvit s Applem). Adresu zadá správce v **Server → Moduly**;
+výchozí žádná není. Obsah je zašifrovaný klíčem telefonu, služba ani Apple ho
+nepřečtou.
+
+1. Aplikace má adresu své služby. Když se shoduje s `push.relay`
+   z `GET /session`, zaregistruje u ní token od Applu a dostane
+   `registration`, `send_key` a `manage_key`. Pro každý panel zvlášť.
+2. Vytvoří náhodný klíč (32 bajtů) a pošle panelu `PUT /session/push`.
+   `manage_key` si nechá.
+3. Při otevření registraci u služby obnoví. Když je `push.registered` `false`
+   nebo `registration` jiná, zaregistruje se znovu.
+
+Služba: `POST /api/push/v1/registrations` (`token` v hex, `environment`
+`production` nebo `sandbox`), `PUT` a `DELETE /api/push/v1/registrations/<registration>`
+s `Authorization: Bearer <manage_key>`. Panel posílá
+`POST /api/push/v1/messages` s `Bearer <send_key>`: `registration`, `id`,
+`urgent`, `sealed`. Odpověď `404` a `410` registraci v panelu zruší, po `429`
+a `5xx` to panel hodinu zkouší znovu se stejným `id`.
+
+V notifikaci je `r` (registrace) a `s` (`sealed`): base64 z nonce (12 B), šifrovaného
+textu a tagu (16 B), AES-256-GCM, přidaná data `wspanel-push-v1\n<device id>`. Uvnitř je JSON
+`v`, `id`, `event` (`problems`, `resolved`, `deploys`, `test`), `title`, `body`, `at`.
+
+```text
+key                bajty 00 01 02 … 1f
+device             0198c0de-0000-7000-8000-000000000001
+s                  AAAAAAAAAAAAAAAAdZ7D/I8dr598wd1ZfQ6ru4IxOTFEQslCur7S87XRPixuMYPTToLXcPBuFTZg7EVsy2gln1tLZO0E4m8Gf1B8xsVNV26z63LS4rDrpCZALbRtJQapDZ91cQSLLHPOb/yA52F+Nxxv3JkpGAcWrwbfK0nTJknSXmHuv3BLnwlXGa5c3+Ku0Qs9SS5Q9cpyirQMdWl/Re6a+da3IUljVFZewELP/3hJsVOPDQ0KoaKahLsX
+title              Problém: app.cz neodpovídá
+```
+
 ## Kontrolní hodnoty
 
 ```text

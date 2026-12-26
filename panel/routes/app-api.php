@@ -28,6 +28,10 @@ Route::middleware([SignAppResponse::class, DescribeAppErrors::class, 'throttle:a
         Route::delete('/session', [SessionController::class, 'destroy'])->name('session.destroy');
         Route::post('/session/confirmation-check', [SessionController::class, 'confirmationCheck'])
             ->middleware(ConfirmedOnDevice::class)->name('session.confirmation-check');
+        // The phone's own notifications: it changes nothing on the server.
+        Route::put('/session/push', [SessionController::class, 'push'])->name('session.push');
+        Route::delete('/session/push', [SessionController::class, 'pushOff'])->name('session.push.off');
+        Route::post('/session/push/test', [SessionController::class, 'pushTest'])->middleware('throttle:5,1')->name('session.push.test');
 
         Route::get('/overview', [OverviewController::class, 'show'])->name('overview');
         Route::get('/metrics', [OverviewController::class, 'metrics'])->name('metrics');

@@ -88,6 +88,40 @@ An answer, errors included, carries `X-WSPanel-Signature` over the lines
 SHA-256 of the body. The app does not trust an answer without it or with a
 wrong one. It does not replace TLS: only TLS keeps the content from being read.
 
+## Notifications
+
+The panel only sends notifications out, through a **relay** of the app's
+publisher (nobody else may talk to Apple). The administrator enters its address
+in **Server → Modules**; there is no default. The content is encrypted with the
+phone's key: neither the relay nor Apple can read it.
+
+1. The app knows its relay's address. When it equals `push.relay` from
+   `GET /session`, the app registers Apple's token there and gets
+   `registration`, `send_key` and `manage_key`. Separately for every panel.
+2. It makes a random key (32 bytes) and sends the panel `PUT /session/push`.
+   It keeps `manage_key` to itself.
+3. When opened, it renews the registration at the relay. When
+   `push.registered` is `false` or `registration` differs, it registers anew.
+
+The relay: `POST /api/push/v1/registrations` (`token` in hex, `environment`
+`production` or `sandbox`), `PUT` and `DELETE /api/push/v1/registrations/<registration>`
+with `Authorization: Bearer <manage_key>`. The panel sends
+`POST /api/push/v1/messages` with `Bearer <send_key>`: `registration`, `id`,
+`urgent`, `sealed`. A `404` or `410` drops the registration in the panel; after
+`429` and `5xx` the panel tries again for an hour with the same `id`.
+
+The notification carries `r` (the registration) and `s` (`sealed`): base64 of
+the nonce (12 B), ciphertext and tag (16 B), AES-256-GCM, additional data
+`wspanel-push-v1\n<device id>`. Inside is JSON: `v`, `id`, `event` (`problems`,
+`resolved`, `deploys`, `test`), `title`, `body`, `at`.
+
+```text
+key                bytes 00 01 02 … 1f
+device             0198c0de-0000-7000-8000-000000000001
+s                  AAAAAAAAAAAAAAAAdZ7D/I8dr598wd1ZfQ6ru4IxOTFEQslCur7S87XRPixuMYPTToLXcPBuFTZg7EVsy2gln1tLZO0E4m8Gf1B8xsVNV26z63LS4rDrpCZALbRtJQapDZ91cQSLLHPOb/yA52F+Nxxv3JkpGAcWrwbfK0nTJknSXmHuv3BLnwlXGa5c3+Ku0Qs9SS5Q9cpyirQMdWl/Re6a+da3IUljVFZewELP/3hJsVOPDQ0KoaKahLsX
+title              Problém: app.cz neodpovídá
+```
+
 ## Test values
 
 ```text
