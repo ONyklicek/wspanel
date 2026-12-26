@@ -119,6 +119,9 @@ paths:
                     properties:
                       device_id: { type: string, format: uuid }
                       status: { const: pending }
+                      salt: { type: string, description: goes into the six-digit code }
+                      public_key: { type: string, description: must be the app's own }
+                      confirm_key: { type: string, description: must be the app's own }
                       expires_at: { type: string, format: date-time }
         "410": { description: "pairing_expired: the code was used or has expired", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "422": { description: "invalid_key, or invalid fields (message and errors, no error)" }

@@ -13,7 +13,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use Illuminate\Support\Facades\Hash;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use Laravel\Passkeys\Contracts\PasskeyUser;
 use Laravel\Passkeys\PasskeyAuthenticatable;
@@ -27,6 +26,9 @@ class User extends Authenticatable implements PasskeyUser
 
     use PasskeyAuthenticatable;
     use TwoFactorAuthenticatable;
+
+    /** Signing in hashes the same password again (PanelUserProvider): not a new password. */
+    public bool $rehashing = false;
 
     /**
      * Get the attributes that should be cast.
@@ -55,10 +57,9 @@ class User extends Authenticatable implements PasskeyUser
             }
         });
         // Whoever knew the old password may have paired a phone with it: a new
-        // password (or signing out everywhere) removes the phones. Not when
-        // signing in only hashes the same password with today's settings.
+        // password (or signing out everywhere) removes the phones.
         static::updated(function (User $user): void {
-            if ($user->wasChanged('password') && ! Hash::needsRehash((string) $user->getOriginal('password'))) {
+            if ($user->wasChanged('password') && ! $user->rehashing) {
                 app(ManageMobileDevices::class)->revokeAll($user);
             }
         });

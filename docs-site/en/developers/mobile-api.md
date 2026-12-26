@@ -38,12 +38,13 @@ keys for every panel and every pairing.
 2. The phone makes both keys and sends `POST /pair`, signed with both: purpose
    `pair` in `X-WSPanel-Signature`, `pair-confirm` in
    `X-WSPanel-Confirmation`. The device id in the signed message is empty.
-3. The panel and the app show the same six-digit code. The user confirms it in
+3. The app checks the answer's signature and that it carries its own keys;
+   otherwise it ends the pairing and shows no code. Then the panel and the app show the same six-digit code. The user confirms it in
    the panel within 10 minutes. A photographed QR code is therefore not enough.
 4. The app asks `GET /session` until `status` is `active`.
 
 The six-digit code: SHA-256 of the lines `wspanel-app-v1`, `code`, server id,
-`public_key`, `confirm_key`, the code from the QR (joined with `\n`); the first
+`public_key`, `confirm_key`, the code from the QR, `salt` from the answer (joined with `\n`); the first
 4 bytes as a big-endian number modulo 1,000,000, padded with zeros.
 
 ## Signing a request
@@ -92,7 +93,8 @@ server id          698bea63dc44a344663ff1429aea1084
 public_key         BGsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT+NC4v4af5uO5+tKfA+eFivOM1drMV7Oy7ZAaDe/UfU=
 confirm_key        BHzyexiNA09+ilI4AwS1GsPAiWnid/IbNaYLSPxHZpl4B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E=
 code               AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
-verification code  454890
+salt               BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+verification code  176421
 
 device             0198c0de-0000-7000-8000-000000000001
 request            GET /api/app/v1/session

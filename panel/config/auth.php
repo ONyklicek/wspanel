@@ -63,7 +63,7 @@ return [
 
     'providers' => [
         'users' => [
-            'driver' => 'eloquent',
+            'driver' => 'panel', // eloquent, see App\Support\PanelUserProvider
             'model' => env('AUTH_MODEL', User::class),
         ],
 

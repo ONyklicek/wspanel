@@ -37,12 +37,17 @@ class ManageMobileDevices
             throw new AuthorizationException(__('Telefon si musí připojit klient sám, ne správce za něj.'));
         }
         $this->cancel($user);
-        $code = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        $code = self::random();
         $pairing = MobilePairing::create(['user_id' => $user->id, 'code_hash' => hash('sha256', $code), 'ability' => $ability,
             'expires_at' => now()->addMinutes(MobilePairing::MINUTES)]);
         Log::notice('mobile: pairing started', ['user' => $user->email, 'ability' => $ability->value]);
 
         return ['pairing' => $pairing, 'uri' => $this->uri($code)];
+    }
+
+    private static function random(): string
+    {
+        return rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
     }
 
     /** Drops the user's unused QR codes, and phones that scanned one and were not confirmed. */
@@ -53,37 +58,44 @@ class ManageMobileDevices
     }
 
     /**
-     * A phone that scanned the code. Null when the code is unknown, used or
+     * A phone that scanned the code, with the salt of its verification code
+     * (made only now, when the keys are settled). Null when the code is unknown, used or
      * expired; it works once, also for two phones at the same moment.
      *
      * @param  array{name: string, platform: string, model?: ?string, app_version?: ?string, public_key: string, confirm_key: string}  $phone
+     * @return array{device: MobileDevice, salt: string}|null
      */
-    public function pair(string $code, array $phone, ?string $ip): ?MobileDevice
+    public function pair(string $code, array $phone, ?string $ip): ?array
     {
-        return DB::transaction(function () use ($code, $phone, $ip): ?MobileDevice {
+        return DB::transaction(function () use ($code, $phone, $ip): ?array {
             $hash = hash('sha256', $code);
             $taken = MobilePairing::query()->where('code_hash', $hash)->whereNull('used_at')->where('expires_at', '>', now())->update(['used_at' => now()]);
             if ($taken !== 1) {
                 return null;
             }
             $pairing = MobilePairing::query()->where('code_hash', $hash)->firstOrFail();
+            $salt = self::random();
             $device = MobileDevice::acrossUsers()->create([
                 'user_id' => $pairing->user_id, 'ability' => $pairing->ability, 'name' => $phone['name'], 'platform' => $phone['platform'],
                 'model' => $phone['model'] ?? null, 'app_version' => $phone['app_version'] ?? null,
                 'public_key' => $phone['public_key'], 'confirm_key' => $phone['confirm_key'],
-                'verification_code' => $this->verificationCode($phone['public_key'], $phone['confirm_key'], $code), 'last_ip' => $ip,
+                'verification_code' => $this->verificationCode($phone['public_key'], $phone['confirm_key'], $code, $salt), 'last_ip' => $ip,
             ]);
             $pairing->update(['device_id' => $device->id]);
             Log::notice('mobile: phone waits for confirmation', ['device' => $device->id, 'name' => $device->name, 'user_id' => $device->user_id, 'ip' => $ip]);
 
-            return $device;
+            return ['device' => $device, 'salt' => $salt];
         });
     }
 
-    /** Six digits both sides count for themselves: the same only when the panel got this phone's keys. */
-    public function verificationCode(string $publicKey, string $confirmKey, string $code): string
+    /**
+     * Six digits both sides count for themselves: the same only when the panel
+     * got this phone's keys. With the panel's salt, so that nobody can look for
+     * keys that would give another phone's digits: they have one try, blind.
+     */
+    public function verificationCode(string $publicKey, string $confirmKey, string $code, string $salt): string
     {
-        $hash = hash('sha256', implode("\n", ['wspanel-app-v1', 'code', $this->identity->id(), $publicKey, $confirmKey, $code]), true);
+        $hash = hash('sha256', implode("\n", ['wspanel-app-v1', 'code', $this->identity->id(), $publicKey, $confirmKey, $code, $salt]), true);
 
         return str_pad((string) (unpack('N', $hash)[1] % 1_000_000), 6, '0', STR_PAD_LEFT);
     }

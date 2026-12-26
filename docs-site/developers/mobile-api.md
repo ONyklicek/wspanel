@@ -38,12 +38,13 @@ a každé párování vytvoří nové klíče.
 2. Telefon vytvoří oba klíče a pošle `POST /pair`. Podepíše ho oběma:
    účel `pair` v `X-WSPanel-Signature`, `pair-confirm`
    v `X-WSPanel-Confirmation`. ID zařízení je v podepsané zprávě prázdné.
-3. Panel i aplikace ukážou stejný šestimístný kód. Uživatel ho v panelu
+3. Aplikace ověří podpis odpovědi a to, že v ní jsou její klíče; jinak
+   párování ukončí a žádný kód neukáže. Pak panel i aplikace ukážou stejný šestimístný kód. Uživatel ho v panelu
    potvrdí do 10 minut. Vyfocený QR kód proto nestačí.
 4. Aplikace se ptá `GET /session`, dokud `status` není `active`.
 
 Šestimístný kód: SHA-256 řádků `wspanel-app-v1`, `code`, ID serveru,
-`public_key`, `confirm_key`, kód z QR (oddělené `\n`); první 4 bajty jako
+`public_key`, `confirm_key`, kód z QR, `salt` z odpovědi (oddělené `\n`); první 4 bajty jako
 big-endian číslo modulo 1 000 000, doplněné nulami.
 
 ## Podpis požadavku
@@ -92,7 +93,8 @@ server id          698bea63dc44a344663ff1429aea1084
 public_key         BGsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT+NC4v4af5uO5+tKfA+eFivOM1drMV7Oy7ZAaDe/UfU=
 confirm_key        BHzyexiNA09+ilI4AwS1GsPAiWnid/IbNaYLSPxHZpl4B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E=
 code               AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
-verification code  454890
+salt               BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+verification code  176421
 
 device             0198c0de-0000-7000-8000-000000000001
 request            GET /api/app/v1/session

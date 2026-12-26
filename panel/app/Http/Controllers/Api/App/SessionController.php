@@ -51,12 +51,16 @@ class SessionController
             ->orWhereIn('confirm_key', [$data['public_key'], $data['confirm_key']])->exists()) {
             return AuthenticateDevice::refuse(422, 'invalid_key', 'Make new keys for every pairing.');
         }
-        $device = $this->devices->pair($data['code'], $data, $request->ip());
-        if ($device === null) {
+        $paired = $this->devices->pair($data['code'], $data, $request->ip());
+        if ($paired === null) {
             return AuthenticateDevice::refuse(410, 'pairing_expired', 'The QR code was used or has expired: show a new one in the panel.');
         }
 
-        return response()->json(['data' => ['device_id' => $device->id, 'status' => 'pending',
+        $device = $paired['device'];
+
+        // The keys too: the signed answer says whose phone the panel took.
+        return response()->json(['data' => ['device_id' => $device->id, 'status' => 'pending', 'salt' => $paired['salt'],
+            'public_key' => $device->public_key, 'confirm_key' => $device->confirm_key,
             'expires_at' => $device->created_at->addMinutes(MobileDevice::PENDING_MINUTES)->toIso8601String()]], 201);
     }
 

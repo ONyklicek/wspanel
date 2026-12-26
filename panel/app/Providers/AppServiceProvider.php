@@ -11,9 +11,11 @@ use App\Services\Agent\AgentClient;
 use App\Services\Dns\DnsPrerequisites;
 use App\Support\Features;
 use App\Support\PanelMail;
+use App\Support\PanelUserProvider;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
@@ -80,6 +82,7 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        Auth::provider('panel', fn ($app, array $config) => new PanelUserProvider($app['hash'], $config['model']));
         Mail::extend('phpmail', fn () => new PhpMailTransport);
 
         // The web tier receives the panel under an internal host name: every

@@ -23,6 +23,7 @@ use App\Support\Features;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -101,14 +102,16 @@ class MobileApiTest extends TestCase
     {
         $user = User::factory()->create();
         $code = $this->code($user);
-        $id = $this->pair($code)->assertCreated()->assertJsonPath('data.status', 'pending')->json('data.device_id');
+        $paired = $this->pair($code)->assertCreated()->assertJsonPath('data.status', 'pending')
+            ->assertJsonPath('data.public_key', $this->key['public'])->assertJsonPath('data.confirm_key', $this->faceId['public'])->json('data');
+        $id = $paired['device_id'];
         $device = MobileDevice::acrossUsers()->findOrFail($id);
 
         $this->phone('GET', '/api/app/v1/session', ['device' => $id])->assertOk()->assertExactJson(['data' => ['status' => 'pending']]);
         $this->phone('POST', '/api/app/v1/session/confirmation-check', ['device' => $id, 'confirm' => true])->assertForbidden()->assertJsonPath('error', 'device_pending');
 
         // The code the app counts for itself.
-        $raw = hash('sha256', implode("\n", ['wspanel-app-v1', 'code', app(ServerIdentity::class)->id(), $this->key['public'], $this->faceId['public'], $code]), true);
+        $raw = hash('sha256', implode("\n", ['wspanel-app-v1', 'code', app(ServerIdentity::class)->id(), $this->key['public'], $this->faceId['public'], $code, $paired['salt']]), true);
         $this->assertSame(sprintf('%06d', unpack('N', $raw)[1] % 1000000), $device->verification_code);
 
         $this->actingAs($user);
@@ -249,6 +252,30 @@ class MobileApiTest extends TestCase
         $device->update(['revoked_at' => null]);
         $this->phone('DELETE', $url, ['device' => $device->id])->assertNoContent();
         $this->phone('GET', $url, ['device' => $device->id])->assertUnauthorized();
+    }
+
+    public function test_signing_in_with_older_hashing_keeps_the_phones_but_a_new_password_never_does(): void
+    {
+        $old = Hash::driver('bcrypt')->make('password', ['rounds' => 5]); // not today's settings (4 in tests)
+        $user = User::factory()->create();
+        User::query()->whereKey($user->id)->toBase()->update(['password' => $old]);
+        $device = $this->device($user);
+        $this->assertTrue(Auth::guard('web')->attempt(['email' => $user->email, 'password' => 'password']));
+        $this->assertNotSame($old, $user->fresh()->password);
+        $this->assertNull($device->fresh()->revoked_at);
+
+        User::query()->whereKey($user->id)->toBase()->update(['password' => $old]);
+        $user->fresh()->update(['password' => 'a-new-password']);
+        $this->assertNotNull($device->fresh()->revoked_at);
+    }
+
+    public function test_signing_out_the_other_browsers_removes_the_phones(): void
+    {
+        $user = User::factory()->create();
+        $device = $this->device($user);
+        $this->actingAs($user);
+        Auth::guard('web')->logoutOtherDevices('password');
+        $this->assertNotNull($device->fresh()->revoked_at);
     }
 
     public function test_required_two_factor_applies_to_phones(): void
