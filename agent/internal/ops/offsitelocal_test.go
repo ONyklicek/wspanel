@@ -125,6 +125,44 @@ func TestTheLocalStoreKeepsWithinItsFolderAndLeavesNoHalves(t *testing.T) {
 	}
 }
 
+// A subfolder that was there before the storage was set up is closed before
+// anything is written to it; another user's, or a symlink, is refused.
+func TestSubfoldersOfTheBackupFolderAreMadePrivate(t *testing.T) {
+	dir := t.TempDir()
+	r, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := localStore{r}
+	defer s.Close()
+	ctx := context.Background()
+	for _, p := range []string{"sites", "sites/a"} {
+		if err := os.Mkdir(filepath.Join(dir, p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(filepath.Join(dir, p), 0o777); err != nil { // defeat umask
+			t.Fatal(err)
+		}
+	}
+	if err := s.keepPrivate("sites/a", os.Geteuid()+1); err == nil || !strings.Contains(err.Error(), "another user") {
+		t.Errorf("another user's folder was accepted: %v", err)
+	}
+	if err := s.PutBytes(ctx, "sites/a/b/one", []byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"sites", "sites/a", "sites/a/b"} {
+		if fi, err := os.Stat(filepath.Join(dir, p)); err != nil || fi.Mode().Perm() != 0o700 {
+			t.Errorf("%s stays open to others: %v %v", p, fi, err)
+		}
+	}
+	if err := os.Symlink("a", filepath.Join(dir, "sites/link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutBytes(ctx, "sites/link/two", []byte("x")); err == nil || !strings.Contains(err.Error(), "symlink") {
+		t.Errorf("written through a symlink: %v", err)
+	}
+}
+
 func TestDisksAreBrowsedByFolderOnly(t *testing.T) {
 	env, _, _ := backupEnv(t)
 	disk, err := filepath.EvalSymlinks(t.TempDir())

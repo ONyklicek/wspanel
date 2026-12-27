@@ -9,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"wspanel/agent/internal/protocol"
@@ -118,12 +119,45 @@ func (c ctxReader) Read(p []byte) (int, error) {
 	return c.r.Read(p)
 }
 
+// keepPrivate closes the subfolders that were there before (copied by hand):
+// in one others may write to, a copy could be deleted or replaced. From the
+// top, so nobody can swap a folder below one already closed. Another user's
+// folder is refused, its owner could open it again.
+func (s localStore) keepPrivate(dir string, uid int) error {
+	p := ""
+	for _, name := range strings.Split(dir, "/") {
+		p = path.Join(p, name)
+		fi, err := s.r.Lstat(p)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil // MkdirAll makes the rest
+		}
+		if err != nil {
+			return err
+		}
+		if !fi.IsDir() {
+			return fmt.Errorf("%s in the backup folder is not a folder (a symlink is refused)", p)
+		}
+		if st, ok := fi.Sys().(*syscall.Stat_t); !ok || int(st.Uid) != uid {
+			return fmt.Errorf("folder %s in the backup folder belongs to another user: give it to root or move it away", p)
+		}
+		if fi.Mode().Perm()&0o077 != 0 {
+			if err := s.r.Chmod(p, 0o700); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 const localPart = ".part"
 
 // write puts a whole file under its name or nothing at all.
 func (s localStore) write(ctx context.Context, key string, src io.Reader) error {
 	dir := path.Dir(key)
 	if dir != "." {
+		if err := s.keepPrivate(dir, os.Geteuid()); err != nil {
+			return err
+		}
 		if err := s.r.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}
