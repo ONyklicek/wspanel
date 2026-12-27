@@ -1,10 +1,16 @@
 <?php
 
+use App\Http\Controllers\Api\App\ClientsController;
 use App\Http\Controllers\Api\App\DatabasesController;
+use App\Http\Controllers\Api\App\DnsController;
+use App\Http\Controllers\Api\App\MailController;
 use App\Http\Controllers\Api\App\OverviewController;
+use App\Http\Controllers\Api\App\ServerController;
 use App\Http\Controllers\Api\App\ServicesController;
 use App\Http\Controllers\Api\App\SessionController;
+use App\Http\Controllers\Api\App\SiteContentController;
 use App\Http\Controllers\Api\App\SitesController;
+use App\Http\Controllers\Api\App\SiteSettingsController;
 use App\Http\Middleware\AuthenticateDevice;
 use App\Http\Middleware\ConfirmedOnDevice;
 use App\Http\Middleware\DescribeAppErrors;
@@ -48,6 +54,27 @@ Route::middleware([SignAppResponse::class, DescribeAppErrors::class, 'throttle:a
         Route::get('/databases', [DatabasesController::class, 'index'])->name('databases');
         Route::get('/databases/{database}/backups', [DatabasesController::class, 'backups'])->whereNumber('database')->name('databases.backups');
         Route::get('/services', [ServicesController::class, 'index'])->name('services');
+
+        Route::get('/sites/options', [SiteSettingsController::class, 'options'])->name('sites.options');
+        Route::get('/sites/{site}/settings', [SiteSettingsController::class, 'show'])->whereNumber('site')->name('sites.settings');
+        Route::get('/sites/{site}/deploy-settings', [SiteSettingsController::class, 'deploySettings'])->whereNumber('site')->name('sites.deploy-settings');
+        Route::get('/sites/{site}/dns', [SiteSettingsController::class, 'dns'])->whereNumber('site')->name('sites.dns');
+        Route::get('/sites/{site}/processes', [SiteContentController::class, 'processes'])->whereNumber('site')->name('sites.processes');
+        Route::get('/sites/{site}/cron', [SiteContentController::class, 'cron'])->whereNumber('site')->name('sites.cron');
+        Route::get('/dns', [DnsController::class, 'index'])->name('dns');
+        Route::get('/dns/{zone}/records', [DnsController::class, 'records'])->whereNumber('zone')->name('dns.records');
+        Route::get('/mail', [MailController::class, 'index'])->name('mail');
+        Route::get('/mail/{domain}', [MailController::class, 'show'])->whereNumber('domain')->name('mail.show');
+        Route::middleware('can:admin')->group(function () {
+            Route::get('/server', [ServerController::class, 'show'])->name('server');
+            Route::get('/server/firewall', [ServerController::class, 'firewall'])->name('server.firewall');
+            Route::get('/server/bans', [ServerController::class, 'bans'])->name('server.bans');
+            Route::get('/server/certificates', [ServerController::class, 'certificates'])->name('server.certificates');
+            Route::get('/server/certificates/{certificate}/check', [ServerController::class, 'checkCertificate'])->whereNumber('certificate')->name('server.certificates.check');
+            Route::get('/server/updates', [ServerController::class, 'updates'])->name('server.updates');
+            Route::get('/server/processes', [ServerController::class, 'processes'])->name('server.processes');
+        });
+        Route::get('/clients', [ClientsController::class, 'index'])->middleware('can:clients')->name('clients');
     });
 
     // Everyday operation.
@@ -62,6 +89,11 @@ Route::middleware([SignAppResponse::class, DescribeAppErrors::class, 'throttle:a
         Route::post('/services/{service}/reload', [ServicesController::class, 'control'])->defaults('action', 'reload')->whereNumber('service')->name('services.reload');
         Route::post('/services/{service}/reset', [ServicesController::class, 'control'])->defaults('action', 'reset')->whereNumber('service')->name('services.reset');
 
+        Route::post('/sites/{site}/processes/start', [SiteContentController::class, 'controlProcess'])->defaults('action', 'start')->whereNumber('site')->name('sites.processes.start');
+        Route::post('/sites/{site}/processes/restart', [SiteContentController::class, 'controlProcess'])->defaults('action', 'restart')->whereNumber('site')->name('sites.processes.restart');
+        Route::post('/sites/{site}/processes/reset', [SiteContentController::class, 'controlProcess'])->defaults('action', 'reset')->whereNumber('site')->name('sites.processes.reset');
+        Route::post('/server/updates/refresh', [ServerController::class, 'refreshUpdates'])->middleware('can:admin')->name('server.updates.refresh');
+
         // What visitors would notice: with Face ID.
         Route::middleware(ConfirmedOnDevice::class)->group(function () {
             Route::post('/sites/{site}/disable', [SitesController::class, 'disable'])->whereNumber('site')->name('sites.disable');
@@ -70,7 +102,19 @@ Route::middleware([SignAppResponse::class, DescribeAppErrors::class, 'throttle:a
         });
     });
 
-    // What overwrites or removes data, or stops a service: full management, with Face ID.
+    // Management that takes nothing away and opens nothing.
+    Route::middleware([AuthenticateDevice::class, DeviceMay::class.':manage'])->group(function () {
+        Route::post('/sites', [SiteSettingsController::class, 'store'])->name('sites.store');
+        Route::post('/sites/{site}/dns', [SiteSettingsController::class, 'fillDns'])->whereNumber('site')->name('sites.dns.fill');
+        Route::post('/sites/{site}/deploy-key', [SiteSettingsController::class, 'deployKey'])->whereNumber('site')->name('sites.deploy-key');
+        // Files and the environment may hold secrets (.env, keys): reading them is management too.
+        Route::get('/sites/{site}/files', [SiteContentController::class, 'files'])->whereNumber('site')->name('sites.files');
+        Route::get('/sites/{site}/files/content', [SiteContentController::class, 'readFile'])->whereNumber('site')->name('sites.files.read');
+        Route::get('/sites/{site}/environment', [SiteContentController::class, 'environment'])->whereNumber('site')->name('sites.environment');
+        Route::post('/dns/{zone}/recommended', [DnsController::class, 'recommended'])->whereNumber('zone')->name('dns.recommended');
+    });
+
+    // Every change of settings, what overwrites or removes data, or stops a service: full management, with Face ID.
     Route::middleware([AuthenticateDevice::class, DeviceMay::class.':manage', ConfirmedOnDevice::class])->group(function () {
         $file = '[A-Za-z0-9._-]{1,300}\\.tar\\.gz';
         Route::post('/sites/{site}/backups/{file}/restore', [SitesController::class, 'restoreBackup'])->whereNumber('site')->where('file', $file)->name('sites.backups.restore');
@@ -78,5 +122,63 @@ Route::middleware([SignAppResponse::class, DescribeAppErrors::class, 'throttle:a
         Route::post('/databases/{database}/backups/{backup}/restore', [DatabasesController::class, 'restore'])->whereNumber(['database', 'backup'])->name('databases.backups.restore');
         Route::delete('/databases/{database}/backups/{backup}', [DatabasesController::class, 'deleteBackup'])->whereNumber(['database', 'backup'])->name('databases.backups.delete');
         Route::post('/services/{service}/stop', [ServicesController::class, 'control'])->defaults('action', 'stop')->whereNumber('service')->name('services.stop');
+
+        Route::delete('/sites/{site}', [SiteSettingsController::class, 'destroy'])->whereNumber('site')->name('sites.destroy');
+        Route::put('/sites/{site}/version', [SiteSettingsController::class, 'version'])->whereNumber('site')->name('sites.version');
+        Route::put('/sites/{site}/mode', [SiteSettingsController::class, 'mode'])->whereNumber('site')->name('sites.mode');
+        Route::put('/sites/{site}/tls', [SiteSettingsController::class, 'tls'])->whereNumber('site')->name('sites.tls');
+        Route::put('/sites/{site}/ssh', [SiteSettingsController::class, 'ssh'])->whereNumber('site')->name('sites.ssh');
+        Route::patch('/sites/{site}/edge', [SiteSettingsController::class, 'edge'])->whereNumber('site')->name('sites.edge');
+        Route::put('/sites/{site}/php', [SiteSettingsController::class, 'php'])->whereNumber('site')->name('sites.php');
+        Route::put('/sites/{site}/backup-schedule', [SiteSettingsController::class, 'backupSchedule'])->whereNumber('site')->name('sites.backup-schedule');
+        Route::patch('/sites/{site}/deploy-settings', [SiteSettingsController::class, 'updateDeploySettings'])->whereNumber('site')->name('sites.deploy-settings.update');
+        Route::put('/sites/{site}/client', [SiteSettingsController::class, 'assign'])->whereNumber('site')->middleware('can:clients')->name('sites.assign');
+        Route::put('/sites/{site}/files/content', [SiteContentController::class, 'writeFile'])->whereNumber('site')->name('sites.files.write');
+        Route::post('/sites/{site}/files', [SiteContentController::class, 'fileAction'])->whereNumber('site')->name('sites.files.action');
+        Route::put('/sites/{site}/environment', [SiteContentController::class, 'setEnvironment'])->whereNumber('site')->name('sites.environment.set');
+        Route::delete('/sites/{site}/environment/{key}', [SiteContentController::class, 'removeEnvironment'])->whereNumber('site')->where('key', '[A-Za-z_][A-Za-z0-9_]{0,127}')->name('sites.environment.remove');
+        Route::post('/sites/{site}/processes/stop', [SiteContentController::class, 'controlProcess'])->defaults('action', 'stop')->whereNumber('site')->name('sites.processes.stop');
+        Route::post('/sites/{site}/workers', [SiteContentController::class, 'addWorker'])->whereNumber('site')->name('sites.workers.add');
+        Route::delete('/sites/{site}/workers/{worker}', [SiteContentController::class, 'removeWorker'])->whereNumber('site')->where('worker', '[a-z0-9_-]{1,64}')->name('sites.workers.remove');
+        Route::post('/sites/{site}/cron', [SiteContentController::class, 'addCron'])->whereNumber('site')->name('sites.cron.add');
+        Route::put('/sites/{site}/cron/{job}', [SiteContentController::class, 'updateCron'])->whereNumber(['site', 'job'])->name('sites.cron.update');
+        Route::delete('/sites/{site}/cron/{job}', [SiteContentController::class, 'removeCron'])->whereNumber(['site', 'job'])->name('sites.cron.remove');
+        Route::post('/databases', [DatabasesController::class, 'store'])->name('databases.store');
+        Route::post('/databases/{database}/password', [DatabasesController::class, 'resetPassword'])->whereNumber('database')->name('databases.password');
+        Route::put('/databases/{database}/schedule', [DatabasesController::class, 'schedule'])->whereNumber('database')->name('databases.schedule');
+        Route::delete('/databases/{database}', [DatabasesController::class, 'destroy'])->whereNumber('database')->name('databases.destroy');
+        Route::post('/dns', [DnsController::class, 'store'])->name('dns.store');
+        Route::delete('/dns/{zone}', [DnsController::class, 'destroy'])->whereNumber('zone')->name('dns.destroy');
+        Route::put('/dns/{zone}/records', [DnsController::class, 'setRecord'])->whereNumber('zone')->name('dns.records.set');
+        Route::delete('/dns/{zone}/records', [DnsController::class, 'removeRecord'])->whereNumber('zone')->name('dns.records.remove');
+        Route::post('/mail', [MailController::class, 'store'])->name('mail.store');
+        Route::patch('/mail/{domain}', [MailController::class, 'update'])->whereNumber('domain')->name('mail.update');
+        Route::delete('/mail/{domain}', [MailController::class, 'destroy'])->whereNumber('domain')->name('mail.destroy');
+        Route::post('/mail/{domain}/mailboxes', [MailController::class, 'addMailbox'])->whereNumber('domain')->name('mail.mailboxes.add');
+        Route::put('/mail/{domain}/aliases', [MailController::class, 'setAlias'])->whereNumber('domain')->name('mail.aliases.set');
+        Route::delete('/mail/{domain}/aliases', [MailController::class, 'removeAlias'])->whereNumber('domain')->name('mail.aliases.remove');
+        Route::patch('/mailboxes/{mailbox}', [MailController::class, 'updateMailbox'])->whereNumber('mailbox')->name('mailboxes.update');
+        Route::delete('/mailboxes/{mailbox}', [MailController::class, 'removeMailbox'])->whereNumber('mailbox')->name('mailboxes.destroy');
+        Route::middleware('can:admin')->group(function () {
+            Route::patch('/server', [ServerController::class, 'update'])->name('server.update');
+            Route::post('/server/firewall', [ServerController::class, 'addRule'])->name('server.firewall.add');
+            Route::delete('/server/firewall/{rule}', [ServerController::class, 'removeRule'])->whereNumber('rule')->name('server.firewall.remove');
+            Route::put('/server/panel-access', [ServerController::class, 'panelAccess'])->name('server.panel-access');
+            Route::put('/server/geoblock', [ServerController::class, 'geoblock'])->name('server.geoblock');
+            Route::post('/server/unban', [ServerController::class, 'unban'])->name('server.unban');
+            Route::post('/server/updates', [ServerController::class, 'installUpdates'])->name('server.updates.install');
+            Route::patch('/server/updates', [ServerController::class, 'updateSettings'])->name('server.updates.settings');
+            Route::post('/server/upgrade', [ServerController::class, 'upgradePanel'])->name('server.upgrade');
+            Route::post('/server/reboot', [ServerController::class, 'reboot'])->name('server.reboot');
+            Route::delete('/server/reboot', [ServerController::class, 'cancelReboot'])->name('server.reboot.cancel');
+            Route::post('/server/processes/{pid}/kill', [ServerController::class, 'killProcess'])->whereNumber('pid')->name('server.processes.kill');
+        });
+        Route::middleware('can:clients')->group(function () {
+            Route::post('/clients', [ClientsController::class, 'store'])->name('clients.store');
+            Route::put('/clients/{client}', [ClientsController::class, 'update'])->whereNumber('client')->name('clients.update');
+            Route::post('/clients/{client}/suspend', [ClientsController::class, 'suspend'])->whereNumber('client')->name('clients.suspend');
+            Route::post('/clients/{client}/resume', [ClientsController::class, 'resume'])->whereNumber('client')->name('clients.resume');
+            Route::delete('/clients/{client}', [ClientsController::class, 'destroy'])->whereNumber('client')->name('clients.destroy');
+        });
     });
 });

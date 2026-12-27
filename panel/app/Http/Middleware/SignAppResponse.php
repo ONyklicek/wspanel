@@ -16,6 +16,9 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class SignAppResponse
 {
+    /** The largest body: one file up (PUT /sites/{site}/files/content). */
+    public const MAX_BODY = 16 * 1024 * 1024;
+
     public function __construct(private readonly ServerIdentity $identity) {}
 
     public function handle(Request $request, Closure $next): Response
@@ -23,7 +26,10 @@ class SignAppResponse
         if (! Features::mobile()) {
             return response()->json(['error' => 'not_found', 'message' => 'Not found.'], 404);
         }
-        $response = $next($request);
+        // Said before the body is read: checking the signature holds it whole in memory.
+        $response = (int) $request->headers->get('Content-Length') > self::MAX_BODY
+            ? response()->json(['error' => 'too_large', 'message' => 'The body is larger than 16 MB.'], 413)
+            : $next($request);
         $response->headers->set('Cache-Control', 'no-store');
         $body = $response->getContent();
         $nonce = RequestSignature::nonce($request);

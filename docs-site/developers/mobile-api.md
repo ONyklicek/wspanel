@@ -74,6 +74,7 @@ request
 - Opakovaný požadavek dostane `409 replayed`. Nové odeslání potřebuje nový
   nonce i podpis.
 - `multipart/form-data` a přepsání metody se odmítají, podepsat je nejde.
+- Tělo má nejvýš 16 MB, větší dostane `413 too_large`.
 
 **Nebezpečná akce** bez potvrzení vrátí `428 confirmation_required`. Aplikace
 pošle nový požadavek s `X-WSPanel-Confirmation`: stejná zpráva, na druhém
@@ -142,11 +143,17 @@ sha256(message)    fa12caa684a552849538a5635043092843375a7fc16570e46d5a77c365766
 
 | Oblast | Čtení (`read`) | Provoz (`operate`) | Plná správa (`manage`) |
 |---|---|---|---|
-| Server | přehled, grafy, úlohy | – | – |
-| Weby | seznam, detail, logy, chyby | restart, zapnutí, **vypnutí**, stav chyby | – |
-| Deploye | historie, průběh | spuštění, **rollback** | – |
-| Zálohy webů a databází | seznam | záloha teď | **obnova**, **smazání** |
+| Přehled | stav, grafy, úlohy | – | – |
+| Weby | seznam, detail, logy, chyby, nastavení | restart, zapnutí, **vypnutí**, stav chyby | založení, **smazání**, **režim a verze**, **HTTPS**, **SSH**, **domény a ochrana**, **PHP**, **předání klientovi** |
+| Obsah webu | procesy, plánované úlohy | start, restart a reset procesu | čtení souborů a prostředí, **jejich změny**, **workery**, **plánované úlohy**, **zastavení procesu** |
+| Deploye | historie, průběh, nastavení | spuštění, **rollback** | klíč pro repozitář, **nastavení** |
+| Zálohy webů a databází | seznam | záloha teď | **obnova**, **smazání**, **plán** |
+| Databáze | seznam | – | **založení**, **nové heslo**, **smazání** |
+| DNS | zóny, záznamy, co webu chybí | – | doplnění chybějících záznamů, **zóny**, **záznamy** |
+| Pošta | domény, schránky, aliasy | – | **domény**, **schránky**, **aliasy** |
 | Služby (jen správce) | seznam | start, reload, reset, **restart** | **zastavení** |
+| Server (jen správce) | firewall, bany, certifikáty, aktualizace, procesy | hledání aktualizací | **firewall**, **přístup k panelu**, **blokování zemí**, **aktualizace systému i panelu**, **restart serveru**, **název a čas**, **ukončení procesu** |
+| Klienti (jen správce) | seznam | – | **založení**, **úprava**, **pozastavení**, **smazání** |
 
 Tučné akce potřebují potvrzení na telefonu. Platí užší z práv telefonu
 a uživatele: klient vidí jen své weby a databáze, cizí záznam je `404`.
@@ -156,14 +163,29 @@ dokud `status` není `done` nebo `failed`. Deploy vrací `data.release` a jeho
 výstup se čte po částech podle `offset`. Služba, na které běží panel, se
 ovládne hned a `task` je `null`.
 
+**Tajné hodnoty.** Uložená hesla, tokeny a tajné proměnné API nevrací.
+Vygenerované heslo (SSH, databáze, schránka) je jen v odpovědi, která ho
+vytvořila. Soubory a prostředí webu mohou tajné hodnoty obsahovat, proto je
+čte jen telefon s plnou správou.
+
+**Soubory** jdou jako čisté tělo `application/octet-stream`, ne JSON, nejvýš
+16 MB na soubor. Při úpravě textu aplikace nejdřív načte výpis složky, pak
+soubor, a při uložení pošle `modified` z výpisu jako `if_modified`. Když se
+soubor mezitím změnil, dostane `409`.
+
+**Jen v panelu** zůstává zrcadlo a jeho přepnutí, herní servery, tisk, moduly,
+vzdálené zálohy, přenos webů, staging, externí schránky, IP adresa serveru,
+balíčky klientů a jejich limity.
+
 ## Nový endpoint
 
 1. Routa v `routes/app-api.php` s `DeviceMay` (`read`, `operate`, `manage`).
    Test `MobileApiTest` hlídá, že ji má každá.
-2. Mazání, obnova, firewall, restart serveru a přepnutí zrcadla navíc
-   s `ConfirmedOnDevice`.
+2. Každá změna nastavení, mazání a obnova navíc s `ConfirmedOnDevice`.
+   Výjimky, které nic neberou ani neotevírají, vyjmenovává
+   `MobileManagementTest`.
 3. Oprávnění uživatele přes stejné gates a scope jako v panelu a validace
    vstupu na serveru: formuláře panelu API nechrání.
-4. Popis v `docs/openapi-app.yaml`.
+4. Popis v `docs/openapi-app.yaml`. Shodu s routami hlídá `MobileApiDocsTest`.
 
 Audit agenta u operace uvádí uživatele i telefon (`App\Support\Actor`).

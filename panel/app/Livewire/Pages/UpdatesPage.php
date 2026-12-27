@@ -65,7 +65,7 @@ class UpdatesPage extends Page
     protected ?array $sysLogLines = null;
 
     /** The cache entry naming the last package upgrade's run (its log in the journal). */
-    private const SYS_RUN = 'updates.sys-upgrade-run';
+    public const SYS_RUN = 'updates.sys-upgrade-run';
 
     public function mount(): void
     {

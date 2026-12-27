@@ -34,7 +34,7 @@ components:
           type: string
           enum: [unsignable_request, unauthenticated, clock_skew, replayed, device_revoked, device_pending, account_suspended,
             two_factor_required, ability_required, confirmation_required, confirmation_invalid, invalid_key, pairing_expired,
-            forbidden, not_found, method_not_allowed, conflict, invalid, too_many_requests, operation_failed, server_error, push_unavailable]
+            forbidden, not_found, method_not_allowed, conflict, invalid, too_many_requests, operation_failed, server_error, push_unavailable, too_large]
         message: { type: string, description: for developers; the app shows its own text }
         server_time: { type: integer, description: with clock_skew }
         ability: { $ref: "#/components/schemas/Ability", description: with ability_required }
@@ -185,13 +185,19 @@ components:
         panel: { type: boolean, description: the panel runs on it; a restart cuts it off for a few seconds }
         actions: { type: array, items: { type: string, enum: [start, stop, restart, reload, reset] }, description: what it can do in this state }
         checked_at: { type: [string, "null"], format: date-time }
+    Client: { type: object, properties: { id: { type: integer }, name: { type: string }, company: { type: [string, "null"] }, email: { type: [string, "null"] }, phone: { type: [string, "null"] }, notes: { type: [string, "null"] }, package_id: { type: [integer, "null"] }, package: { type: [string, "null"] }, suspended: { type: boolean }, sites: { type: integer }, databases: { type: integer } } }
+    Mailbox: { type: object, properties: { id: { type: integer }, name: { type: string }, address: { type: string }, quota_mb: { type: integer }, used_kb: { type: [integer, "null"] }, enabled: { type: boolean }, forward: { type: object, additionalProperties: true, description: "to, keep_copy; null = off" }, autoreply: { type: object, additionalProperties: true, description: "subject, body, days; null = off" }, external: { type: boolean, description: "fetches from or sends through another server; set in the panel" } } }
+    MailDomain: { type: object, properties: { id: { type: integer }, domain: { type: string }, mailboxes_count: { type: integer }, aliases_count: { type: integer }, webmail: { type: boolean }, webmail_url: { type: [string, "null"] }, autoconfig: { type: boolean } } }
+    Record: { type: object, properties: { name: { type: string }, type: { type: string }, ttl: { type: integer }, values: { type: array, items: { type: string } } } }
+    DeploySettings: { type: object, properties: { repo: { type: string }, branch: { type: string }, migrate: { type: boolean }, assets: { type: boolean }, maintenance: { type: boolean }, auto_rollback: { type: boolean }, keep: { type: integer, description: "2 to 10" }, commands: { type: array, items: { type: string } }, env_from_deploy: { type: boolean }, extensions_auto: { type: boolean }, no_package_cache: { type: boolean }, app_version: { type: boolean }, rollback_on_regression: { type: boolean } } }
+    Zone: { type: object, properties: { id: { type: integer }, domain: { type: string }, provider: { type: string, enum: ["local", "cloudflare"] } } }
   responses:
     Started:
       description: "Runs in the background; follow data.task at /tasks/{id}. A 200 with task null: already done"
       headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
       content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { task: { oneOf: [{ $ref: "#/components/schemas/Task" }, { type: "null" }] } } } } } } }
     Refused:
-      description: "Refused; error says why (400, 401, 403, 404, 409, 422, 502). Anything outside the user's reach is a 404"
+      description: "Refused; error says why (400, 401, 403, 404, 409, 413, 422, 502). Anything outside the user's reach is a 404"
       headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
       content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
     ConfirmationRequired:
@@ -404,6 +410,17 @@ paths:
           content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Site" } } } } } }
         "429": { $ref: "#/components/responses/TooMany" }
         default: { $ref: "#/components/responses/Refused" }
+    post:
+      summary: "Create a site; follow data.task, then open data.id"
+      description: "ability manage"
+      requestBody: { content: { application/json: { schema: { type: object, required: [domain, mode, framework], properties: { domain: { type: string }, mode: { type: string, enum: ["classic", "worker", "node", "python"] }, framework: { type: string }, version: { type: string, description: "required but for worker, which has none" }, python_app: { type: [string, "null"], description: "module:object" }, tls: { type: string, enum: ["auto", "internal"] }, client_id: { type: [integer, "null"], description: "with the clients module only" }, workers: { type: array, items: { type: string } }, database: { type: object, properties: { engine: { type: string }, name: { type: [string, "null"] } } }, key_value: { type: object, properties: { server: { type: string, enum: ["valkey", "redis"] }, memory_mb: { type: integer }, use: { type: array, items: { type: string } } } }, dns: { type: string, enum: ["none", "zone", "local", "cloudflare"] }, dns_zone: { type: string }, cloudflare_token: { type: string }, mail: { type: boolean } } } } } }
+      responses:
+        "202":
+          description: Accepted
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { id: { type: integer }, task: { $ref: "#/components/schemas/Task" } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
   /sites/{site}:
     parameters:
       - $ref: "#/components/parameters/Device"
@@ -418,6 +435,16 @@ paths:
           description: OK
           headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
           content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SiteDetail" } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    delete:
+      summary: "Delete the site; its files go to the server trash, databases stay"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
         "429": { $ref: "#/components/responses/TooMany" }
         default: { $ref: "#/components/responses/Refused" }
   /sites/{site}/restart:
@@ -655,6 +682,20 @@ paths:
           content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, properties: { id: { type: integer }, name: { type: string }, engine: { type: string }, size: { type: [integer, "null"] }, site_id: { type: [integer, "null"] }, site: { type: [string, "null"] } } } } } } } }
         "429": { $ref: "#/components/responses/TooMany" }
         default: { $ref: "#/components/responses/Refused" }
+    post:
+      summary: "Create a database; with a site its login goes into the .env"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [engine, name], properties: { engine: { type: string }, name: { type: string }, site_id: { type: [integer, "null"] }, dedicated: { type: boolean, description: "on the database server of the site itself" } } } } } }
+      responses:
+        "201":
+          description: Created
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { id: { type: integer }, name: { type: string }, password: { type: [string, "null"], description: "shown once; the panel does not keep it" } } } } } } }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
   /databases/{database}/backups:
     parameters:
       - $ref: "#/components/parameters/Device"
@@ -800,6 +841,1221 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/Started" }
         "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/options:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    get:
+      summary: "What a new site can be made of here"
+      description: "ability read"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { modes: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string }, versions: { type: array, items: { type: string } }, frameworks: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string }, workers: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string } } } }, key_value_uses: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string } } } } } } } } } }, database_engines: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string } } } }, key_value_servers: { type: array, items: { type: string } }, dns: { type: object, properties: { local: { type: boolean } } }, mail: { type: boolean } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/settings:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "What the settings screen shows"
+      description: "ability read"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { mode: { type: string, enum: ["classic", "worker", "node", "python"] }, framework: { type: string }, version: { type: string, description: "required but for worker, which has none" }, python_app: { type: [string, "null"], description: "module:object" }, client_id: { type: [integer, "null"] }, tls: { type: string, enum: ["auto", "internal", "custom"] }, ssh: { type: object, properties: { access: { type: string, enum: ["off", "sftp", "shell"] }, keys: { type: array, items: { type: string } }, password: { type: boolean, description: "whether one is set" }, user: { type: [string, "null"] }, port: { type: integer } } }, edge: { type: object, properties: { aliases: { type: array, items: { type: string } }, redirect_hosts: { type: array, items: { type: string } }, redirects: { type: array, items: { type: object, properties: { from: { type: string }, to: { type: string }, code: { type: integer, description: "301, 302, 307 or 308" } } } }, auth_mode: { type: string, enum: ["off", "site", "path"] }, auth_path: { type: [string, "null"] }, auth_user: { type: [string, "null"] }, allow_ips: { type: array, items: { type: string } }, allow_path: { type: [string, "null"] }, hsts: { type: boolean }, security_headers: { type: boolean }, headers: { type: array, items: { type: object, properties: { name: { type: string }, value: { type: string } } } } } }, php: { type: object, additionalProperties: true, description: "only what differs from the default" } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/version:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    put:
+      summary: "Another PHP, Node or Python version"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [version], properties: { version: { type: string } } } } } }
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/mode:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    put:
+      summary: "Another mode"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [mode, framework], properties: { mode: { type: string, enum: ["classic", "worker", "node", "python"] }, framework: { type: string }, version: { type: string, description: "required but for worker, which has none" }, python_app: { type: [string, "null"], description: "module:object" } } } } } }
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/tls:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    put:
+      summary: "Where the certificate comes from"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [mode], properties: { mode: { type: string, enum: ["auto", "internal", "custom"] }, certificate: { type: string, description: "PEM, with custom" }, key: { type: string, description: "PEM, with custom" } } } } } }
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/ssh:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    put:
+      summary: "SSH and SFTP access; keys is the whole list"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [access, keys], properties: { access: { type: string, enum: ["off", "sftp", "shell"] }, keys: { type: array, items: { type: string } }, password_mode: { type: string, enum: ["keep", "generate", "set", "remove"] }, password: { type: string, description: "with set; 12 to 128 characters, no colon" } } } } } }
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { access: { type: string }, login: { type: string }, port: { type: integer }, password: { type: [string, "null"], description: "shown once; the panel does not keep it" } } } } } } }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/edge:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    patch:
+      summary: "Domains, redirects, protection and headers; what is not sent stays, a sent list replaces the old one"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, properties: { aliases: { type: array, items: { type: string } }, redirect_hosts: { type: array, items: { type: string } }, redirects: { type: array, items: { type: object, properties: { from: { type: string }, to: { type: string }, code: { type: integer, description: "301, 302, 307 or 308" } } } }, auth_mode: { type: string, enum: ["off", "site", "path"] }, auth_path: { type: [string, "null"] }, auth_user: { type: [string, "null"] }, allow_ips: { type: array, items: { type: string } }, allow_path: { type: [string, "null"] }, hsts: { type: boolean }, security_headers: { type: boolean }, headers: { type: array, items: { type: object, properties: { name: { type: string }, value: { type: string } } } }, auth_password: { type: string, description: "8 to 128 characters; left out = the present one stays" } } } } } }
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, additionalProperties: true, description: "the same as GET settings" } } } } }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/php:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    put:
+      summary: "php.ini values; the whole set, a missing one goes back to the default"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [settings], properties: { settings: { type: object, additionalProperties: true, description: "memory_limit, upload_max_filesize, post_max_size, max_execution_time, max_input_time, max_input_vars, session.gc_maxlifetime, date.timezone, display_errors, error_reporting, allow_url_fopen, short_open_tag; worker mode also worker_threads and max_requests" } } } } } }
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/backup-schedule:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    put:
+      summary: "Automatic backups"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [frequency, keep, databases], properties: { frequency: { type: string, enum: ["off", "daily", "weekly"] }, keep: { type: integer, description: "1 to 90" }, databases: { type: boolean } } } } } }
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { frequency: { type: string }, keep: { type: integer }, databases: { type: boolean } } } } } } }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/deploy-settings:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "How the site is deployed"
+      description: "ability read"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/DeploySettings" } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    patch:
+      summary: "Change what is sent"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, properties: { repo: { type: string }, branch: { type: string }, migrate: { type: boolean }, assets: { type: boolean }, maintenance: { type: boolean }, auto_rollback: { type: boolean }, keep: { type: integer, description: "2 to 10" }, commands: { type: array, items: { type: string } }, env_from_deploy: { type: boolean }, extensions_auto: { type: boolean }, no_package_cache: { type: boolean }, app_version: { type: boolean }, rollback_on_regression: { type: boolean } } } } } }
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/DeploySettings" } } } } }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/deploy-key:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: "The public key to add to the repository; made when there is none"
+      description: "ability manage"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { public_key: { type: string } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/client:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    put:
+      summary: "Give the site to a client, or back to the administrator (null)"
+      description: "ability manage; confirmed on the phone; the administrator, with the clients module"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [client_id], properties: { client_id: { type: [integer, "null"] } } } } } }
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/dns:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "What the site needs in DNS and what is there"
+      description: "ability read"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { zone_id: { type: [integer, "null"], description: "the zone in the panel, if any" }, domain: { type: string }, error: { type: [string, "null"] }, records: { type: array, items: { type: object, properties: { name: { type: string }, type: { type: string }, ttl: { type: integer }, values: { type: array, items: { type: string } }, note: { type: [string, "null"] }, in_zone: { type: [string, "null"], enum: ["ok", "differs", "missing", null], description: "null = no zone here" }, public: { type: [string, "null"], description: "what the internet sees" } } } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    post:
+      summary: "Add the missing records to the zone; nothing is overwritten"
+      description: "ability manage"
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/files:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "A folder"
+      description: "ability manage"
+      parameters:
+        - { name: path, in: query, required: false, description: "inside the site; empty = its root", schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, properties: { name: { type: string }, type: { type: string, enum: ["dir", "file", "link", "other"] }, size: { type: integer }, modified: { type: integer, description: "Unix time; for if_modified" }, mode: { type: string }, target: { type: [string, "null"], description: "of a link" } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    post:
+      summary: "Make, rename, delete, chmod, extract or compress"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [action], properties: { action: { type: string, enum: ["mkdir", "rename", "delete", "chmod", "extract", "compress"] }, path: { type: string, description: "but for compress" }, to: { type: string, description: "rename, extract, compress" }, mode: { type: string, description: "chmod, three octal digits" }, paths: { type: array, items: { type: string } } } } } } }
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { count: { type: [integer, "null"], description: "files extracted or compressed" } } } } } } }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/files/content:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "A file, up to 16 MB, as it is (not JSON); signed like any answer"
+      description: "ability manage"
+      parameters:
+        - { name: path, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/octet-stream: { schema: { type: string, format: binary } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    put:
+      summary: "Save a file: the body is its content, up to 16 MB, application/octet-stream"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+        - { name: path, in: query, required: true, schema: { type: string } }
+        - { name: replace, in: query, required: false, description: "1 = over a file that is there", schema: { type: string } }
+        - { name: if_modified, in: query, required: false, description: "editing a text: modified from the listing read before the file; 409 when it has changed since", schema: { type: integer } }
+      requestBody: { required: true, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+      responses:
+        "204": { description: Done }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/environment:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "The .env; secrets by name only"
+      description: "ability manage"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { variables: { type: object, additionalProperties: true, description: "name: value" }, secrets: { type: object, additionalProperties: true, description: "name: whether it is set" }, managed: { type: array, items: { type: string, description: "written by the panel; they cannot be changed here" } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    put:
+      summary: "Set one variable or secret"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [key, value, secret], properties: { key: { type: string }, value: { type: string, description: "one line, up to 8192 characters" }, secret: { type: boolean } } } } } }
+      responses:
+        "204": { description: Done }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/environment/{key}:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+      - { name: key, in: path, required: true, schema: { type: string } }
+    delete:
+      summary: "Remove a variable or a secret"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      responses:
+        "204": { description: Done }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/processes:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "The app, its workers and tasks"
+      description: "ability read"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { processes: { type: array, items: { type: object, properties: { kind: { type: string, enum: ["app", "worker", "task", "valkey"] }, name: { type: string }, unit: { type: string }, label: { type: string }, state: { type: [string, "null"] }, sub_state: { type: [string, "null"] }, restarts: { type: integer } } } }, available_workers: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string } } } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/processes/start:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: "Start one process"
+      description: "ability operate"
+      requestBody: { content: { application/json: { schema: { type: object, required: [kind], properties: { kind: { type: string, enum: ["app", "worker", "task", "valkey"] }, name: { type: string, description: "of a worker or a task" } } } } } }
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/processes/restart:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: "Restart one process"
+      description: "ability operate"
+      requestBody: { content: { application/json: { schema: { type: object, required: [kind], properties: { kind: { type: string, enum: ["app", "worker", "task", "valkey"] }, name: { type: string, description: "of a worker or a task" } } } } } }
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/processes/reset:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: "Reset one process"
+      description: "ability operate"
+      requestBody: { content: { application/json: { schema: { type: object, required: [kind], properties: { kind: { type: string, enum: ["app", "worker", "task", "valkey"] }, name: { type: string, description: "of a worker or a task" } } } } } }
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/processes/stop:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: "Stop one process"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [kind], properties: { kind: { type: string, enum: ["app", "worker", "task", "valkey"] }, name: { type: string, description: "of a worker or a task" } } } } } }
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/workers:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: "Add a worker"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [worker], properties: { worker: { type: string }, app: { type: string, description: "Celery only" } } } } } }
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/workers/{worker}:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+      - { name: worker, in: path, required: true, schema: { type: string } }
+    delete:
+      summary: "Remove a worker"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      responses:
+        "204": { description: Done }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/cron:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "Scheduled jobs"
+      description: "ability read"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { kinds: { type: array, items: { type: string, description: "what a job of this site can run" } }, jobs: { type: array, items: { type: object, properties: { id: { type: integer }, kind: { type: string, enum: ["artisan", "console", "manage", "python", "php"] }, command: { type: string, description: "without php artisan and the like; no shell" }, schedule: { type: string, description: "five cron fields" }, command_line: { type: string }, schedule_label: { type: string }, last_run: { type: [string, "null"] }, last_result: { type: [string, "null"] }, next_run: { type: [string, "null"] } } } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    post:
+      summary: "Add a job"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [kind, command, schedule], properties: { kind: { type: string, enum: ["artisan", "console", "manage", "python", "php"] }, command: { type: string, description: "without php artisan and the like; no shell" }, schedule: { type: string, description: "five cron fields" } } } } } }
+      responses:
+        "204": { description: Done }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/cron/{job}:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+      - { name: job, in: path, required: true, schema: { type: integer } }
+    put:
+      summary: "Change a job"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [kind, command, schedule], properties: { kind: { type: string, enum: ["artisan", "console", "manage", "python", "php"] }, command: { type: string, description: "without php artisan and the like; no shell" }, schedule: { type: string, description: "five cron fields" } } } } } }
+      responses:
+        "204": { description: Done }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    delete:
+      summary: "Remove a job"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      responses:
+        "204": { description: Done }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /databases/{database}:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: database, in: path, required: true, schema: { type: integer } }
+    delete:
+      summary: "Drop the database with its data"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      responses:
+        "204": { description: Done }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /databases/{database}/password:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: database, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: "A new password"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { password: { type: [string, "null"], description: "shown once; the panel does not keep it; null = written into the .env of the site" } } } } } } }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /databases/{database}/schedule:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: database, in: path, required: true, schema: { type: integer } }
+    put:
+      summary: "Automatic backups"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [frequency, keep], properties: { frequency: { type: string, enum: ["off", "daily", "weekly"] }, keep: { type: integer, description: "1 to 90" } } } } } }
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { frequency: { type: string }, keep: { type: integer } } } } } } }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /dns:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    get:
+      summary: "Zones"
+      description: "ability read"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Zone" } }, meta: { type: object, properties: { local: { type: boolean, description: "whether a zone can be made here" }, nameservers: { type: array, items: { type: string } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    post:
+      summary: "Create a zone here, or connect one at Cloudflare"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [domain, provider], properties: { domain: { type: string }, provider: { type: string, enum: ["local", "cloudflare"] }, cloudflare_token: { type: string }, recommended: { type: boolean } } } } } }
+      responses:
+        "201":
+          description: Created
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { id: { type: integer }, domain: { type: string }, provider: { type: string }, task: { type: object, additionalProperties: true, description: "a Task when recommended, else null" } } } } } } }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /dns/{zone}:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: zone, in: path, required: true, schema: { type: integer } }
+    delete:
+      summary: "Remove the zone from the panel"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+        - { name: remove, in: query, required: false, description: "1 = from the DNS server here too", schema: { type: string } }
+      responses:
+        "204": { description: Done }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /dns/{zone}/recommended:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: zone, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: "Add the recommended records that are missing"
+      description: "ability manage"
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /dns/{zone}/records:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: zone, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "Records"
+      description: "ability read"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, properties: { name: { type: string }, type: { type: string }, ttl: { type: integer }, values: { type: array, items: { type: string } }, editable: { type: boolean } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    put:
+      summary: "Set all values of one name and type"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [name, type, ttl, values], properties: { name: { type: string, description: "empty or @ = the domain itself" }, type: { type: string }, ttl: { type: integer, description: "60 to 604800" }, values: { type: array, items: { type: string } } } } } } }
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Record" } } } } }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    delete:
+      summary: "Remove all values of one name and type"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+        - { name: name, in: query, required: true, schema: { type: string } }
+        - { name: type, in: query, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Done }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /mail:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    get:
+      summary: "Mail domains"
+      description: "ability read"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/MailDomain" } }, meta: { type: object, properties: { installed: { type: boolean }, host: { type: string } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    post:
+      summary: "Receive mail for the domain of a site"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [domain], properties: { domain: { type: string } } } } } }
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /mail/{domain}:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: domain, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "A domain with its mailboxes and aliases"
+      description: "ability read"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { id: { type: integer }, domain: { type: string }, mailboxes_count: { type: integer }, aliases_count: { type: integer }, webmail: { type: boolean }, webmail_url: { type: [string, "null"] }, autoconfig: { type: boolean }, spam: { type: object, properties: { allow: { type: array, items: { type: string } }, block: { type: array, items: { type: string } } } }, client_settings: { type: object, additionalProperties: true }, mailboxes: { type: array, items: { $ref: "#/components/schemas/Mailbox" } }, aliases: { type: array, items: { type: object, properties: { name: { type: string, description: "empty = everything without a mailbox" }, destinations: { type: array, items: { type: string } } } } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    patch:
+      summary: "Webmail, client settings and spam lists"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, properties: { webmail: { type: boolean }, autoconfig: { type: boolean }, spam: { type: object, properties: { allow: { type: array, items: { type: string } }, block: { type: array, items: { type: string } } } } } } } } }
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, additionalProperties: true, description: "the same as GET" } } } } }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    delete:
+      summary: "Stop receiving mail for the domain"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      responses:
+        "204": { description: Done }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /mail/{domain}/mailboxes:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: domain, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: "Create a mailbox; without a password one is made"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [name, quota_mb], properties: { name: { type: string }, password: { type: string, description: "10 to 200 characters" }, quota_mb: { type: integer } } } } } }
+      responses:
+        "201":
+          description: Created
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { id: { type: integer }, name: { type: string }, address: { type: string }, quota_mb: { type: integer }, used_kb: { type: [integer, "null"] }, enabled: { type: boolean }, forward: { type: object, additionalProperties: true, description: "to, keep_copy; null = off" }, autoreply: { type: object, additionalProperties: true, description: "subject, body, days; null = off" }, external: { type: boolean, description: "fetches from or sends through another server; set in the panel" }, password: { type: [string, "null"], description: "shown once; the panel does not keep it" } } } } } } }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /mail/{domain}/aliases:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: domain, in: path, required: true, schema: { type: integer } }
+    put:
+      summary: "Set one alias"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [name, destinations], properties: { name: { type: string }, destinations: { type: array, items: { type: string } } } } } } }
+      responses:
+        "204": { description: Done }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    delete:
+      summary: "Remove an alias"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+        - { name: name, in: query, required: true, description: "may be empty", schema: { type: string } }
+      responses:
+        "204": { description: Done }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /mailboxes/{mailbox}:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: mailbox, in: path, required: true, schema: { type: integer } }
+    patch:
+      summary: "Change what is sent"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, properties: { quota_mb: { type: integer }, enabled: { type: boolean }, password: { type: string }, generate_password: { type: boolean }, forward: { type: object, properties: { to: { type: array, items: { type: string, description: "none = off" } }, keep_copy: { type: boolean } } }, autoreply: { type: object, properties: { enabled: { type: boolean }, subject: { type: string }, body: { type: string }, days: { type: integer } } } } } } } }
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { id: { type: integer }, name: { type: string }, address: { type: string }, quota_mb: { type: integer }, used_kb: { type: [integer, "null"] }, enabled: { type: boolean }, forward: { type: object, additionalProperties: true, description: "to, keep_copy; null = off" }, autoreply: { type: object, additionalProperties: true, description: "subject, body, days; null = off" }, external: { type: boolean, description: "fetches from or sends through another server; set in the panel" }, password: { type: [string, "null"], description: "shown once; the panel does not keep it" } } } } } } }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    delete:
+      summary: "Delete the mailbox and its mail"
+      description: "ability manage; confirmed on the phone"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      responses:
+        "204": { description: Done }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /server:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    get:
+      summary: "Name, time, swap and network"
+      description: "ability read; the administrator only"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { hostname: { type: [string, "null"] }, timezone: { type: [string, "null"] }, ntp: { type: boolean }, ntp_synchronized: { type: boolean }, time: { type: [string, "null"] }, swap_file_mb: { type: integer }, swappiness: { type: [integer, "null"] }, interfaces: { type: array, items: { type: object, properties: { name: { type: string }, state: { type: [string, "null"] }, addresses: { type: array, items: { type: string } } } } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    patch:
+      summary: "Change what is sent"
+      description: "ability manage; confirmed on the phone; the administrator only"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, properties: { hostname: { type: string }, timezone: { type: string }, ntp: { type: boolean } } } } } }
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, additionalProperties: true, description: "the same as GET" } } } } }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /server/firewall:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    get:
+      summary: "Rules, who may open the panel, blocked countries"
+      description: "ability read; the administrator only"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { active: { type: [boolean, "null"] }, protected_ports: { type: array, items: { type: integer } }, synced_at: { type: [string, "null"], format: date-time }, rules: { type: array, items: { type: object, properties: { id: { type: integer }, to: { type: string }, port: { type: [integer, "null"] }, proto: { type: [string, "null"] }, action: { type: string }, from: { type: string }, description: { type: [string, "null"] }, deletable: { type: boolean } } } }, panel_access: { type: object, properties: { allow: { type: array, items: { type: string } }, public_hooks: { type: boolean } } }, geoblock: { type: object, properties: { countries: { type: array, items: { type: string } }, scope: { type: string, enum: ["admin", "all"] }, updated: { type: [string, "null"] } } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    post:
+      summary: "Add a rule"
+      description: "ability manage; confirmed on the phone; the administrator only"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [action, port, proto], properties: { action: { type: string, enum: ["allow", "deny"] }, port: { type: integer }, proto: { type: string, enum: ["tcp", "udp"] }, from: { type: [string, "null"], description: "an address or a network" }, description: { type: [string, "null"] } } } } } }
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /server/firewall/{rule}:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: rule, in: path, required: true, schema: { type: integer } }
+    delete:
+      summary: "Remove a rule"
+      description: "ability manage; confirmed on the phone; the administrator only"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /server/panel-access:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    put:
+      summary: "Who may open the panel; must cover the address the phone comes from; empty = anyone"
+      description: "ability manage; confirmed on the phone; the administrator only"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [allow, public_hooks], properties: { allow: { type: array, items: { type: string } }, public_hooks: { type: boolean } } } } } }
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { allow: { type: array, items: { type: string } }, public_hooks: { type: boolean } } } } } } }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /server/geoblock:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    put:
+      summary: "Block countries; applied in the background (see /tasks)"
+      description: "ability manage; confirmed on the phone; the administrator only"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [countries, scope], properties: { countries: { type: array, items: { type: string, description: "ISO code" } }, scope: { type: string, enum: ["admin", "all"] } } } } } }
+      responses:
+        "202":
+          description: Accepted
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { countries: { type: array, items: { type: string } }, scope: { type: string }, updated: { type: [string, "null"] } } } } } } }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /server/bans:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    get:
+      summary: "Addresses banned by fail2ban"
+      description: "ability read; the administrator only"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, properties: { jail: { type: string }, addresses: { type: array, items: { type: string } } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /server/unban:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    post:
+      summary: "Lift a ban"
+      description: "ability manage; confirmed on the phone; the administrator only"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [address], properties: { address: { type: string } } } } } }
+      responses:
+        "204": { description: Done }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /server/certificates:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    get:
+      summary: "Certificates"
+      description: "ability read; the administrator only"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, properties: { id: { type: integer }, domain: { type: string }, mode: { type: string }, issuer: { type: [string, "null"] }, status: { type: string, enum: ["valid", "expiring", "expired", "missing"] }, expires_at: { type: [string, "null"], format: date-time }, error: { type: [string, "null"] } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /server/certificates/{certificate}/check:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: certificate, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "Why a certificate is not issued"
+      description: "ability read; the administrator only"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { resolves_to: { type: array, items: { type: string } }, server_addresses: { type: array, items: { type: string } }, dns_points_here: { type: boolean }, "port_443_open": { type: boolean }, dns_error: { type: [string, "null"] } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /server/updates:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    get:
+      summary: "Updates of the system and of the panel"
+      description: "ability read; the administrator only"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { packages: { type: array, items: { type: object, properties: { name: { type: string }, from: { type: string }, to: { type: string }, security: { type: boolean } } } }, auto_security: { type: boolean }, running: { type: boolean }, reboot: { type: object, properties: { required: { type: boolean }, scheduled_at: { type: [string, "null"] }, auto: { type: boolean }, auto_time: { type: [string, "null"] } } }, panel: { type: object, properties: { version: { type: [string, "null"] }, available: { type: [string, "null"] }, state: { type: [string, "null"], enum: ["none", "running", "done", "failed", null] }, upgrading_to: { type: [string, "null"] } } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    post:
+      summary: "Install updates"
+      description: "ability manage; confirmed on the phone; the administrator only"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [what], properties: { what: { type: string, enum: ["all", "security", "packages"] }, packages: { type: array, items: { type: string } } } } } } }
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    patch:
+      summary: "Automatic updates and restarts"
+      description: "ability manage; confirmed on the phone; the administrator only"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, properties: { auto_security: { type: boolean }, auto_reboot: { type: boolean }, auto_reboot_time: { type: string, description: "HH:MM, the time of the server" } } } } } }
+      responses:
+        "204": { description: Done }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /server/updates/refresh:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    post:
+      summary: "Look for updates again"
+      description: "ability operate; the administrator only"
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /server/upgrade:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    post:
+      summary: "Upgrade the panel; it is away for a few minutes, then ask GET /server/updates"
+      description: "ability manage; confirmed on the phone; the administrator only"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      responses:
+        "202":
+          description: Accepted
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { version: { type: string } } } } } } }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /server/reboot:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    post:
+      summary: "Restart the server in a minute, or at a time"
+      description: "ability manage; confirmed on the phone; the administrator only"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, properties: { at: { type: [string, "null"], description: "HH:MM, the time of the server" } } } } } }
+      responses:
+        "202":
+          description: Accepted
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { scheduled_at: { type: [string, "null"] } } } } } } }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    delete:
+      summary: "Cancel the planned restart"
+      description: "ability manage; confirmed on the phone; the administrator only"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      responses:
+        "204": { description: Done }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /server/processes:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    get:
+      summary: "The 100 busiest processes"
+      description: "ability read; the administrator only"
+      parameters:
+        - { name: sort, in: query, required: false, schema: { type: string, enum: ["cpu", "memory"] } }
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, properties: { pid: { type: integer }, start: { type: integer, description: "send it back to kill" }, user: { type: string }, name: { type: string }, cpu_percent: { type: number }, memory: { type: integer, description: "bytes" }, site: { type: [string, "null"] } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /server/processes/{pid}/kill:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: pid, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: "End a process"
+      description: "ability manage; confirmed on the phone; the administrator only"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [start], properties: { start: { type: integer }, force: { type: boolean } } } } } }
+      responses:
+        "204": { description: Done }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /clients:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    get:
+      summary: "Clients; meta.packages has the packages"
+      description: "ability read; the administrator, with the clients module"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Client" } }, meta: { type: object, properties: { packages: { type: array, items: { type: object, properties: { id: { type: integer }, name: { type: string } } } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    post:
+      summary: "Create a client with a sign-in"
+      description: "ability manage; confirmed on the phone; the administrator, with the clients module"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [name, login_email, login_password], properties: { name: { type: string }, company: { type: [string, "null"] }, email: { type: [string, "null"] }, phone: { type: [string, "null"] }, notes: { type: [string, "null"] }, package_id: { type: [integer, "null"] }, login_email: { type: string }, login_password: { type: string, description: "at least 10 characters" } } } } } }
+      responses:
+        "201":
+          description: Created
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Client" } } } } }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /clients/{client}:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: client, in: path, required: true, schema: { type: integer } }
+    put:
+      summary: "Change a client; what is not sent is emptied"
+      description: "ability manage; confirmed on the phone; the administrator, with the clients module"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string }, company: { type: [string, "null"] }, email: { type: [string, "null"] }, phone: { type: [string, "null"] }, notes: { type: [string, "null"] }, package_id: { type: [integer, "null"] } } } } } }
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Client" } } } } }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    delete:
+      summary: "Delete a client that owns nothing"
+      description: "ability manage; confirmed on the phone; the administrator, with the clients module"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      responses:
+        "204": { description: Done }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /clients/{client}/suspend:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: client, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: "Suspend: the sites answer 503, nobody signs in"
+      description: "ability manage; confirmed on the phone; the administrator, with the clients module"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { failed: { type: array, items: { type: string, description: "what did not stop" } } } } } } } }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /clients/{client}/resume:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: client, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: "Lift the suspension"
+      description: "ability manage; confirmed on the phone; the administrator, with the clients module"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { failed: { type: array, items: { type: string } } } } } } } }
         "428": { $ref: "#/components/responses/ConfirmationRequired" }
         "429": { $ref: "#/components/responses/TooMany" }
         default: { $ref: "#/components/responses/Refused" }

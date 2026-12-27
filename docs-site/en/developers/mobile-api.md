@@ -75,6 +75,7 @@ request
 - A repeated request gets `409 replayed`. Sending again needs a new nonce and
   signature.
 - `multipart/form-data` and method overrides are refused: they cannot be signed.
+- A body has at most 16 MB; a larger one gets `413 too_large`.
 
 A **dangerous action** without a confirmation answers
 `428 confirmation_required`. The app sends a new request with
@@ -144,11 +145,17 @@ sha256(message)    fa12caa684a552849538a5635043092843375a7fc16570e46d5a77c365766
 
 | Area | Read (`read`) | Operate (`operate`) | Full management (`manage`) |
 |---|---|---|---|
-| Server | overview, charts, tasks | – | – |
-| Sites | list, detail, logs, errors | restart, switch on, **switch off**, state of an error | – |
-| Deploys | history, progress | start, **rollback** | – |
-| Backups of sites and databases | list | back up now | **restore**, **delete** |
+| Overview | state, charts, tasks | – | – |
+| Sites | list, detail, logs, errors, settings | restart, switch on, **switch off**, state of an error | create, **delete**, **mode and version**, **HTTPS**, **SSH**, **domains and protection**, **PHP**, **hand over to a client** |
+| Inside a site | processes, scheduled jobs | start, restart and reset a process | read files and the environment, **change them**, **workers**, **scheduled jobs**, **stop a process** |
+| Deploys | history, progress, settings | start, **rollback** | the repository key, **settings** |
+| Backups of sites and databases | list | back up now | **restore**, **delete**, **schedule** |
+| Databases | list | – | **create**, **new password**, **delete** |
+| DNS | zones, records, what a site lacks | – | add missing records, **zones**, **records** |
+| Mail | domains, mailboxes, aliases | – | **domains**, **mailboxes**, **aliases** |
 | Services (administrator only) | list | start, reload, reset, **restart** | **stop** |
+| Server (administrator only) | firewall, bans, certificates, updates, processes | look for updates | **firewall**, **access to the panel**, **blocked countries**, **system and panel updates**, **server restart**, **name and time**, **end a process** |
+| Clients (administrator only) | list | – | **create**, **change**, **suspend**, **delete** |
 
 Actions in bold need a confirmation on the phone. The narrower of the phone's
 and the user's permissions applies: a client sees only its own sites and
@@ -159,15 +166,31 @@ goes until `status` is `done` or `failed`. A deploy returns `data.release` and
 its output is read in parts by `offset`. A service the panel runs on is
 controlled at once and `task` is `null`.
 
+**Secrets.** The API never returns stored passwords, tokens or secret
+variables. A generated password (SSH, a database, a mailbox) is only in the
+answer that made it. A site's files and environment may hold secrets, so only
+a phone with full management reads them.
+
+**Files** travel as a plain `application/octet-stream` body, not JSON, at most
+16 MB each. To edit a text the app first reads the folder's listing, then the
+file, and saves with `modified` from the listing as `if_modified`. If the file
+has changed since, the answer is `409`.
+
+**Only in the panel** remain the mirror and its switchover, game servers,
+printing, modules, off-site backups, site transfers, staging, external
+mailboxes, the server's IP address, client packages and their limits.
+
 ## A new endpoint
 
 1. A route in `routes/app-api.php` with `DeviceMay` (`read`, `operate`,
    `manage`). `MobileApiTest` checks that every one has it.
-2. Deleting, restoring, the firewall, a server restart and a mirror switchover
-   also with `ConfirmedOnDevice`.
+2. Every change of settings, deleting and restoring also with
+   `ConfirmedOnDevice`. `MobileManagementTest` lists the exceptions, which take
+   nothing away and open nothing.
 3. The user's permissions through the same gates and scopes as in the panel,
    and input validated on the server: the panel's forms do not protect the API.
-4. Its description in `docs/openapi-app.yaml`.
+4. Its description in `docs/openapi-app.yaml`; `MobileApiDocsTest` checks that
+   it matches the routes.
 
 The agent's audit log names the user and the phone of an operation
 (`App\Support\Actor`).
