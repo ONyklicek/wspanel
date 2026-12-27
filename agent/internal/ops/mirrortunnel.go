@@ -181,7 +181,7 @@ func applyTunnelGuard(ctx context.Context, env *Env) error {
 	b.WriteString("\t}\n\tchain output {\n\t\ttype filter hook output priority 0; policy accept;\n")
 	fmt.Fprintf(&b, "\t\toifname \"lo\" tcp dport . meta skuid @allowed accept\n")
 	b.WriteString(strings.Join(own, ""))
-	fmt.Fprintf(&b, "\t\toifname \"lo\" tcp dport %d-%d reject with tcp reset\n", tunnelPortMariaDB, tunnelPortKVMax)
+	fmt.Fprintf(&b, "\t\toifname \"lo\" tcp dport %d-%d %s reject with tcp reset\n", tunnelPortMariaDB, tunnelPortKVMax, nftNewConnection)
 	b.WriteString("\t}\n}\n")
 	if err := writeMirrorFile(env, "tunnels.nft", []byte(b.String())); err != nil {
 		return err
