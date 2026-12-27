@@ -135,8 +135,8 @@ aktuálního stavu, takže obnovu jde vrátit obnovou z této nové zálohy.
 :::
 
 Zálohy leží na stejném serveru jako databáze. Při havárii disku by zmizely
-s ní, proto zapněte kopie mimo server v **Server → Zálohy mimo server** (viz
-[Zálohy mimo server](/server/offsite-backups)). Každá nová záloha databáze se
+s ní, proto zapněte kopie mimo server v **Server → Úložiště záloh** (viz
+[Úložiště záloh](/server/offsite-backups)). Každá nová záloha databáze se
 tam pak nahraje sama.
 
 ## Změna hesla
@@ -177,4 +177,4 @@ uživatel platí 30 minut. Otevřete nástroj znovu z řádku databáze.
 - [Servery a vzdálený přístup](/databases/remote-access)
 - [MongoDB a vyhrazené servery](/databases/mongodb)
 - [Proměnné prostředí](/sites/environment)
-- [Zálohy mimo server](/server/offsite-backups)
+- [Úložiště záloh](/server/offsite-backups)

@@ -261,7 +261,7 @@ curl -fsSL https://github.com/ONyklicek/wspanel/releases/latest/download/get.sh 
   | sudo bash -s -- --restore=/root/server-20261109T021800Z.wspbak
 ```
 
-The installer asks for the recovery key. [Off-site backups](/en/server/offsite-backups)
+The installer asks for the recovery key. [Backup storage](/en/server/offsite-backups)
 describes the whole procedure.
 
 ## Troubleshooting

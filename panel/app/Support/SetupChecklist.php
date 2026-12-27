@@ -30,7 +30,7 @@ final class SetupChecklist
         $add(Site::query()->exists(), __('Založit první web'), __('Doména, typ aplikace a na čem poběží.'), url('/sites/create'));
         $add($user?->two_factor_confirmed_at !== null, __('Zapnout dvoufázové přihlášení'), __('Ochrání účet správce, i když heslo unikne.'), url('/users/profile'));
         $add(NotificationChannel::query()->exists(), __('Nastavit notifikace'), __('E-mail, Slack nebo webhook, když web spadne nebo dojde místo na disku.'), url('/notification-channels'));
-        $add(Cache::remember('setup.offsite', 60, fn () => app(ManageOffsite::class)->enabled()), __('Zálohy mimo server'), __('Kopie záloh do S3, na FTP nebo NAS, aby přežily i ztrátu serveru.'), url('/offsite'));
+        $add(Cache::remember('setup.offsite', 60, fn () => app(ManageOffsite::class)->enabled()), __('Úložiště záloh'), __('Kopie záloh do S3, na FTP, NAS nebo další disk. Ztrátu celého serveru přežijí jen kopie mimo něj.'), url('/offsite'));
 
         // The server's own records in public DNS (its name, the mail server,
         // the reverse record, its nameservers): one step until all are right.

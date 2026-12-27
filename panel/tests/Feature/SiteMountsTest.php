@@ -140,4 +140,24 @@ class SiteMountsTest extends TestCase
         $this->siteSetting($site, 'mountAdd', ['type' => 'local', 'folder' => 'data/../etc', 'name' => 'data'])->assertHasErrors();
         $this->siteSetting($site, 'mountAdd', ['type' => 'smb', 'name' => 'nas'])->assertHasErrors();
     }
+
+    public function test_the_folder_on_a_local_disk_is_picked_by_browsing(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $site = Site::create(['domain' => 'nas.example.com', 'mode' => 'classic', 'framework' => 'php', 'php_version' => '8.4', 'status' => 'active']);
+        $this->agent->shouldReceive('call')->with('disk.browse')->andReturn(['disks' => [['mount' => '/mnt/data', 'free' => 1024]]]);
+        $this->agent->shouldReceive('call')->with('disk.browse', ['path' => '/mnt/data'])->andReturn(['path' => '/mnt/data', 'disk' => '/mnt/data', 'dirs' => ['web']]);
+        $this->agent->shouldReceive('call')->with('disk.browse', ['path' => '/mnt/data/web'])->andReturn(['path' => '/mnt/data/web', 'disk' => '/mnt/data', 'dirs' => []]);
+        $this->agent->shouldReceive('call')->once()->with('site.mount', Mockery::on(fn ($p) => $p['mount'] === ['name' => 'nas', 'type' => 'local', 'path' => '/mnt/data/web', 'read_only' => false]))->andReturn(['name' => 'nas']);
+
+        Livewire::test(SiteSettings::class, ['record' => $site->id])
+            ->call('mountAction', 'mountAdd')
+            ->set('mountedActions.0.data.type', 'local')
+            ->call('callFieldAction', 'mountedActions.0.data.disk_browse', 'disk_browse')
+            ->set('mountedActions.0.data.disk_pick', '/mnt/data')
+            ->set('mountedActions.0.data.disk_pick', 'web')
+            ->assertSet('mountedActions.0.data.folder', '/mnt/data/web')
+            ->call('callMountedAction')
+            ->assertHasNoErrors();
+    }
 }

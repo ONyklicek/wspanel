@@ -62,6 +62,8 @@ func (c offsiteConfig) open(ctx context.Context, env *Env) (offsiteStore, error)
 		return openFTP(ctx, c)
 	case "smb":
 		return openSMB(env, c)
+	case "local":
+		return openLocalStore(env, c)
 	default:
 		cl, err := s3.New(s3.Config{Endpoint: c.Endpoint, Region: c.Region, Bucket: c.Bucket, AccessKey: c.AccessKey, SecretKey: c.SecretKey, PathStyle: c.PathStyle})
 		if err != nil {

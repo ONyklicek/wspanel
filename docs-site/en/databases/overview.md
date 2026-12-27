@@ -142,7 +142,7 @@ backup.
 
 Backups are stored on the same server as the database. A disk failure would
 take them too, so switch on off-site copies under **Server → Off-server
-backups** (see [Off-site backups](/en/server/offsite-backups)). Every new
+backups** (see [Backup storage](/en/server/offsite-backups)). Every new
 database backup is then uploaded automatically.
 
 ## Changing the password
@@ -183,4 +183,4 @@ user is valid for 30 minutes. Open the tool again from the database row.
 - [Servers and remote access](/en/databases/remote-access)
 - [MongoDB and dedicated servers](/en/databases/mongodb)
 - [Environment variables](/en/sites/environment)
-- [Off-site backups](/en/server/offsite-backups)
+- [Backup storage](/en/server/offsite-backups)

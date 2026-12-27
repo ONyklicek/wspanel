@@ -61,5 +61,5 @@ Servery mají příliš rozdílné verze WSPanelu. [Aktualizujte](/installation/
 ## Související
 
 - [Migrace na WSPanel](/migration/overview)
-- [Zálohy mimo server](/server/offsite-backups)
+- [Úložiště záloh](/server/offsite-backups)
 - [Schránky a webmail](/mail/mailboxes)

@@ -30,7 +30,7 @@ class SetupChecklistTest extends TestCase
     public function test_the_overview_lists_what_is_left_until_everything_is_done(): void
     {
         $this->actingAs($admin = User::factory()->create());
-        $this->get('/')->assertOk()->assertSee(['Dokončení nastavení serveru', 'Založit první web', 'Zapnout dvoufázové přihlášení', 'Zálohy mimo server']);
+        $this->get('/')->assertOk()->assertSee(['Dokončení nastavení serveru', 'Založit první web', 'Zapnout dvoufázové přihlášení', 'Úložiště záloh']);
 
         Site::create(['domain' => 'a.example.com', 'mode' => 'classic', 'framework' => 'php', 'php_version' => '8.4', 'status' => 'active']);
         $steps = collect(SetupChecklist::steps())->keyBy('title');

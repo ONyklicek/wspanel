@@ -30,7 +30,7 @@ you find where.
 | **Server → System** | server name, time zone, NTP, swap, network, public address, disk health (SMART) |
 | **Server → Packages** | search and install Debian packages, hold a version, remove |
 | **Server → PHP** | PHP versions, extensions, adding another version, FrankenPHP |
-| **Server → Off-server backups** | copies of backups in S3, on FTP(S) or SMB (NAS), the nightly server backup, the recovery key |
+| **Server → Backup storage** | copies of backups in S3, on FTP(S), SMB (NAS) or another disk, the nightly server backup, the recovery key |
 | **Server → Modules** | add and remove modules, database servers, Valkey and Redis; the two-factor sign-in policy |
 | **Server → Mirror** | a second server as a mirror, replication status, failover |
 | **Server → Users** | panel accounts |

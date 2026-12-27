@@ -129,7 +129,7 @@ class SiteBackupsTest extends TestCase
 
     public function test_without_offsite_storage_it_points_to_the_setup(): void
     {
-        $this->list()->assertSee('Zálohy jsou jen na tomto serveru')->assertDontSeeHtml('data-testid="table-cell-offsite_label"');
+        $this->list()->assertSee('Zálohy jsou jen na systémovém disku')->assertDontSeeHtml('data-testid="table-cell-offsite_label"');
     }
 
     public function test_offsite_copies_are_marked_and_a_lost_backup_can_be_fetched_back(): void
@@ -139,7 +139,7 @@ class SiteBackupsTest extends TestCase
             ['file' => self::FILE, 'size' => 2_500_000, 'modified' => '2026-11-07T02:31:00Z'],
             ['file' => $remoteOnly, 'size' => 1_000_000, 'modified' => '2026-11-01T02:31:00Z'],
         ]]);
-        $b = $this->list()->assertSee('Mimo server')->assertSee('Jen mimo server')->assertSee($remoteOnly)
+        $b = $this->list()->assertSee('V úložišti')->assertSee('Jen v úložišti')->assertSee($remoteOnly)
             ->assertSeeHtml("act-{$remoteOnly}-fetch")->assertDontSeeHtml("act-{$remoteOnly}-restore")
             ->assertSeeHtml('act-'.self::FILE.'-restore')->assertDontSeeHtml('act-'.self::FILE.'-upload');
 
@@ -159,6 +159,6 @@ class SiteBackupsTest extends TestCase
         $this->agent->shouldReceive('call')->with('offsite.list', Mockery::any())
             ->andThrow(new AgentException('op_failed', 'AccessDenied: Access Denied (HTTP 403)', 'offsite.list'));
 
-        $this->list()->assertSee('Kopie mimo server se nepodařilo načíst')->assertSee('Přístup odepřen')->assertSee(self::FILE);
+        $this->list()->assertSee('Kopie v úložišti se nepodařilo načíst')->assertSee('Přístup odepřen')->assertSee(self::FILE);
     }
 }
