@@ -12,6 +12,7 @@ use App\Http\Middleware\EnsureTwoFactor;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\UsePanelAddress;
 use App\Services\Agent\AgentException;
+use App\Services\Dns\DnsException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -100,6 +101,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
             return response()->json(['error' => $code, 'message' => $e->getMessage()], $status);
         });
+        // A DNS provider that refused (a wrong Cloudflare token, a record it does not take).
+        $exceptions->render(fn (DnsException $e, Request $request) => $request->is('api/app/*')
+            ? response()->json(['error' => 'operation_failed', 'message' => $e->getMessage()], 502) : null);
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
