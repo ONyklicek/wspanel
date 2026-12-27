@@ -10,6 +10,7 @@ use App\Models\CronJob;
 use App\Models\Database;
 use App\Models\DnsZone;
 use App\Models\FirewallRule;
+use App\Models\GameServer;
 use App\Models\Mailbox;
 use App\Models\MailDomain;
 use App\Models\Site;
@@ -93,7 +94,9 @@ class MobileManagementTest extends TestCase
             'domain' => $mail->id,
             'mailbox' => Mailbox::withoutGlobalScopes()->create(['mail_domain_id' => $mail->id, 'local_part' => 'info', 'quota_mb' => 100, 'enabled' => true])->id,
             'job' => CronJob::withoutGlobalScopes()->create(['site_id' => $site->id, 'agent_id' => 1, 'kind' => 'php', 'args' => ['x.php'], 'schedule' => '0 3 * * *'])->id,
+            'game' => GameServer::acrossClients()->forceCreate(['name' => 'Bob', 'game' => 'minecraft', 'flavor' => 'paper', 'version' => '1.21.10', 'port' => 25565, 'memory_mb' => 2048, 'status' => 'active', 'client_id' => $bob->id])->id,
         ];
+        Features::setGames(true);
         $this->as(User::factory()->forClient($alice)->create());
         $checked = 0;
         foreach (Route::getRoutes()->getRoutes() as $route) {
@@ -142,7 +145,7 @@ class MobileManagementTest extends TestCase
         // Everything that changes something is confirmed, but for the few that take nothing away.
         $without = collect(Route::getRoutes()->getRoutes())->filter(fn ($r) => str_starts_with((string) $r->getName(), 'api.app.') && $r->methods()[0] !== 'GET'
             && str_contains(implode(' ', $r->gatherMiddleware()), 'DeviceMay:manage') && ! str_contains(implode(' ', $r->gatherMiddleware()), 'ConfirmedOnDevice'))->map->getName()->values()->sort()->values()->all();
-        $this->assertSame(['api.app.dns.recommended', 'api.app.sites.deploy-key', 'api.app.sites.dns.fill', 'api.app.sites.store'], $without);
+        $this->assertSame(['api.app.dns.recommended', 'api.app.games.console.send', 'api.app.sites.deploy-key', 'api.app.sites.dns.fill', 'api.app.sites.store'], $without);
     }
 
     public function test_a_site_is_made_of_what_the_server_and_the_package_offer(): void

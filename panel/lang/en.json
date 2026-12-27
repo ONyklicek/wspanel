@@ -4827,5 +4827,13 @@
     "Cesta musí být uvnitř webu, bez .. a bez lomítka na začátku.": "The path must be inside the site, without .. and without a leading slash.",
     "Žádný z balíčků nemá aktualizaci.": "None of the packages has an update.",
     "Web nemá vlastní databázový server tohoto druhu.": "The site has no database server of its own of this kind.",
-    "Databáze s tímto názvem už existuje.": "A database with this name already exists."
+    "Databáze s tímto názvem už existuje.": "A database with this name already exists.",
+    "Tahle hra tu nastavení nemá.": "This game has no settings here.",
+    "Tohle nastavení server nemá.": "The server has no such setting.",
+    "Tenhle port už používá jiný herní server.": "Another game server already uses this port.",
+    "Zadejte celé číslo.": "Enter a whole number.",
+    "Seznam textů, nejvýš 50.": "A list of texts, at most 50.",
+    "Herní server se ještě instaluje, nebo se instalace nepovedla.": "The game server is still being installed, or its installation failed.",
+    "Tahle varianta pluginy ani módy nenačítá.": "This variant loads neither plugins nor mods.",
+    "Modpacky jdou jen na server s módy (Fabric, Forge, NeoForge).": "Modpacks go only onto a server with mods (Fabric, Forge, NeoForge)."
 }

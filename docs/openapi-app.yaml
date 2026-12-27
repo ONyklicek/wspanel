@@ -92,6 +92,7 @@ components:
         title: { type: string, description: to show }
         detail: { type: [string, "null"], description: the result or why it failed }
         site_id: { type: [integer, "null"] }
+        game_id: { type: [integer, "null"], description: the game server it is about }
         started_at: { type: [string, "null"], format: date-time }
         finished_at: { type: [string, "null"], format: date-time }
     Site:
@@ -191,6 +192,10 @@ components:
     Record: { type: object, properties: { name: { type: string }, type: { type: string }, ttl: { type: integer }, values: { type: array, items: { type: string } } } }
     DeploySettings: { type: object, properties: { repo: { type: string }, branch: { type: string }, migrate: { type: boolean }, assets: { type: boolean }, maintenance: { type: boolean }, auto_rollback: { type: boolean }, keep: { type: integer, description: "2 to 10" }, commands: { type: array, items: { type: string } }, env_from_deploy: { type: boolean }, extensions_auto: { type: boolean }, no_package_cache: { type: boolean }, app_version: { type: boolean }, rollback_on_regression: { type: boolean } } }
     Zone: { type: object, properties: { id: { type: integer }, domain: { type: string }, provider: { type: string, enum: ["local", "cloudflare"] } } }
+    Game: { type: object, properties: { id: { type: integer }, name: { type: string }, game: { type: string }, game_label: { type: string }, flavor: { type: string }, flavor_label: { type: string }, version: { type: string }, version_label: { type: string }, address: { type: string, description: "what a player types to connect" }, port: { type: integer }, proto: { type: string, enum: ["tcp", "udp"] }, state: { type: string, enum: ["installing", "failed", "running", "starting", "stopping", "crashed", "stopped", "unknown"] }, state_label: { type: string }, players: { type: object, additionalProperties: true, description: "online, max (or null), names; null = not known" }, memory_mb: { type: integer }, memory_used: { type: [integer, "null"], description: "bytes" }, cpu_percent: { type: integer, description: "the limit, % of one core; 0 = none" }, cpu: { type: object, additionalProperties: true, description: "used_ms and at_ms, both in ms; load in % of one core = 100 * (used2 - used1) / (at2 - at1); a smaller used_ms means it restarted; null = not known" }, running_since: { type: [string, "null"], format: date-time }, client_id: { type: [integer, "null"] }, client: { type: [string, "null"], description: "the administrator only" } } }
+    GameDetail: { type: object, properties: { id: { type: integer }, name: { type: string }, game: { type: string }, game_label: { type: string }, flavor: { type: string }, flavor_label: { type: string }, version: { type: string }, version_label: { type: string }, address: { type: string, description: "what a player types to connect" }, port: { type: integer }, proto: { type: string, enum: ["tcp", "udp"] }, state: { type: string, enum: ["installing", "failed", "running", "starting", "stopping", "crashed", "stopped", "unknown"] }, state_label: { type: string }, players: { type: object, additionalProperties: true, description: "online, max (or null), names; null = not known" }, memory_mb: { type: integer }, memory_used: { type: [integer, "null"], description: "bytes" }, cpu_percent: { type: integer, description: "the limit, % of one core; 0 = none" }, cpu: { type: object, additionalProperties: true, description: "used_ms and at_ms, both in ms; load in % of one core = 100 * (used2 - used1) / (at2 - at1); a smaller used_ms means it restarted; null = not known" }, running_since: { type: [string, "null"], format: date-time }, client_id: { type: [integer, "null"] }, client: { type: [string, "null"], description: "the administrator only" }, can: { type: object, properties: { console: { type: boolean }, player_lists: { type: boolean }, settings: { type: boolean }, addons: { type: [string, "null"], enum: ["plugins", "mods", null] }, modpacks: { type: boolean } } }, command_suggestions: { type: array, items: { type: string, description: "one ending with a space waits for the rest" } } } }
+    GameField: { type: object, properties: { key: { type: string }, label: { type: string }, type: { type: string, enum: ["string", "text", "int", "bool", "select", "list", "secret"] }, value: { type: [string, integer, boolean, array, "null"], items: { type: string }, description: "by type; null for a secret or when not set" }, group: { type: [string, "null"] }, help: { type: [string, "null"] }, min: { type: [integer, "null"] }, max: { type: [integer, "null"] }, required: { type: boolean }, options: { type: array, items: { type: object, properties: { value: { type: string }, label: { type: string } } } }, set: { type: boolean, description: "secret only: whether it is set" } } }
+    GameAddon: { type: object, properties: { source: { type: string }, project: { type: string }, name: { type: string }, description: { type: string }, author: { type: string }, downloads: { type: integer }, icon: { type: [string, "null"] }, url: { type: [string, "null"] } } }
   responses:
     Started:
       description: "Runs in the background; follow data.task at /tasks/{id}. A 200 with task null: already done"
@@ -2056,6 +2061,420 @@ paths:
           description: OK
           headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
           content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { failed: { type: array, items: { type: string } } } } } } } }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /games:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    get:
+      summary: "Game servers and how they do"
+      description: "ability read; with the game servers module"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Game" } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    post:
+      summary: "Install a game server; follow data.task"
+      description: "ability manage; confirmed on the phone; with the game servers module"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [name, game, flavor, version, memory_mb], properties: { name: { type: string }, game: { type: string }, flavor: { type: string }, version: { type: string }, port: { type: [integer, "null"], description: "20000 to 40000 but 27000 to 27999; empty = the usual one or the next free" }, memory_mb: { type: integer }, cpu_percent: { type: [integer, "null"] }, client_id: { type: [integer, "null"], description: "with the clients module only" }, eula: { type: boolean, description: "Minecraft: must be true, agreed to by the person" } } } } } }
+      responses:
+        "202":
+          description: Accepted
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { id: { type: integer }, task: { $ref: "#/components/schemas/Task" } } } } } } }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /games/options:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    get:
+      summary: "What a new server can be made of here"
+      description: "ability read; with the game servers module"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string }, default_port: { type: integer }, min_memory_mb: { type: integer }, disk_gb: { type: integer, description: "what the install downloads; 0 = not said" }, eula: { type: boolean, description: "ask to agree to the EULA of Minecraft" }, flavors: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string }, versions: { type: array, items: { type: string } } } } } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /games/{game}:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: game, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "One server and what can be done with it"
+      description: "ability read; with the game servers module"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/GameDetail" } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    patch:
+      summary: "Name, memory and CPU; what is not sent stays; a running server restarts"
+      description: "ability manage; confirmed on the phone; with the game servers module"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, properties: { name: { type: string }, memory_mb: { type: integer }, cpu_percent: { type: integer } } } } } }
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/GameDetail" } } } } }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    delete:
+      summary: "Delete the server with its world and backups"
+      description: "ability manage; confirmed on the phone; with the game servers module"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /games/{game}/start:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: game, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: "Start"
+      description: "ability operate; with the game servers module"
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /games/{game}/stop:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: game, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: "Stop; it stays stopped after a restart of the machine. Ask first: the players are disconnected"
+      description: "ability operate; with the game servers module"
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /games/{game}/restart:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: game, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: "Restart. Ask first: the players are disconnected"
+      description: "ability operate; with the game servers module"
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /games/{game}/console:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: game, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "The last lines of the log"
+      description: "ability manage; with the game servers module"
+      parameters:
+        - { name: lines, in: query, required: false, description: "1 to 1000, default 200", schema: { type: integer } }
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, properties: { at: { type: [string, "null"], format: date-time }, text: { type: string } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    post:
+      summary: "Send one command"
+      description: "ability manage; with the game servers module"
+      requestBody: { content: { application/json: { schema: { type: object, required: [command], properties: { command: { type: string, description: "one line, up to 1000 characters" } } } } } }
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { output: { type: string } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /games/{game}/players:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: game, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "Whitelist, operators and bans (Minecraft)"
+      description: "ability read; with the game servers module"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { whitelist_on: { type: boolean }, whitelist: { type: array, items: { type: object, properties: { name: { type: [string, "null"] }, ip: { type: [string, "null"] }, level: { type: [integer, "null"] }, reason: { type: [string, "null"] } } } }, ops: { type: array, items: { type: object, properties: { name: { type: [string, "null"] }, ip: { type: [string, "null"] }, level: { type: [integer, "null"] }, reason: { type: [string, "null"] } } } }, banned: { type: array, items: { type: object, properties: { name: { type: [string, "null"] }, ip: { type: [string, "null"] }, level: { type: [integer, "null"] }, reason: { type: [string, "null"] } } } }, banned_ips: { type: array, items: { type: object, properties: { name: { type: [string, "null"] }, ip: { type: [string, "null"] }, level: { type: [integer, "null"] }, reason: { type: [string, "null"] } } } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    post:
+      summary: "Whitelist, kick and ban (Minecraft, running)"
+      description: "ability operate; with the game servers module"
+      requestBody: { content: { application/json: { schema: { type: object, required: [action], properties: { action: { type: string, enum: ["whitelist_on", "whitelist_off", "whitelist_add", "whitelist_remove", "kick", "ban", "pardon", "ban_ip", "pardon_ip"] }, name: { type: string, description: "the player, or the address for ban_ip and pardon_ip; not with whitelist_on and whitelist_off" }, reason: { type: string, description: "kick, ban and ban_ip only" } } } } } }
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { output: { type: string } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /games/{game}/operators:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: game, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: "Make a player an operator, or not any more (Minecraft, running)"
+      description: "ability manage; confirmed on the phone; with the game servers module"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [name, operator], properties: { name: { type: string }, operator: { type: boolean } } } } } }
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { output: { type: string } } } } } } }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /games/{game}/backups:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: game, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "Backups on the server"
+      description: "ability read; with the game servers module"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, properties: { file: { type: string }, size: { type: integer }, created_at: { type: [string, "null"], format: date-time } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    post:
+      summary: "Back up now"
+      description: "ability operate; with the game servers module"
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /games/{game}/backups/{file}/restore:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: game, in: path, required: true, schema: { type: integer } }
+      - { name: file, in: path, required: true, schema: { type: string } }
+    post:
+      summary: "Put the world back; the server stops for it"
+      description: "ability manage; confirmed on the phone; with the game servers module"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /games/{game}/versions:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: game, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "Versions it can go to (Minecraft; empty for the others)"
+      description: "ability read; with the game servers module"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: string } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /games/{game}/upgrade:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: game, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: "The newest build, or a newer version; a world cannot go back"
+      description: "ability manage; confirmed on the phone; with the game servers module"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, properties: { version: { type: string, description: "Minecraft only, from /versions" } } } } } }
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /games/{game}/settings:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: game, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "The settings of the game as a form"
+      description: "ability read; with the game servers module"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { exists: { type: boolean, description: "false = the game writes them on its first start" }, fields: { type: array, items: { $ref: "#/components/schemas/GameField" } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    put:
+      summary: "Send only what changes; it applies after a restart"
+      description: "ability manage; confirmed on the phone; with the game servers module"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, properties: { values: { type: object, additionalProperties: true, description: "key: value of the type of the field" }, secrets: { type: object, additionalProperties: true, description: "key: new value" }, clear: { type: array, items: { type: string, description: "secrets to remove" } }, restart: { type: boolean, description: "restart a running server at once" } } } } } }
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /games/{game}/ports:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: game, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "Further ports for plugins and mods"
+      description: "ability read; with the game servers module"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { port: { type: integer }, proto: { type: string, enum: ["tcp", "udp"] }, extra: { type: array, items: { type: object, properties: { port: { type: integer }, proto: { type: string, enum: ["tcp", "udp"] } } } }, refused: { type: array, items: { type: object, properties: { port: { type: integer }, proto: { type: string, enum: ["tcp", "udp"] } } } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    put:
+      summary: "The whole list of further ports; opened in the firewall"
+      description: "ability manage; confirmed on the phone; with the game servers module"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [ports], properties: { ports: { type: array, items: { type: object, properties: { port: { type: integer }, proto: { type: string, enum: ["tcp", "udp"] } } } }, restart: { type: boolean, description: "restart a running server at once" } } } } } }
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /games/{game}/addons:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: game, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "Installed plugins or mods"
+      description: "ability read; with the game servers module"
+      parameters:
+        - { name: check, in: query, required: false, description: "1 = look for newer versions (slower)", schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { sources: { type: array, items: { type: string } }, account: { type: [boolean, "null"], description: "Factorio: the factorio.com account is set, installing needs it" }, installed: { type: array, items: { type: object, properties: { file: { type: string }, name: { type: string }, version: { type: [string, "null"] }, size: { type: [integer, "null"] }, source: { type: [string, "null"] }, project: { type: [string, "null"] }, update: { type: [string, "null"], description: "a newer version, with check=1" } } } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    post:
+      summary: "Install or update one with what it requires; applies after a restart"
+      description: "ability manage; confirmed on the phone; with the game servers module"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [source, project], properties: { source: { type: string }, project: { type: string } } } } } }
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    delete:
+      summary: "Remove one; its own settings stay"
+      description: "ability manage; confirmed on the phone; with the game servers module"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+        - { name: file, in: query, required: true, schema: { type: string } }
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /games/{game}/addons/search:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: game, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "Search a catalogue"
+      description: "ability manage; with the game servers module"
+      parameters:
+        - { name: source, in: query, required: true, description: "one of sources", schema: { type: string } }
+        - { name: query, in: query, required: false, description: "empty = the most downloaded", schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/GameAddon" } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /games/{game}/modpacks:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: game, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "Search modpacks, and the one installed"
+      description: "ability manage; with the game servers module"
+      parameters:
+        - { name: query, in: query, required: false, description: "empty = the most downloaded", schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { installed: { type: object, additionalProperties: true, description: "project, name, version; null = none" }, results: { type: array, items: { $ref: "#/components/schemas/GameAddon" } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    post:
+      summary: "Install a modpack or its newer version; the server stops for it"
+      description: "ability manage; confirmed on the phone; with the game servers module"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { content: { application/json: { schema: { type: object, required: [project], properties: { project: { type: string }, name: { type: string, description: "to show in the task" } } } } } }
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
         "428": { $ref: "#/components/responses/ConfirmationRequired" }
         "429": { $ref: "#/components/responses/TooMany" }
         default: { $ref: "#/components/responses/Refused" }

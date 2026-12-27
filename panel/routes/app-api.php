@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\App\ClientsController;
 use App\Http\Controllers\Api\App\DatabasesController;
 use App\Http\Controllers\Api\App\DnsController;
+use App\Http\Controllers\Api\App\GamesController;
 use App\Http\Controllers\Api\App\MailController;
 use App\Http\Controllers\Api\App\OverviewController;
 use App\Http\Controllers\Api\App\ServerController;
@@ -65,6 +66,17 @@ Route::middleware([SignAppResponse::class, DescribeAppErrors::class, 'throttle:a
         Route::get('/dns/{zone}/records', [DnsController::class, 'records'])->whereNumber('zone')->name('dns.records');
         Route::get('/mail', [MailController::class, 'index'])->name('mail');
         Route::get('/mail/{domain}', [MailController::class, 'show'])->whereNumber('domain')->name('mail.show');
+        Route::middleware('can:games')->group(function () {
+            Route::get('/games', [GamesController::class, 'index'])->name('games');
+            Route::get('/games/options', [GamesController::class, 'options'])->name('games.options');
+            Route::get('/games/{game}', [GamesController::class, 'show'])->whereNumber('game')->name('games.show');
+            Route::get('/games/{game}/versions', [GamesController::class, 'versions'])->whereNumber('game')->name('games.versions');
+            Route::get('/games/{game}/players', [GamesController::class, 'players'])->whereNumber('game')->name('games.players');
+            Route::get('/games/{game}/backups', [GamesController::class, 'backups'])->whereNumber('game')->name('games.backups');
+            Route::get('/games/{game}/settings', [GamesController::class, 'settings'])->whereNumber('game')->name('games.settings');
+            Route::get('/games/{game}/ports', [GamesController::class, 'ports'])->whereNumber('game')->name('games.ports');
+            Route::get('/games/{game}/addons', [GamesController::class, 'addons'])->whereNumber('game')->name('games.addons');
+        });
         Route::middleware('can:admin')->group(function () {
             Route::get('/server', [ServerController::class, 'show'])->name('server');
             Route::get('/server/firewall', [ServerController::class, 'firewall'])->name('server.firewall');
@@ -94,6 +106,15 @@ Route::middleware([SignAppResponse::class, DescribeAppErrors::class, 'throttle:a
         Route::post('/sites/{site}/processes/reset', [SiteContentController::class, 'controlProcess'])->defaults('action', 'reset')->whereNumber('site')->name('sites.processes.reset');
         Route::post('/server/updates/refresh', [ServerController::class, 'refreshUpdates'])->middleware('can:admin')->name('server.updates.refresh');
 
+        Route::middleware('can:games')->group(function () {
+            // Not confirmed on the phone, as agreed: the app asks before it sends the players away.
+            Route::post('/games/{game}/start', [GamesController::class, 'control'])->defaults('action', 'start')->whereNumber('game')->name('games.start');
+            Route::post('/games/{game}/stop', [GamesController::class, 'control'])->defaults('action', 'stop')->whereNumber('game')->name('games.stop');
+            Route::post('/games/{game}/restart', [GamesController::class, 'control'])->defaults('action', 'restart')->whereNumber('game')->name('games.restart');
+            Route::post('/games/{game}/players', [GamesController::class, 'playerAction'])->whereNumber('game')->name('games.players.action');
+            Route::post('/games/{game}/backups', [GamesController::class, 'backup'])->whereNumber('game')->name('games.backup');
+        });
+
         // What visitors would notice: with Face ID.
         Route::middleware(ConfirmedOnDevice::class)->group(function () {
             Route::post('/sites/{site}/disable', [SitesController::class, 'disable'])->whereNumber('site')->name('sites.disable');
@@ -112,6 +133,13 @@ Route::middleware([SignAppResponse::class, DescribeAppErrors::class, 'throttle:a
         Route::get('/sites/{site}/files/content', [SiteContentController::class, 'readFile'])->whereNumber('site')->name('sites.files.read');
         Route::get('/sites/{site}/environment', [SiteContentController::class, 'environment'])->whereNumber('site')->name('sites.environment');
         Route::post('/dns/{zone}/recommended', [DnsController::class, 'recommended'])->whereNumber('zone')->name('dns.recommended');
+        Route::middleware('can:games')->group(function () {
+            // A command can do anything in the game (operators, the world): management, but Face ID for every line would make it useless.
+            Route::get('/games/{game}/console', [GamesController::class, 'console'])->whereNumber('game')->name('games.console');
+            Route::post('/games/{game}/console', [GamesController::class, 'command'])->whereNumber('game')->name('games.console.send');
+            Route::get('/games/{game}/addons/search', [GamesController::class, 'searchAddons'])->whereNumber('game')->name('games.addons.search');
+            Route::get('/games/{game}/modpacks', [GamesController::class, 'searchModpacks'])->whereNumber('game')->name('games.modpacks');
+        });
     });
 
     // Every change of settings, what overwrites or removes data, or stops a service: full management, with Face ID.
@@ -159,6 +187,19 @@ Route::middleware([SignAppResponse::class, DescribeAppErrors::class, 'throttle:a
         Route::delete('/mail/{domain}/aliases', [MailController::class, 'removeAlias'])->whereNumber('domain')->name('mail.aliases.remove');
         Route::patch('/mailboxes/{mailbox}', [MailController::class, 'updateMailbox'])->whereNumber('mailbox')->name('mailboxes.update');
         Route::delete('/mailboxes/{mailbox}', [MailController::class, 'removeMailbox'])->whereNumber('mailbox')->name('mailboxes.destroy');
+        Route::middleware('can:games')->group(function () use ($file) {
+            Route::post('/games', [GamesController::class, 'store'])->name('games.store');
+            Route::patch('/games/{game}', [GamesController::class, 'update'])->whereNumber('game')->name('games.update');
+            Route::delete('/games/{game}', [GamesController::class, 'destroy'])->whereNumber('game')->name('games.destroy');
+            Route::post('/games/{game}/upgrade', [GamesController::class, 'upgrade'])->whereNumber('game')->name('games.upgrade');
+            Route::put('/games/{game}/settings', [GamesController::class, 'saveSettings'])->whereNumber('game')->name('games.settings.save');
+            Route::put('/games/{game}/ports', [GamesController::class, 'setPorts'])->whereNumber('game')->name('games.ports.set');
+            Route::post('/games/{game}/operators', [GamesController::class, 'operator'])->whereNumber('game')->name('games.operators');
+            Route::post('/games/{game}/addons', [GamesController::class, 'installAddon'])->whereNumber('game')->name('games.addons.install');
+            Route::delete('/games/{game}/addons', [GamesController::class, 'removeAddon'])->whereNumber('game')->name('games.addons.remove');
+            Route::post('/games/{game}/modpacks', [GamesController::class, 'installModpack'])->whereNumber('game')->name('games.modpacks.install');
+            Route::post('/games/{game}/backups/{file}/restore', [GamesController::class, 'restore'])->whereNumber('game')->where('file', $file)->name('games.backups.restore');
+        });
         Route::middleware('can:admin')->group(function () {
             Route::patch('/server', [ServerController::class, 'update'])->name('server.update');
             Route::post('/server/firewall', [ServerController::class, 'addRule'])->name('server.firewall.add');

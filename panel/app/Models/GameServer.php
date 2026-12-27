@@ -95,6 +95,55 @@ class GameServer extends Model
         };
     }
 
+    /**
+     * runState() made finer: a game's unit is "active" long before the world
+     * is loaded; it counts as running once the agent finds it ready (its
+     * console answers).
+     *
+     * @param  array<string, mixed>|null  $live
+     */
+    public function playState(?array $live): string
+    {
+        $state = $this->runState($live);
+        // The agent says so (ready); one from before that flag: once the players answer.
+        if ($state === 'running' && ! ($live['ready'] ?? isset($live['players']))) {
+            return 'starting';
+        }
+
+        return $state;
+    }
+
+    /**
+     * Where its plugins or mods can be searched and installed from (none: it loads none).
+     *
+     * @return list<string>
+     */
+    public function addonSources(): array
+    {
+        if ($this->game->is('factorio')) {
+            return ['factorio'];
+        }
+        $addons = $this->game->is('minecraft') ? $this->game->addons($this->flavor) : null;
+
+        return $addons === null ? [] : (($addons['hangar'] ?? false) ? ['modrinth', 'hangar'] : ['modrinth']);
+    }
+
+    /** Modpacks (Modrinth's .mrpack) go onto the mod loaders' servers. */
+    public function takesModpacks(): bool
+    {
+        return $this->game->is('minecraft') && in_array($this->flavor, ['neoforge', 'forge', 'fabric'], true);
+    }
+
+    /** @return list<string> commands offered under its console */
+    public function commandSuggestions(): array
+    {
+        return $this->game->consoleCommands() ?? match ($this->game->engine()) {
+            'minecraft' => ['list', 'say ', 'save-all', 'time set day', 'weather clear', 'tps', 'whitelist add ', 'op '],
+            'factorio' => ['/players', '/save', '/time', '/admins', '/promote ', '/kick '],
+            default => [], // a package's own game says them itself (console.commands)
+        };
+    }
+
     /** @return array{label: string, color: string} */
     public static function runStateBadge(string $state): array
     {
