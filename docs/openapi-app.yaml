@@ -1104,7 +1104,7 @@ paths:
         "200":
           description: OK
           headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
-          content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, properties: { name: { type: string }, type: { type: string }, size: { type: integer }, modified: { type: integer, description: "Unix time; for if_modified" }, mode: { type: string }, target: { type: [string, "null"], description: "of a link" } } } } } } } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, properties: { name: { type: string }, type: { type: string, enum: ["dir", "file", "link", "other"] }, size: { type: integer }, modified: { type: integer, description: "Unix time; for if_modified" }, mode: { type: string }, target: { type: [string, "null"], description: "of a link" } } } } } } } }
         "429": { $ref: "#/components/responses/TooMany" }
         default: { $ref: "#/components/responses/Refused" }
     post:
