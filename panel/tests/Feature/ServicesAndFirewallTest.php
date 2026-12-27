@@ -69,6 +69,7 @@ class ServicesAndFirewallTest extends TestCase
                 ['to' => '5432/tcp', 'port' => 5432, 'proto' => 'tcp', 'action' => 'allow', 'from' => '10.0.0.0/24', 'comment' => 'wspanel', 'ipv4' => true, 'ipv6' => false, 'managed' => true],
             ],
         ])->byDefault();
+        $this->agent->shouldReceive('call')->with('fw.port', Mockery::any())->andReturn(['listeners' => [], 'plain_http' => false])->byDefault();
         $this->app->instance(AgentClient::class, $this->agent);
         $this->actingAs(User::factory()->create());
     }
@@ -142,6 +143,43 @@ class ServicesAndFirewallTest extends TestCase
             ->assertHasNoErrors();
 
         $this->assertSame('DB z interní sítě', FirewallRule::where('port', 5432)->sole()->description);
+    }
+
+    /** @param  array<string, mixed>  $listener */
+    private function portHas(int $port, array $listener, bool $plainHttp = false): void
+    {
+        $this->agent->shouldReceive('call')->with('fw.port', ['port' => $port, 'proto' => 'tcp'])->andReturn(['plain_http' => $plainHttp,
+            'listeners' => [$listener + ['process' => 'node', 'unit' => 'code-server@root.service', 'user' => 'root', 'root' => true, 'address' => '0.0.0.0', 'local' => false]]]);
+    }
+
+    public function test_a_root_program_is_opened_to_everyone_only_when_confirmed(): void
+    {
+        $this->portHas(8080, [], plainHttp: true);
+        $this->agent->shouldReceive('call')->once()->with('fw.allow', ['port' => 8080, 'proto' => 'tcp'])->andReturn(['from' => '']);
+        $this->agent->shouldReceive('call')->once()->with('fw.allow', ['port' => 8080, 'proto' => 'tcp', 'from' => '203.0.113.7'])->andReturn(['from' => '203.0.113.7']);
+        $add = fn (array $data) => $this->headerTableAction(Livewire::test(ListFirewallRules::class), 'add', $data + ['action' => 'allow', 'port' => '8080', 'proto' => 'tcp']);
+
+        $add([])->assertHasErrors()->assertSee('code-server@root běží jako root')->assertSee('nešifrovaném HTTP');
+        $add(['from' => '0.0.0.0/0'])->assertHasErrors();
+        $add(['open_anyway' => true])->assertHasNoErrors();
+        // Limited to an address: nothing to confirm.
+        $add(['from' => '203.0.113.7'])->assertHasNoErrors();
+    }
+
+    public function test_the_rule_form_says_what_listens_on_the_port(): void
+    {
+        $this->portHas(8081, ['unit' => 'shop.service', 'user' => 'shop', 'root' => false]);
+        $this->portHas(8082, ['address' => '127.0.0.1', 'local' => true], plainHttp: true);
+        $this->agent->shouldReceive('call')->with('fw.port', ['port' => 8084, 'proto' => 'tcp'])->andThrow(new AgentException('unreachable', 'down'));
+        $form = fn (string $port, string $action = 'allow') => Livewire::test(ListFirewallRules::class)->call('openHeaderActionModal', 'add')
+            ->set(self::TABLE_FRAMES.'.0.data.action', $action)->set(self::TABLE_FRAMES.'.0.data.port', $port);
+
+        $form('8081')->assertSee('Odkudkoli bude dostupné: shop.')->assertDontSee('Rozumím riziku');
+        $form('8082')->assertSee('poslouchá jen uvnitř serveru')->assertDontSee('Rozumím riziku');
+        $form('8083')->assertSee('nic neposlouchá');
+        $form('8084')->assertDontSee('Co na portu běží');
+        $form('8081', 'deny')->assertDontSee('Co na portu běží');
+        $form('443')->assertDontSee('Co na portu běží');
     }
 
     public function test_firewall_form_validation(): void
