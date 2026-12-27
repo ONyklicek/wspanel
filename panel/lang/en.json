@@ -4827,5 +4827,16 @@
     "Cesta musí být uvnitř webu, bez .. a bez lomítka na začátku.": "The path must be inside the site, without .. and without a leading slash.",
     "Žádný z balíčků nemá aktualizaci.": "None of the packages has an update.",
     "Web nemá vlastní databázový server tohoto druhu.": "The site has no database server of its own of this kind.",
-    "Databáze s tímto názvem už existuje.": "A database with this name already exists."
+    "Databáze s tímto názvem už existuje.": "A database with this name already exists.",
+    "Tohle by z internetu dostupné být nemělo": "This should not be reachable from the internet",
+    "Co na portu běží": "What runs on the port",
+    "Rozumím riziku, otevřít port odkudkoli": "I understand the risk, open the port to everyone",
+    "Omezte pravidlo na adresu v poli Odkud, nebo potvrďte, že port chcete otevřít všem.": "Limit the rule to an address in From, or confirm that you want to open the port to everyone.",
+    ":program běží jako root: kdo se přes něj dostane dovnitř, ovládne celý server.": ":program runs as root: whoever gets in through it controls the whole server.",
+    ":program odpovídá po nešifrovaném HTTP: hesla i data půjdou po síti čitelně.": ":program answers over unencrypted HTTP: passwords and data travel the network in the clear.",
+    "Teď na portu nic neposlouchá. Cokoli se na něm později spustí, bude hned dostupné odkudkoli.": "Nothing listens on the port now. Whatever starts on it later will be reachable from anywhere at once.",
+    ":program poslouchá jen uvnitř serveru, pravidlo ho samo neotevře. Bezpečnější je nechat to tak a připojovat se SSH tunelem.": ":program listens inside the server only, the rule alone does not open it. It is safer to leave it so and connect through an SSH tunnel.",
+    "Odkudkoli bude dostupné: :programs.": "Reachable from anywhere: :programs.",
+    "Vyplňte Odkud, třeba svou současnou adresu :ip, nebo port nechte zavřený a připojujte se SSH tunelem.": "Fill in From, for example your current address :ip, or leave the port closed and connect through an SSH tunnel.",
+    "program uživatele :user": "a program of user :user"
 }

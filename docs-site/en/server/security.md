@@ -143,6 +143,11 @@ sieve against mass attacks, not as a lock.
    means from anywhere.
 3. Choose **Allow** or **Deny** and save.
 
+When you allow a port from anywhere, the panel shows what runs on it now. If
+the program runs as root or answers over unencrypted HTTP, it asks you to
+confirm. It is safer to fill in **From**, or to leave the port closed and
+connect through an SSH tunnel.
+
 The SSH, 80 and 443 ports cannot be denied or deleted from the panel, so
 you cannot cut off the sites or yourself. The panel opens the mail and DNS
 ports itself when you install those modules. **Check status** reads the

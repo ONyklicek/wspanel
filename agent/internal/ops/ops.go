@@ -411,6 +411,7 @@ func Registry() map[string]Op {
 		{"worker.create", true, workerCreate},
 		{"worker.delete", true, workerDelete},
 		{"fw.list", false, fwList},
+		{"fw.port", false, fwPort},
 		{"fw.allow", true, fwAllow},
 		{"fw.deny", true, fwDeny},
 		{"fw.delete", true, fwDelete},
