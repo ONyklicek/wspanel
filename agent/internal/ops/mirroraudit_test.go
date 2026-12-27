@@ -105,7 +105,7 @@ func TestAPromotionDropsSitesThePrimaryDeleted(t *testing.T) {
 	}
 	env.Cfg.BackupDir = t.TempDir()
 	rep := &RestoreReport{}
-	pruneStaleSites(env, []string{"kept.example.com"}, rep)
+	pruneStaleSites(context.Background(), env, []string{"kept.example.com"}, rep)
 	restoreFencedEdges(env, map[string]bool{"kept.example.com": true})
 
 	if fileExists(siteStatePath(env.Cfg, "gone.example.com")) {

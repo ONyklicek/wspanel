@@ -158,13 +158,24 @@ var backupOps = map[string]bool{"db.backup": true, "db.restore": true, "db.backu
 	"site.backup_delete": true, "server.backup": true, "game.backup": true, "game.restore": true, "game.delete": true,
 	"offsite.upload": true, "offsite.fetch": true, "mirror.rejoin": true}
 
-func usingBackups(op string, h Handler) Handler {
-	kind := "backups"
-	if strings.HasPrefix(op, "game.") {
-		kind = "game_backups"
+// backupKind: whose backups an operation works with. The off-site ones name a
+// game server, a site or a database in their params.
+func backupKind(op string, raw json.RawMessage) string {
+	var p struct {
+		Game int `json:"game"`
 	}
+	if strings.HasPrefix(op, "offsite.") {
+		_ = json.Unmarshal(raw, &p) // the handler refuses what is wrong with them
+	}
+	if p.Game > 0 || strings.HasPrefix(op, "game.") {
+		return "game_backups"
+	}
+	return "backups"
+}
+
+func usingBackups(op string, h Handler) Handler {
 	return func(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
-		done, err := useBackups(ctx, env, kind)
+		done, err := useBackups(ctx, env, backupKind(op, raw))
 		if err != nil {
 			return nil, err
 		}

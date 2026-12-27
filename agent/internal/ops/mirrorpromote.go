@@ -329,7 +329,7 @@ func promoteLocal(ctx context.Context, env *Env, reason string, auto, outage boo
 			return slices.ContainsFunc(foreign, func(st siteState) bool { return st.Domain == d })
 		})
 		current = append(current, ownDomains...)
-		pruneStaleSites(env, current, rep)
+		pruneStaleSites(ctx, env, current, rep)
 		keep = map[string]bool{}
 		for _, d := range current {
 			keep[d] = true
@@ -906,12 +906,15 @@ func moveFile(src, dst string) error {
 	return os.Remove(src)
 }
 
+// staleSitesWait: how long a promotion waits for a move of the backups.
+const staleSitesWait = 20 * time.Second
+
 // pruneStaleSites: at a promotion, what this node has of sites the
 // primary no longer has (deleted while this node was the standby, or
 // fenced): their state and generated configuration go aside (into the
 // backup folder; their files stay where they are), so the edge does not
 // serve, and the next archive does not list, a site the panel lost.
-func pruneStaleSites(env *Env, current []string, rep *RestoreReport) {
+func pruneStaleSites(ctx context.Context, env *Env, current []string, rep *RestoreReport) {
 	keep := map[string]bool{}
 	for _, d := range current {
 		keep[d] = true
@@ -923,7 +926,18 @@ func pruneStaleSites(env *Env, current []string, rep *RestoreReport) {
 			continue
 		}
 		if aside == "" {
-			aside = filepath.Join(env.Cfg.BackupDir, "mirror", "stale-sites-"+time.Now().UTC().Format("20060102T150405Z"))
+			// A promotion never waits long for the backups, nor fails without
+			// their disk: it keeps these few files in its own folder then.
+			parent := filepath.Join(env.Cfg.BackupDir, "mirror")
+			lctx, cancel := context.WithTimeout(ctx, staleSitesWait)
+			done, err := useBackups(lctx, env, "backups")
+			cancel()
+			if err != nil {
+				parent = mirrorDir(env)
+			} else {
+				defer done()
+			}
+			aside = filepath.Join(parent, "stale-sites-"+time.Now().UTC().Format("20060102T150405Z"))
 			if err := env.FS.MkdirAll(aside, 0o700, fsx.Root); err != nil {
 				rep.problem("stale sites: %v", err)
 				return

@@ -300,3 +300,36 @@ func TestABackupLeavesRoomOnTheDisk(t *testing.T) {
 		t.Errorf("%v", context.Cause(ctx))
 	}
 }
+
+func TestWhoseBackupsAnOperationWorksWith(t *testing.T) {
+	for _, c := range [][3]string{{"offsite.fetch", `{"game":3,"file":"x"}`, "game_backups"}, {"offsite.upload", `{"domain":"shop.cz","file":"x"}`, "backups"},
+		{"game.backup", `{"id":3}`, "game_backups"}, {"db.backup", `{"game":3}`, "backups"}, {"offsite.fetch", `{`, "backups"}} {
+		if got := backupKind(c[0], []byte(c[1])); got != c[2] {
+			t.Errorf("%s %s: %s", c[0], c[1], got)
+		}
+	}
+}
+
+func TestAPromotionDoesNotNeedTheDiskWithTheBackups(t *testing.T) {
+	env, place, _ := moveEnv(t)
+	for _, gone := range []bool{false, true} {
+		if gone {
+			if err := os.WriteFile(env.Cfg.Fstab, withBind(nil, place.Path, filepath.Join(t.TempDir(), "gone")), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		st := siteState{Domain: "old.cz"}
+		if err := saveSiteState(env, st); err != nil {
+			t.Fatal(err)
+		}
+		pruneStaleSites(context.Background(), env, nil, &RestoreReport{})
+		where, other := filepath.Join(place.Path, "mirror"), mirrorDir(env)
+		if gone {
+			where, other = other, where
+		}
+		found, _ := filepath.Glob(filepath.Join(where, "stale-sites-*", "old.cz", "0-*"))
+		if len(found) != 1 || fsx.Exists(siteStatePath(env.Cfg, "old.cz")) {
+			t.Errorf("gone %v: %v (the other place %s)", gone, found, other)
+		}
+	}
+}
