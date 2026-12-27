@@ -35,7 +35,7 @@ class AuditTable extends Component
         'db.backups', 'db.server_status', 'site.backups', 'offsite.get', 'offsite.list', 'php.status', 'ssl.status', 'ssl.check',
         'ssl.root_ca', 'sys.resources', 'sys.metrics', 'sys.site_disk', 'cron.list', 'deploy.log', 'deploy.history', 'deploy.remote_ref',
         'audit.tail', 'mail.hosting', 'mail.usage', 'xhprof.status', 'site.import_scan', 'sys.updates', 'fail2ban.status', 'valkey.status',
-        'service.status', 'fw.list', 'sys.log', 'config.validate', 'sys.services', 'sys.versions', 'job.status',
+        'service.status', 'fw.list', 'fw.port', 'sys.log', 'config.validate', 'sys.services', 'sys.versions', 'job.status',
         'mail.certs', 'site.traffic', 'sys.settings', 'sys.disk_usage', 'sys.disks', 'sys.network', 'sys.processes',
         'pkg.list', 'pkg.search', 'pkg.preview', 'games.catalog', 'game.list', 'game.status', 'game.logs', 'game.backups',
         'storage.status', 'kv.info', 'kv.scan', 'kv.key', 'kv.slowlog',

@@ -136,6 +136,11 @@ jako zámek.
    znamená odkudkoli.
 3. Zvolte **Povolit** nebo **Zakázat** a uložte.
 
+Když port povolujete odkudkoli, panel ukáže, co na něm právě běží. Pokud
+program běží jako root nebo odpovídá po nešifrovaném HTTP, chce otevření
+potvrdit. Bezpečnější je vyplnit **Odkud**, nebo port nechat zavřený a
+připojovat se SSH tunelem.
+
 Porty SSH, 80 a 443 z panelu zakázat ani smazat nejde, abyste neodřízli
 weby ani sebe. Porty pošty a DNS otevírá panel sám, když příslušný modul
 nainstalujete. **Ověřit stav** načte aktuální pravidla ze serveru.
