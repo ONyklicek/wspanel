@@ -27,7 +27,8 @@ import (
 	"wspanel/agent/internal/protocol"
 )
 
-// Off-site copies of backups: S3-compatible storage, FTP(S) or SMB. Every
+// Copies of backups outside the system disk: S3-compatible storage, FTP(S),
+// SMB or another disk of this server (offsitelocal.go). Every
 // new backup (site or database, by hand or scheduled; not the snapshots
 // taken before a restore) is copied to <prefix>/sites/<domain>/<file> or
 // <prefix>/db/<engine>/<name>/<file>, and copies older than KeepDays are
@@ -43,7 +44,7 @@ import (
 
 type offsiteConfig struct {
 	Enabled bool   `json:"enabled"`
-	Type    string `json:"type"` // s3 (default) | ftp | smb
+	Type    string `json:"type"` // s3 (default) | ftp | smb | local
 	Prefix  string `json:"prefix"`
 	// S3
 	Endpoint  string `json:"endpoint,omitempty"`
@@ -63,6 +64,9 @@ type offsiteConfig struct {
 	Domain     string `json:"smb_domain,omitempty"`  // SMB workgroup / domain
 	SMBEncrypt bool   `json:"smb_encrypt,omitempty"` // SMB3 encryption required
 	KeepDays   int    `json:"keep_days"`
+	// A disk of this server
+	Path string `json:"path,omitempty"`
+	Root string `json:"root,omitempty"` // where its disk is mounted, found when saved
 }
 
 var (
@@ -144,8 +148,9 @@ func (c offsiteConfig) validate() error {
 				return protocol.Invalid("username: put the domain in its own field")
 			}
 		}
+	case "local": // validateLocal
 	default:
-		return protocol.Invalid("type: s3, ftp or smb")
+		return protocol.Invalid("type: s3, ftp, smb or local")
 	}
 	return nil
 }
@@ -304,8 +309,11 @@ func copyOffsite(ctx context.Context, env *Env, t offsiteTarget, file string) (s
 
 // where names the storage in messages.
 func (c offsiteConfig) where() string {
-	if c.Type == "s3" {
+	switch c.Type {
+	case "s3":
 		return c.Bucket
+	case "local":
+		return c.Path
 	}
 	return c.Host
 }
@@ -355,7 +363,7 @@ func withOffsite(ctx context.Context, env *Env, t offsiteTarget, b backupInfo) b
 
 func offsiteGet(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 	c := loadOffsite(env)
-	configured := (c.Type == "s3" && c.Bucket != "") || (c.Type != "s3" && c.Host != "")
+	configured := (c.Type == "s3" && c.Bucket != "") || (c.Type != "s3" && c.Host != "") || (c.Type == "local" && c.Path != "")
 	return map[string]any{"config": c.withoutSecrets(), "has_secret": c.hasSecret(), "configured": configured}, nil
 }
 
@@ -378,6 +386,9 @@ func offsiteSet(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	if c.Type == "ftp" && c.FTPTLS == "" {
 		c.FTPTLS = "explicit"
 	}
+	if c.Type == "local" {
+		c.normalizeLocal()
+	}
 	c.keepSecrets(loadOffsite(env)) // after the defaults: compared as stored
 	if err := c.validate(); err != nil {
 		return nil, err
@@ -385,8 +396,16 @@ func offsiteSet(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	if p.SigningKey != "" {
 		return nil, protocol.Invalid("signing_key: imported on the server only (panel-agent -import-recovery-key)")
 	}
-	if c.Type == "smb" {
+	switch c.Type {
+	case "smb":
 		if err := ensureSMBClient(ctx, env); err != nil {
+			return nil, err
+		}
+	case "local":
+		if err := c.validateLocal(env); err != nil {
+			return nil, err
+		}
+		if err := prepareBackupFolder(env, &c); err != nil {
 			return nil, err
 		}
 	}

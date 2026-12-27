@@ -9,7 +9,7 @@
         <div class="grid gap-6 lg:grid-cols-3">
             <div class="lg:col-span-2"><x-wire::section :heading="__('Jak to funguje')">
                 <div class="space-y-2 text-sm text-gray-600 dark:text-gray-300">
-                    <p>{{ __('Zálohy na serveru neochrání před ztrátou serveru nebo disku. Když nastavíte úložiště –') }} <strong>S3</strong> (Amazon S3, Cloudflare R2, Backblaze B2, Wasabi, MinIO…), <strong>FTP/FTPS</strong> {{ __('nebo sdílenou složku') }} <strong>SMB</strong> {{ __('(NAS, Windows, Hetzner Storage Box) – každá nová záloha webu i databáze – ruční i plánovaná – se hned nahraje i tam.') }}</p>
+                    <p>{{ __('Zálohy na serveru neochrání před ztrátou serveru nebo disku. Když nastavíte úložiště –') }} <strong>S3</strong> (Amazon S3, Cloudflare R2, Backblaze B2, Wasabi, MinIO…), <strong>FTP/FTPS</strong> {{ __('nebo sdílenou složku') }} <strong>SMB</strong> {{ __('(NAS, Windows, Hetzner Storage Box), případně další disk tohoto serveru – každá nová záloha webu i databáze – ruční i plánovaná – se hned nahraje i tam.') }}</p>
                     <p>{{ __('Kopie leží v') }} <span class="font-mono">{!! __('sites/&lt;doména&gt;/') !!}</span> a <span class="font-mono">{!! __('db/&lt;engine&gt;/&lt;databáze&gt;/') !!}</span>{{ __('. Kopie starší než nastavený počet dní se mažou, nejnovější zůstává vždy. Zálohy pořízené těsně před obnovou se nenahrávají.') }}</p>
                     <p>{{ __('Zálohu, která už na serveru není, stáhnete zpět na záložce') }} <strong>{{ __('Zálohy') }}</strong> {{ __('u webu a obnovíte ji jako každou jinou.') }}</p>
                     <p>{{ __('Každá kopie je') }} <strong>{{ __('podepsaná') }}</strong> {{ __('klíčem, který zná jen tento server. Panel stáhne zpět jen kopii s platným podpisem, takže podvrženou nebo pozměněnou zálohu z úložiště neobnoví. Klíč si uložte (na serveru ho vypíše') }} <code>sudo panel-agent -recovery-key</code>{{ __('): bez něj nový server staré zálohy neověří.') }}</p>
@@ -26,6 +26,9 @@
                         <dt class="text-gray-500">{{ __('Uchovávat') }}</dt><dd>{{ $c['keep_days'] ?? 30 }} {{ __('dní') }}</dd>
                     @endif
                 </dl>
+                @if ($this->isLocal())
+                    <p class="mt-3 text-sm text-amber-600">{{ __('Kopie jsou na disku tohoto serveru: při ztrátě, krádeži nebo napadení serveru přijdete i o ně.') }}</p>
+                @endif
             </x-wire::section>
         </div>
 
@@ -44,7 +47,7 @@
                     @endforeach
                 </ul>
                 @if (! $this->enabled())
-                    <p class="mt-2 text-sm text-amber-600">{{ __('Bez úložiště mimo server leží zálohy jen tady: při ztrátě serveru se ztratí s ním.') }}</p>
+                    <p class="mt-2 text-sm text-amber-600">{{ __('Bez úložiště leží zálohy jen tady: při ztrátě serveru se ztratí s ním.') }}</p>
                 @endif
             @endif
         </x-wire::section>

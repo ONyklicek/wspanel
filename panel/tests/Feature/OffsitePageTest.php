@@ -36,7 +36,7 @@ class OffsitePageTest extends TestCase
 
     public function test_the_page_shows_the_storage_without_the_secret(): void
     {
-        $this->get('/offsite')->assertOk()->assertSee('Zálohy mimo server')->assertSee('zalohy/srv1')->assertSee('zapnuto');
+        $this->get('/offsite')->assertOk()->assertSee('Úložiště záloh')->assertSee('zalohy/srv1')->assertSee('zapnuto');
     }
 
     public function test_saving_keeps_the_secret_when_left_empty(): void
@@ -129,5 +129,47 @@ class OffsitePageTest extends TestCase
             ->set('mountedActions.0.data.provider', 'b2')
             ->assertSet('mountedActions.0.data.endpoint', 'https://s3.eu-central-003.backblazeb2.com')
             ->assertSet('mountedActions.0.data.region', 'eu-central-003');
+    }
+
+    public function test_a_disk_of_the_server_sends_only_its_folder_and_warns(): void
+    {
+        $this->agent->shouldReceive('call')->once()->with('offsite.set', ['enabled' => true, 'type' => 'local', 'prefix' => '', 'keep_days' => 30, 'path' => '/mnt/data/zalohy'])->andReturn([]);
+
+        $this->pageAction(Livewire::test(OffsitePage::class), 'configure', ['type' => 'local', 'path' => '/mnt/data/zalohy'])
+            ->assertHasNoErrors()->assertNotified('Úložiště funguje');
+
+        $this->agent->shouldReceive('call')->with('offsite.get')->andReturn(['configured' => true, 'has_secret' => false, 'config' => ['enabled' => true, 'type' => 'local', 'path' => '/mnt/data/zalohy', 'keep_days' => 30]]);
+        Livewire::test(OffsitePage::class)->assertSee('/mnt/data/zalohy')->assertSee('při ztrátě, krádeži nebo napadení serveru');
+    }
+
+    public function test_a_disk_of_the_server_needs_a_full_path(): void
+    {
+        $this->agent->shouldNotReceive('call')->with('offsite.set', Mockery::any());
+
+        foreach (['', 'zalohy', '/mnt/../etc'] as $path) {
+            $this->pageAction(Livewire::test(OffsitePage::class), 'configure', ['type' => 'local', 'path' => $path])->assertHasErrors();
+        }
+    }
+
+    public function test_the_backup_folder_is_picked_by_browsing_the_disks(): void
+    {
+        $this->agent->shouldReceive('call')->with('disk.browse')->andReturn(['disks' => [['mount' => '/mnt/data', 'free' => 3 * 1024 ** 4]]]);
+        $this->agent->shouldReceive('call')->with('disk.browse', ['path' => '/mnt/data'])->andReturn(['path' => '/mnt/data', 'disk' => '/mnt/data', 'dirs' => ['zalohy'], 'taken' => [['name' => 'web', 'by' => 'app.example.com']], 'skipped' => 1]);
+        $this->agent->shouldReceive('call')->with('disk.browse', ['path' => '/mnt/data/zalohy'])->andReturn(['path' => '/mnt/data/zalohy', 'disk' => '/mnt/data', 'dirs' => []]);
+        $this->agent->shouldNotReceive('call')->with('disk.browse', ['path' => '/etc']);
+
+        Livewire::test(OffsitePage::class)
+            ->call('mountAction', 'configure')
+            ->set('mountedActions.0.data.type', 'local')
+            ->call('callFieldAction', 'mountedActions.0.data.disk_browse', 'disk_browse')
+            ->assertSee('volno 3 TB')
+            ->set('mountedActions.0.data.disk_pick', '/etc')
+            ->set('mountedActions.0.data.disk_pick', '/mnt/data')
+            ->assertSet('mountedActions.0.data.path', '/mnt/data')
+            ->assertSee('Už používané: web (app.example.com).')
+            ->set('mountedActions.0.data.disk_pick', 'zalohy')
+            ->assertSet('mountedActions.0.data.path', '/mnt/data/zalohy')
+            ->set('mountedActions.0.data.disk_pick', '..')
+            ->assertSet('mountedActions.0.data.path', '/mnt/data');
     }
 }

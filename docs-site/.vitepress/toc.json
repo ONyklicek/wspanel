@@ -326,8 +326,8 @@
       },
       {
         "path": "offsite-backups",
-        "cs": "Zálohy mimo server",
-        "en": "Off-site backups"
+        "cs": "Úložiště záloh",
+        "en": "Backup storage"
       }
     ]
   },

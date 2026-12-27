@@ -135,7 +135,7 @@ Na **Přehledu** najdete seznam **Dokončení nastavení serveru**. Projděte
 ho, než na server pustíte ostrý provoz:
 
 - [Notifikace](/server/notifications), abyste se dozvěděli, když web spadne,
-- [Zálohy mimo server](/server/offsite-backups), aby data přežila i ztrátu
+- [Úložiště záloh](/server/offsite-backups), aby data přežila i ztrátu
   serveru,
 - [Po instalaci](/installation/first-steps) s celým postupem.
 

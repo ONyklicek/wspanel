@@ -96,7 +96,7 @@ class BackupList extends Component
                 'file' => $file,
                 'created' => $created->getTimestamp(),
                 'created_label' => $created->format('j. n. Y H:i'),
-                'kind' => __('Jen mimo server'),
+                'kind' => __('Jen v úložišti'),
                 'size_label' => Number::fileSize($copy['size'], 1),
                 'local' => false,
                 'offsite_label' => 'ano',
@@ -162,9 +162,9 @@ class BackupList extends Component
             ->columns([
                 TextColumn::make('created_label')->label(__('Vytvořeno'))->weight('medium')
                     ->description(fn ($record) => $record->file),
-                BadgeColumn::make('kind')->label(__('Druh'))->colors([__('Záloha') => 'success', __('Před obnovou') => 'warning', __('Jen mimo server') => 'info']),
+                BadgeColumn::make('kind')->label(__('Druh'))->colors([__('Záloha') => 'success', __('Před obnovou') => 'warning', __('Jen v úložišti') => 'info']),
                 TextColumn::make('size_label')->label(__('Velikost')),
-                BadgeColumn::make('offsite_label')->label(__('Mimo server'))->colors(['ano' => 'success', 'ne' => 'gray', '—' => 'gray'])
+                BadgeColumn::make('offsite_label')->label(__('V úložišti'))->colors(['ano' => 'success', 'ne' => 'gray', '—' => 'gray'])
                     ->visible($this->offsite),
             ])
             ->actions([
@@ -174,7 +174,7 @@ class BackupList extends Component
                 Action::make('fetch')->busyWhile(fn () => RunningTasks::has('offsite.fetch', $this->getSite()))->label(__('Stáhnout na server'))->icon('outline:cloud-arrow-down')->color('info')
                     ->visible(fn ($record) => ! $record->local)
                     ->modalHeading(fn ($record) => __('Stáhnout zálohu z ').$record->created_label.' na server?')
-                    ->modalDescription(__('Záloha se stáhne z úložiště mimo server vedle ostatních záloh webu; pak ji můžete obnovit nebo stáhnout. Přijme se jen kopie s platným podpisem tohoto serveru.'))
+                    ->modalDescription(__('Záloha se stáhne z úložiště vedle ostatních záloh webu; pak ji můžete obnovit nebo stáhnout. Přijme se jen kopie s platným podpisem tohoto serveru.'))
                     ->form([
                         Toggle::make('unverified')->label(__('Přijmout i kopii bez platného podpisu'))
                             ->helperText(__('Jen pro zálohy jiného serveru, jehož klíč nemáte. Kopii bez podpisu mohl kdokoli s přístupem k úložišti podvrhnout nebo změnit – obnovte ji, jen když jí věříte.')),
@@ -183,9 +183,9 @@ class BackupList extends Component
                     ->action(fn ($record, array $data) => $this->attempt(__('Stažení na server selhalo'), function () use ($record, $data) {
                         app(ManageOffsite::class)->fetchSiteBackup($this->getSite(), $record->file, (bool) ($data['unverified'] ?? false));
                     })),
-                Action::make('upload')->busyWhile(fn () => RunningTasks::has('offsite.upload', $this->getSite()))->label(__('Nahrát mimo server'))->icon('outline:cloud-arrow-up')->color('gray')->onlyIcon()->tooltip(__('Nahrát mimo server'))
+                Action::make('upload')->busyWhile(fn () => RunningTasks::has('offsite.upload', $this->getSite()))->label(__('Nahrát do úložiště'))->icon('outline:cloud-arrow-up')->color('gray')->onlyIcon()->tooltip(__('Nahrát do úložiště'))
                     ->visible(fn ($record) => $this->offsite && $this->offsiteError === null && $record->local && $record->offsite_label === 'ne')
-                    ->action(fn ($record) => $this->attempt(__('Nahrání mimo server selhalo'), function () use ($record) {
+                    ->action(fn ($record) => $this->attempt(__('Nahrání do úložiště selhalo'), function () use ($record) {
                         app(ManageOffsite::class)->uploadSiteBackup($this->getSite(), $record->file);
                     })),
                 Action::make('restore')->busyWhile(fn () => RunningTasks::has('site.restore', $this->getSite()))->label(__('Obnovit ze zálohy'))->icon('outline:arrow-uturn-left')->color('warning')
@@ -215,7 +215,7 @@ class BackupList extends Component
                     ->visible(fn ($record) => (bool) $record->local)
                     ->requiresConfirmation()
                     ->modalHeading(fn ($record) => __('Smazat zálohu z ').$record->created_label.'?')
-                    ->modalDescription(fn ($record) => $record->offsite_label === 'ano' ? __('Smaže se jen ze serveru; kopie mimo server zůstane.') : __('Nejde to vrátit.'))
+                    ->modalDescription(fn ($record) => $record->offsite_label === 'ano' ? __('Smaže se jen místní záloha; kopie v úložišti zůstane.') : __('Nejde to vrátit.'))
                     ->action(fn ($record) => $this->attempt(__('Smazání selhalo'), function () use ($record) {
                         $this->backups()->delete($this->getSite(), $record->file);
                         Toast::success(__('Záloha smazána'));

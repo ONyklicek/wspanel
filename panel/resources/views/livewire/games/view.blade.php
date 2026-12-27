@@ -22,7 +22,7 @@
 
     @livewire(\App\Livewire\Games\GameConsole::class, ['server' => $server->getKey()], key('game-console-'.$server->getKey()))
 
-    <x-wire::section wire:init="loadBackups" :heading="__('Zálohy')" :description="__('Data serveru (svět, nastavení, pluginy či módy), každou noc a kdykoli tlačítkem; se zapnutými zálohami mimo server se kopírují i tam. Na serveru se uchovává posledních 10 záloh. Obnova vrátí data do stavu zálohy, server se na chvíli zastaví.')">
+    <x-wire::section wire:init="loadBackups" :heading="__('Zálohy')" :description="__('Data serveru (svět, nastavení, pluginy či módy), každou noc a kdykoli tlačítkem; s nastaveným úložištěm záloh se kopírují i tam. Na serveru se uchovává posledních 10 záloh. Obnova vrátí data do stavu zálohy, server se na chvíli zastaví.')">
         <div class="flex flex-wrap gap-2">
             <x-wire::button size="sm" wire:click="backupNow" wire:loading.attr="disabled" wire:target="backupNow" :disabled="(\App\Support\RunningTasks::has('game.backup', $this->server()))"><x-panel.spinner target="backupNow" icon="outline:archive-box" :busy="\App\Support\RunningTasks::has('game.backup', $this->server())" />{{ __('Zálohovat teď') }}</x-wire::button>
             @if ($backups === null)
@@ -51,7 +51,7 @@
             @php($local = collect($backups)->pluck('file'))
             @php($remoteOnly = collect($offsite)->reject(fn ($o) => $local->contains($o['file'])))
             @if ($remoteOnly->isNotEmpty())
-                <p class="mt-4 text-sm font-medium">{{ __('Jen mimo server') }}</p>
+                <p class="mt-4 text-sm font-medium">{{ __('Jen v úložišti') }}</p>
                 <div class="overflow-x-auto">
                 <table class="mt-1 w-full text-left text-sm">
                     <tbody class="divide-y divide-gray-100 dark:divide-white/5">
@@ -66,7 +66,7 @@
                 </table>
                 </div>
             @elseif ($offsite !== [])
-                <p class="mt-3 text-xs text-gray-500">{{ \App\Support\Lang::count(count($offsite), ':count kopie mimo server', ':count kopie mimo server', ':count kopií mimo server') }}</p>
+                <p class="mt-3 text-xs text-gray-500">{{ \App\Support\Lang::count(count($offsite), ':count kopie v úložišti', ':count kopie v úložišti', ':count kopií v úložišti') }}</p>
             @endif
         @endif
     </x-wire::section>

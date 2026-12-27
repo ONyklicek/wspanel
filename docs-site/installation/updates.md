@@ -62,7 +62,7 @@ Aktualizace** pod **Aktualizace z příkazové řádky**.
 
 ::: tip Doporučení
 Před větší aktualizací zkontrolujte, že je čerstvá záloha serveru
-v **Server → Zálohy mimo server**, a přečtěte si poznámky k vydání na
+v **Server → Úložiště záloh**, a přečtěte si poznámky k vydání na
 stránce [Releases](https://github.com/ONyklicek/wspanel/releases).
 :::
 
@@ -199,5 +199,5 @@ server:**.
 
 - [Instalace](/installation/install)
 - [Bezpečnost](/server/security)
-- [Zálohy mimo server](/server/offsite-backups)
+- [Úložiště záloh](/server/offsite-backups)
 - [Příkaz wspanel](/reference/cli)

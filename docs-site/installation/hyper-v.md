@@ -279,7 +279,7 @@ Pro přepínání záznamů ve **Windows DNS** zadáte v panelu jako server IP
 - **Checkpointy nepoužívejte místo záloh.** Snímek běžící databáze není
   záloha a návrat virtuálního stroje na starší checkpoint by nesouhlasil se
   zrcadlem. Zálohujte zálohou serveru a kopiemi mimo server, viz
-  [Zálohy mimo server](/server/offsite-backups).
+  [Úložiště záloh](/server/offsite-backups).
 - **Paměť a procesory** nastavte podle webů. Zrcadlo potřebuje totéž co
   primární server, protože po převzetí ponese celý provoz.
 

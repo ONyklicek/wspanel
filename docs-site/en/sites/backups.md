@@ -39,7 +39,7 @@ A large site is backed up in the background. The backup appears in the list by i
 After each automatic backup, older backups beyond the set number are deleted.
 
 ::: tip
-To restore a whole server after a disaster, every site needs scheduled backups **with databases**. See [Off-site backups](/en/server/offsite-backups).
+To restore a whole server after a disaster, every site needs scheduled backups **with databases**. See [Backup storage](/en/server/offsite-backups).
 :::
 
 ## Downloading a backup
@@ -75,9 +75,9 @@ Site backups are on the same disk as the site. To protect against losing the who
 
 | Element | Meaning |
 |---|---|
-| the **Off-server** column | whether a copy of the backup is also in the storage |
-| **Upload off the server** | uploads an older backup that is not there yet |
-| **Off-server only** | a backup that is no longer on the server, only in the storage |
+| the **In the storage** column | whether a copy of the backup is also in the storage |
+| **Upload to the storage** | uploads an older backup that is not there yet |
+| **Only in the storage** | a backup that is no longer on the server, only in the storage |
 | **Download to the server** | brings a backup back from the storage; then restore it like any other |
 
 Backups taken right before a restore (*Before restore*) are not uploaded. Deleting a backup on the server does not remove its copy in the storage.
@@ -90,7 +90,7 @@ Backups stay on the server even after the site is deleted; only their schedule g
 
 ### A scheduled backup ended with an error
 
-When the upload to off-site storage fails, the local backup stays and the scheduled backup ends with an error so it is visible. Check the storage settings in **Server → Off-server backups** and upload the backup again with **Upload off the server**.
+When the upload to off-site storage fails, the local backup stays and the scheduled backup ends with an error so it is visible. Check the storage settings in **Server → Backup storage** and upload the backup again with **Upload to the storage**.
 
 ### An off-site backup cannot be downloaded
 
@@ -98,7 +98,7 @@ The panel brings back only a copy with a valid signature. If the backup comes fr
 
 ## Related
 
-- [Off-site backups](/en/server/offsite-backups)
+- [Backup storage](/en/server/offsite-backups)
 - [Databases](/en/databases/overview)
 - [How deployment works](/en/deploy/overview)
 - [Files, SSH and SFTP](/en/sites/files)

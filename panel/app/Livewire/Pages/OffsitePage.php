@@ -9,6 +9,7 @@ use App\Services\Agent\AgentException;
 use App\Support\Lang;
 use App\Support\Toast;
 use App\Wire\Actions\Action;
+use App\Wire\Forms\LocalDiskBrowser;
 use App\Wire\Forms\Options;
 use App\Wire\Forms\SmbBrowser;
 use NyonCode\WireForms\Components\Select;
@@ -16,7 +17,7 @@ use NyonCode\WireForms\Components\TextInput;
 use NyonCode\WireForms\Components\Toggle;
 use NyonCode\WirePanels\Pages\Page;
 
-/** Copies of all backups in S3-compatible storage outside the server. */
+/** Copies of all backups: storage outside the server, or another disk of it. */
 class OffsitePage extends Page
 {
     use TranslatesPageText;
@@ -27,11 +28,11 @@ class OffsitePage extends Page
     /** Server-wide settings: administrators only. */
     protected static ?string $permission = 'admin';
 
-    protected ?string $title = 'Zálohy mimo server';
+    protected ?string $title = 'Úložiště záloh';
 
     protected static ?string $slug = 'offsite';
 
-    protected static ?string $navigationLabel = 'Zálohy mimo server';
+    protected static ?string $navigationLabel = 'Úložiště záloh';
 
     protected static ?string $navigationIcon = 'outline:cloud-arrow-up';
 
@@ -82,8 +83,15 @@ class OffsitePage extends Page
         return match ($c['type'] ?? 's3') {
             'ftp' => 'ftp://'.($c['host'] ?? '').(! empty($c['port']) ? ':'.$c['port'] : '').'/'.($c['prefix'] ?? ''),
             'smb' => '\\\\'.($c['host'] ?? '').'\\'.($c['share'] ?? '').(($c['prefix'] ?? '') !== '' ? '\\'.str_replace('/', '\\', $c['prefix']) : ''),
+            'local' => (string) ($c['path'] ?? ''),
             default => ($c['bucket'] ?? '').(($c['prefix'] ?? '') !== '' ? '/'.$c['prefix'] : '').' @ '.($c['endpoint'] ?? ''),
         };
+    }
+
+    /** The copies are on a disk of this very server. */
+    public function isLocal(): bool
+    {
+        return ($this->status['config']['type'] ?? '') === 'local';
     }
 
     public function typeLabel(): string
@@ -116,7 +124,7 @@ class OffsitePage extends Page
                 ->action(function () {
                     try {
                         app(ManageOffsite::class)->backupServer();
-                        Toast::success(__('Záloha serveru běží'), __('Za chvíli bude v seznamu (i s poštou) a v úložišti mimo server.'));
+                        Toast::success(__('Záloha serveru běží'), __('Za chvíli bude v seznamu (i s poštou) a v úložišti záloh.'));
                     } catch (AgentException $e) {
                         Toast::error(__('Zálohu serveru se nepodařilo spustit'), $e->getMessage());
                     }
@@ -159,12 +167,13 @@ class OffsitePage extends Page
                         'share' => (string) ($c['share'] ?? ''),
                         'smb_domain' => (string) ($c['smb_domain'] ?? ''),
                         'smb_encrypt' => $configured && ($c['type'] ?? '') === 'smb' ? (bool) ($c['smb_encrypt'] ?? false) : true,
+                        'path' => (string) ($c['path'] ?? ''),
                         'prefix' => (string) ($c['prefix'] ?? ''),
                         'keep_days' => (int) ($c['keep_days'] ?? 30),
                     ];
                 })
                 ->form([
-                    Toggle::make('enabled')->label(__('Kopírovat nové zálohy mimo server')),
+                    Toggle::make('enabled')->label(__('Kopírovat nové zálohy do úložiště')),
                     Select::make('type')->label(__('Typ úložiště'))->options(Lang::values(ManageOffsite::TYPES))->required()->live()
                         ->rules(['required', 'in:'.implode(',', array_keys(ManageOffsite::TYPES))]),
 
@@ -220,8 +229,15 @@ class OffsitePage extends Page
                     ...SmbBrowser::fields(['host' => 'host', 'port' => 'port', 'user' => 'username', 'password' => 'password', 'domain' => 'smb_domain',
                         'encrypt' => 'smb_encrypt', 'share' => 'share', 'path' => 'prefix'], fn ($get) => $get('type') === 'smb'),
 
+                    // A disk of this server
+                    TextInput::make('path')->label(__('Složka na serveru'))->placeholder('/mnt/data/zalohy')->maxLength(500)
+                        ->visibleWhen('type', 'local')->requiredIf('type', 'local')
+                        ->rules(['nullable', 'regex:#^(/[A-Za-z0-9_][A-Za-z0-9._\-]*)+/?$#'])->validationMessages(['regex' => __('Celá cesta, například /mnt/data/web.')])
+                        ->helperText(__('Na jiném disku, než je systémový. Chrání před jeho selháním a před nechtěným smazáním, ne před ztrátou, krádeží nebo napadením celého serveru.')),
+                    ...LocalDiskBrowser::fields('path', fn ($get) => $get('type') === 'local'),
+
                     // Common
-                    TextInput::make('prefix')->label(__('Složka'))->placeholder(__('např. muj-server'))->rules(['nullable', 'regex:/^[A-Za-z0-9._\-\/]{0,200}$/', 'not_regex:/\.\./'])
+                    TextInput::make('prefix')->label(__('Složka'))->visibleWhen('type', ['s3', 'ftp', 'smb'])->placeholder(__('např. muj-server'))->rules(['nullable', 'regex:/^[A-Za-z0-9._\-\/]{0,200}$/', 'not_regex:/\.\./'])
                         ->helperText(__('Hodí se, když jedno úložiště sdílí víc serverů.')),
                     TextInput::make('keep_days')->label(__('Uchovávat kopie (dní)'))->numeric()->required()->rules(['required', 'integer', 'min:1', 'max:3650'])
                         ->helperText(__('Starší kopie se mažou po každém nahrání; nejnovější kopie zůstává vždy.')),
