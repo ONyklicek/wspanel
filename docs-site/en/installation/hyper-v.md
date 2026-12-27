@@ -291,7 +291,7 @@ the domain controller.
 - **Do not use checkpoints instead of backups.** A snapshot of a running
   database is not a backup, and taking the virtual machine back to an
   older checkpoint would not match the mirror. Back up with the server
-  backup and off-server copies; see [Off-site backups](/en/server/offsite-backups).
+  backup and off-server copies; see [Backup storage](/en/server/offsite-backups).
 - **Size memory and processors** for your sites. A mirror needs the same
   as the primary server, because after a failover it carries all the
   traffic.

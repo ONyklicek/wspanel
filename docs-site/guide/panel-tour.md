@@ -30,7 +30,7 @@ co kde najdete.
 | **Server → Systém** | název serveru, časové pásmo, NTP, swap, síť, veřejná adresa, zdraví disků (SMART) |
 | **Server → Balíčky** | hledání a instalace balíčků Debianu, podržení verze, odebrání |
 | **Server → PHP** | verze PHP, rozšíření, doinstalování další verze, FrankenPHP |
-| **Server → Zálohy mimo server** | kopie záloh do S3, na FTP(S) nebo SMB (NAS), noční záloha serveru, klíč pro obnovu |
+| **Server → Úložiště záloh** | kopie záloh do S3, na FTP(S), SMB (NAS) nebo další disk, noční záloha serveru, klíč pro obnovu |
 | **Server → Moduly** | doinstalování a odebrání modulů, databázových serverů, Valkey a Redisu; politika dvoufázového přihlášení |
 | **Server → Zrcadlo** | druhý server jako zrcadlo, stav replikace, přepnutí |
 | **Server → Uživatelé** | účty panelu |

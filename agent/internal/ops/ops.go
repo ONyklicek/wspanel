@@ -228,6 +228,7 @@ func Registry() map[string]Op {
 		{"panel.access", true, panelAccess},
 		{"panel.public_address", true, panelPublicAddress},
 		{"smb.browse", false, smbBrowse},
+		{"disk.browse", false, diskBrowse},
 		{"env.get", false, envGet},
 		{"env.set", true, envSet},
 		{"env.vars", false, envVars},

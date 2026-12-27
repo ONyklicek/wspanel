@@ -145,7 +145,7 @@ through it before the server goes into production:
 
 - [Notifications](/en/server/notifications), so you hear when a site goes
   down,
-- [Off-site backups](/en/server/offsite-backups), so your data survives
+- [Backup storage](/en/server/offsite-backups), so your data survives
   even losing the server,
 - [After installation](/en/installation/first-steps) for the whole
   procedure.

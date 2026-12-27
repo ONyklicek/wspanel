@@ -257,7 +257,7 @@ curl -fsSL https://github.com/ONyklicek/wspanel/releases/latest/download/get.sh 
 ```
 
 Instalátor se zeptá na klíč pro obnovu. Celý postup popisuje
-[Zálohy mimo server](/server/offsite-backups).
+[Úložiště záloh](/server/offsite-backups).
 
 ## Řešení problémů
 

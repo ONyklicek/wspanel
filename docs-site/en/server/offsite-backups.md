@@ -1,12 +1,12 @@
 ---
-description: Copies of backups off the server (S3, R2, B2, Wasabi, MinIO, FTP, SMB/NAS), the nightly encrypted server backup and restoring a whole server after a disaster.
+description: Copies of backups off the server (S3, R2, B2, Wasabi, MinIO, FTP, SMB/NAS) or on another local disk, the nightly encrypted server backup and restoring a whole server after a disaster.
 ---
 
-# Off-site backups
+# Backup storage
 
 Backups on the server do not protect you from losing the server or its disk. Once you set up storage off the server, every new site and database backup is uploaded there right away, signed so nobody can slip in a forged one. Together with the nightly server backup, a single command then rebuilds the whole server.
 
-The page is **Server → Off-server backups**. Only the server administrator can set it up.
+The page is **Server → Backup storage**. Only the server administrator can set it up.
 
 ## Before you start
 
@@ -18,8 +18,8 @@ Use a private bucket with a key that can access only that bucket. If the storage
 
 ## Setting up the storage
 
-1. Open **Server → Off-server backups** and choose **Set up storage** (later **Edit storage**).
-2. Turn on **Copy new backups off the server**.
+1. Open **Server → Backup storage** and choose **Set up storage** (later **Edit storage**).
+2. Turn on **Copy new backups to the storage**.
 3. Choose the **Storage type** and fill in its details (see below).
 4. Optionally enter a **Folder**: useful when several servers share one storage.
 5. Set **Keep copies (days)**.
@@ -66,6 +66,24 @@ A NAS with its own (self-signed) certificate: during the test the panel shows th
 | **Require SMB3 encryption** | recommended; switch off only for an older NAS without encryption support |
 
 You do not need to know the share in advance: fill in the server, user and password and choose **Find shared folders**. Then click your way into subfolders (**↑ one level up** goes back); for each folder you see whether the account may write to it.
+
+### Local disk
+
+Another disk of this server. Useful without a NAS or remote storage, or for restoring large backups quickly.
+
+::: warning
+A local disk protects against the system disk failing and against deleting by mistake. It does **not** protect against the loss, theft, fire or compromise of the whole server. Keep important data off the server as well.
+:::
+
+The disk must be formatted (ext4, XFS or Btrfs) and mounted in the system, for example at `/mnt/data` by an `/etc/fstab` entry with the `nofail` option.
+
+1. Choose the type **Local disk**, then **Browse disks**. The panel offers the mounted data disks and their free space.
+2. Pick a disk and click your way into a folder. To make a new one, add its name to the end of the path, for example `/mnt/data/backups`.
+
+- A folder on the system disk or one connected to a site is refused. Nor can the backup folder be connected to a site.
+- The folder and those above it must belong to root, and nobody else may write to them. Only root reads the copies.
+- **When the disk is not mounted, the copy ends with an error.** Nothing is written to the system disk.
+- Watch the free space: backups are deleted by **Keep copies (days)**, not by the space left.
 
 ### Stored passwords
 

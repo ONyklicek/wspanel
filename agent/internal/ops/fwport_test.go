@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -82,6 +83,9 @@ func TestWhoListensOnAPort(t *testing.T) {
 	if l := at(8443, "tcp"); len(l) != 1 || !l[0].Local || l[0].Address != "127.0.0.1" {
 		t.Errorf("8443 is on loopback only: %+v", l)
 	}
+	if _, addrs, _ := portListeners(root, 8443, "tcp"); len(addrs) != 0 {
+		t.Errorf("8443 would be asked on %v, though nobody outside reaches it", addrs)
+	}
 	// Root opens the port, the workers serve it.
 	if l := at(443, "tcp"); len(l) != 1 || l[0].Root || l[0].User != "54321" {
 		t.Errorf("443: %+v", l)
@@ -102,6 +106,11 @@ func TestPlainHTTPIsToldFromTheRest(t *testing.T) {
 	defer plain.Close()
 	if !speaksPlainHTTP(ctx, plain.Listener.Addr().String()) {
 		t.Error("plain HTTP was not recognised")
+	}
+	// Another program on another address of the same port.
+	port := netip.MustParseAddrPort(plain.Listener.Addr().String()).Port()
+	if !anyPlainHTTP(ctx, []netip.Addr{netip.MustParseAddr("::1"), netip.MustParseAddr("127.0.0.1")}, port) || anyPlainHTTP(ctx, nil, port) {
+		t.Error("not every address was asked")
 	}
 	secure := httptest.NewUnstartedServer(ok)
 	secure.Config.ErrorLog = nil

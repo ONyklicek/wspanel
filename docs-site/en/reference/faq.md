@@ -141,7 +141,7 @@ server straight away (S3, FTP/FTPS, SMB), signed so they cannot be
 tampered with. Every night an encrypted backup of the whole server is also
 made, from which you restore the panel on a new machine. See
 [Backups and restore](/en/sites/backups) and
-[Off-site backups](/en/server/offsite-backups).
+[Backup storage](/en/server/offsite-backups).
 
 ### Can clients see each other?
 

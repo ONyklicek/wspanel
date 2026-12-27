@@ -64,15 +64,29 @@ func fwPort(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 		if listeners, addrs, err = portListeners("/proc", p.Port, p.Proto); err != nil {
 			return nil, err
 		}
-		if p.Proto == "tcp" && len(addrs) > 0 {
-			plain = speaksPlainHTTP(ctx, netip.AddrPortFrom(addrs[0], uint16(p.Port)).String())
+		if p.Proto == "tcp" {
+			plain = anyPlainHTTP(ctx, addrs, uint16(p.Port))
 		}
 	}
 	return map[string]any{"port": p.Port, "proto": p.Proto, "listeners": listeners, "plain_http": plain}, nil
 }
 
-// portListeners finds who listens on the port, and the addresses to ask it on
-// (those reachable from outside first).
+// anyPlainHTTP asks every address at once: different programs may listen on
+// the same port of different addresses.
+func anyPlainHTTP(ctx context.Context, addrs []netip.Addr, port uint16) bool {
+	answers := make(chan bool, len(addrs))
+	for _, a := range addrs {
+		go func() { answers <- speaksPlainHTTP(ctx, netip.AddrPortFrom(a, port).String()) }()
+	}
+	plain := false
+	for range addrs {
+		plain = <-answers || plain
+	}
+	return plain
+}
+
+// portListeners finds who listens on the port, and the addresses to ask those
+// on that the rule would open.
 func portListeners(proc string, port int, proto string) ([]portListener, []netip.Addr, error) {
 	var socks []listenSocket
 	for _, f := range []string{proto, proto + "6"} {
@@ -107,7 +121,9 @@ func portListeners(proc string, port int, proto string) ([]portListener, []netip
 		}) {
 			out = append(out, l)
 		}
-		addrs = append(addrs, askOn(s.addr))
+		if a := askOn(s.addr); !l.Local && !slices.Contains(addrs, a) && len(addrs) < 16 {
+			addrs = append(addrs, a)
+		}
 	}
 	return out, addrs, nil
 }

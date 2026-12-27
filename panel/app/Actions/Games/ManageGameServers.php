@@ -401,8 +401,8 @@ class ManageGameServers
         }
         $out = (array) $task->output;
         $task->update(match (true) {
-            isset($out['offsite_error']) => ['done_title' => __('Záloha vytvořena, ale kopie mimo server selhala'), 'body' => (string) $out['offsite_error']],
-            isset($out['offsite']) => ['done_title' => __('Záloha vytvořena a zkopírována mimo server'), 'body' => (string) ($out['file'] ?? '')],
+            isset($out['offsite_error']) => ['done_title' => __('Záloha vytvořena, ale kopie do úložiště selhala'), 'body' => (string) $out['offsite_error']],
+            isset($out['offsite']) => ['done_title' => __('Záloha vytvořena a zkopírována do úložiště'), 'body' => (string) ($out['file'] ?? '')],
             default => ['body' => (string) ($out['file'] ?? '')],
         });
     }
