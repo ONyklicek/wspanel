@@ -105,6 +105,13 @@ func runSiteBackup(ctx context.Context, env *Env, domain string, dbs []dbRef, su
 	if err != nil {
 		return backupInfo{}, err
 	}
+	// Twice the size: the dumps are on the disk beside the archive for a while.
+	return inBackupRoom(ctx, env, dir, 2*lastSize(listSiteBackups(env, domain)), func(ctx context.Context) (backupInfo, error) {
+		return writeSiteBackup(ctx, env, domain, st, l, current, dir, owner, dbs, suffix)
+	})
+}
+
+func writeSiteBackup(ctx context.Context, env *Env, domain string, st siteState, l siteLayout, current, dir string, owner fsx.Owner, dbs []dbRef, suffix string) (backupInfo, error) {
 	now := time.Now().UTC()
 	file := domain + "-" + now.Format("20060102T150405Z") + suffix + ".tar.gz"
 
@@ -794,6 +801,11 @@ func removeSiteBackupSchedule(ctx context.Context, env *Env, user string) error 
 // RunScheduledSiteBackup is the agent's `-site-backup <domain>` mode: the
 // databases and how many backups to keep come from the site state.
 func RunScheduledSiteBackup(ctx context.Context, env *Env, domain string) (any, error) {
+	done, err := useBackups(ctx, env, "backups")
+	if err != nil {
+		return nil, err
+	}
+	defer done()
 	st, _, err := loadSite(env, domain)
 	if err != nil {
 		return nil, err

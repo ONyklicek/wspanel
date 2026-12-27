@@ -328,6 +328,11 @@
         "path": "offsite-backups",
         "cs": "Úložiště záloh",
         "en": "Backup storage"
+      },
+      {
+        "path": "storage",
+        "cs": "Disky a úložiště",
+        "en": "Disks and storage"
       }
     ]
   },

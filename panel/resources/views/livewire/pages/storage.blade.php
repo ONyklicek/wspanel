@@ -1,0 +1,59 @@
+<div class="space-y-6">
+    @include('partials.background-jobs')
+    @if ($error)
+        <x-wire::section>
+            <p class="text-sm text-red-600">{{ __('Stav se nepodařilo načíst:') }} {{ $error }}</p>
+        </x-wire::section>
+    @else
+        <x-wire::section :heading="__('Disky')" :description="__('Zálohy nechávají na disku volnou rezervu (desetinu, nejvýš 10 GB). Záloha, která by se nevešla, se nespustí, aby plný disk nezastavil databáze.')">
+            <ul class="divide-y divide-gray-100 text-sm dark:divide-white/5">
+                @foreach ($status['disks'] as $d)
+                    @php($pct = $d['total'] > 0 ? (int) round(100 * ($d['total'] - $d['free']) / $d['total']) : 0)
+                    <li class="space-y-1.5 py-3" wire:key="disk-{{ $d['mount'] }}">
+                        <div class="flex flex-wrap items-baseline justify-between gap-x-3">
+                            <span><span class="font-mono font-medium">{{ $d['mount'] }}</span> <span class="text-xs text-gray-500">{{ $d['type'] }}</span></span>
+                            <span class="text-gray-500">{{ __('volno :free z :total', ['free' => \Illuminate\Support\Number::fileSize($d['free'], 1), 'total' => \Illuminate\Support\Number::fileSize($d['total'], 1)]) }}</span>
+                        </div>
+                        <div class="h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-white/10">
+                            <div class="h-full rounded-full {{ $pct >= 95 ? 'bg-red-500' : ($pct >= 85 ? 'bg-amber-500' : 'bg-primary-500') }}" style="width: {{ $pct }}%"></div>
+                        </div>
+                        @if ($this->contents($d['mount']) !== '')
+                            <p class="text-xs text-gray-500">{{ $this->contents($d['mount']) }}</p>
+                        @endif
+                        @if ($this->whyNot($d) !== null)
+                            <p class="text-xs text-gray-500">{{ __('Zálohy sem přesunout nejde: :why.', ['why' => $this->whyNot($d)]) }}</p>
+                        @endif
+                    </li>
+                @endforeach
+                @foreach ($status['blank'] as $d)
+                    <li class="py-3" wire:key="blank-{{ $d['name'] }}">
+                        <div class="flex flex-wrap items-baseline justify-between gap-x-3">
+                            <span><span class="font-mono font-medium">/dev/{{ $d['name'] }}</span> <span class="text-xs text-gray-500">{{ $d['model'] ?? '' }}</span></span>
+                            <span class="text-gray-500">{{ \Illuminate\Support\Number::fileSize($d['size'], 1) }}</span>
+                        </div>
+                        <p class="text-xs text-gray-500">{{ __('Prázdný nepoužitý disk. Až ho naformátujete a připojíte přes /etc/fstab, půjdou na něj zálohy přesunout.') }}</p>
+                    </li>
+                @endforeach
+            </ul>
+        </x-wire::section>
+
+        <x-wire::section :heading="__('Zálohy')">
+            <ul class="divide-y divide-gray-100 text-sm dark:divide-white/5">
+                @foreach ($status['places'] as $p)
+                    <li class="flex flex-wrap items-baseline justify-between gap-x-3 py-3" wire:key="place-{{ $p['kind'] }}">
+                        <div>
+                            <p class="font-medium">{{ $this->kindLabel($p['kind']) }}</p>
+                            <p class="font-mono text-xs text-gray-500">{{ $p['folder'] }}</p>
+                            @if (! $p['connected'])
+                                <p class="text-sm text-red-600">{{ __('Disk se zálohami není připojený. Nové zálohy se do jeho návratu nevytvoří.') }}</p>
+                            @elseif (! $p['movable'])
+                                <p class="text-xs text-gray-500">{{ __('Vlastní disk připojený správcem serveru.') }}</p>
+                            @endif
+                        </div>
+                        <span class="text-gray-500">{{ \Illuminate\Support\Number::fileSize($p['size'], 1) }} · {{ __('disk') }} <span class="font-mono">{{ $p['disk'] }}</span></span>
+                    </li>
+                @endforeach
+            </ul>
+        </x-wire::section>
+    @endif
+</div>

@@ -62,6 +62,12 @@ func runBackup(ctx context.Context, env *Env, engine, name, suffix string) (back
 	if err != nil {
 		return backupInfo{}, err
 	}
+	return inBackupRoom(ctx, env, dir, lastSize(listBackups(env, engine, name)), func(ctx context.Context) (backupInfo, error) {
+		return writeBackup(ctx, env, e, dir, owner, name, suffix)
+	})
+}
+
+func writeBackup(ctx context.Context, env *Env, e dbEngine, dir string, owner fsx.Owner, name, suffix string) (backupInfo, error) {
 	now := time.Now().UTC()
 	file := name + "-" + now.Format("20060102T150405Z") + suffix + e.ext()
 	path := filepath.Join(dir, file)
@@ -364,6 +370,11 @@ func removeBackupSchedule(ctx context.Context, env *Env, engine, name string) er
 
 // RunScheduledBackup is the agent's `-backup engine/name -keep N` mode.
 func RunScheduledBackup(ctx context.Context, env *Env, spec string, keep int) (any, error) {
+	done, err := useBackups(ctx, env, "backups")
+	if err != nil {
+		return nil, err
+	}
+	defer done()
 	engine, name, ok := strings.Cut(spec, "/")
 	if !ok {
 		return nil, protocol.Invalid("backup: expected engine/name")
