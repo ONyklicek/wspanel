@@ -153,7 +153,7 @@ sha256(message)    fa12caa684a552849538a5635043092843375a7fc16570e46d5a77c365766
 | Pošta | domény, schránky, aliasy | – | **domény**, **schránky**, **aliasy** |
 | Herní servery | stav, hráči, zálohy, nastavení, porty, pluginy | start, stop, restart, hráči (whitelist, vyhození, bany), záloha teď | konzole, hledání pluginů a modpacků, **založení**, **úprava**, **aktualizace**, **nastavení hry**, **porty**, **operátoři**, **pluginy, módy a modpacky**, **obnova**, **smazání** |
 | Služby (jen správce) | seznam | start, reload, reset, **restart** | **zastavení** |
-| Server (jen správce) | firewall, bany, certifikáty, aktualizace, procesy | hledání aktualizací | **firewall**, **přístup k panelu**, **blokování zemí**, **aktualizace systému i panelu**, **restart serveru**, **název a čas**, **ukončení procesu** |
+| Server (jen správce) | firewall, bany, certifikáty, aktualizace, procesy | hledání aktualizací | **firewall**, **přístup k panelu**, **blokování zemí**, **aktualizace systému i panelu**, **testovací verze panelu**, **restart serveru**, **název a čas**, **ukončení procesu** |
 | Klienti (jen správce) | seznam | – | **založení**, **úprava**, **pozastavení**, **smazání** |
 
 Tučné akce potřebují potvrzení na telefonu. Platí užší z práv telefonu
@@ -168,6 +168,12 @@ ovládne hned a `task` je `null`.
 Vygenerované heslo (SSH, databáze, schránka) je jen v odpovědi, která ho
 vytvořila. Soubory a prostředí webu mohou tajné hodnoty obsahovat, proto je
 čte jen telefon s plnou správou.
+
+**Aktualizace panelu.** `POST /server/updates/refresh` hledá balíčky systému
+i novou verzi panelu, `POST /server/upgrade` ji nainstaluje. Když
+`panel.available` je `null`, řeknou proč `panel.checked_at`, `panel.error`
+a `panel.pre_releases`: testovací verze se nabízejí, až když je správce zapne
+(`PATCH /server/updates`, `pre_releases`).
 
 **Herní servery** jsou jen se zapnutým modulem (`games` ve `features`), jinak
 `403`. `stop` a `restart` potvrzení nechtějí, aplikace se proto před nimi zeptá.

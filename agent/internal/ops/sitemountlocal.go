@@ -88,6 +88,9 @@ func prepareLocalFolder(ctx context.Context, env *Env, st siteState, l siteLayou
 	if c := loadOffsite(env); c.Type == "local" && c.Path != "" && overlaps(m.Path, c.Path) {
 		return protocol.Conflict("folder " + m.Path + " holds the backups of this server: choose another")
 	}
+	if err := notMovedBackups(env, m.Path); err != nil {
+		return err
+	}
 	for _, other := range knownSiteStates(env.Cfg) {
 		for _, o := range other.Mounts {
 			if o.Type == "local" && overlaps(m.Path, o.Path) {

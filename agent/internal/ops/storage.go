@@ -77,6 +77,57 @@ func withBind(fstab []byte, path, from string) []byte {
 	return []byte(strings.Join(lines, "\n") + "\n")
 }
 
+// moving: the folders of a running move. fstab does not have the new one yet,
+// and no longer has the old one while it is being deleted.
+var moving struct {
+	sync.Mutex
+	folders []string
+}
+
+func setMoving(folders ...string) {
+	moving.Lock()
+	defer moving.Unlock()
+	moving.folders = folders
+}
+
+// movedFolders: the folders on other disks that hold this server's backups,
+// or are being filled with them. Nobody else may be given one.
+func movedFolders(env *Env) ([]string, error) {
+	tab, err := readFstab(env)
+	if err != nil {
+		return nil, err
+	}
+	out := []string{}
+	for _, p := range storagePlaces(env) {
+		if from := boundFrom(tab, p.Path); from != "" {
+			out = append(out, from)
+		}
+	}
+	moving.Lock()
+	defer moving.Unlock()
+	for _, f := range moving.folders {
+		if f != "" {
+			out = append(out, f)
+		}
+	}
+	return out, nil
+}
+
+// notMovedBackups refuses a folder that holds the server's backups, is inside
+// them or above them.
+func notMovedBackups(env *Env, path string) error {
+	folders, err := movedFolders(env)
+	if err != nil {
+		return err
+	}
+	for _, f := range folders {
+		if overlaps(path, filepath.Clean(f)) {
+			return protocol.Conflict("folder " + path + " holds the backups of this server: choose another")
+		}
+	}
+	return nil
+}
+
 func readFstab(env *Env) ([]byte, error) {
 	b, err := os.ReadFile(env.Cfg.Fstab)
 	if errors.Is(err, os.ErrNotExist) {
@@ -335,14 +386,23 @@ func storageMove(ctx context.Context, env *Env, raw json.RawMessage) (any, error
 		return nil, protocol.Conflict("another move is running")
 	}
 	defer moveMu.Unlock()
-	target := ""
+	tab, err := readFstab(env)
+	if err != nil {
+		return nil, err
+	}
+	target, current := "", boundFrom(tab, place.Path)
 	if p.Disk != "" {
+		target = filepath.Join(p.Disk, "backups", filepath.Base(place.Path))
+	}
+	// Before the checks: whoever asks for the folders from now on is refused.
+	setMoving(target, current)
+	defer setMoving()
+	if target != "" {
 		disks := storageDisks(env)
 		d := slices.IndexFunc(disks, func(d storageDisk) bool { return d.Mount == p.Disk })
 		if d < 0 || !disks[d].Usable {
 			return nil, protocol.Invalid("disk: " + p.Disk + " cannot take backups")
 		}
-		target = filepath.Join(p.Disk, "backups", filepath.Base(place.Path))
 		if err := freeTarget(env, p.Disk, target); err != nil {
 			return nil, err
 		}
@@ -370,6 +430,11 @@ func freeTarget(env *Env, disk, target string) error {
 			break
 		}
 	}
+	return targetNotTaken(env, target)
+}
+
+// targetNotTaken: neither the copies of the backups nor a site has the folder.
+func targetNotTaken(env *Env, target string) error {
 	if c := loadOffsite(env); c.Type == "local" && c.Path != "" && overlaps(c.Path, target) {
 		return protocol.Conflict("folder " + target + " holds the copies of the backups")
 	}
@@ -445,6 +510,11 @@ func movePlace(ctx context.Context, env *Env, place storagePlace, target string)
 		return nil, err
 	}
 	defer free()
+	if target != "" { // hours may have passed since the first check
+		if err := targetNotTaken(env, target); err != nil {
+			return nil, err
+		}
+	}
 	if err := copyAll(); err != nil {
 		return nil, err
 	}

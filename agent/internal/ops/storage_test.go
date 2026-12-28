@@ -333,3 +333,58 @@ func TestAPromotionDoesNotNeedTheDiskWithTheBackups(t *testing.T) {
 		}
 	}
 }
+
+func TestNobodyElseGetsAFolderWithMovedBackups(t *testing.T) {
+	env, _, _ := backupEnv(t)
+	place := storagePlaces(env)[0]
+	refused := func(when, path string, want bool) {
+		t.Helper()
+		_, err := call(t, env, siteMountChange, map[string]any{"domain": "app.example.com", "action": "add", "take_over": true, "mount": map[string]any{"name": "data", "type": "local", "path": path}})
+		if (code(err) == protocol.CodeConflict) != want || !want && err != nil {
+			t.Errorf("%s, a site and %s: %v", when, path, err)
+		}
+		if err == nil {
+			if _, err := call(t, env, siteMountChange, map[string]any{"domain": "app.example.com", "action": "remove", "mount": map[string]any{"name": "data"}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := (offsiteConfig{Type: "local", Path: path}).validateLocal(env); (code(err) == protocol.CodeConflict) != want || !want && err != nil {
+			t.Errorf("%s, the storage and %s: %v", when, path, err)
+		}
+	}
+	folder := "/mnt/data/backups/wspanel"
+	refused("before", folder, false)
+
+	setMoving(folder)
+	defer setMoving()
+	refused("during the move", folder, true)
+	setMoving()
+	refused("after a move that failed", folder, false)
+
+	if err := os.MkdirAll(filepath.Dir(env.Cfg.Fstab), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(env.Cfg.Fstab, withBind(nil, place.Path, folder), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{folder, folder + "/sites", "/mnt/data/backups", "/mnt/data"} {
+		refused("moved", p, true)
+	}
+	refused("moved", "/mnt/data/web", false)
+	refused("moved", folder+"-2", false)
+}
+
+func TestAFolderTakenDuringTheCopyIsNotSwitchedTo(t *testing.T) {
+	env, place, _ := moveEnv(t)
+	target := filepath.Join(t.TempDir(), "backups/wspanel")
+	if err := saveSiteState(env, siteState{Domain: "shop.cz", Mode: "classic", Mounts: []siteMount{{Name: "data", Type: "local", Path: filepath.Dir(target)}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := movePlace(context.Background(), env, place, target); code(err) != protocol.CodeConflict {
+		t.Fatalf("%v", err)
+	}
+	checkMoved(t, place)
+	if read2(t, env.Cfg.Fstab) != "UUID=abc / ext4 defaults 0 1\n" {
+		t.Error("the fstab line was written")
+	}
+}

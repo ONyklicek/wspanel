@@ -128,13 +128,16 @@ class ServerController
     {
         $u = $this->updates->status();
         $panel = rescue(fn () => $this->updates->panelUpgradeStatus(), [], report: false);
+        $release = PanelRelease::last();
 
         return response()->json(['data' => [
             'packages' => array_map(fn (array $p) => ['name' => $p['name'], 'from' => $p['from'], 'to' => $p['to'], 'security' => (bool) ($p['security'] ?? false)], array_values($u['packages'] ?? [])),
             'auto_security' => (bool) ($u['auto_security'] ?? false), 'running' => RunningTasks::has('sys-upgrade'),
             'reboot' => ['required' => (bool) ($u['reboot_required'] ?? false), 'scheduled_at' => ($u['reboot_scheduled'] ?? '') ?: null,
                 'auto' => (bool) ($u['auto_reboot'] ?? false), 'auto_time' => ($u['auto_reboot_time'] ?? '') ?: null],
-            'panel' => ['version' => PanelRelease::current(), 'available' => PanelRelease::available()['version'] ?? null, 'state' => $panel['state'] ?? null, 'upgrading_to' => ($panel['version'] ?? '') ?: null],
+            'panel' => ['version' => PanelRelease::current(), 'available' => PanelRelease::available()['version'] ?? null, 'state' => $panel['state'] ?? null, 'upgrading_to' => ($panel['version'] ?? '') ?: null,
+                // Why nothing is offered: never looked, the last look failed, or only releases are wanted.
+                'checkable' => PanelRelease::checkable(), 'pre_releases' => PanelRelease::preReleases(), 'checked_at' => $release['checked_at'] ?? null, 'error' => $release['error'] ?? null],
         ]]);
     }
 
@@ -142,7 +145,7 @@ class ServerController
     {
         $this->idle('updates-refresh');
 
-        return $this->started(AgentTasks::queue('updates-refresh', ['title' => __('Obnova seznamu balíčků'), 'done' => __('Seznam balíčků obnoven')], ManageUpdates::class, 'status', [true], key: 'updates-refresh'));
+        return $this->started(AgentTasks::queue('updates-refresh', ['title' => __('Hledání aktualizací'), 'done' => __('Hledání aktualizací dokončeno')], ManageUpdates::class, 'look', key: 'updates-refresh'));
     }
 
     public function installUpdates(Request $request): JsonResponse
@@ -169,12 +172,15 @@ class ServerController
 
     public function updateSettings(Request $request): Response
     {
-        $data = $request->validate(['auto_security' => ['sometimes', 'boolean'], 'auto_reboot' => ['sometimes', 'boolean'], 'auto_reboot_time' => ['nullable', self::TIME]]);
+        $data = $request->validate(['auto_security' => ['sometimes', 'boolean'], 'auto_reboot' => ['sometimes', 'boolean'], 'auto_reboot_time' => ['nullable', self::TIME], 'pre_releases' => ['sometimes', 'boolean']]);
         if (isset($data['auto_security'])) {
             $this->updates->setAutoSecurity((bool) $data['auto_security']);
         }
         if (isset($data['auto_reboot'])) {
             $this->system->setAutoReboot((bool) $data['auto_reboot'], $data['auto_reboot_time'] ?? null);
+        }
+        if (isset($data['pre_releases'])) {
+            PanelRelease::setPreReleases((bool) $data['pre_releases']); // looks for a new version right away
         }
 
         return response()->noContent();
