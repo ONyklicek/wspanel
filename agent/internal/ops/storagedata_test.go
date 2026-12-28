@@ -315,3 +315,47 @@ func TestTheServicesOfAFolder(t *testing.T) {
 		t.Error(m)
 	}
 }
+
+func TestDataWhoseDiskIsGoneIsStillShown(t *testing.T) {
+	env, place, _ := dataEnv(t)
+	disk := filepath.Join(t.TempDir(), dataFolder, "vmail")
+	shown := func() (row map[string]any) {
+		t.Helper()
+		out, err := storageStatus(context.Background(), env, []byte("{}"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range out.(map[string]any)["places"].([]map[string]any) {
+			if p["kind"] == "mail" {
+				row = p
+			}
+		}
+		return row
+	}
+	if r := shown(); r == nil || r["connected"] != true {
+		t.Errorf("in its place: %v", r)
+	}
+	if err := os.RemoveAll(place.Path); err != nil {
+		t.Fatal(err)
+	}
+	mkdir(t, place.Path)
+	if r := shown(); r != nil {
+		t.Errorf("nothing there: %v", r)
+	}
+	if err := os.WriteFile(env.Cfg.Fstab, withBind(nil, place.Path, disk), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if r := shown(); r == nil || r["connected"] != false {
+		t.Errorf("the disk is gone: %v", r)
+	}
+	// Prepared by the installer for what is not installed.
+	if err := os.Remove(place.Path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(mkdir(t, disk), place.Path); err != nil {
+		t.Fatal(err)
+	}
+	if r := shown(); r != nil {
+		t.Errorf("connected and empty: %v", r)
+	}
+}

@@ -22,9 +22,18 @@ import (
 // starts. The original goes only once it runs from the new disk.
 
 // servicePlaces: the folders a service has open, those with something in them.
+// One whose disk is gone looks empty and is kept: that is what has to be seen.
 func servicePlaces(env *Env) []autoPlace {
+	tab, _ := readFstab(env)
 	return slices.DeleteFunc(autoPlaces(env), func(p autoPlace) bool {
-		return !p.Database && p.Kind != "mail" || !env.Cfg.DryRun && emptyFolder(p.Path)
+		if !isServicePlace(p.Kind) {
+			return true
+		}
+		if env.Cfg.DryRun || !emptyFolder(p.Path) {
+			return false
+		}
+		from := boundFrom(tab, p.Path)
+		return from == "" || sameFolder(hostPath(from), p.Path)
 	})
 }
 
