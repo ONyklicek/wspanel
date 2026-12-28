@@ -1184,7 +1184,7 @@ second_disk() {
 	docker exec "$1" bash -c 'mountpoint -q /data && exit 0
 		command -v mkfs.ext4 >/dev/null || { apt-get update -q; apt-get install -y -q e2fsprogs; } >/dev/null 2>&1
 		mount --make-rshared / && mkdir -p /data && truncate -s 12G /data.img && mkfs.ext4 -q -m 1 /data.img &&
-		echo "/data.img /data ext4 loop 0 2" >>/etc/fstab && systemctl daemon-reload && mount /data && systemctl restart panel-agent'
+		echo "/data.img /data ext4 loop,discard 0 2" >>/etc/fstab && systemctl daemon-reload && mount /data && systemctl restart panel-agent'
 	wait_until 120 docker exec "$1" php /opt/wspanel/dev/agent-call.php agent.ping
 }
 STORES="mariadb postgresql mongodb db_instances"

@@ -107,6 +107,7 @@ fi
 finish() {
 	local rc=$?
 	stop_monitor
+	[[ -z ${DISK_GUARD:-} ]] || kill "$DISK_GUARD" 2>/dev/null
 	SCENARIO=${SCENARIO:-setup}
 	((SCENARIO_FAILED)) && collect_artifacts
 	write_junit "$ARTIFACTS/junit.xml"
@@ -117,6 +118,22 @@ finish() {
 }
 trap finish EXIT
 trap 'exit 130' INT TERM
+
+# A disk that fills up during the run takes Docker down: end the run while
+# there is still room, and give the servers' space back.
+guard_disk() {
+	local gb
+	while sleep 5; do
+		gb=$(df -g "$ROOT" 2>/dev/null | awk 'NR==2 {print $4}')
+		[[ -z $gb || $gb -ge 6 ]] && continue
+		printf 'only %s GB free on this disk: the run ends, its containers are removed\n' "$gb"
+		kill -TERM $$
+		remove_cluster
+		return
+	done
+}
+guard_disk &
+DISK_GUARD=$!
 
 setup_cluster
 
