@@ -208,11 +208,27 @@ func bindEmpty(ctx context.Context, env *Env, p autoPlace, disk, folder string) 
 	return needDisk(ctx, env, p)
 }
 
+// dropIns: the units that get one. The dedicated PostgreSQL servers are
+// instances of the distribution's unit, whose own drop-in is about the
+// shared server's folder.
+func (p autoPlace) dropIns(env *Env) []string {
+	out := slices.Clone(p.Units)
+	if p.Kind == "db_instances" {
+		for _, i := range allDBInstances(env) {
+			if i.Engine == "postgresql" {
+				out = append(out, i.unit())
+			}
+		}
+	}
+	return out
+}
+
 // needDisk: the units do not start without the folder's disk. They would
 // begin anew in the empty folder under it: MongoDB with no data, Dovecot with
 // empty mailboxes that take the new mail.
 func needDisk(ctx context.Context, env *Env, p autoPlace) error {
-	for _, u := range p.Units {
+	units := p.dropIns(env)
+	for _, u := range units {
 		dir := filepath.Join(env.Cfg.SystemdDir, u+".d")
 		if err := env.FS.MkdirAll(dir, 0o755, fsx.Root); err != nil {
 			return err
@@ -221,7 +237,7 @@ func needDisk(ctx context.Context, env *Env, p autoPlace) error {
 			return err
 		}
 	}
-	if len(p.Units) == 0 {
+	if len(units) == 0 {
 		return nil
 	}
 	_, err := env.Exec.Run(ctx, "systemctl", "daemon-reload")

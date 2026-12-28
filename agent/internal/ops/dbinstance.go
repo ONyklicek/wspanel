@@ -423,7 +423,9 @@ func writePGInstanceLimits(ctx context.Context, env *Env, i dbInstance) error {
 	if err := env.FS.MkdirAll(dir, 0o755, fsx.Root); err != nil {
 		return err
 	}
-	body := "# Managed by WSPanel agent.\n[Service]\nExecStartPre=+/usr/bin/systemd-tmpfiles --create " + i.tmpfiles(env) + "\n" +
+	// Its folder may be bound from another disk, which is mounted without
+	// anybody else waiting for it.
+	body := "# Managed by WSPanel agent.\n[Unit]\nRequiresMountsFor=" + i.dataDir(env) + "\n[Service]\nExecStartPre=+/usr/bin/systemd-tmpfiles --create " + i.tmpfiles(env) + "\n" +
 		"PIDFile=" + i.pgPIDFile(env) + "\n" + strings.Join(i.limitLines(), "\n") + "\n"
 	if err := env.FS.WriteFile(filepath.Join(dir, "wspanel.conf"), []byte(body), 0o644, fsx.Root); err != nil {
 		return err
