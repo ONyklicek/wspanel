@@ -1125,15 +1125,19 @@ ded_has() { [[ $(ded_root "$1" "SELECT count(*) FROM t WHERE v = '$2'" 2>&1 | ta
 no_dumps() { [[ -z $(docker exec "$1" bash -c 'ls /var/lib/panel-agent/mirror/dumps 2>/dev/null') ]]; }
 
 # Three writers, each noting (on disk) what its server acknowledged.
+# Every start counts from a number of its own: the rows of an earlier scenario
+# neither collide with the new ones nor stand in for lost ones.
+LAYER_ROUND=0
 start_layer_writers() { # start_layer_writers NODE
+	local from=$((++LAYER_ROUND * 10000))
 	docker exec "$1" bash -c 'rm -f /root/acked-lm /root/acked-lp /root/acked-ly'
 	docker exec -d "$1" bash -c "mongosh --quiet --norc 'mongodb://shopm:$MONGO_PW@127.0.0.1:27017/shopm?authSource=shopm' --eval '
 		const fs = require(\"fs\");
-		for (let i = 1; i < 6000; i++) { db.w.insertOne({_id: i}); fs.appendFileSync(\"/root/acked-lm\", i + \"\\n\"); sleep(100); }'"
-	docker exec -d "$1" bash -c "for ((i = 1; i < 6000; i++)); do
+		for (let i = $from; i < $from + 6000; i++) { db.w.insertOne({_id: i}); fs.appendFileSync(\"/root/acked-lm\", i + \"\\n\"); sleep(100); }'"
+	docker exec -d "$1" bash -c "for ((i = $from; i < $from + 6000; i++)); do
 		setpriv --reuid=wsd_$DEDPG --regid=wsd_$DEDPG --init-groups --reset-env -- psql -Xq -v ON_ERROR_STOP=1 -h /run/wspanel-db/$DEDPG -p $((6000 + DEDPG)) -d dedpg -c \"INSERT INTO t (v) VALUES ('w-\$i')\" && echo \$i >> /root/acked-lp
 		sleep 0.1; done"
-	docker exec -d "$1" bash -c "for ((i = 1; i < 6000; i++)); do
+	docker exec -d "$1" bash -c "for ((i = $from; i < $from + 6000; i++)); do
 		mariadb --socket=/run/wspanel-db/$DEDMY/mysqld.sock ded -e \"INSERT INTO t (v) VALUES ('w-\$i')\" && echo \$i >> /root/acked-ly
 		sleep 0.1; done"
 }
