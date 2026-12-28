@@ -191,6 +191,16 @@ func TestDisksAreBrowsedByFolderOnly(t *testing.T) {
 	if taken := got["taken"].([]takenFolder); len(taken) != 1 || taken[0].Name != "backups" {
 		t.Errorf("%+v", taken)
 	}
+	// The server's backups moved to this disk are shown as taken too.
+	setMoving(filepath.Join(disk, "web"))
+	out, err = browseDisks(env, disks, disk)
+	setMoving()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if taken := out.(map[string]any)["taken"].([]takenFolder); len(taken) != 2 {
+		t.Errorf("%+v", taken)
+	}
 	for _, p := range []string{"/etc", filepath.Dir(disk), disk + "x", disk + "/odkaz", disk + "/none", disk + "/../x", "web"} {
 		if _, err := browseDisks(env, disks, p); code(err) != protocol.CodeInvalidParams {
 			t.Errorf("%s: %v", p, err)
