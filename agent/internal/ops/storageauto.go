@@ -233,9 +233,34 @@ func emptyFolder(dir string) bool {
 	return errors.Is(err, os.ErrNotExist) || err == nil && len(entries) == 0
 }
 
-// notServerData refuses a folder that is, holds or is inside the folder with
+// dataSources: the folders on other disks that fstab binds over the server's
+// places, whatever they are called (an administrator may have made them).
+func dataSources(env *Env) ([]string, error) {
+	tab, err := readFstab(env)
+	if err != nil {
+		return nil, err
+	}
+	out := []string{}
+	for _, p := range autoPlaces(env) {
+		if from := boundFrom(tab, p.Path); from != "" {
+			out = append(out, filepath.Clean(from))
+		}
+	}
+	return out, nil
+}
+
+// notServerData refuses a folder that is, holds or is inside a folder with
 // the server's data on another disk.
-func notServerData(path string) error {
+func notServerData(env *Env, path string) error {
+	sources, err := dataSources(env)
+	if err != nil {
+		return err
+	}
+	for _, s := range sources {
+		if overlaps(filepath.Clean(path), s) {
+			return protocol.Conflict("folder " + path + " holds the data of this server: choose another")
+		}
+	}
 	for p := filepath.Clean(path); p != "/" && p != "."; p = filepath.Dir(p) {
 		if filepath.Base(p) == dataFolder {
 			return protocol.Conflict("folder " + path + " holds the data of this server: choose another")

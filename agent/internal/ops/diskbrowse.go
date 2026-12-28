@@ -76,6 +76,13 @@ func browseDisks(env *Env, disks []fsInfo, dir string) (any, error) {
 	if c := loadOffsite(env); c.Type == "local" && c.Path != "" {
 		used[c.Path] = ""
 	}
+	sources, err := dataSources(env)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range sources {
+		used[s] = ""
+	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err

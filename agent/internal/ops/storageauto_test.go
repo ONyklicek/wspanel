@@ -113,16 +113,29 @@ func TestAnInstalledServerIsLeftAlone(t *testing.T) {
 }
 
 func TestTheDataFolderIsNobodyElses(t *testing.T) {
+	env, _ := testEnv(t)
 	disk := t.TempDir()
-	if err := notServerData(disk); err != nil {
+	if err := notServerData(env, disk); err != nil {
 		t.Error(err)
 	}
 	if err := os.Mkdir(filepath.Join(disk, dataFolder), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{disk, filepath.Join(disk, dataFolder), filepath.Join(disk, dataFolder, "mysql")} {
-		if notServerData(p) == nil {
+		if notServerData(env, p) == nil {
 			t.Errorf("%s was given away", p)
+		}
+	}
+	// Bound by hand, under a name of its own.
+	if err := os.MkdirAll(filepath.Dir(env.Cfg.Fstab), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(env.Cfg.Fstab, withBind(nil, env.Cfg.BackupDir, "/data/backups/own"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for p, ok := range map[string]bool{"/data": false, "/data/backups": false, "/data/backups/own": false, "/data/backups/own/x": false, "/data/backups/other": true, "/data/web": true} {
+		if got := notServerData(env, p) == nil; got != ok {
+			t.Errorf("%s: %v", p, got)
 		}
 	}
 }

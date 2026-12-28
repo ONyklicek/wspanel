@@ -36,7 +36,7 @@ func (c offsiteConfig) validateLocal(env *Env) error {
 			return protocol.Invalid("folder " + c.Path + " is in use by the system or WSPanel")
 		}
 	}
-	if err := notServerData(c.Path); err != nil {
+	if err := notServerData(env, c.Path); err != nil {
 		return err
 	}
 	for _, s := range knownSiteStates(env.Cfg) {
