@@ -1849,7 +1849,7 @@ paths:
         "200":
           description: OK
           headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
-          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { packages: { type: array, items: { type: object, properties: { name: { type: string }, from: { type: string }, to: { type: string }, security: { type: boolean } } } }, auto_security: { type: boolean }, running: { type: boolean }, reboot: { type: object, properties: { required: { type: boolean }, scheduled_at: { type: [string, "null"] }, auto: { type: boolean }, auto_time: { type: [string, "null"] } } }, panel: { type: object, properties: { version: { type: [string, "null"] }, available: { type: [string, "null"] }, state: { type: [string, "null"], enum: ["none", "running", "done", "failed", null] }, upgrading_to: { type: [string, "null"] } } } } } } } } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { packages: { type: array, items: { type: object, properties: { name: { type: string }, from: { type: string }, to: { type: string }, security: { type: boolean } } } }, auto_security: { type: boolean }, running: { type: boolean }, reboot: { type: object, properties: { required: { type: boolean }, scheduled_at: { type: [string, "null"] }, auto: { type: boolean }, auto_time: { type: [string, "null"] } } }, panel: { type: object, properties: { version: { type: [string, "null"] }, available: { type: [string, "null"] }, state: { type: [string, "null"], enum: ["none", "running", "done", "failed", null] }, upgrading_to: { type: [string, "null"] }, checkable: { type: boolean, description: "false: a build from source, no new version is ever offered" }, pre_releases: { type: boolean, description: "release candidates are offered too" }, checked_at: { type: [string, "null"], format: date-time, description: "when the panel last looked for a new version of itself; null = never" }, error: { type: [string, "null"], description: "why the last look failed" } } } } } } } } }
         "429": { $ref: "#/components/responses/TooMany" }
         default: { $ref: "#/components/responses/Refused" }
     post:
@@ -1864,11 +1864,11 @@ paths:
         "429": { $ref: "#/components/responses/TooMany" }
         default: { $ref: "#/components/responses/Refused" }
     patch:
-      summary: "Automatic updates and restarts"
+      summary: "Automatic updates and restarts, release candidates of the panel"
       description: "ability manage; confirmed on the phone; the administrator only"
       parameters:
         - $ref: "#/components/parameters/Confirmation"
-      requestBody: { content: { application/json: { schema: { type: object, properties: { auto_security: { type: boolean }, auto_reboot: { type: boolean }, auto_reboot_time: { type: string, description: "HH:MM, the time of the server" } } } } } }
+      requestBody: { content: { application/json: { schema: { type: object, properties: { auto_security: { type: boolean }, auto_reboot: { type: boolean }, auto_reboot_time: { type: string, description: "HH:MM, the time of the server" }, pre_releases: { type: boolean, description: "offer release candidates of the panel too; looks for a new version right away" } } } } } }
       responses:
         "204": { description: Done }
         "428": { $ref: "#/components/responses/ConfirmationRequired" }
@@ -1880,7 +1880,7 @@ paths:
       - $ref: "#/components/parameters/Time"
       - $ref: "#/components/parameters/Nonce"
     post:
-      summary: "Look for updates again"
+      summary: "Look for updates again: the system's packages and a new version of the panel"
       description: "ability operate; the administrator only"
       responses:
         "202": { $ref: "#/components/responses/Started" }

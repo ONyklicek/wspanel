@@ -155,7 +155,7 @@ sha256(message)    fa12caa684a552849538a5635043092843375a7fc16570e46d5a77c365766
 | Mail | domains, mailboxes, aliases | – | **domains**, **mailboxes**, **aliases** |
 | Game servers | state, players, backups, settings, ports, plugins | start, stop, restart, players (whitelist, kick, bans), back up now | console, search plugins and modpacks, **create**, **change**, **upgrade**, **game settings**, **ports**, **operators**, **plugins, mods and modpacks**, **restore**, **delete** |
 | Services (administrator only) | list | start, reload, reset, **restart** | **stop** |
-| Server (administrator only) | firewall, bans, certificates, updates, processes | look for updates | **firewall**, **access to the panel**, **blocked countries**, **system and panel updates**, **server restart**, **name and time**, **end a process** |
+| Server (administrator only) | firewall, bans, certificates, updates, processes | look for updates | **firewall**, **access to the panel**, **blocked countries**, **system and panel updates**, **release candidates of the panel**, **server restart**, **name and time**, **end a process** |
 | Clients (administrator only) | list | – | **create**, **change**, **suspend**, **delete** |
 
 Actions in bold need a confirmation on the phone. The narrower of the phone's
@@ -171,6 +171,12 @@ controlled at once and `task` is `null`.
 variables. A generated password (SSH, a database, a mailbox) is only in the
 answer that made it. A site's files and environment may hold secrets, so only
 a phone with full management reads them.
+
+**Updating the panel.** `POST /server/updates/refresh` looks for the system's
+packages and for a new version of the panel, `POST /server/upgrade` installs it.
+When `panel.available` is `null`, `panel.checked_at`, `panel.error` and
+`panel.pre_releases` say why: release candidates are offered only after the
+administrator switches them on (`PATCH /server/updates`, `pre_releases`).
 
 **Game servers** are there only with their module on (`games` in `features`),
 otherwise `403`. `stop` and `restart` need no confirmation, so the app asks

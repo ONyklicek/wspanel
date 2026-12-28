@@ -4,6 +4,7 @@ namespace App\Actions\System;
 
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
+use App\Support\PanelRelease;
 
 /** System updates (apt), through the agent. */
 class ManageUpdates
@@ -20,6 +21,23 @@ class ManageUpdates
     public function status(bool $refresh = false): array
     {
         return $this->agent->call('sys.updates', $refresh ? ['refresh' => true] : []);
+    }
+
+    /**
+     * Looks for everything new: a WSPanel release and the system's packages.
+     * A failed look for the release is kept in PanelRelease::last().
+     *
+     * @return array<string, mixed>
+     *
+     * @throws AgentException
+     */
+    public function look(): array
+    {
+        if (PanelRelease::checkable()) {
+            PanelRelease::check();
+        }
+
+        return $this->status(true);
     }
 
     /**
