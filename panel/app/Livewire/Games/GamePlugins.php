@@ -83,7 +83,7 @@ class GamePlugins extends ViewPage
     /** Modpacks (Modrinth's .mrpack) go onto the mod loaders' servers. */
     public function modpacks(): bool
     {
-        return $this->server()->game->is('minecraft') && in_array($this->server()->flavor, ['neoforge', 'forge', 'fabric'], true);
+        return $this->server()->takesModpacks();
     }
 
     public function findModpacks(): void

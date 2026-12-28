@@ -156,13 +156,7 @@ class GameConsole extends Component
     /** @return list<string> */
     public function suggestions(): array
     {
-        $game = $this->server()->game;
-
-        return $game->consoleCommands() ?? match ($game->engine()) {
-            'minecraft' => ['list', 'say ', 'save-all', 'time set day', 'weather clear', 'tps', 'whitelist add ', 'op '],
-            'factorio' => ['/players', '/save', '/time', '/admins', '/promote ', '/kick '],
-            default => [], // a package's own game says them itself (console.commands)
-        };
+        return $this->server()->commandSuggestions();
     }
 
     public function render(): View

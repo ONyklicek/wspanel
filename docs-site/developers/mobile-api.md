@@ -151,6 +151,7 @@ sha256(message)    fa12caa684a552849538a5635043092843375a7fc16570e46d5a77c365766
 | Databáze | seznam | – | **založení**, **nové heslo**, **smazání** |
 | DNS | zóny, záznamy, co webu chybí | – | doplnění chybějících záznamů, **zóny**, **záznamy** |
 | Pošta | domény, schránky, aliasy | – | **domény**, **schránky**, **aliasy** |
+| Herní servery | stav, hráči, zálohy, nastavení, porty, pluginy | start, stop, restart, hráči (whitelist, vyhození, bany), záloha teď | konzole, hledání pluginů a modpacků, **založení**, **úprava**, **aktualizace**, **nastavení hry**, **porty**, **operátoři**, **pluginy, módy a modpacky**, **obnova**, **smazání** |
 | Služby (jen správce) | seznam | start, reload, reset, **restart** | **zastavení** |
 | Server (jen správce) | firewall, bany, certifikáty, aktualizace, procesy | hledání aktualizací | **firewall**, **přístup k panelu**, **blokování zemí**, **aktualizace systému i panelu**, **restart serveru**, **název a čas**, **ukončení procesu** |
 | Klienti (jen správce) | seznam | – | **založení**, **úprava**, **pozastavení**, **smazání** |
@@ -168,13 +169,19 @@ Vygenerované heslo (SSH, databáze, schránka) je jen v odpovědi, která ho
 vytvořila. Soubory a prostředí webu mohou tajné hodnoty obsahovat, proto je
 čte jen telefon s plnou správou.
 
+**Herní servery** jsou jen se zapnutým modulem (`games` ve `features`), jinak
+`403`. `stop` a `restart` potvrzení nechtějí, aplikace se proto před nimi zeptá.
+Konzole je až od plné správy: příkazem jde rozdat práva operátora i smazat svět.
+Nastavení má pro všechny hry jeden tvar (pole s typem, hodnotou a rozsahem),
+převádí ho `App\Support\GameSettingsForm`.
+
 **Soubory** jdou jako čisté tělo `application/octet-stream`, ne JSON, nejvýš
 16 MB na soubor. Při úpravě textu aplikace nejdřív načte výpis složky, pak
 soubor, a při uložení pošle `modified` z výpisu jako `if_modified`. Když se
 soubor mezitím změnil, dostane `409`.
 
-**Jen v panelu** zůstává zrcadlo a jeho přepnutí, herní servery, tisk, moduly,
-vzdálené zálohy, přenos webů, staging, externí schránky, IP adresa serveru,
+**Jen v panelu** zůstává zrcadlo a jeho přepnutí, tisk, moduly, vzdálené zálohy,
+soubory, SFTP a databáze herních serverů, herní balíčky, přenos webů, staging, externí schránky, IP adresa serveru,
 balíčky klientů a jejich limity.
 
 ## Nový endpoint
@@ -182,8 +189,8 @@ balíčky klientů a jejich limity.
 1. Routa v `routes/app-api.php` s `DeviceMay` (`read`, `operate`, `manage`).
    Test `MobileApiTest` hlídá, že ji má každá.
 2. Každá změna nastavení, mazání a obnova navíc s `ConfirmedOnDevice`.
-   Výjimky, které nic neberou ani neotevírají, vyjmenovává
-   `MobileManagementTest`.
+   Výjimky vyjmenovává `MobileManagementTest`: nic neberou ani neotevírají,
+   jen herní konzole by s potvrzením každého příkazu nešla používat.
 3. Oprávnění uživatele přes stejné gates a scope jako v panelu a validace
    vstupu na serveru: formuláře panelu API nechrání.
 4. Popis v `docs/openapi-app.yaml`. Shodu s routami hlídá `MobileApiDocsTest`.

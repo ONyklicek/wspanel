@@ -153,6 +153,7 @@ sha256(message)    fa12caa684a552849538a5635043092843375a7fc16570e46d5a77c365766
 | Databases | list | – | **create**, **new password**, **delete** |
 | DNS | zones, records, what a site lacks | – | add missing records, **zones**, **records** |
 | Mail | domains, mailboxes, aliases | – | **domains**, **mailboxes**, **aliases** |
+| Game servers | state, players, backups, settings, ports, plugins | start, stop, restart, players (whitelist, kick, bans), back up now | console, search plugins and modpacks, **create**, **change**, **upgrade**, **game settings**, **ports**, **operators**, **plugins, mods and modpacks**, **restore**, **delete** |
 | Services (administrator only) | list | start, reload, reset, **restart** | **stop** |
 | Server (administrator only) | firewall, bans, certificates, updates, processes | look for updates | **firewall**, **access to the panel**, **blocked countries**, **system and panel updates**, **server restart**, **name and time**, **end a process** |
 | Clients (administrator only) | list | – | **create**, **change**, **suspend**, **delete** |
@@ -171,22 +172,30 @@ variables. A generated password (SSH, a database, a mailbox) is only in the
 answer that made it. A site's files and environment may hold secrets, so only
 a phone with full management reads them.
 
+**Game servers** are there only with their module on (`games` in `features`),
+otherwise `403`. `stop` and `restart` need no confirmation, so the app asks
+before it sends them. The console needs full management: a command can make
+somebody an operator or delete the world. The settings have one shape for every
+game (fields with a type, a value and a range), made by
+`App\Support\GameSettingsForm`.
+
 **Files** travel as a plain `application/octet-stream` body, not JSON, at most
 16 MB each. To edit a text the app first reads the folder's listing, then the
 file, and saves with `modified` from the listing as `if_modified`. If the file
 has changed since, the answer is `409`.
 
-**Only in the panel** remain the mirror and its switchover, game servers,
-printing, modules, off-site backups, site transfers, staging, external
-mailboxes, the server's IP address, client packages and their limits.
+**Only in the panel** remain the mirror and its switchover, printing,
+modules, off-site backups, the files, SFTP and databases of game servers, game
+packages, site transfers, staging, external mailboxes, the server's IP address, client packages and their limits.
 
 ## A new endpoint
 
 1. A route in `routes/app-api.php` with `DeviceMay` (`read`, `operate`,
    `manage`). `MobileApiTest` checks that every one has it.
 2. Every change of settings, deleting and restoring also with
-   `ConfirmedOnDevice`. `MobileManagementTest` lists the exceptions, which take
-   nothing away and open nothing.
+   `ConfirmedOnDevice`. `MobileManagementTest` lists the exceptions: they take
+   nothing away and open nothing, but for the game console, which would be of
+   no use with a confirmation of every command.
 3. The user's permissions through the same gates and scopes as in the panel,
    and input validated on the server: the panel's forms do not protect the API.
 4. Its description in `docs/openapi-app.yaml`; `MobileApiDocsTest` checks that

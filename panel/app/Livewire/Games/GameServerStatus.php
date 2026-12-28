@@ -81,7 +81,7 @@ class GameServerStatus extends Component
             }
         }
         $this->sampleCpu();
-        $state = $this->runState($server);
+        $state = $server->playState($this->live);
         $this->settlePending($state);
         if ($state !== $this->state) {
             $previous = $this->state;
@@ -106,22 +106,6 @@ class GameServerStatus extends Component
             $this->pendingSince = time();
         }
         $this->refresh();
-    }
-
-    /**
-     * The state the page shows: the unit's, made finer. A game's unit is
-     * "active" long before the world is loaded; it counts as running once
-     * the agent finds it ready (its console answers).
-     */
-    private function runState(GameServer $server): string
-    {
-        $state = $server->runState($this->live);
-        // The agent says so (ready); one from before that flag: once the players answer.
-        if ($state === 'running' && ! ($this->live['ready'] ?? isset($this->live['players']))) {
-            return 'starting';
-        }
-
-        return $state;
     }
 
     private function settlePending(string $state): void
