@@ -47,6 +47,11 @@ The disk holds the sites, the databases and also the local backups
 (`/var/backups/wspanel`). Leave room for at least a few backups of your
 largest sites and databases.
 
+When Debian's installer asks how to partition the disk, choose **All files
+in one partition**. The room is then shared and no part of the server fills
+up before the others. Other layouts work too: WSPanel keeps the data where
+the room is, see [Disks and storage](/en/server/storage).
+
 ::: tip
 A mirror needs the same resources as the primary server, because after a
 failover it carries all the traffic.

@@ -129,14 +129,14 @@ func placeReady(ctx context.Context, env *Env, p storagePlace) error {
 		return err
 	}
 	from := boundFrom(tab, p.Path)
-	if from == "" || sameFolder(from, p.Path) {
+	if from == "" || sameFolder(hostPath(from), p.Path) {
 		return nil
 	}
-	if fsx.Exists(from) {
+	if fsx.Exists(hostPath(from)) {
 		_ = os.MkdirAll(p.Path, 0o750)
 		_, _ = env.Exec.Run(ctx, "systemctl", "start", mountUnitName(p.Path))
 	}
-	if !sameFolder(from, p.Path) {
+	if !sameFolder(hostPath(from), p.Path) {
 		return protocol.Conflict("the disk with the backups is not connected (" + from + ")")
 	}
 	return nil
@@ -165,16 +165,20 @@ func storageDisks(env *Env) []storageDisk {
 	}
 	tab, _ := readFstab(env)
 	for _, m := range mountedDisks() {
-		total, free, err := diskRoom(m.Mount)
+		total, free, err := diskRoom(hostPath(m.Mount))
 		if err != nil {
 			continue
 		}
-		permanent := m.Type == "zfs" || inFstab(tab, m.Mount) || fsx.Exists(filepath.Join(env.Cfg.SystemdDir, mountUnitName(m.Mount)))
-		d := storageDisk{Mount: m.Mount, Type: m.Type, Total: total, Free: free, Why: whyNotDisk(m.Mount, m.Type, permanent)}
+		d := storageDisk{Mount: m.Mount, Type: m.Type, Total: total, Free: free, Why: whyNotDisk(m.Mount, m.Type, permanentDisk(env, tab, m.Mount, m.Type))}
 		d.Usable = d.Why == ""
 		out = append(out, d)
 	}
 	return out
+}
+
+// permanentDisk: it is there after a restart too.
+func permanentDisk(env *Env, tab []byte, mount, typ string) bool {
+	return typ == "zfs" || inFstab(tab, mount) || fsx.Exists(filepath.Join(env.Cfg.SystemdDir, mountUnitName(mount)))
 }
 
 func inFstab(tab []byte, mount string) bool {
@@ -190,10 +194,13 @@ func whyNotDisk(mount, typ string, permanent bool) string {
 	if mount == "/" || !localPathRe.MatchString(mount) {
 		return "system"
 	}
-	for _, p := range []string{"/etc", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/boot", "/dev", "/proc", "/sys", "/run", "/tmp", "/root", "/home", "/var", "/opt", "/srv/panel", "/srv/sites"} {
+	for _, p := range []string{"/etc", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/boot", "/dev", "/proc", "/sys", "/run", "/tmp", "/root", "/var", "/opt", "/srv/panel", "/srv/sites"} {
 		if mount == p || strings.HasPrefix(mount, p+"/") {
 			return "system"
 		}
+	}
+	if strings.HasPrefix(mount, "/home/") { // somebody's home; /home itself has the room in Debian's usual layouts
+		return "system"
 	}
 	if !slices.Contains(linuxFS, typ) {
 		return "type"
@@ -208,11 +215,9 @@ func whyNotDisk(mount, typ string, permanent bool) string {
 func diskOf(path string) string {
 	path = filepath.Clean(path)
 	for path != "/" {
-		if !fsx.Exists(path) {
-			path = filepath.Dir(path)
-			continue
-		}
-		if isMountPoint(path) {
+		here, err := os.Stat(hostPath(path))
+		up, uerr := os.Stat(hostPath(filepath.Dir(path)))
+		if err == nil && uerr == nil && here.Sys().(*syscall.Stat_t).Dev != up.Sys().(*syscall.Stat_t).Dev {
 			return path
 		}
 		path = filepath.Dir(path)
@@ -281,7 +286,7 @@ func storageStatus(ctx context.Context, env *Env, raw json.RawMessage) (any, err
 		row := map[string]any{"kind": p.Kind, "path": p.Path, "folder": p.Path, "moved": from != "", "connected": true, "movable": true, "disk": "/", "size": int64(0), "files": int64(0)}
 		if !env.Cfg.DryRun {
 			if from != "" {
-				row["folder"], row["connected"] = from, sameFolder(from, p.Path)
+				row["folder"], row["connected"] = from, sameFolder(hostPath(from), p.Path)
 			} else if isMountPoint(p.Path) {
 				row["movable"] = false // a disk of its own, set up by the administrator
 			}
@@ -295,8 +300,13 @@ func storageStatus(ctx context.Context, env *Env, raw json.RawMessage) (any, err
 	if !env.Cfg.DryRun {
 		for _, o := range []storagePlace{{"sites", env.Cfg.SitesRoot}, {"games", env.Cfg.GamesRoot}, {"mail", env.Cfg.VmailRoot},
 			{"mariadb", "/var/lib/mysql"}, {"postgresql", "/var/lib/postgresql"}, {"mongodb", mongoDataDir}, {"db_instances", env.Cfg.DBInstancesRoot}, {"logs", "/var/log"}} {
-			if o.Path != "" && fsx.Exists(o.Path) {
-				others = append(others, map[string]any{"kind": o.Kind, "path": o.Path, "disk": diskOf(o.Path)})
+			// Empty: prepared on a disk with room for what is not installed.
+			if o.Path != "" && !emptyFolder(o.Path) {
+				folder := o.Path
+				if from := boundFrom(tab, o.Path); from != "" {
+					folder = from
+				}
+				others = append(others, map[string]any{"kind": o.Kind, "path": o.Path, "disk": diskOf(folder)})
 			}
 		}
 	}
@@ -342,7 +352,7 @@ func storageMove(ctx context.Context, env *Env, raw json.RawMessage) (any, error
 		if d < 0 || !disks[d].Usable {
 			return nil, protocol.Invalid("disk: " + p.Disk + " cannot take backups")
 		}
-		target = filepath.Join(p.Disk, "backups", filepath.Base(place.Path))
+		target = filepath.Join(p.Disk, dataFolder, filepath.Base(place.Path))
 		if err := freeTarget(env, p.Disk, target); err != nil {
 			return nil, err
 		}
@@ -356,7 +366,7 @@ func storageMove(ctx context.Context, env *Env, raw json.RawMessage) (any, error
 // freeTarget: the way to the target is root's alone, and nobody else has it.
 func freeTarget(env *Env, disk, target string) error {
 	for p := filepath.Dir(target); ; p = filepath.Dir(p) {
-		fi, err := os.Lstat(p)
+		fi, err := os.Lstat(hostPath(p))
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
@@ -408,7 +418,7 @@ func movePlace(ctx context.Context, env *Env, place storagePlace, target string)
 		return nil, err
 	}
 
-	copyTo := target
+	copyTo := hostPath(target)
 	if target == "" {
 		copyTo = place.Path + movedBack
 	}
@@ -421,7 +431,7 @@ func movePlace(ctx context.Context, env *Env, place storagePlace, target string)
 			_ = os.RemoveAll(copyTo)
 		}
 	}()
-	size, _ := folderSize(source)
+	size, _ := folderSize(hostPath(source))
 	have, _ := folderSize(copyTo) // of a move the agent did not finish
 	if err := checkRoom(copyTo, max(size-have, 0)); err != nil {
 		return nil, err
@@ -429,7 +439,7 @@ func movePlace(ctx context.Context, env *Env, place storagePlace, target string)
 	wctx, stop := watchRoom(ctx, copyTo, roomCheckEach, diskRoom)
 	defer stop(nil)
 	copyAll := func() error {
-		err := copyTree(wctx, source, copyTo)
+		err := copyTree(wctx, hostPath(source), copyTo)
 		if cause := context.Cause(wctx); err != nil && cause != nil {
 			return cause
 		}
@@ -451,7 +461,7 @@ func movePlace(ctx context.Context, env *Env, place storagePlace, target string)
 	if err := os.Remove(filepath.Join(copyTo, movingMark)); err != nil {
 		return nil, err
 	}
-	if fi, err := os.Stat(source); err == nil { // removing the mark changed it
+	if fi, err := os.Stat(hostPath(source)); err == nil { // removing the mark changed it
 		_ = os.Chtimes(copyTo, time.Time{}, fi.ModTime())
 	}
 	old, err := switchPlace(ctx, env, place, tab, source, target, copyTo)
@@ -464,7 +474,7 @@ func movePlace(ctx context.Context, env *Env, place storagePlace, target string)
 	if target != "" {
 		out["folder"] = target
 	}
-	if err := os.RemoveAll(old); err != nil {
+	if err := os.RemoveAll(hostPath(old)); err != nil {
 		out["leftover"] = old
 	}
 	return out, nil
@@ -509,7 +519,7 @@ func switchPlace(ctx context.Context, env *Env, place storagePlace, tab []byte, 
 			return "", protocol.Conflict("the backups are being read (a download?): try again later")
 		}
 		back.add(func() { _, _ = env.Exec.Run(ctx, "systemctl", "start", unit) })
-		if sameFolder(source, place.Path) {
+		if sameFolder(hostPath(source), place.Path) {
 			return "", errors.New("the backup folder could not be disconnected")
 		}
 	}
@@ -545,7 +555,7 @@ func switchPlace(ctx context.Context, env *Env, place storagePlace, tab []byte, 
 	if _, err := env.Exec.Run(ctx, "systemctl", "start", unit); err != nil {
 		return "", err
 	}
-	if !sameFolder(target, place.Path) {
+	if !sameFolder(hostPath(target), place.Path) {
 		return "", errors.New("the new backup folder could not be connected")
 	}
 	return old, nil

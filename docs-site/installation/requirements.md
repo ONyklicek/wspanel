@@ -45,6 +45,11 @@ Na disk se vejdou weby, databáze a také lokální zálohy
 (`/var/backups/wspanel`). Počítejte s místem alespoň na několik záloh
 největších webů a databází.
 
+Při instalaci Debianu zvolte u rozdělení disku **Všechny soubory v jednom
+oddílu**. Místo se pak nedělí a žádná část serveru se nezaplní dřív než
+ostatní. Ani jiné rozložení nevadí: WSPanel uloží data tam, kde je místo,
+viz [Disky a úložiště](/server/storage).
+
 ::: tip Doporučení
 Zrcadlo potřebuje stejné prostředky jako primární server, protože po
 převzetí ponese celý provoz.

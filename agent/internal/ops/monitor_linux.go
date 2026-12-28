@@ -50,9 +50,9 @@ func sysResources(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 	}
 	disks := []map[string]any{}
 	seen := map[uint64]bool{}
-	for _, path := range []string{"/", "/srv", "/var", "/var/lib/mysql", "/var/lib/postgresql", env.Cfg.BackupDir} {
+	for _, path := range []string{"/", "/srv", "/var", "/home", "/var/lib/mysql", "/var/lib/postgresql", env.Cfg.BackupDir} {
 		var st syscall.Statfs_t
-		if syscall.Statfs(path, &st) != nil {
+		if syscall.Statfs(hostPath(path), &st) != nil {
 			continue
 		}
 		id := uint64(st.Fsid.X__val[0])<<32 | uint64(uint32(st.Fsid.X__val[1]))

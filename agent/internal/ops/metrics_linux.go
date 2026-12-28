@@ -180,7 +180,11 @@ type fsInfo struct {
 }
 
 func filesystems() []fsInfo {
-	b, err := os.ReadFile("/proc/self/mounts")
+	// The server's, not the agent's own, which lack /home.
+	b, err := os.ReadFile("/proc/1/mounts")
+	if err != nil {
+		b, err = os.ReadFile("/proc/self/mounts")
+	}
 	if err != nil {
 		return nil
 	}
@@ -199,7 +203,7 @@ func filesystems() []fsInfo {
 			continue
 		}
 		var st syscall.Statfs_t
-		if syscall.Statfs(mount, &st) != nil || st.Blocks == 0 {
+		if syscall.Statfs(hostPath(mount), &st) != nil || st.Blocks == 0 {
 			continue
 		}
 		id := [2]int32{st.Fsid.X__val[0], st.Fsid.X__val[1]}

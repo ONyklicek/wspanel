@@ -9,7 +9,10 @@
 #   other (overlay in Docker, btrfs, zfs…) left off: the panel only measures.
 # Prints one line: "on <mount>", "off <reason>".
 enable_group_quota() {
-  local target=$1 mnt fstype opts
+  local target=$1 mnt fstype opts from
+  # Sites bound from another disk (install.sh --storage): that disk's mount.
+  from="$(awk -v t="$target" '$1 !~ /^#/ && $2 == t && $4 ~ /(^|,)bind(,|$)/ { print $1 }' /etc/fstab 2>/dev/null | tail -1)"
+  [[ -z "$from" ]] || target=$from
   read -r mnt fstype opts < <(findmnt --noheadings --output TARGET,FSTYPE,OPTIONS --target "$target") || { echo "off cannot read the mount of $target"; return 0; }
   if [[ "$(quotaon --print-state --group "$mnt" 2>/dev/null || true)" == *'is on'* ]]; then
     echo "on $mnt"; return 0

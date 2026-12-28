@@ -101,7 +101,7 @@ class StoragePage extends Page
                     Select::make('disk')->label(__('Kam'))->required()
                         ->options(fn ($get = null) => $get === null ? [] : ManageStorage::targets($this->status, (string) $get('kind')))
                         ->rules(fn ($get) => ['required', 'in:'.implode(',', array_keys(ManageStorage::targets($this->status, (string) $get('kind'))))])
-                        ->helperText(__('Na disku vznikne složka backups.')),
+                        ->helperText(__('Na disku vznikne složka wspanel-data.')),
                 ])
                 ->modalSubmitActionLabel(__('Přesunout'))
                 ->action(function (array $data) {
