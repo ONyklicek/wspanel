@@ -413,6 +413,40 @@ class MobileManagementTest extends TestCase
         $this->send('POST', '/server/processes/42/kill', ['start' => 7])->assertNoContent();
     }
 
+    public function test_a_new_version_of_the_panel_is_found_from_the_phone(): void
+    {
+        config(['panel.version' => '1.2.0-rc1', 'panel.release_repo' => 'acme/wspanel']);
+        $down = false;
+        $release = fn (string $v) => ['tag_name' => "v{$v}", 'html_url' => "https://github.com/acme/wspanel/releases/tag/v{$v}", 'published_at' => '2026-12-28T10:00:00Z'];
+        Http::fake([
+            'api.github.com/repos/acme/wspanel/releases/latest' => function () use (&$down, $release) {
+                return $down ? Http::response('', 503) : Http::response($release('1.1.0'));
+            },
+            'api.github.com/repos/acme/wspanel/releases?per_page=20' => fn () => Http::response([$release('1.2.0-rc2'), $release('1.1.0')]),
+        ]);
+        $this->as(User::factory()->create());
+        $this->agent->shouldReceive('call')->with('sys.updates', [])->andReturn([]);
+        $this->agent->shouldReceive('call')->twice()->with('sys.updates', ['refresh' => true])->andReturn([]);
+        $this->send('GET', '/server/updates')->assertOk()->assertJsonPath('data.panel.checkable', true)->assertJsonPath('data.panel.checked_at', null)->assertJsonPath('data.panel.pre_releases', false);
+
+        // Only an older release is out: nothing to offer, and it can be seen that the panel looked.
+        $this->send('POST', '/server/updates/refresh')->assertStatus(202);
+        $panel = $this->send('GET', '/server/updates')->assertOk()->json('data.panel');
+        $this->assertNull($panel['available']);
+        $this->assertNull($panel['error']);
+        $this->assertNotNull($panel['checked_at']);
+
+        $this->send('PATCH', '/server/updates', ['pre_releases' => 'maybe'])->assertStatus(422);
+        $this->send('PATCH', '/server/updates', ['pre_releases' => true])->assertNoContent();
+        $this->send('GET', '/server/updates')->assertJsonPath('data.panel.pre_releases', true)->assertJsonPath('data.panel.available', '1.2.0-rc2');
+        $this->send('PATCH', '/server/updates', ['pre_releases' => false])->assertNoContent();
+        $this->send('GET', '/server/updates')->assertJsonPath('data.panel.pre_releases', false)->assertJsonPath('data.panel.available', null);
+
+        $down = true;
+        $this->send('POST', '/server/updates/refresh')->assertStatus(202);
+        $this->send('GET', '/server/updates')->assertJsonPath('data.panel.error', 'GitHub: HTTP 503');
+    }
+
     public function test_certificates_say_why_one_is_missing(): void
     {
         $this->as(User::factory()->create());

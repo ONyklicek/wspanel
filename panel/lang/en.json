@@ -4886,5 +4886,7 @@
     "Prázdný nepoužitý disk. Až ho naformátujete a připojíte přes /etc/fstab, půjdou na něj zálohy přesunout.": "An empty unused disk. Once you format it and mount it through /etc/fstab, the backups can be moved to it.",
     "Disk se zálohami není připojený. Nové zálohy se do jeho návratu nevytvoří.": "The disk with the backups is not connected. No new backups are made until it is back.",
     "Vlastní disk připojený správcem serveru.": "A disk of its own, mounted by the server's administrator.",
-    "disk": "disk"
+    "disk": "disk",
+    "Hledání aktualizací": "Looking for updates",
+    "Hledání aktualizací dokončeno": "Finished looking for updates"
 }

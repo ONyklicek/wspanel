@@ -85,11 +85,14 @@ func prepareLocalFolder(ctx context.Context, env *Env, st siteState, l siteLayou
 			return protocol.Invalid("folder " + m.Path + " is in use by the system or WSPanel")
 		}
 	}
-	if err := notServerData(env, m.Path); err != nil {
-		return err
-	}
 	if c := loadOffsite(env); c.Type == "local" && c.Path != "" && overlaps(m.Path, c.Path) {
 		return protocol.Conflict("folder " + m.Path + " holds the backups of this server: choose another")
+	}
+	if err := notMovedBackups(env, m.Path); err != nil {
+		return err
+	}
+	if err := notServerData(env, m.Path); err != nil {
+		return err
 	}
 	for _, other := range knownSiteStates(env.Cfg) {
 		for _, o := range other.Mounts {
