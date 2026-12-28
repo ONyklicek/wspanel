@@ -1,5 +1,5 @@
 ---
-description: Přehled disků serveru, co na nich leží, přesun záloh na jiný disk a rezerva místa, kterou zálohy nechávají volnou.
+description: Přehled disků serveru, co na nich leží, přesun záloh, databází a pošty na jiný disk a rezerva místa, kterou zálohy nechávají volnou.
 ---
 
 # Disky a úložiště
@@ -14,19 +14,29 @@ Data zůstanou na výchozím místě, když má jejich disk aspoň 100 GB nebo k
 
 Jiné místo určíte při instalaci volbou [`--storage`](/installation/install#instalace-bez-otazek).
 
-## Přesun záloh na jiný disk
+## Přesun dat na jiný disk
 
-Zálohy jsou ve výchozím stavu ve `/var/backups`, často na stejném disku jako databáze. Když je `/var` malý, přesuňte je jinam:
+Na běžícím serveru můžete na jiný disk přesunout zálohy, databáze (MariaDB, PostgreSQL, MongoDB i vyhrazené databázové servery) a poštu:
 
-1. Zvolte **Přesunout zálohy**.
-2. Vyberte **Co** (zálohy webů, databází, pošty a serveru, nebo zálohy herních serverů) a **Kam**.
+1. Zvolte **Přesunout data**.
+2. Vyberte **Co** a **Kam**.
 3. Potvrďte tlačítkem **Přesunout**.
 
-Přesun běží na pozadí a zálohování mezitím funguje dál, počká jen na krátké přepnutí. Každý soubor se po zkopírování ověří a původní se smažou až nakonec. Když cokoli selže, zálohy zůstanou na původním místě.
+Kopírování běží na pozadí a vše mezitím funguje dál. Každý soubor se po zkopírování ověří a původní se smažou až nakonec. Na konci přijde krátké přepnutí:
 
-Cesta k zálohám se nezmění: nová složka ve `wspanel-data` na vybraném disku se připojí na původní místo řádkem v `/etc/fstab`. Stejným tlačítkem zálohy vrátíte na **Výchozí místo**.
+| Co | Co se při přepnutí děje |
+| --- | --- |
+| Zálohy | nová záloha počká, až přepnutí skončí |
+| Databáze | zastaví se, než se dokopírují poslední změny; weby, které ji používají, a případně i panel do té doby nepojedou |
+| Pošta | schránky jsou chvíli nedostupné, příchozí pošta počká ve frontě a doručí se potom |
 
-Vybrat jde disk se souborovým systémem ext4, ext3, xfs, btrfs nebo zfs, který se připojuje i po restartu. Prázdný disk panel jen ukáže, naformátovat a připojit ho musíte sami.
+Zastavení databáze trvá obvykle desítky sekund. U velkých databází to může být i několik minut, protože se znovu kopíruje každý soubor, do kterého se během přesunu zapisovalo. Vyberte proto klidnou dobu.
+
+Když cokoli selže, data zůstanou na původním místě. Platí to i tehdy, když se databáze nebo pošta z nového disku nespustí: panel vrátí původní data a službu spustí s nimi.
+
+Cesta k datům se nezmění: nová složka ve `wspanel-data` na vybraném disku se připojí na původní místo řádkem v `/etc/fstab`. Stejným tlačítkem data vrátíte na **Výchozí místo**.
+
+Vybrat jde disk se souborovým systémem ext4, ext3, xfs, btrfs nebo zfs, který se připojuje i po restartu. Prázdný disk panel jen ukáže, naformátovat a připojit ho musíte sami. Databáze nedávejte z SSD na pevný disk, zpomalily by se.
 
 ::: warning Přesun není kopie
 Zálohy na jiném disku téhož serveru neochrání před jeho ztrátou. Kopie mimo server nastavíte v [Úložišti záloh](/server/offsite-backups).
@@ -38,4 +48,4 @@ Zálohy nechávají na disku volnou rezervu: desetinu jeho velikosti, nejvýš 1
 
 ## Když se disk odpojí
 
-Nové zálohy se do návratu disku nevytvoří a stránka na to upozorní. Bez toho by se potichu ukládaly zpět na systémový disk. V [zrcadle](/high-availability/mirror) má každý server vlastní nastavení.
+Nové zálohy se do návratu disku nevytvoří a databáze ani pošta z něj se nespustí. Stránka na to upozorní. Bez toho by zálohy potichu plnily systémový disk a pošta by začala s prázdnými schránkami. V [zrcadle](/high-availability/mirror) má každý server vlastní nastavení.

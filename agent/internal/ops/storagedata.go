@@ -158,6 +158,8 @@ type stoppedFor struct {
 	Kind    string   `json:"kind"`
 	Units   []string `json:"units"`   // nobody may start them
 	Running []string `json:"running"` // to be started again
+
+	upAt time.Time
 }
 
 func stoppedPath(env *Env) string { return filepath.Join(env.Cfg.StateDir, "storage-move.json") }
@@ -201,7 +203,7 @@ func stopForMove(ctx context.Context, env *Env, kind string) (*stoppedFor, error
 	if err != nil {
 		return nil, err
 	}
-	s := &stoppedFor{kind, units, running}
+	s := &stoppedFor{Kind: kind, Units: units, Running: running}
 	b, err := json.Marshal(s)
 	if err != nil {
 		return nil, err
@@ -239,6 +241,7 @@ func (s *stoppedFor) start(ctx context.Context, env *Env) error {
 		if _, err := env.Exec.Run(ctx, "systemctl", append([]string{"start"}, s.Running...)...); err != nil {
 			return err
 		}
+		s.upAt = time.Now()
 		time.Sleep(serviceSettle)
 		states, err := unitStates(ctx, env, s.Running)
 		if err != nil {

@@ -21,7 +21,7 @@
                             <p class="text-xs text-gray-500">{{ $this->contents($d['mount']) }}</p>
                         @endif
                         @if ($this->whyNot($d) !== null)
-                            <p class="text-xs text-gray-500">{{ __('Zálohy sem přesunout nejde: :why.', ['why' => $this->whyNot($d)]) }}</p>
+                            <p class="text-xs text-gray-500">{{ __('Data sem přesunout nejde: :why.', ['why' => $this->whyNot($d)]) }}</p>
                         @endif
                     </li>
                 @endforeach
@@ -31,13 +31,13 @@
                             <span><span class="font-mono font-medium">/dev/{{ $d['name'] }}</span> <span class="text-xs text-gray-500">{{ $d['model'] ?? '' }}</span></span>
                             <span class="text-gray-500">{{ \Illuminate\Support\Number::fileSize($d['size'], 1) }}</span>
                         </div>
-                        <p class="text-xs text-gray-500">{{ __('Prázdný nepoužitý disk. Až ho naformátujete a připojíte přes /etc/fstab, půjdou na něj zálohy přesunout.') }}</p>
+                        <p class="text-xs text-gray-500">{{ __('Prázdný nepoužitý disk. Až ho naformátujete a připojíte přes /etc/fstab, půjdou na něj data přesunout.') }}</p>
                     </li>
                 @endforeach
             </ul>
         </x-wire::section>
 
-        <x-wire::section :heading="__('Zálohy')">
+        <x-wire::section :heading="__('Co jde přesunout')">
             <ul class="divide-y divide-gray-100 text-sm dark:divide-white/5">
                 @foreach ($status['places'] as $p)
                     <li class="flex flex-wrap items-baseline justify-between gap-x-3 py-3" wire:key="place-{{ $p['kind'] }}">
@@ -45,12 +45,12 @@
                             <p class="font-medium">{{ $this->kindLabel($p['kind']) }}</p>
                             <p class="font-mono text-xs text-gray-500">{{ $p['folder'] }}</p>
                             @if (! $p['connected'])
-                                <p class="text-sm text-red-600">{{ __('Disk se zálohami není připojený. Nové zálohy se do jeho návratu nevytvoří.') }}</p>
+                                <p class="text-sm text-red-600">{{ ($p['service'] ?? false) ? __('Disk s těmito daty není připojený. Služba se do jeho návratu nespustí.') : __('Disk se zálohami není připojený. Nové zálohy se do jeho návratu nevytvoří.') }}</p>
                             @elseif (! $p['movable'])
                                 <p class="text-xs text-gray-500">{{ __('Vlastní disk připojený správcem serveru.') }}</p>
                             @endif
                         </div>
-                        <span class="text-gray-500">{{ \Illuminate\Support\Number::fileSize($p['size'], 1) }} · {{ __('disk') }} <span class="font-mono">{{ $p['disk'] }}</span></span>
+                        <span class="text-gray-500">{{ $this->size($p) }} · {{ __('disk') }} <span class="font-mono">{{ $p['disk'] }}</span></span>
                     </li>
                 @endforeach
             </ul>

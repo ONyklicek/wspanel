@@ -617,8 +617,8 @@ func movePlace(ctx context.Context, env *Env, place storagePlace, target string)
 	switched = true
 	free()
 	out := map[string]any{"kind": place.Kind, "folder": place.Path, "size": size}
-	if service {
-		out["stopped_seconds"] = int(time.Since(down).Round(time.Second).Seconds())
+	if service && !stopped.upAt.IsZero() {
+		out["stopped_seconds"] = int(stopped.upAt.Sub(down).Round(time.Second).Seconds())
 	}
 	if target != "" {
 		out["folder"] = target
