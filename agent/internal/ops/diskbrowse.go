@@ -80,7 +80,11 @@ func browseDisks(env *Env, disks []fsInfo, dir string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, f := range moved {
+	sources, err := dataSources(env)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range append(moved, sources...) {
 		used[filepath.Clean(f)] = ""
 	}
 	entries, err := os.ReadDir(dir)
@@ -90,7 +94,7 @@ func browseDisks(env *Env, disks []fsInfo, dir string) (any, error) {
 	dirs, taken, skipped := []string{}, []takenFolder{}, 0
 	for _, e := range entries {
 		n := e.Name()
-		if !e.IsDir() || strings.HasPrefix(n, ".") || n == "lost+found" {
+		if !e.IsDir() || strings.HasPrefix(n, ".") || n == "lost+found" || n == dataFolder {
 			continue
 		}
 		if by, ok := used[filepath.Join(dir, n)]; ok {

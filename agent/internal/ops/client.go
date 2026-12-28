@@ -105,7 +105,13 @@ func clientDelete(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 // quotas are enforced on it. Off (Docker, a filesystem mounted without
 // quota) means the panel only measures.
 func quotaMount(ctx context.Context, env *Env) (string, bool) {
-	res, err := env.Exec.Run(ctx, "findmnt", "--noheadings", "--output", "TARGET", "--target", env.Cfg.SitesRoot)
+	// "--nofsroot": of sites bound from another disk (storageauto.go) the
+	// device; the quota tools know a filesystem by it as well.
+	what := "TARGET"
+	if tab, err := readFstab(env); err == nil && boundFrom(tab, env.Cfg.SitesRoot) != "" {
+		what = "SOURCE"
+	}
+	res, err := env.Exec.Run(ctx, "findmnt", "--noheadings", "--nofsroot", "--output", what, "--target", env.Cfg.SitesRoot)
 	mount := strings.TrimSpace(res.Stdout)
 	if err != nil || mount == "" {
 		return "", false

@@ -60,6 +60,10 @@ for attempt in 1 2 3; do
   sleep 20
 done
 
+# The package gives the folder to mongodb only when it makes it itself; bound
+# from the disk with room (install.sh --storage) it is there before, root's.
+install -d -o mongodb -g mongodb -m 0755 /var/lib/mongodb
+
 # mongod.conf: $1 = where it listens. While the panel's administrator does
 # not exist yet MongoDB lets anyone who reaches it create the first user (the
 # localhost exception): that first start listens only on a socket in a

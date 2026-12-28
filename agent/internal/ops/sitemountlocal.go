@@ -91,6 +91,9 @@ func prepareLocalFolder(ctx context.Context, env *Env, st siteState, l siteLayou
 	if err := notMovedBackups(env, m.Path); err != nil {
 		return err
 	}
+	if err := notServerData(env, m.Path); err != nil {
+		return err
+	}
 	for _, other := range knownSiteStates(env.Cfg) {
 		for _, o := range other.Mounts {
 			if o.Type == "local" && overlaps(m.Path, o.Path) {

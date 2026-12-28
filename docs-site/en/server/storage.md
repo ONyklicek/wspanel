@@ -6,6 +6,14 @@ description: The server's disks and what is on them, moving backups to another d
 
 **Server → Disks and storage** shows the server's disks, their free space and what is kept on each. Only a server administrator can open it.
 
+## Where a new server keeps its data
+
+Debian's installer can split the disk into partitions. A separate `/var` is then small (about 13 GB of a 500 GB disk) and most of the room ends up in `/home` or `/srv`. WSPanel notices this during installation and keeps the databases, mail, backups and sites where the room is, in a folder named `wspanel-data`. There is nothing to set up and the paths stay the same, for example `/var/lib/mysql`.
+
+The data stays in its default place when its disk has at least 100 GB, or when another disk would not bring at least 10 GB more and twice the free space. The installer does not use disks under `/mnt` and `/media` on its own, and it does not put databases from an SSD on a hard drive.
+
+To choose the place yourself, install with [`--storage`](/en/installation/install#unattended-installation).
+
 ## Moving backups to another disk
 
 By default backups are in `/var/backups`, often on the same disk as the databases. When `/var` is small, move them elsewhere:
@@ -16,7 +24,7 @@ By default backups are in `/var/backups`, often on the same disk as the database
 
 The move runs in the background and backups keep working meanwhile, they only wait for the short switch. Every file is verified after it is copied and the originals are deleted last. When anything fails, the backups stay where they were.
 
-The path of the backups does not change: the new `backups` folder on the chosen disk is mounted over the original place by a line in `/etc/fstab`. The same button returns them to **The default place**.
+The path of the backups does not change: the new folder in `wspanel-data` on the chosen disk is mounted over the original place by a line in `/etc/fstab`. The same button returns them to **The default place**.
 
 You can choose a disk with an ext4, ext3, xfs, btrfs or zfs filesystem that is mounted after a restart too. An empty disk is only shown; you have to format and mount it yourself.
 

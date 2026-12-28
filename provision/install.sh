@@ -5,7 +5,7 @@
 #              --acme-email=admin@example.com --agent-bin=./panel-agent-linux-amd64 \
 #              [--node=22,24] [--python=3.13] [--panel-source=./panel] [--ssh-port=22] [--no-root-ssh] [--local-certs]
 #              [--panel-port=8443] [--clients=yes] [--mail-hosting=yes] [--games=yes]
-#              [--takeover [--takeover-ports=8080,8444]]
+#              [--storage=auto|none|/srv] [--takeover [--takeover-ports=8080,8444]]
 #
 # Panel address:
 #   --panel-domain=panel.example.com             own hostname, port 443, Let's Encrypt
@@ -89,6 +89,7 @@ TAKEOVER=no
 TAKEOVER_PORTS="8080,8444"
 PANEL_ALLOW=""      # comma-separated IPs/CIDRs allowed to open the panel; empty = keep current (public on first install)
 DNS_SERVER="none"   # powerdns: this server is authoritative DNS for zones managed in the panel
+STORAGE=auto        # where the data goes on a new server: auto (the disk with room for it), none, or a mount point (/srv)
 MAIL_DEFAULT="send" # new sites: send (Postfix) | capture (Mailpit, nothing leaves the server)
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -126,6 +127,7 @@ for arg in "$@"; do
     --xhprof=*) XHPROF="${arg#*=}" ;; # yes: XHProf + XHGui, switchable per site (Server → Moduly later)
     --mail-hosting=*) MAIL_HOSTING="${arg#*=}" ;; # yes: mailboxes, IMAP/POP3, antispam (Server → Moduly later)
     --mail-host=*) MAIL_HOST_ARG="${arg#*=}" ;; # the mail server's name (MX, IMAP, SMTP); default: the panel domain. A mirror: the same on both nodes
+    --storage=*) STORAGE="${arg#*=}" ;; # auto | none | /srv: the disk for databases, mail, backups and sites (a new server only)
     --acme-email=*) ACME_EMAIL="${arg#*=}" ;;
     --agent-bin=*) AGENT_BIN="${arg#*=}" ;;
     --panel-source=*) PANEL_SOURCE="${arg#*=}" ;;
@@ -311,6 +313,7 @@ if [[ -z "$ACME_EMAIL" && $LOCAL_CERTS -eq 0 && "$MAIL_NAME" == *.* && ! "$MAIL_
   ACME_EMAIL="admin@${MAIL_NAME}"
 fi
 [[ "$MAIL_DEFAULT" == send || "$MAIL_DEFAULT" == capture ]] || die "--mail must be send or capture"
+[[ "$STORAGE" == auto || "$STORAGE" == none || "$STORAGE" == /?* ]] || die "--storage must be auto, none or a mount point (/srv)"
 [[ "$DNS_SERVER" == none || "$DNS_SERVER" == powerdns ]] || die "--dns must be none or powerdns"
 [[ "$SSH_PASSWORD" == yes || "$SSH_PASSWORD" == no ]] || die "--ssh-password must be yes or no"
 # has_key <user>: a key sshd would accept for the user: the files sshd reads
@@ -427,6 +430,16 @@ apt_update() {
   mv "$src.off" "$src"
   return $rc
 }
+
+# ---------------------------------------------------------------- disks
+# A separate /var of Debian's installer is small whatever the disk (about
+# 13 GB of 500, never over 40), and / not much larger; the rest is /home or
+# /srv. On a new server the folders that will grow are bound from the disk
+# with room before any package fills them; see agent/internal/ops/storageauto.go.
+if [[ ! -f /etc/panel-agent/agent.json ]]; then
+  storage_out="$("$AGENT_BIN" -setup-storage="$STORAGE" 2>&1)" || die "--storage: $storage_out"
+  while IFS= read -r line; do [[ -z "$line" ]] || log "Disks: $line"; done <<<"$storage_out"
+fi
 
 # ---------------------------------------------------------------- base packages
 log "Base packages"

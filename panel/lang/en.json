@@ -4875,7 +4875,7 @@
     "Přesunout zálohy na jiný disk": "Move the backups to another disk",
     "Kopírování běží na pozadí a zálohování mezitím funguje dál, počká jen na krátké přepnutí. Každý soubor se po zkopírování ověří a původní se smažou až nakonec. Cesta k zálohám zůstane stejná.": "The copy runs in the background and backups keep working meanwhile, they only wait for the short switch. Every file is verified after it is copied and the originals are deleted last. The path of the backups stays the same.",
     "Co": "What",
-    "Na disku vznikne složka backups.": "A folder named backups is created on the disk.",
+    "Na disku vznikne složka wspanel-data.": "A folder named wspanel-data is created on the disk.",
     "Přesunout": "Move",
     "Přesun záloh na jiný disk": "Moving the backups to another disk",
     "Zálohy jsou přesunuté": "The backups are moved",

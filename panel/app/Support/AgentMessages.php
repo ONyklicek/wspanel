@@ -295,6 +295,7 @@ final class AgentMessages
             '/^folder (\S+) is in use by the system or WSPanel$/' => 'Složku $1 používá systém nebo WSPanel, zvolte jinou.',
             '/^folder (\S+) overlaps the disk (\S+) of (\S+): choose another for the backups$/' => 'Složka $1 se překrývá s diskem $2 webu $3. Pro zálohy zvolte jinou.',
             '/^folder (\S+) holds the backups of this server: choose another$/' => 'Ve složce $1 jsou zálohy serveru, zvolte jinou.',
+            '/^folder (\S+) holds the data of this server: choose another$/' => 'Ve složce $1 jsou data serveru, zvolte jinou.',
             '/^folder (\S+) is not on a data disk of this server$/' => 'Složka $1 není na žádném datovém disku serveru.',
             '/^folder (\S+) is on another disk than when it was set up: save the storage again$/' => 'Složka $1 je na jiném disku než při nastavení. Zkontrolujte disky a úložiště znovu uložte.',
             '/^the disk\'s filesystem cannot keep files private: use ext4, XFS or Btrfs$/' => 'Souborový systém disku neumí oprávnění, zálohy by mohl číst kdokoli na serveru. Použijte ext4, XFS nebo Btrfs.',

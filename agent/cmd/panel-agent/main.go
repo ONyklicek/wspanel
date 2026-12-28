@@ -56,6 +56,7 @@ func main() {
 	mirrorBootGate := flag.Bool("mirror-boot-gate", false, "internal: the edge's ExecStartPre at a boot: a mirror's primary keeps its sites off until the agent hears from the standby")
 	firstSlots := flag.Bool("first-slots", false, "move the worker sites to the slot an agent before 1.29 knows and exit (wspanel-rollback; the agent stopped)")
 	phpPin := flag.Bool("php-pin", false, "write the apt pin that keeps PHP newer than the newest set up (the agent's, or one of the versions given as arguments) off the server, print that version, and exit (install.sh)")
+	setupStorage := flag.String("setup-storage", "", "before the first install: keep the data on the disk with room for it (auto, none, or a mount point) and exit (install.sh --storage)")
 	tuneDB := flag.Bool("tune-db", false, "size the shared database servers' memory for this server's RAM, print the units to restart, and exit (install.sh)")
 	keepLocalCerts := flag.Bool("keep-local-certs", false, "keep the sites with automatic certificates on the internal CA, print them, and exit (install.sh, before the edge's local_certs option goes)")
 	flag.Parse()
@@ -110,6 +111,15 @@ func main() {
 			}
 		}
 		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	if *setupStorage != "" {
+		cfg := config.Defaults()
+		env := &ops.Env{Cfg: cfg, Exec: executor.NewReal(binaries(cfg), []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LANG=C.UTF-8"}), FS: &fsx.FS{}, ConfigPath: *cfgPath}
+		if err := ops.SetUpStorage(context.Background(), env, *setupStorage, os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}

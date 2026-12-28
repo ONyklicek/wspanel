@@ -9,3 +9,5 @@ type mountedDisk struct{ Mount, Type string }
 func mountedDisks() []mountedDisk { return nil }
 
 func dropCache(*os.File) {}
+
+func spinning(string) bool { return false }

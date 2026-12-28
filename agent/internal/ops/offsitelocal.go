@@ -39,6 +39,9 @@ func (c offsiteConfig) validateLocal(env *Env) error {
 	if err := notMovedBackups(env, c.Path); err != nil {
 		return err
 	}
+	if err := notServerData(env, c.Path); err != nil {
+		return err
+	}
 	for _, s := range knownSiteStates(env.Cfg) {
 		for _, m := range s.Mounts {
 			if m.Type == "local" && overlaps(c.Path, m.Path) {
