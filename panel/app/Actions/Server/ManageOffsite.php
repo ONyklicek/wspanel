@@ -10,7 +10,8 @@ use App\Support\AgentTasks;
 use Illuminate\Support\Carbon;
 
 /**
- * Copies of backups in S3-compatible storage. The agent keeps the
+ * Copies of backups outside the system disk: S3-compatible storage, FTP, SMB
+ * or another disk of the server. The agent keeps the
  * credentials (the secret never comes back to the panel) and uploads every
  * new backup of a site or a database.
  */
@@ -65,7 +66,7 @@ class ManageOffsite
         }
     }
 
-    public const TYPES = ['s3' => 'S3 (Amazon S3, Cloudflare R2, Backblaze B2, Wasabi, MinIO)', 'ftp' => 'FTP / FTPS', 'smb' => 'SMB (Windows / NAS sdílená složka)'];
+    public const TYPES = ['s3' => 'S3 (Amazon S3, Cloudflare R2, Backblaze B2, Wasabi, MinIO)', 'ftp' => 'FTP / FTPS', 'smb' => 'SMB (Windows / NAS sdílená složka)', 'local' => 'Místní disk (další disk tohoto serveru)'];
 
     public const FTP_TLS = ['explicit' => 'FTPS – explicitní TLS (port 21)', 'implicit' => 'FTPS – implicitní TLS (port 990)', 'none' => 'Bez šifrování (nedoporučeno)'];
 
@@ -95,6 +96,9 @@ class ManageOffsite
                 'access_key' => trim((string) ($data['access_key'] ?? '')),
                 'secret_key' => (string) ($data['secret_key'] ?? ''),
             ];
+        } elseif ($type === 'local') {
+            $params['prefix'] = '';
+            $params['path'] = trim((string) ($data['path'] ?? ''));
         } else {
             $params += [
                 'host' => trim((string) ($data['host'] ?? '')),
@@ -156,8 +160,8 @@ class ManageOffsite
         $job = $this->agent->call('offsite.upload', ['domain' => $site->domain, 'file' => $file]);
 
         return AgentTasks::start($job, 'offsite.upload', [
-            'title' => __('Nahrávání zálohy :file mimo server', ['file' => $file]),
-            'done' => __('Záloha nahrána mimo server'),
+            'title' => __('Nahrávání zálohy :file do úložiště', ['file' => $file]),
+            'done' => __('Záloha nahrána do úložiště'),
         ], subject: $site);
     }
 

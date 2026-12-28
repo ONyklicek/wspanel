@@ -25,6 +25,12 @@ import (
 // whose Raft messages carry no key at all.
 const siteGuardUnit = "wspanel-site-guard.service"
 
+// nftNewConnection matches the packet that opens a connection, the only one a
+// guard has to refuse. The last packets of a closed connection belong to no
+// process (no skuid), so a rule refusing every packet of an unlisted user
+// refuses those too: the server's side then stays in LAST-ACK for minutes.
+const nftNewConnection = "tcp flags & (fin | syn | rst | ack) == syn"
+
 // sitePorts are the loopback ports a site's own servers use.
 func sitePorts(st siteState) []int {
 	var out []int
@@ -78,7 +84,7 @@ func siteGuardRules(env *Env) (string, error) {
 		"  set allowed {\n    type inet_service . uid\n    elements = { " + strings.Join(allowed, ", ") + " }\n  }\n" +
 		"  chain output {\n    type filter hook output priority 0; policy accept;\n" +
 		"    oifname \"lo\" tcp dport . meta skuid @allowed accept\n" +
-		"    oifname \"lo\" tcp dport @guarded reject with tcp reset\n  }\n}\n"
+		"    oifname \"lo\" tcp dport @guarded " + nftNewConnection + " reject with tcp reset\n  }\n}\n"
 	return rules, nil
 }
 

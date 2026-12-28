@@ -386,7 +386,7 @@ class GameServersTest extends TestCase
         $this->agent->shouldReceive('call')->once()->with('offsite.fetch', ['game' => $server->id, 'file' => 'game-1-20261101T040000Z.tar.gz'])->andReturn([]);
 
         Livewire::test(ViewGameServer::class, ['record' => $server->id])
-            ->call('loadBackups')->assertSee('Jen mimo server')->assertSee('game-1-20261101T040000Z.tar.gz')
+            ->call('loadBackups')->assertSee('Jen v úložišti')->assertSee('game-1-20261101T040000Z.tar.gz')
             ->call('fetchOffsite', 'game-1-20261101T040000Z.tar.gz')->assertNotified();
     }
 

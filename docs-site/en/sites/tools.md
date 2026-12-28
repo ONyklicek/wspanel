@@ -117,7 +117,7 @@ In Laravel, just add a disk to `config/filesystems.php` with its `root` set to t
 
 For large data that should be copied neither to the mirror nor into backups. The disk must be formatted and mounted in the system (for example at `/mnt/data`, by an `/etc/fstab` entry with the `nofail` option). A folder on the system disk is refused.
 
-1. In **Connect a disk**, choose **Local disk** and enter the full path of the folder, for example `/mnt/data/web`. It is created if it does not exist.
+1. In **Connect a disk**, choose **Local disk**, then **Browse disks**: pick a disk and click your way into a folder. You can also type the path, for example `/mnt/data/web`. The folder is created if it does not exist.
 2. If the folder already holds data, turn on **Give the files to the site**. Only their owner changes, not the content.
 
 Several sites can use the same disk, but each needs a folder of its own.

@@ -117,7 +117,7 @@ V Laravelu stačí přidat disk do `config/filesystems.php` s `root` na tuto ces
 
 Pro velká data, která se nemají kopírovat na zrcadlo ani do záloh. Disk musí být naformátovaný a připojený k systému (například do `/mnt/data`, záznamem v `/etc/fstab` s volbou `nofail`). Složka na systémovém disku se odmítne.
 
-1. V **Připojit disk** zvolte **Místní disk** a zadejte celou cestu ke složce, například `/mnt/data/web`. Když neexistuje, vytvoří se.
+1. V **Připojit disk** zvolte **Místní disk** a pak **Procházet disky**: vyberte disk a klikáním se zanořte do složky. Cestu můžete i napsat, například `/mnt/data/web`. Když složka neexistuje, vytvoří se.
 2. Jsou-li ve složce už data, zapněte **Předat soubory webu**. Změní se jen jejich vlastník, obsah ne.
 
 Víc webů může používat stejný disk, každý ale musí mít vlastní složku.

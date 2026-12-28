@@ -1,12 +1,12 @@
 ---
-description: Kopie záloh mimo server (S3, R2, B2, Wasabi, MinIO, FTP, SMB/NAS), noční šifrovaná záloha serveru a obnova celého serveru po havárii.
+description: Kopie záloh mimo server (S3, R2, B2, Wasabi, MinIO, FTP, SMB/NAS) nebo na další místní disk, noční šifrovaná záloha serveru a obnova celého serveru po havárii.
 ---
 
-# Zálohy mimo server
+# Úložiště záloh
 
 Zálohy na serveru neochrání před ztrátou serveru nebo disku. Když nastavíte úložiště mimo server, každá nová záloha webu i databáze se tam hned nahraje, podepsaná, aby ji nikdo nemohl podvrhnout. Spolu s noční zálohou serveru z nich pak jedním příkazem postavíte celý server znovu.
 
-Stránku najdete v **Server → Zálohy mimo server**. Nastavit ji může jen správce serveru.
+Stránku najdete v **Server → Úložiště záloh**. Nastavit ji může jen správce serveru.
 
 ## Než začnete
 
@@ -18,8 +18,8 @@ Použijte soukromý bucket s klíčem, který smí jen do něj. Pokud to úloži
 
 ## Nastavení úložiště
 
-1. Otevřete **Server → Zálohy mimo server** a zvolte **Nastavit úložiště** (později **Upravit úložiště**).
-2. Zapněte **Kopírovat nové zálohy mimo server**.
+1. Otevřete **Server → Úložiště záloh** a zvolte **Nastavit úložiště** (později **Upravit úložiště**).
+2. Zapněte **Kopírovat nové zálohy do úložiště**.
 3. Zvolte **Typ úložiště** a vyplňte jeho údaje (viz níže).
 4. Volitelně zadejte **Složka**: hodí se, když jedno úložiště sdílí víc serverů.
 5. Nastavte **Uchovávat kopie (dní)**.
@@ -67,6 +67,24 @@ NAS s vlastním (self-signed) certifikátem: při testu panel ukáže otisk cert
 
 Sdílenou složku nemusíte znát předem: vyplňte server, uživatele a heslo a zvolte **Najít sdílené složky**. Pak se klikáním zanořujete do podsložek (**↑ o úroveň výš** vrací zpět) a u každé složky uvidíte, zda do ní účet smí zapisovat.
 
+### Místní disk
+
+Další disk tohoto serveru. Hodí se, když nemáte NAS ani vzdálené úložiště, nebo pro rychlou obnovu velkých záloh.
+
+::: warning Pozor
+Místní disk ochrání před selháním systémového disku a před nechtěným smazáním. **Neochrání** před ztrátou, krádeží, požárem ani napadením celého serveru. Důležitá data mějte i mimo něj.
+:::
+
+Disk musí být naformátovaný (ext4, XFS nebo Btrfs) a připojený k systému, například do `/mnt/data` záznamem v `/etc/fstab` s volbou `nofail`.
+
+1. Zvolte typ **Místní disk** a pak **Procházet disky**. Panel nabídne připojené datové disky a volné místo na nich.
+2. Vyberte disk a klikáním se zanořte do složky. Novou složku připište na konec cesty, například `/mnt/data/zalohy`, vytvoří se.
+
+- Složka na systémovém disku ani složka připojená k webu se nepřijme. Složku se zálohami naopak nejde připojit k webu.
+- Složka i složky nad ní musí patřit uživateli root a nikdo jiný do nich nesmí zapisovat. Kopie čte jen root.
+- **Když disk není připojený, kopie skončí chybou.** Na systémový disk se nic neuloží.
+- Místo na disku hlídejte: zálohy se mažou podle **Uchovávat kopie (dní)**, ne podle volného místa.
+
 ### Uložená hesla
 
 Hesla a klíče k úložišti zná jen server, panel je zpět nedostane a do auditu se nezapisují. Při úpravě nechte pole hesla prázdné a heslo zůstane, ale jen pokud neměníte server, port, účet, šifrování, otisk ani sdílenou složku. Jinak heslo zadejte znovu.
@@ -97,7 +115,7 @@ Panel klíč nezobrazí, protože záloha serveru obsahuje i to, co panel číst
 sudo panel-agent -recovery-key
 ```
 
-Tlačítko **Klíč pro obnovu** na stránce **Zálohy mimo server** vám tento příkaz připomene.
+Tlačítko **Klíč pro obnovu** na stránce **Úložiště záloh** vám tento příkaz připomene.
 
 ::: danger Nevratné
 Klíč si uložte bezpečně **mimo server**, například do správce hesel. Když server i klíč ztratíte, zálohu serveru už nikdo neotevře. Kdo naopak klíč zná, dokáže podepsat podvrženou zálohu: chraňte ho jako heslo roota.

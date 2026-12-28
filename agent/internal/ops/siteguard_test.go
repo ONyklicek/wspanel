@@ -31,7 +31,7 @@ func TestASitesOwnPortsAreForTheEdgeTheAgentAndTheSiteOnly(t *testing.T) {
 		"elements = { " + port, // guarded
 		port + " . 0",          // the agent
 		`oifname "lo" tcp dport . meta skuid @allowed accept`,
-		`oifname "lo" tcp dport @guarded reject`, // loopback only: the same port elsewhere is untouched
+		`oifname "lo" tcp dport @guarded tcp flags & (fin | syn | rst | ack) == syn reject with tcp reset`, // loopback only: the same port elsewhere is untouched
 	} {
 		if !strings.Contains(string(rules), want) {
 			t.Errorf("guard lacks %q:\n%s", want, rules)

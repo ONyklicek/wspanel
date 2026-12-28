@@ -39,7 +39,7 @@ Velký web se zálohuje na pozadí. Záloha se v seznamu objeví sama, stránku 
 Po každé automatické záloze se starší zálohy nad nastavený počet smažou.
 
 ::: tip Doporučení
-Pro úplnou obnovu serveru po havárii potřebuje každý web plánované zálohy **s databázemi**. Viz [Zálohy mimo server](/server/offsite-backups).
+Pro úplnou obnovu serveru po havárii potřebuje každý web plánované zálohy **s databázemi**. Viz [Úložiště záloh](/server/offsite-backups).
 :::
 
 ## Stažení zálohy
@@ -75,9 +75,9 @@ Zálohy webu leží na stejném disku jako web. Proti ztrátě celého serveru n
 
 | Prvek | Význam |
 |---|---|
-| sloupec **Mimo server** | zda je kopie zálohy i v úložišti |
-| **Nahrát mimo server** | nahraje starší zálohu, která tam ještě není |
-| **Jen mimo server** | záloha, která už na serveru není, jen v úložišti |
+| sloupec **V úložišti** | zda je kopie zálohy i v úložišti |
+| **Nahrát do úložiště** | nahraje starší zálohu, která tam ještě není |
+| **Jen v úložišti** | záloha, která už na serveru není, jen v úložišti |
 | **Stáhnout na server** | stáhne zálohu z úložiště zpět; pak ji obnovíte jako každou jinou |
 
 Zálohy pořízené před obnovou (*Před obnovou*) se mimo server nenahrávají. Smazání zálohy na serveru kopii v úložišti neodstraní.
@@ -90,7 +90,7 @@ Zálohy zůstanou na serveru i po smazání webu, smaže se jen jejich plán. O 
 
 ### Plánovaná záloha skončila chybou
 
-Když selže nahrání do úložiště mimo server, místní záloha zůstává a plánovaná záloha skončí chybou, aby to bylo vidět. Ověřte nastavení úložiště v **Server → Zálohy mimo server** a zálohu nahrajte znovu tlačítkem **Nahrát mimo server**.
+Když selže nahrání do úložiště mimo server, místní záloha zůstává a plánovaná záloha skončí chybou, aby to bylo vidět. Ověřte nastavení úložiště v **Server → Úložiště záloh** a zálohu nahrajte znovu tlačítkem **Nahrát do úložiště**.
 
 ### Záloha mimo server se nedá stáhnout
 
@@ -98,7 +98,7 @@ Panel stáhne zpět jen kopii s platným podpisem. Pokud jde o zálohu jiného s
 
 ## Související
 
-- [Zálohy mimo server](/server/offsite-backups)
+- [Úložiště záloh](/server/offsite-backups)
 - [Databáze](/databases/overview)
 - [Jak deploy funguje](/deploy/overview)
 - [Soubory, SSH a SFTP](/sites/files)

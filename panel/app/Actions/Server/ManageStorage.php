@@ -1,0 +1,80 @@
+<?php
+
+namespace App\Actions\Server;
+
+use App\Services\Agent\AgentClient;
+use App\Services\Agent\AgentException;
+use Illuminate\Support\Number;
+
+/**
+ * The server's disks and what is kept where. Backups can be moved to another
+ * disk; their path stays the same (the agent binds the new folder over it).
+ */
+class ManageStorage
+{
+    /** What the agent's places and other data are called. */
+    public const KINDS = [
+        'backups' => 'Zálohy webů, databází, pošty a serveru', 'game_backups' => 'Zálohy herních serverů',
+        'sites' => 'Weby', 'games' => 'Herní servery', 'mail' => 'Pošta', 'mariadb' => 'MariaDB', 'postgresql' => 'PostgreSQL', 'mongodb' => 'MongoDB',
+        'db_instances' => 'Vyhrazené databázové servery', 'logs' => 'Systémové logy',
+    ];
+
+    /** Why a disk cannot take backups. */
+    public const WHY = [
+        'system' => 'systémový disk', 'type' => 'souborový systém neumí linuxová práva', 'temporary' => 'není v /etc/fstab, po restartu by zmizel',
+    ];
+
+    /** The form's value for a place's own folder. */
+    public const DEFAULT = 'default';
+
+    public function __construct(
+        private readonly AgentClient $agent,
+    ) {}
+
+    /**
+     * @return array{disks: list<array<string, mixed>>, places: list<array<string, mixed>>, others: list<array<string, mixed>>, blank: list<array<string, mixed>>}
+     *
+     * @throws AgentException
+     */
+    public function status(): array
+    {
+        $out = $this->agent->call('storage.status');
+
+        return ['disks' => $out['disks'] ?? [], 'places' => $out['places'] ?? [], 'others' => $out['others'] ?? [], 'blank' => $out['blank'] ?? []];
+    }
+
+    /**
+     * Where a place can be moved: disk => label.
+     *
+     * @param  array<string, mixed>  $status
+     * @return array<string, string>
+     */
+    public static function targets(array $status, string $kind): array
+    {
+        $place = collect($status['places'] ?? [])->firstWhere('kind', $kind);
+        if ($place === null || ! ($place['movable'] ?? false)) {
+            return [];
+        }
+        $out = [];
+        if ($place['moved'] ?? false) {
+            $out[self::DEFAULT] = __('Výchozí místo (:path)', ['path' => $place['path']]);
+        }
+        foreach ($status['disks'] ?? [] as $d) {
+            if (($d['usable'] ?? false) && $d['mount'] !== $place['disk']) {
+                $out[$d['mount']] = __(':mount – volno :free', ['mount' => $d['mount'], 'free' => Number::fileSize($d['free'], 1)]);
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * @return array<string, mixed> the agent's job
+     *
+     * @throws AgentException
+     */
+    public function move(string $kind, string $disk): array
+    {
+        return $this->agent->call('storage.move', ['kind' => $kind, 'disk' => $disk === self::DEFAULT ? '' : $disk]);
+    }
+}

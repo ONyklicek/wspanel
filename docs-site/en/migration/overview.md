@@ -57,4 +57,4 @@ What comes over between servers:
 
 - [From another panel](/en/migration/other-panel)
 - [Taking over sites on the same server](/en/migration/takeover)
-- [Off-site backups](/en/server/offsite-backups)
+- [Backup storage](/en/server/offsite-backups)

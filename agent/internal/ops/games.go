@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"wspanel/agent/internal/executor"
 	"wspanel/agent/internal/fsx"
 	"wspanel/agent/internal/protocol"
 	"wspanel/agent/internal/validate"
@@ -1761,7 +1762,9 @@ func gameBackup(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 		args = append(args, "--exclude=data/"+strings.TrimSuffix(ex, "/"))
 	}
 	args = append(args, "data")
-	_, err = env.Exec.RunIO(ctx, nil, f, "setpriv", args...)
+	_, err = inBackupRoom(ctx, env, dir, lastSize(listLocal(gameTarget(env, g.ID))), func(ctx context.Context) (executor.Result, error) {
+		return env.Exec.RunIO(ctx, nil, f, "setpriv", args...)
+	})
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}

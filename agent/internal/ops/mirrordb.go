@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"wspanel/agent/internal/executor"
 	"wspanel/agent/internal/fsx"
 	"wspanel/agent/internal/validate"
 )
@@ -511,6 +512,11 @@ func seedMariaDB(ctx context.Context, env *Env, st *mirrorState, ignore []string
 // safetyDump keeps what this node's server held before it is replaced by a
 // copy of the other (a returning old primary may hold writes nobody else has).
 func safetyDump(ctx context.Context, env *Env, engine string) error {
+	done, err := useBackups(ctx, env, "backups")
+	if err != nil {
+		return err
+	}
+	defer done()
 	dir := filepath.Join(env.Cfg.BackupDir, "mirror")
 	if err := env.FS.MkdirAll(dir, 0o700, fsx.Root); err != nil {
 		return err
@@ -521,7 +527,9 @@ func safetyDump(ctx context.Context, env *Env, engine string) error {
 		return err
 	}
 	gz := gzip.NewWriter(f)
-	_, err = env.Exec.RunIO(ctx, nil, gz, "mariadb-dump", "--all-databases", "--single-transaction", "--routines", "--events", "--triggers", "--hex-blob")
+	_, err = inBackupRoom(ctx, env, dir, 0, func(ctx context.Context) (executor.Result, error) {
+		return env.Exec.RunIO(ctx, nil, gz, "mariadb-dump", "--all-databases", "--single-transaction", "--routines", "--events", "--triggers", "--hex-blob")
+	})
 	if cerr := gz.Close(); err == nil {
 		err = cerr
 	}

@@ -61,5 +61,5 @@ The servers run WSPanel versions too far apart. [Update](/en/installation/update
 ## Related
 
 - [Moving to WSPanel](/en/migration/overview)
-- [Off-site backups](/en/server/offsite-backups)
+- [Backup storage](/en/server/offsite-backups)
 - [Mailboxes and webmail](/en/mail/mailboxes)

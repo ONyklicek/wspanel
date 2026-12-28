@@ -291,7 +291,7 @@ vždy kvótu. U klienta platí i limit SSH/SFTP z jeho balíčku.
 
 ## Obnova na nový server
 
-Záloha celého serveru ([Zálohy mimo server](/server/offsite-backups)) nese
+Záloha celého serveru ([Úložiště záloh](/server/offsite-backups)) nese
 nastavení herních serverů, jejich data jsou ve vlastních zálohách. Obnova
 na novém serveru (`install --restore`) postaví každý herní server znovu:
 
@@ -322,5 +322,5 @@ obnovu spustíte. Jinak obnova napíše, který balíček chybí.
 
 - [Herní balíčky](/games/packages)
 - [Klienti a balíčky](/clients/overview)
-- [Zálohy mimo server](/server/offsite-backups)
+- [Úložiště záloh](/server/offsite-backups)
 - [Systém, balíčky a moduly](/server/system)

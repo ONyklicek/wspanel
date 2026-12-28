@@ -37,7 +37,7 @@ Kliknutím na krok otevřete stránku, kde ho dokončíte.
 | **Založit první web** | doména, typ aplikace a na čem poběží | **Hosting → Weby → Nový web**, viz [Založení webu](/sites/create) |
 | **Zapnout dvoufázové přihlášení** | ochrání účet správce, i když heslo unikne | profil v menu účtu, viz [níže](#dvoufazove-prihlaseni) |
 | **Nastavit notifikace** | e-mail, Slack nebo webhook, když web spadne nebo dojde místo na disku | **Účet → Notifikace**, viz [níže](#notifikace) |
-| **Zálohy mimo server** | kopie záloh přežijí i ztrátu serveru | **Server → Zálohy mimo server**, viz [níže](#zalohy-mimo-server) |
+| **Zálohy mimo server** | kopie záloh přežijí i ztrátu serveru | **Server → Úložiště záloh**, viz [níže](#zalohy-mimo-server) |
 | **DNS záznamy serveru** | adresa panelu, poštovní server, PTR a SPF platí | DNS domény a poskytovatel serveru, viz [níže](#ptr-a-spf) |
 
 Seznam jde skrýt tlačítkem **Skrýt**. Doporučujeme ho ale nejdřív
@@ -80,9 +80,10 @@ Viz [Notifikace](/server/notifications).
 Zálohy webů a databází leží nejdřív na samotném serveru. Aby přežily
 i ztrátu serveru, nastavte jejich kopii jinam:
 
-1. Otevřete **Server → Zálohy mimo server**.
+1. Otevřete **Server → Úložiště záloh**.
 2. Zadejte úložiště: S3 (Amazon S3, Cloudflare R2, Backblaze B2, Wasabi,
-   MinIO), FTP(S) nebo SMB (NAS). Panel před uložením ověří, že do něj
+   MinIO), FTP(S), SMB (NAS) nebo další disk serveru (ten ale ztrátu
+   serveru nepřežije). Panel před uložením ověří, že do něj
    jde zapisovat.
 3. Uložte si **klíč pro obnovu** mimo server, například do správce hesel.
 4. U webů zapněte plánované zálohy, aby se do úložiště dostala i jejich
@@ -97,7 +98,7 @@ Bez klíče pro obnovu zálohu serveru otevřít nejde. Pokud o něj přijdete
 spolu se serverem, obnova po havárii není možná.
 :::
 
-Viz [Zálohy mimo server](/server/offsite-backups) a
+Viz [Úložiště záloh](/server/offsite-backups) a
 [Zálohy a obnova](/sites/backups).
 
 ## PTR a SPF

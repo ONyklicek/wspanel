@@ -51,6 +51,7 @@ use App\Support\Toast;
 use App\Support\WebRules\RulesConverter;
 use App\Wire\Actions\Action;
 use App\Wire\Forms\DnsGate;
+use App\Wire\Forms\LocalDiskBrowser;
 use App\Wire\Forms\Options;
 use App\Wire\Forms\SmbBrowser;
 use App\Wire\Resources\DatabaseResource;
@@ -891,6 +892,7 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
                     ->visibleWhen('type', 'local')->requiredIf('type', 'local')
                     ->rules(['nullable', 'regex:#^(/[A-Za-z0-9_][A-Za-z0-9._\-]*)+/?$#'])->validationMessages(['regex' => __('Celá cesta, například /mnt/data/web.')])
                     ->helperText(fn () => self::localDisksHelp($record)),
+                ...LocalDiskBrowser::fields('folder', fn ($get) => $get('type') === 'local'),
                 Toggle::make('take_over')->label(__('Předat soubory webu'))->visibleWhen('type', 'local')
                     ->helperText(__('Zapněte, když ve složce už jsou data: všechny soubory v ní změní vlastníka na uživatele webu. Obsah se nemění.')),
                 Grid::make()->columns(['default' => 1, 'sm' => 3])->visibleWhen('type', $remote)->schema([

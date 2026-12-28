@@ -39,7 +39,7 @@ disappears. Click a step to open the page where you complete it.
 | **Create the first site** | domain, application type and what it runs on | **Hosting → Sites → New site**; see [Creating a site](/en/sites/create) |
 | **Turn on two-factor sign-in** | protects the administrator's account even if the password leaks | your profile in the account menu; see [below](#two-factor-sign-in) |
 | **Set up notifications** | e-mail, Slack or a webhook when a site goes down or the disk fills up | **Account → Notifications**; see [below](#notifications) |
-| **Off-server backups** | copies of the backups survive losing the server | **Server → Off-server backups**; see [below](#off-server-backups) |
+| **Off-server backups** | copies of the backups survive losing the server | **Server → Backup storage**; see [below](#off-server-backups) |
 | **The server's DNS records** | the panel's address, the mail server, PTR and SPF are right | the domain's DNS and your server provider; see [below](#ptr-and-spf) |
 
 You can hide the list with **Hide**. We recommend finishing it first,
@@ -84,9 +84,10 @@ See [Notifications](/en/server/notifications).
 Backups of sites and databases first sit on the server itself. So that
 they survive losing the server, set up a copy elsewhere:
 
-1. Open **Server → Off-server backups**.
+1. Open **Server → Backup storage**.
 2. Enter the storage: S3 (Amazon S3, Cloudflare R2, Backblaze B2, Wasabi,
-   MinIO), FTP(S) or SMB (NAS). Before saving, the panel checks that it
+   MinIO), FTP(S), SMB (NAS) or another disk of the server (which does
+   not survive losing the server). Before saving, the panel checks that it
    can write there.
 3. Save the **Recovery key** outside the server, for example in a password
    manager.
@@ -102,7 +103,7 @@ Without the recovery key, the server backup cannot be opened. If you lose
 it together with the server, disaster recovery is impossible.
 :::
 
-See [Off-site backups](/en/server/offsite-backups) and
+See [Backup storage](/en/server/offsite-backups) and
 [Backups and restore](/en/sites/backups).
 
 ## PTR and SPF

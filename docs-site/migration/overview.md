@@ -57,4 +57,4 @@ Co se mezi servery přenáší a co ne, shrnuje tabulka:
 
 - [Z jiného panelu](/migration/other-panel)
 - [Převzetí webů na stejném serveru](/migration/takeover)
-- [Zálohy mimo server](/server/offsite-backups)
+- [Úložiště záloh](/server/offsite-backups)

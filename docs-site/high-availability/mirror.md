@@ -387,4 +387,4 @@ dál na aktivním serveru.
 - [Návod: nastavení zrcadla](/high-availability/mirror-setup)
 - [Windows DNS](/high-availability/windows-dns)
 - [Windows a Hyper-V](/installation/hyper-v)
-- [Zálohy mimo server](/server/offsite-backups)
+- [Úložiště záloh](/server/offsite-backups)

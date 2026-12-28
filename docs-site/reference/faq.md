@@ -135,7 +135,7 @@ podle plánu denně či týdně. Kopie může panel hned nahrávat mimo server (
 FTP/FTPS, SMB), podepsané, aby je nešlo podvrhnout. Každou noc navíc vzniká
 šifrovaná záloha celého serveru, ze které obnovíte panel na novém stroji.
 Viz [Zálohy a obnova](/sites/backups) a
-[Zálohy mimo server](/server/offsite-backups).
+[Úložiště záloh](/server/offsite-backups).
 
 ### Vidí se klienti navzájem?
 

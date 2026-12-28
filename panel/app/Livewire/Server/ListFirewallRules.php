@@ -13,6 +13,7 @@ use App\Support\Countries;
 use App\Support\Toast;
 use App\Wire\Actions\Action;
 use App\Wire\Forms\Options;
+use App\Wire\Forms\PortGate;
 use App\Wire\Resources\FirewallRuleResource;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\Rule;
@@ -66,11 +67,11 @@ class ListFirewallRules extends ListPage
                 ->icon('outline:plus')
                 ->form([
                     Grid::make()->columns(3)->schema([
-                        Select::make('action')->rules([Options::rule()])->label(__('Akce'))->options(['allow' => __('Povolit'), 'deny' => __('Zakázat')])->default('allow')->required(),
-                        TextInput::make('port')->label(__('Port'))->integer()->minValue(1)->maxValue(65535)->rules(['integer', 'between:1,65535'])->required(),
-                        Select::make('proto')->rules([Options::rule()])->label(__('Protokol'))->options(['tcp' => 'TCP', 'udp' => 'UDP'])->default('tcp')->required(),
+                        Select::make('action')->rules([Options::rule()])->label(__('Akce'))->options(['allow' => __('Povolit'), 'deny' => __('Zakázat')])->default('allow')->required()->live(),
+                        TextInput::make('port')->label(__('Port'))->integer()->minValue(1)->maxValue(65535)->rules(['integer', 'between:1,65535'])->required()->live(),
+                        Select::make('proto')->rules([Options::rule()])->label(__('Protokol'))->options(['tcp' => 'TCP', 'udp' => 'UDP'])->default('tcp')->required()->live(),
                     ]),
-                    TextInput::make('from')->label(__('Odkud (IP nebo síť)'))->placeholder('odkudkoli')
+                    TextInput::make('from')->label(__('Odkud (IP nebo síť)'))->placeholder('odkudkoli')->live()
                         ->helperText(__('Např. 203.0.113.10 nebo 10.0.0.0/24. Prázdné = odkudkoli.'))
                         ->rules([function (string $attribute, mixed $value, \Closure $fail) {
                             if (filled($value) && ! self::isIpOrCidr(trim((string) $value))) {
@@ -78,6 +79,7 @@ class ListFirewallRules extends ListPage
                             }
                         }]),
                     TextInput::make('description')->label(__('Popis'))->maxLength(100)->rules(['max:100']),
+                    ...PortGate::fields(),
                 ])
                 // ufw and the rules read back: in the background, the list once done.
                 ->action(fn (array $data) => AgentTasks::queue('fw.add', ['title' => __('Přidání pravidla firewallu'), 'done' => __('Pravidlo přidáno')],

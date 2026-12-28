@@ -66,7 +66,7 @@ reuses the current settings. The panel also shows the command in
 
 ::: tip
 Before a bigger upgrade, check that there is a recent server backup in
-**Server → Off-server backups**, and read the release notes on the
+**Server → Backup storage**, and read the release notes on the
 [Releases](https://github.com/ONyklicek/wspanel/releases) page.
 :::
 
@@ -202,5 +202,5 @@ apt-cache policy wspanel-agent      # where it updates from (the channel)
 
 - [Installing](/en/installation/install)
 - [Security](/en/server/security)
-- [Off-site backups](/en/server/offsite-backups)
+- [Backup storage](/en/server/offsite-backups)
 - [The wspanel command](/en/reference/cli)

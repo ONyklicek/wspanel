@@ -252,7 +252,9 @@ func makeServerBackup(ctx context.Context, env *Env) (backupInfo, error) {
 	if err := env.FS.MkdirAll(dir, 0o700, fsx.Root); err != nil {
 		return backupInfo{}, err
 	}
-	return makeServerArchive(ctx, env, dir, "server-", false)
+	return inBackupRoom(ctx, env, dir, 2*lastSize(listLocal(serverTarget(env))), func(ctx context.Context) (backupInfo, error) {
+		return makeServerArchive(ctx, env, dir, "server-", false)
+	})
 }
 
 // makeServerArchive: the encrypted archive in dir (a server backup, or the
@@ -667,6 +669,12 @@ func makeMailBackup(ctx context.Context, env *Env, domain string) (backupInfo, e
 	if err := env.FS.MkdirAll(dir, 0o700, fsx.Root); err != nil {
 		return backupInfo{}, err
 	}
+	return inBackupRoom(ctx, env, dir, lastSize(listLocal(mailTarget(env, domain))), func(ctx context.Context) (backupInfo, error) {
+		return writeMailBackup(ctx, env, src, dir, domain)
+	})
+}
+
+func writeMailBackup(ctx context.Context, env *Env, src, dir, domain string) (backupInfo, error) {
 	now := time.Now().UTC()
 	file := domain + "-" + now.Format("20060102T150405Z") + ".tar.gz"
 	out, err := os.CreateTemp(dir, ".mail-*")
