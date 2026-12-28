@@ -7,8 +7,9 @@ use App\Services\Agent\AgentException;
 use Illuminate\Support\Number;
 
 /**
- * The server's disks and what is kept where. Backups can be moved to another
- * disk; their path stays the same (the agent binds the new folder over it).
+ * The server's disks and what is kept where. Backups, databases and mail can
+ * be moved to another disk; their path stays the same (the agent binds the new
+ * folder over it).
  */
 class ManageStorage
 {
@@ -19,7 +20,7 @@ class ManageStorage
         'db_instances' => 'Vyhrazené databázové servery', 'logs' => 'Systémové logy',
     ];
 
-    /** Why a disk cannot take backups. */
+    /** Why a disk cannot take the server's data. */
     public const WHY = [
         'system' => 'systémový disk', 'type' => 'souborový systém neumí linuxová práva', 'temporary' => 'není v /etc/fstab, po restartu by zmizel',
     ];

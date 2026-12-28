@@ -30,7 +30,7 @@ class StoragePageTest extends TestCase
     }
 
     /** @param  array<string, mixed>  $backups */
-    private function storage(array $backups = []): void
+    private function storage(array $backups = [], bool $mailConnected = true): void
     {
         $this->agent->shouldReceive('call')->with('storage.status')->andReturn([
             'disks' => [
@@ -41,8 +41,10 @@ class StoragePageTest extends TestCase
             'places' => [
                 $backups + ['kind' => 'backups', 'path' => '/var/backups/wspanel', 'folder' => '/var/backups/wspanel', 'disk' => '/var', 'moved' => false, 'connected' => true, 'movable' => true, 'size' => 5 << 30, 'files' => 90],
                 ['kind' => 'game_backups', 'path' => '/var/backups/wspanel-games', 'folder' => '/srv/backups/wspanel-games', 'disk' => '/srv', 'moved' => true, 'connected' => true, 'movable' => true, 'size' => 1 << 30, 'files' => 3],
+                ['kind' => 'mariadb', 'path' => '/var/lib/mysql', 'folder' => '/var/lib/mysql', 'disk' => '/var', 'moved' => false, 'connected' => true, 'movable' => true, 'service' => true, 'size' => 3 << 30, 'files' => 400],
+                ['kind' => 'mail', 'path' => '/var/mail/vmail', 'folder' => '/srv/wspanel-data/vmail', 'disk' => '/srv', 'moved' => true, 'connected' => $mailConnected, 'movable' => true, 'service' => true, 'counted' => false, 'size' => 9 << 30, 'files' => 90000],
             ],
-            'others' => [['kind' => 'mariadb', 'path' => '/var/lib/mysql', 'disk' => '/var']],
+            'others' => [['kind' => 'logs', 'path' => '/var/log', 'disk' => '/var']],
             'blank' => [['name' => 'sdb', 'size' => 3600 << 30, 'model' => 'WD Red']],
         ]);
     }
@@ -50,7 +52,7 @@ class StoragePageTest extends TestCase
     public function test_the_page_shows_the_disks_and_what_is_on_them(): void
     {
         $this->storage();
-        $this->get('/storage')->assertOk()->assertSee('Disky a úložiště')->assertSee('Zálohy webů, databází, pošty a serveru, MariaDB')
+        $this->get('/storage')->assertOk()->assertSee('Disky a úložiště')->assertSee('Zálohy webů, databází, pošty a serveru, MariaDB')->assertSee('víc než 9')
             ->assertSee('/srv/backups/wspanel-games')->assertSee('/dev/sdb')->assertSee('systémový disk')->assertDontSee('není připojený');
     }
 
@@ -60,7 +62,7 @@ class StoragePageTest extends TestCase
         $this->agent->shouldReceive('call')->once()->with('storage.move', ['kind' => 'backups', 'disk' => '/srv'])->andReturn(['job_id' => 'aaaaaaaaaaaaaaaa', 'status' => 'running']);
 
         $this->pageAction(Livewire::test(StoragePage::class), 'move', ['kind' => 'backups', 'disk' => '/srv'])
-            ->assertHasNoErrors()->assertSee('Přesun záloh na jiný disk');
+            ->assertHasNoErrors()->assertSee('Přesun na jiný disk: Zálohy webů, databází, pošty a serveru');
         $this->assertDatabaseHas('agent_tasks', ['key' => 'storage-move', 'status' => 'running']);
     }
 
@@ -77,7 +79,7 @@ class StoragePageTest extends TestCase
         $this->storage();
         $this->agent->shouldNotReceive('call')->with('storage.move', Mockery::any());
 
-        foreach ([['backups', '/var'], ['backups', 'default'], ['game_backups', '/srv'], ['mariadb', '/srv']] as [$kind, $disk]) {
+        foreach ([['backups', '/var'], ['backups', 'default'], ['game_backups', '/srv'], ['mariadb', '/var'], ['mail', '/srv'], ['logs', '/srv']] as [$kind, $disk]) {
             $this->pageAction(Livewire::test(StoragePage::class), 'move', ['kind' => $kind, 'disk' => $disk])->assertHasErrors();
         }
     }
@@ -86,6 +88,29 @@ class StoragePageTest extends TestCase
     {
         $this->storage(['folder' => '/srv/backups/wspanel', 'moved' => true, 'connected' => false]);
         $this->get('/storage')->assertOk()->assertSee('Disk se zálohami není připojený');
+    }
+
+    public function test_a_database_moves_to_another_disk(): void
+    {
+        $this->storage();
+        $this->agent->shouldReceive('call')->once()->with('storage.move', ['kind' => 'mariadb', 'disk' => '/srv'])->andReturn(['job_id' => 'aaaaaaaaaaaaaaaa', 'status' => 'running']);
+
+        $this->pageAction(Livewire::test(StoragePage::class), 'move', ['kind' => 'mariadb', 'disk' => '/srv'])->assertHasNoErrors()->assertSee('Přesun na jiný disk: MariaDB');
+    }
+
+    public function test_the_outage_is_said_before_a_move(): void
+    {
+        $this->storage();
+        foreach (['mariadb' => 'Databáze se na konci přesunu zastaví', 'mail' => 'Příchozí pošta počká ve frontě'] as $kind => $said) {
+            Livewire::test(StoragePage::class)->call('mountAction', 'move')->assertDontSee($said)
+                ->set('mountedActions.0.data.kind', $kind)->assertSee($said);
+        }
+    }
+
+    public function test_a_service_without_its_disk_is_said(): void
+    {
+        $this->storage([], false);
+        $this->get('/storage')->assertOk()->assertSee('Služba se do jeho návratu nespustí')->assertDontSee('Disk se zálohami není připojený');
     }
 
     public function test_the_refusal_is_explained_in_czech(): void

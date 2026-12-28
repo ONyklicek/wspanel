@@ -283,7 +283,11 @@ func syncCycle(ctx context.Context, env *Env, all bool) error {
 	mirrorRuntime.layer("sites", sitesErr, fmt.Sprintf("%d sites", len(man.Sites)), nil)
 	var mailErr error
 	if peer.Mail && env.Cfg.VmailRoot != "" {
-		mailErr = env.FS.MkdirAll(env.Cfg.VmailRoot, 0o750, fsx.Root)
+		// On a disk that is gone the mail would fill the system one.
+		mailErr = placeReady(ctx, env, storagePlace{"mail", env.Cfg.VmailRoot})
+		if mailErr == nil {
+			mailErr = env.FS.MkdirAll(env.Cfg.VmailRoot, 0o750, fsx.Root)
+		}
 		if mailErr == nil {
 			mailErr = sourceLooksWhole(ctx, env, "mail/", env.Cfg.VmailRoot, man.MailDomains)
 		}

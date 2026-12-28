@@ -1,5 +1,5 @@
 ---
-description: The server's disks and what is on them, moving backups to another disk, and the free space backups leave in reserve.
+description: The server's disks and what is on them, moving backups, databases and mail to another disk, and the free space backups leave in reserve.
 ---
 
 # Disks and storage
@@ -14,19 +14,29 @@ The data stays in its default place when its disk has at least 100 GB, or when a
 
 To choose the place yourself, install with [`--storage`](/en/installation/install#unattended-installation).
 
-## Moving backups to another disk
+## Moving data to another disk
 
-By default backups are in `/var/backups`, often on the same disk as the databases. When `/var` is small, move them elsewhere:
+On a running server you can move backups, databases (MariaDB, PostgreSQL, MongoDB and dedicated database servers) and mail to another disk:
 
-1. Choose **Move the backups**.
-2. Pick **What** (backups of sites, databases, mail and the server, or backups of game servers) and **Where to**.
+1. Choose **Move data**.
+2. Pick **What** and **Where to**.
 3. Confirm with **Move**.
 
-The move runs in the background and backups keep working meanwhile, they only wait for the short switch. Every file is verified after it is copied and the originals are deleted last. When anything fails, the backups stay where they were.
+The copy runs in the background and everything keeps working meanwhile. Every file is verified after it is copied and the originals are deleted last. A short switch comes at the end:
 
-The path of the backups does not change: the new folder in `wspanel-data` on the chosen disk is mounted over the original place by a line in `/etc/fstab`. The same button returns them to **The default place**.
+| What | What happens during the switch |
+| --- | --- |
+| Backups | a new backup waits until the switch is over |
+| Databases | the database stops until the last changes are copied; the sites that use it, and possibly the panel, do not work until then |
+| Mail | mailboxes are unavailable for a moment, incoming mail waits in the queue and is delivered afterwards |
 
-You can choose a disk with an ext4, ext3, xfs, btrfs or zfs filesystem that is mounted after a restart too. An empty disk is only shown; you have to format and mount it yourself.
+A database is usually stopped for tens of seconds. For large databases it can take several minutes, because every file written to during the move is copied again. Pick a quiet time for it.
+
+When anything fails, the data stays where it was. That includes a database or mail that does not start from the new disk: the panel puts the original data back and starts the service with it.
+
+The path of the data does not change: the new folder in `wspanel-data` on the chosen disk is mounted over the original place by a line in `/etc/fstab`. The same button returns the data to **The default place**.
+
+You can choose a disk with an ext4, ext3, xfs, btrfs or zfs filesystem that is mounted after a restart too. An empty disk is only shown; you have to format and mount it yourself. Do not move databases from an SSD to a hard drive, they would slow down.
 
 ::: warning A move is not a copy
 Backups on another disk of the same server do not protect against losing the server. Set up copies outside it in [Backup storage](/en/server/offsite-backups).
@@ -38,4 +48,4 @@ Backups leave a reserve free on the disk: a tenth of its size, 10 GB at most. A 
 
 ## When the disk is disconnected
 
-No new backups are made until the disk is back, and the page says so. Otherwise they would quietly go to the system disk again. In a [mirror](/en/high-availability/mirror) each server has its own setting.
+No new backups are made until the disk is back, and databases or mail kept on it do not start. The page says so. Otherwise backups would quietly fill the system disk and mail would begin with empty mailboxes. In a [mirror](/en/high-availability/mirror) each server has its own setting.

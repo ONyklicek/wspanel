@@ -225,7 +225,7 @@ func TestTheSecondPassTakesWhatChanged(t *testing.T) {
 	}
 	put("old", "1")
 	put("grows", "1")
-	if err := copyTree(context.Background(), src, dst); err != nil {
+	if err := copyTree(context.Background(), src, dst, false); err != nil {
 		t.Fatal(err)
 	}
 	put("grows", "12")
@@ -233,7 +233,7 @@ func TestTheSecondPassTakesWhatChanged(t *testing.T) {
 	if err := os.Remove(filepath.Join(src, "old")); err != nil {
 		t.Fatal(err)
 	}
-	if err := copyTree(context.Background(), src, dst); err != nil {
+	if err := copyTree(context.Background(), src, dst, false); err != nil {
 		t.Fatal(err)
 	}
 	if fsx.Exists(filepath.Join(dst, "old")) || read2(t, filepath.Join(dst, "grows")) != "12" || read2(t, filepath.Join(dst, "new")) != "3" {

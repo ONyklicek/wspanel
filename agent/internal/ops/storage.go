@@ -47,6 +47,7 @@ const (
 	movedBack   = ".wspanel-new"  // the copy on the way to the default place
 	movingMark  = ".wspanel-move" // in a copy that is not finished
 	moveTimeout = 24 * time.Hour
+	justWritten = 2 * time.Minute
 )
 
 // ---------------------------------------------------------------- fstab
@@ -188,7 +189,11 @@ func placeReady(ctx context.Context, env *Env, p storagePlace) error {
 		_, _ = env.Exec.Run(ctx, "systemctl", "start", mountUnitName(p.Path))
 	}
 	if !sameFolder(hostPath(from), p.Path) {
-		return protocol.Conflict("the disk with the backups is not connected (" + from + ")")
+		what := "backups"
+		if isServicePlace(p.Kind) {
+			what = "data"
+		}
+		return protocol.Conflict("the disk with the " + what + " is not connected (" + from + ")")
 	}
 	return nil
 }
@@ -277,7 +282,20 @@ func diskOf(path string) string {
 }
 
 func folderSize(dir string) (size, files int64) {
+	size, files, _ = folderSizeIn(dir, 0)
+	return size, files
+}
+
+// folderSizeIn: what was counted in that time (0 = no limit), and whether it
+// is all: millions of mails would keep the page waiting.
+func folderSizeIn(dir string, limit time.Duration) (size, files int64, all bool) {
+	start := time.Now()
+	all = true
 	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if limit > 0 && time.Since(start) > limit {
+			all = false
+			return fs.SkipAll
+		}
 		if err != nil || !d.Type().IsRegular() {
 			return nil
 		}
@@ -287,7 +305,7 @@ func folderSize(dir string) (size, files int64) {
 		}
 		return nil
 	})
-	return size, files
+	return size, files, all
 }
 
 type blankDisk struct {
@@ -332,9 +350,9 @@ func storageStatus(ctx context.Context, env *Env, raw json.RawMessage) (any, err
 	if err != nil {
 		return nil, err
 	}
-	for _, p := range storagePlaces(env) {
+	for _, p := range movablePlaces(env) {
 		from := boundFrom(tab, p.Path)
-		row := map[string]any{"kind": p.Kind, "path": p.Path, "folder": p.Path, "moved": from != "", "connected": true, "movable": true, "disk": "/", "size": int64(0), "files": int64(0)}
+		row := map[string]any{"kind": p.Kind, "path": p.Path, "folder": p.Path, "moved": from != "", "connected": true, "movable": true, "disk": "/", "size": int64(0), "files": int64(0), "service": isServicePlace(p.Kind)}
 		if !env.Cfg.DryRun {
 			if from != "" {
 				row["folder"], row["connected"] = from, sameFolder(hostPath(from), p.Path)
@@ -342,15 +360,14 @@ func storageStatus(ctx context.Context, env *Env, raw json.RawMessage) (any, err
 				row["movable"] = false // a disk of its own, set up by the administrator
 			}
 			row["disk"], row["default_disk"] = diskOf(row["folder"].(string)), diskOf(filepath.Dir(p.Path))
-			row["size"], row["files"] = folderSize(p.Path)
+			row["size"], row["files"], row["counted"] = folderSizeIn(p.Path, 2*time.Second)
 		}
 		places = append(places, row)
 	}
 	// What else grows: where it is, so that it can be seen what shares a disk.
 	others := []map[string]any{}
 	if !env.Cfg.DryRun {
-		for _, o := range []storagePlace{{"sites", env.Cfg.SitesRoot}, {"games", env.Cfg.GamesRoot}, {"mail", env.Cfg.VmailRoot},
-			{"mariadb", "/var/lib/mysql"}, {"postgresql", "/var/lib/postgresql"}, {"mongodb", mongoDataDir}, {"db_instances", env.Cfg.DBInstancesRoot}, {"logs", "/var/log"}} {
+		for _, o := range []storagePlace{{"sites", env.Cfg.SitesRoot}, {"games", env.Cfg.GamesRoot}, {"logs", "/var/log"}} {
 			// Empty: prepared on a disk with room for what is not installed.
 			if o.Path != "" && !emptyFolder(o.Path) {
 				folder := o.Path
@@ -374,8 +391,9 @@ func storageStatus(ctx context.Context, env *Env, raw json.RawMessage) (any, err
 var moveMu sync.Mutex // one move at a time
 
 // storageMove (async): a place to another disk, "" = back to its default.
-// The long copy runs while backups go on; only the last changes and the
-// switch hold them. The original is deleted last.
+// The long copy runs while everything works; only the last changes and the
+// switch hold the backups, or stop the service the data is of. The original
+// is deleted last.
 func storageMove(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 	var p struct {
 		Kind string `json:"kind"`
@@ -384,11 +402,12 @@ func storageMove(ctx context.Context, env *Env, raw json.RawMessage) (any, error
 	if err := decode(raw, &p); err != nil {
 		return nil, err
 	}
-	i := slices.IndexFunc(storagePlaces(env), func(s storagePlace) bool { return s.Kind == p.Kind })
+	places := movablePlaces(env)
+	i := slices.IndexFunc(places, func(s storagePlace) bool { return s.Kind == p.Kind })
 	if i < 0 {
-		return nil, protocol.Invalid("kind: backups or game_backups")
+		return nil, protocol.Invalid("kind: backups, game_backups, or a database or mail this server has")
 	}
-	place := storagePlaces(env)[i]
+	place := places[i]
 	if env.Cfg.DryRun {
 		return map[string]any{"kind": p.Kind, "folder": place.Path}, nil
 	}
@@ -411,7 +430,7 @@ func storageMove(ctx context.Context, env *Env, raw json.RawMessage) (any, error
 		disks := storageDisks(env)
 		d := slices.IndexFunc(disks, func(d storageDisk) bool { return d.Mount == p.Disk })
 		if d < 0 || !disks[d].Usable {
-			return nil, protocol.Invalid("disk: " + p.Disk + " cannot take backups")
+			return nil, protocol.Invalid("disk: " + p.Disk + " cannot take the server's data")
 		}
 		if err := freeTarget(env, p.Disk, target); err != nil {
 			return nil, err
@@ -468,6 +487,9 @@ func movePlace(ctx context.Context, env *Env, place storagePlace, target string)
 	}
 	source := boundFrom(tab, place.Path)
 	if source == target {
+		if isServicePlace(place.Kind) {
+			return nil, protocol.Conflict("the data is there already")
+		}
 		return nil, protocol.Conflict("the backups are there already")
 	}
 	if source == "" {
@@ -478,6 +500,12 @@ func movePlace(ctx context.Context, env *Env, place storagePlace, target string)
 	}
 	if target != "" && overlaps(source, target) {
 		return nil, protocol.Invalid("disk: the new folder and the current one are inside each other")
+	}
+	if m := mountedInside(hostMounts(), place.Path); m != "" {
+		return nil, protocol.Conflict("folder " + m + " is a disk of its own inside " + place.Path)
+	}
+	if fsx.Exists(stoppedPath(env)) {
+		return nil, protocol.Conflict("a move that did not finish left its service stopped: restart the agent first")
 	}
 	if err := os.MkdirAll(place.Path, 0o750); err != nil {
 		return nil, err
@@ -492,55 +520,106 @@ func movePlace(ctx context.Context, env *Env, place storagePlace, target string)
 	}
 	switched := false
 	defer func() {
-		if !switched { // the original is untouched
+		if !switched && !sameFolder(copyTo, place.Path) { // the original is untouched
 			_ = os.RemoveAll(copyTo)
 		}
 	}()
 	size, _ := folderSize(hostPath(source))
 	have, _ := folderSize(copyTo) // of a move the agent did not finish
+	service := isServicePlace(place.Kind)
+	noRoom := protocol.Conflict(fmt.Sprintf("not enough room for the data on the disk with %s: it has %d MB", filepath.Dir(copyTo), size>>20))
 	if err := checkRoom(copyTo, max(size-have, 0)); err != nil {
+		if service {
+			return nil, noRoom
+		}
 		return nil, err
 	}
 	wctx, stop := watchRoom(ctx, copyTo, roomCheckEach, diskRoom)
 	defer stop(nil)
-	copyAll := func() error {
-		err := copyTree(wctx, hostPath(source), copyTo)
+	copyAll := func(last bool) error {
+		err := copyTree(wctx, hostPath(source), copyTo, last)
 		if cause := context.Cause(wctx); err != nil && cause != nil {
+			if service && ctx.Err() == nil {
+				return noRoom
+			}
 			return cause
 		}
 		return err
 	}
-	if err := copyAll(); err != nil {
+	started := time.Now()
+	if err := copyAll(false); err != nil {
 		return nil, err
 	}
 
-	// From here nobody works with the backups; what changed meanwhile is little.
-	free, err := backupLock(ctx, env, syscall.LOCK_EX)
+	// From here nobody works with the data; what changed meanwhile is little.
+	var free func()
+	var stopped *stoppedFor
+	if service {
+		if time.Since(started) > time.Minute { // much has changed since: less to do while it is stopped
+			if err := copyAll(false); err != nil {
+				return nil, err
+			}
+		}
+		free, err = aloneWithData(ctx, env)
+	} else {
+		free, err = backupLock(ctx, env, syscall.LOCK_EX)
+	}
 	if err != nil {
 		return nil, err
 	}
+	free = sync.OnceFunc(free)
 	defer free()
 	if target != "" { // hours may have passed since the first check
 		if err := targetNotTaken(env, target); err != nil {
 			return nil, err
 		}
 	}
-	if err := copyAll(); err != nil {
-		return nil, err
+	down := time.Now()
+	if service {
+		if stopped, err = stopForMove(ctx, env, place.Kind); err != nil {
+			return nil, err
+		}
 	}
-	if err := os.Remove(filepath.Join(copyTo, movingMark)); err != nil {
-		return nil, err
-	}
-	if fi, err := os.Stat(hostPath(source)); err == nil { // removing the mark changed it
-		_ = os.Chtimes(copyTo, time.Time{}, fi.ModTime())
-	}
-	old, err := switchPlace(ctx, env, place, tab, source, target, copyTo)
+	old, err := func() (string, error) {
+		if err := copyAll(true); err != nil {
+			return "", err
+		}
+		if err := os.Remove(filepath.Join(copyTo, movingMark)); err != nil {
+			return "", err
+		}
+		if fi, err := os.Stat(hostPath(source)); err == nil { // removing the mark changed it
+			_ = os.Chtimes(copyTo, time.Time{}, fi.ModTime())
+		}
+		old, back, err := switchPlace(ctx, env, place, tab, source, target, copyTo)
+		if err != nil || !service {
+			return old, err
+		}
+		done := context.WithoutCancel(ctx)
+		if err = diskNeeded(done, env, place); err == nil {
+			err = stopped.start(done, env)
+		}
+		if err != nil { // it does not run from there: back to the original
+			stopped.stopAgain(done, env)
+			back.run()
+			_ = diskNeeded(done, env, place)
+			return "", fmt.Errorf("the service did not start with the moved data, which is back in its place: %w", err)
+		}
+		return old, nil
+	}()
 	if err != nil {
+		if service {
+			if serr := stopped.start(context.WithoutCancel(ctx), env); serr != nil {
+				err = errors.Join(err, serr)
+			}
+		}
 		return nil, err
 	}
 	switched = true
 	free()
 	out := map[string]any{"kind": place.Kind, "folder": place.Path, "size": size}
+	if service && !stopped.upAt.IsZero() {
+		out["stopped_seconds"] = int(stopped.upAt.Sub(down).Round(time.Second).Seconds())
+	}
 	if target != "" {
 		out["folder"] = target
 	}
@@ -573,67 +652,75 @@ func prepareCopy(dir, place string) error {
 }
 
 // switchPlace puts the finished copy in the place and returns the original's
-// folder. When a step fails, everything is as before.
-func switchPlace(ctx context.Context, env *Env, place storagePlace, tab []byte, source, target, copyTo string) (original string, err error) {
+// folder, and what puts everything back. When a step fails, it has been.
+func switchPlace(ctx context.Context, env *Env, place storagePlace, tab []byte, source, target, copyTo string) (original string, back undo, err error) {
 	ctx = context.WithoutCancel(ctx) // not left halfway
 	unit := mountUnitName(place.Path)
-	var back undo
+	var steps undo
 	defer func() {
 		if err != nil {
-			back.run()
+			steps.run()
 		}
 	}()
 	bound := source != place.Path
 	if bound {
 		if _, err := env.Exec.Run(ctx, "systemctl", "stop", unit); err != nil {
-			return "", protocol.Conflict("the backups are being read (a download?): try again later")
+			if isServicePlace(place.Kind) {
+				return "", nil, protocol.Conflict("folder " + place.Path + " is in use: something else than its service works in it")
+			}
+			return "", nil, protocol.Conflict("the backups are being read (a download?): try again later")
 		}
-		back.add(func() { _, _ = env.Exec.Run(ctx, "systemctl", "start", unit) })
+		steps.add(func() { _, _ = env.Exec.Run(ctx, "systemctl", "start", unit) })
 		if sameFolder(hostPath(source), place.Path) {
-			return "", errors.New("the backup folder could not be disconnected")
+			return "", nil, errors.New("the folder could not be disconnected")
 		}
 	}
 	if target == "" {
 		// fstab last: until then a restart brings the original back.
 		if err := os.Remove(place.Path); err != nil {
-			return "", err
+			return "", nil, err
 		}
 		if err := os.Rename(copyTo, place.Path); err != nil {
 			_ = os.Mkdir(place.Path, 0o750)
-			return "", err
+			return "", nil, err
 		}
-		back.add(func() { _ = os.Rename(place.Path, copyTo); _ = os.Mkdir(place.Path, 0o750) })
-		back.add(func() { _ = writeFstab(ctx, env, tab) })
-		return source, writeFstab(ctx, env, withBind(tab, place.Path, ""))
+		steps.add(func() { _ = os.Rename(place.Path, copyTo); _ = os.Mkdir(place.Path, 0o750) })
+		steps.add(func() { _ = writeFstab(ctx, env, tab) })
+		if err := writeFstab(ctx, env, withBind(tab, place.Path, "")); err != nil {
+			return "", nil, err
+		}
+		return source, steps, nil
 	}
-	back.add(func() { _ = writeFstab(ctx, env, tab) })
+	steps.add(func() { _ = writeFstab(ctx, env, tab) })
 	if err := writeFstab(ctx, env, withBind(tab, place.Path, target)); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	old := source
 	if !bound {
 		old = place.Path + movedAside
 		if err := os.Rename(place.Path, old); err != nil {
-			return "", err
+			return "", nil, err
 		}
-		back.add(func() { _ = os.Remove(place.Path); _ = os.Rename(old, place.Path) })
+		steps.add(func() { _ = os.Remove(place.Path); _ = os.Rename(old, place.Path) })
 		if err := os.Mkdir(place.Path, 0o750); err != nil {
-			return "", err
+			return "", nil, err
 		}
 	}
-	back.add(func() { _, _ = env.Exec.Run(ctx, "systemctl", "stop", unit) })
+	steps.add(func() { _, _ = env.Exec.Run(ctx, "systemctl", "stop", unit) })
 	if _, err := env.Exec.Run(ctx, "systemctl", "start", unit); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if !sameFolder(hostPath(target), place.Path) {
-		return "", errors.New("the new backup folder could not be connected")
+		return "", nil, errors.New("the new folder could not be connected")
 	}
-	return old, nil
+	return old, steps, nil
 }
 
 // copyTree makes dst the same as src: owners, modes and times too. A file
 // that is there already (same size and time) was verified when it was copied.
-func copyTree(ctx context.Context, src, dst string) error {
+// last: nobody writes to src any more. Until then a file written to a moment
+// ago is copied again by the next pass, see copyVerified.
+func copyTree(ctx context.Context, src, dst string, last bool) error {
 	type dirTime struct {
 		path string
 		info fs.FileInfo
@@ -679,7 +766,7 @@ func copyTree(ctx context.Context, src, dst string) error {
 			dirs = append(dirs, dirTime{to, fi})
 		case fi.Mode().IsRegular():
 			if herr != nil || have.Size() != fi.Size() || !have.ModTime().Equal(fi.ModTime()) {
-				if err := copyVerified(ctx, path, to); errors.Is(err, os.ErrNotExist) && !fsx.Exists(path) {
+				if err := copyVerified(ctx, path, to, last); errors.Is(err, os.ErrNotExist) && !fsx.Exists(path) {
 					return nil
 				} else if err != nil {
 					return err
@@ -762,8 +849,11 @@ func (c ctxFile) Read(p []byte) (int, error) {
 }
 
 // copyVerified: the copy gets its name only once it was written out, read
-// back and found the same.
-func copyVerified(ctx context.Context, from, to string) error {
+// back and found the same. A write can leave the time of the file as it is:
+// two within one tick of the clock, or into memory the kernel has not written
+// out yet. The copy of a file changed that recently gets a time of its own,
+// so that the next pass does not take it for finished.
+func copyVerified(ctx context.Context, from, to string, last bool) error {
 	in, err := os.Open(from)
 	if err != nil {
 		return err
@@ -797,7 +887,11 @@ func copyVerified(ctx context.Context, from, to string) error {
 	if !bytes.Equal(want.Sum(nil), got.Sum(nil)) {
 		return fmt.Errorf("the copy of %s is damaged: the new disk may be failing", from)
 	}
-	if err := os.Chtimes(part, time.Time{}, fi.ModTime()); err != nil {
+	when := fi.ModTime()
+	if !last && time.Since(when) < justWritten {
+		when = time.Unix(0, 0)
+	}
+	if err := os.Chtimes(part, time.Time{}, when); err != nil {
 		return err
 	}
 	return os.Rename(part, to)
@@ -813,7 +907,19 @@ func ConnectStorageOnStart(ctx context.Context, env *Env, logf func(string, ...a
 	if err != nil {
 		return
 	}
-	for _, p := range storagePlaces(env) {
+	unfinished := startAfterMove(ctx, env)
+	if unfinished != nil {
+		logf("storage: the service stopped for a move: %v", unfinished)
+	}
+	places := storagePlaces(env)
+	if unfinished == nil { // otherwise the original may be needed yet
+		for _, p := range autoPlaces(env) {
+			if isServicePlace(p.Kind) {
+				places = append(places, p.storagePlace)
+			}
+		}
+	}
+	for _, p := range places {
 		if boundFrom(tab, p.Path) == "" {
 			continue
 		}
