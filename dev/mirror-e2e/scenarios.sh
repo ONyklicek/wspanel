@@ -15,7 +15,7 @@ SCENARIOS=(
 	wrong-role guard floating-ip windns settings source-guard network-disks local-disk
 	partition witness-down standby-down flapping agent-restart reboot certificates promote-by-hand auto-return
 	switchover-under-load failover-under-load failover-and-back fenced-reboot power-cut isolation promotion-race
-	switchover-incomplete switchover-unsafe switchover-every-layer failover-every-layer two-primaries switchover-cycles app-slots root-write-on-standby site-domains deleted-site game-servers site-local version unpair
+	switchover-incomplete switchover-unsafe switchover-every-layer failover-every-layer storage-move two-primaries switchover-cycles app-slots root-write-on-standby site-domains deleted-site game-servers site-local version unpair
 )
 
 describe() {
@@ -53,6 +53,7 @@ describe() {
 	switchover-incomplete) echo "a switchover the standby never completes: the primary serves again" ;;
 	switchover-unsafe) echo "a copy that breaks before, or after, the primary stops: nothing is switched, nothing is lost" ;;
 	switchover-every-layer) echo "MongoDB, dedicated MariaDB and PostgreSQL, files and Valkey written seconds before a switchover: there, back and there again" ;;
+	storage-move) echo "the databases moved to another disk on the primary and on the standby, under load: no takeover, no new filling, nothing lost" ;;
 	failover-every-layer) echo "the primary dies while MongoDB and dedicated servers are written: at most a second is lost" ;;
 	two-primaries) echo "the mirror's link down while the primary serves: no promotion without a confirmation" ;;
 	deleted-site) echo "a site deleted on the other node does not come back" ;;
@@ -1124,15 +1125,19 @@ ded_has() { [[ $(ded_root "$1" "SELECT count(*) FROM t WHERE v = '$2'" 2>&1 | ta
 no_dumps() { [[ -z $(docker exec "$1" bash -c 'ls /var/lib/panel-agent/mirror/dumps 2>/dev/null') ]]; }
 
 # Three writers, each noting (on disk) what its server acknowledged.
+# Every start counts from a number of its own: the rows of an earlier scenario
+# neither collide with the new ones nor stand in for lost ones.
+LAYER_ROUND=0
 start_layer_writers() { # start_layer_writers NODE
+	local from=$((++LAYER_ROUND * 10000))
 	docker exec "$1" bash -c 'rm -f /root/acked-lm /root/acked-lp /root/acked-ly'
 	docker exec -d "$1" bash -c "mongosh --quiet --norc 'mongodb://shopm:$MONGO_PW@127.0.0.1:27017/shopm?authSource=shopm' --eval '
 		const fs = require(\"fs\");
-		for (let i = 1; i < 6000; i++) { db.w.insertOne({_id: i}); fs.appendFileSync(\"/root/acked-lm\", i + \"\\n\"); sleep(100); }'"
-	docker exec -d "$1" bash -c "for ((i = 1; i < 6000; i++)); do
+		for (let i = $from; i < $from + 6000; i++) { db.w.insertOne({_id: i}); fs.appendFileSync(\"/root/acked-lm\", i + \"\\n\"); sleep(100); }'"
+	docker exec -d "$1" bash -c "for ((i = $from; i < $from + 6000; i++)); do
 		setpriv --reuid=wsd_$DEDPG --regid=wsd_$DEDPG --init-groups --reset-env -- psql -Xq -v ON_ERROR_STOP=1 -h /run/wspanel-db/$DEDPG -p $((6000 + DEDPG)) -d dedpg -c \"INSERT INTO t (v) VALUES ('w-\$i')\" && echo \$i >> /root/acked-lp
 		sleep 0.1; done"
-	docker exec -d "$1" bash -c "for ((i = 1; i < 6000; i++)); do
+	docker exec -d "$1" bash -c "for ((i = $from; i < $from + 6000; i++)); do
 		mariadb --socket=/run/wspanel-db/$DEDMY/mysqld.sock ded -e \"INSERT INTO t (v) VALUES ('w-\$i')\" && echo \$i >> /root/acked-ly
 		sleep 0.1; done"
 }
@@ -1174,6 +1179,107 @@ scenario_failover_every_layer() {
 	o=$(agent_out "$S" mirror.switchover)
 	contains "and the switchover back" "$o" '"switched":true'
 	have_layers "$P" after-crash
+}
+
+# ---------------------------------------------------------------- another disk
+
+# second_disk NODE: a filesystem of its own at /data, as a server's other disk.
+second_disk() {
+	docker exec "$1" bash -c 'mountpoint -q /data && exit 0
+		command -v mkfs.ext4 >/dev/null || { apt-get update -q; apt-get install -y -q e2fsprogs; } >/dev/null 2>&1
+		mount --make-rshared / && mkdir -p /data && truncate -s 12G /data.img && mkfs.ext4 -q -m 1 /data.img &&
+		echo "/data.img /data ext4 loop,discard 0 2" >>/etc/fstab && systemctl daemon-reload && mount /data && systemctl restart panel-agent'
+	wait_until 120 docker exec "$1" php /opt/wspanel/dev/agent-call.php agent.ping
+}
+STORES="mariadb postgresql mongodb db_instances"
+fillings() { events "$S" | grep -c "plnění\|naplní" || true; } # how many times the standby's replicas were filled
+# move_stores NODE DISK WHEN: every database of the node, one after another.
+move_stores() {
+	local k o
+	for k in $STORES; do
+		o=$(agent_out "$1" storage.move "{\"kind\":\"$k\",\"disk\":\"$2\"}")
+		contains "$3: $k" "$o" '"stopped_seconds"'
+		log "$o"
+	done
+}
+on_data() { # on_data NODE: the kinds that are on the other disk, connected
+	agent "$1" storage.status | jqr "$1" '[.places[] | select(.service and .moved and .connected and .disk == "/data") | .kind] | sort | join(" ")'
+}
+# layers_kept NODE WHEN: every acknowledged write is there.
+layers_kept() {
+	local n k have
+	for k in lm lp ly; do
+		case $k in
+		lm) have=$(mongo_js "$1" "db.getMongo().setReadPref('secondaryPreferred'); db.w.find().forEach(d => print(d._id))") ;;
+		lp) have=$(dedpg "$1" "SELECT substr(v, 3) FROM t WHERE v LIKE 'w-%'") ;;
+		ly) have=$(ded_root "$1" "SELECT substr(v, 3) FROM t WHERE v LIKE 'w-%'") ;;
+		esac
+		n=$(docker exec "$P" bash -c "wc -l </root/acked-$k")
+		((n > 20)) && ok "$2: $k written ($n)" || bad "$2: $k written" "$n"
+		expect "$2: $k, acknowledged and missing" "$(comm -23 <(docker exec "$P" cat "/root/acked-$k" | sort) <(sort <<<"$have") | grep -c . || true)" 0
+	done
+}
+stop_layer_writers() { docker exec "$1" bash -c 'pkill -f "acked-l[mpy]"; sleep 1; ! pgrep -f "acked-l[mpy]"' >/dev/null; }
+
+scenario_storage_move() {
+	local t0 before o
+	setup_layers
+	check "another disk on the primary" second_disk "$P"
+	check "another disk on the standby" second_disk "$S"
+	wait_synced "$S"
+	eventually 300 "the standby is ready" mget_is "$S" .readiness.ready true
+	before=$(fillings)
+
+	t0=$(date +%s)
+	start_writer "$P" move 1200
+	start_layer_writers "$P"
+	sleep 5
+	move_stores "$P" /data "the primary, while written to"
+	expect "the primary has them there" "$(on_data "$P")" "db_instances mariadb mongodb postgresql"
+	expect "it is still the primary" "$(role "$P")" primary
+	expect "and the standby the standby" "$(role "$S")" standby
+	outage_at_most "$t0" 5 "the site was served all along"
+	mac_changes_at_most "$t0" 0 "the floating IP stayed"
+
+	move_stores "$S" /data "the standby, while it replicates"
+	expect "the standby has them there" "$(on_data "$S")" "db_instances mariadb mongodb postgresql"
+	stop_writer "$P" move
+	check "the writers stop" stop_layer_writers "$P"
+	wait_synced "$S"
+	eventually 300 "the standby is ready again" mget_is "$S" .readiness.ready true
+	expect "no replica was filled again" "$(fillings)" "$before"
+	(($(acked "$P" move) > 20)) && ok "the shared databases were written ($(acked "$P" move) rows)" || bad "the shared databases were written"
+	for o in "$P" "$S"; do
+		expect "$o: MariaDB, acknowledged and missing" "$(lost_rows "$P" move "$o")" 0
+		expect "$o: PostgreSQL, acknowledged and missing" "$(pg_lost_rows "$P" move "$o")" 0
+		layers_kept "$o" "$o"
+	done
+	assert_consistent "$P" "$S"
+
+	write_layers "$P" moved
+	contains "a switchover with the data there" "$(agent_out "$P" mirror.switchover)" '"switched":true'
+	have_layers "$S" moved
+	wait_synced "$P"
+	eventually 600 "the old primary copies" mget_is "$P" .readiness.ready true
+	contains "and back" "$(agent_out "$S" mirror.switchover)" '"switched":true'
+	have_layers "$P" moved
+	wait_synced "$S"
+	eventually 600 "the standby is ready" mget_is "$S" .readiness.ready true
+
+	# The primary dies while the standby's databases are on the way.
+	write_layers "$P" dying
+	wait_synced "$S"
+	(agent_out "$S" storage.move '{"kind":"mariadb","disk":""}' >"$ARTIFACTS/move-dying.txt"; agent_out "$S" storage.move '{"kind":"db_instances","disk":""}' >>"$ARTIFACTS/move-dying.txt") &
+	docker kill "$P" >/dev/null && ok "the primary dies while the standby moves its databases"
+	wait $!
+	contains "the move ends" "$(cat "$ARTIFACTS/move-dying.txt")" '"stopped_seconds"'
+	eventually $((FAILOVER * 3 + 120)) "the standby takes over after it" is_role "$S" primary
+	eventually 240 "and serves" served_at "$VIP"
+	have_layers "$S" dying
+	docker start "$P" >/dev/null
+	eventually 240 "the old primary is back (fenced)" is_role "$P" fenced
+	expect "with its databases connected after the start" "$(on_data "$P")" "db_instances mariadb mongodb postgresql"
+	contains "a move on a fenced server is refused" "$(agent_out "$P" storage.move '{"kind":"mariadb","disk":""}')" "taken out of the mirror"
 }
 
 scenario_two_primaries() {

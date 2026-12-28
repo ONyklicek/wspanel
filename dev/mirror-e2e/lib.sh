@@ -150,7 +150,7 @@ mget() { mstatus "$1" | jqr "$1" "$2"; } # mget NODE FILTER
 role() { mget "$1" .role; }
 is_role() { [[ $(role "$1") == "$2" ]]; }
 layer_ok() { [[ $(mget "$1" ".status.layers[\"$2\"].ok // false") == true ]]; }
-events() { mget "$1" '[.status.events[].message] | join("\n")'; }
+events() { mget "$1" '[(.status.events // [])[].message] | join("\n")'; }
 mget_is() { [[ $(mget "$1" "$2") == "$3" ]]; }    # mget_is NODE FILTER VALUE
 mget_has() { [[ $(mget "$1" "$2") == *"$3"* ]]; } # mget_has NODE FILTER TEXT
 events_have() { [[ $(events "$1") == *"$2"* ]]; }

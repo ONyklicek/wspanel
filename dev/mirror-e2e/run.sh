@@ -107,16 +107,38 @@ fi
 finish() {
 	local rc=$?
 	stop_monitor
+	# A guard that ended the run is removing the containers: let it finish.
+	[[ -z ${DISK_GUARD:-} || -e $ARTIFACTS/disk-full ]] || kill "$DISK_GUARD" 2>/dev/null
+	[[ -z ${DISK_GUARD:-} ]] || wait "$DISK_GUARD" 2>/dev/null
 	SCENARIO=${SCENARIO:-setup}
 	((SCENARIO_FAILED)) && collect_artifacts
 	write_junit "$ARTIFACTS/junit.xml"
-	((KEEP)) || remove_cluster
+	# Also with --keep when the disk was filling up: the space is needed back.
+	if ! ((KEEP)) || [[ -e $ARTIFACTS/disk-full ]]; then remove_cluster; fi
 	summary || rc=1
 	printf 'results: %s\n' "$ARTIFACTS"
 	exit "$rc"
 }
 trap finish EXIT
 trap 'exit 130' INT TERM
+
+# A disk that fills up during the run takes Docker down: end the run while
+# there is still room, and give the servers' space back.
+MIN_FREE_GB=${MIRROR_MIN_FREE_GB:-6}
+guard_disk() {
+	local gb
+	while sleep 5; do
+		gb=$(df -g "$ROOT" 2>/dev/null | awk 'NR==2 {print $4}')
+		[[ -z $gb || $gb -ge $MIN_FREE_GB ]] && continue
+		printf 'only %s GB free on this disk: the run ends, its containers are removed\n' "$gb"
+		: >"$ARTIFACTS/disk-full" # finish removes the containers, --keep or not
+		kill -TERM $$
+		remove_cluster # ends the command the run waits for
+		return
+	done
+}
+guard_disk &
+DISK_GUARD=$!
 
 setup_cluster
 
