@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 
 	"wspanel/agent/internal/fsx"
 )
@@ -138,6 +140,9 @@ func ensureKVReplica(ctx context.Context, env *Env, st siteState, l siteLayout, 
 		return false, err
 	}
 	v := valkeyPaths(env, l)
+	if err := ownDataAgain(ctx, env, v.DataDir, uid, l.User); err != nil {
+		return false, err
+	}
 	if err := asUser(ctx, env, l.User, "/usr/bin/install", "-d", "-m", "0700", v.DataDir); err != nil {
 		return false, err
 	}
@@ -196,6 +201,22 @@ func ensureKVReplica(ctx context.Context, env *Env, st siteState, l siteLayout, 
 		return false, nil
 	}
 	return strings.Contains(res, "master_link_status:up"), nil
+}
+
+// ownDataAgain: the replica's data follows a user made again under another
+// number (the copy of the site's files leaves this directory out). Only what
+// the old number owned, never through a link, never root's.
+func ownDataAgain(ctx context.Context, env *Env, dir string, uid int, name string) error {
+	fi, err := os.Lstat(dir)
+	if err != nil || !fi.IsDir() {
+		return nil // made below
+	}
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok || st.Uid == 0 || int(st.Uid) == uid {
+		return nil
+	}
+	_, err = env.Exec.Run(ctx, "chown", "-R", "-h", "-P", "--from="+strconv.Itoa(int(st.Uid)), "--", name+":"+name, dir)
+	return err
 }
 
 // valkeyCLIAt: the CLI as the site user against a socket, password on stdin.

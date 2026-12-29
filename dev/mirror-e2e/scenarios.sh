@@ -408,7 +408,8 @@ scenario_fresh_standby() {
 	agent "$P" site.printing '{"domain":"shop.firma.local","printers":[]}' >/dev/null
 	agent "$P" mirror.settings '{"printers":false}' >/dev/null
 	# The same numbers again: the scenarios after this one compare them.
-	docker exec "$S" bash -c "systemctl stop panel-agent 'wspanel-mirror-kv-*'; pkill -9 -u $u; userdel taken; groupdel taken 2>/dev/null; userdel $u; groupdel $u 2>/dev/null; systemctl start panel-agent"
+	docker exec "$S" bash -c "systemctl stop panel-agent 'wspanel-mirror-kv-*'; userdel taken; groupdel taken 2>/dev/null
+		for _ in 1 2 3 4 5 6 7 8 9 10; do pkill -9 -u $u; sleep 1; userdel $u 2>/dev/null && break; done; groupdel $u 2>/dev/null; systemctl start panel-agent"
 	wait_until 60 docker exec "$S" php /opt/wspanel/dev/agent-call.php agent.ping
 	wait_synced "$S"
 	expect "with its number free the site's user has the primary's" "$(on "$S" id -u $u)" "$uid"

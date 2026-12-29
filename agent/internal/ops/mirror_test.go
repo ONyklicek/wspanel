@@ -445,3 +445,30 @@ func TestAnUnchangedFileGoesToItsNewOwner(t *testing.T) {
 		t.Error("another's")
 	}
 }
+
+func TestTheReplicasDataFollowsTheUsersNewNumber(t *testing.T) {
+	env, dr := testEnv(t)
+	dir := t.TempDir()
+	mine := os.Getuid()
+	if mine == 0 {
+		t.Skip("root's data is never handed over")
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		dir string
+		uid int
+	}{{dir, mine}, {link, mine + 1}, {filepath.Join(dir, "none"), mine + 1}} {
+		if err := ownDataAgain(context.Background(), env, c.dir, c.uid, "web_x"); err != nil || len(dr.Calls()) != 0 {
+			t.Errorf("%+v: %v %v", c, err, dr.Calls())
+		}
+	}
+	if err := ownDataAgain(context.Background(), env, dir, mine+1, "web_x"); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(dr.Calls()[0].Args, " "); got != "-R -h -P --from="+strconv.Itoa(mine)+" -- web_x:web_x "+dir {
+		t.Errorf("chown %s", got)
+	}
+}
