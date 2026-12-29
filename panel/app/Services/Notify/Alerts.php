@@ -13,7 +13,9 @@ use App\Models\Service;
 use App\Models\Site;
 use App\Services\Agent\AgentException;
 use App\Services\Dns\ServerDns;
+use App\Services\Storage\DiskForecast;
 use App\Support\CurrentClient;
+use App\Support\Lang;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Number;
 
@@ -79,6 +81,10 @@ class Alerts
                         $add('disk:'.$f['mount'], null, $pct >= 95 ? 'danger' : 'warning', __('Disk :mount je zaplněný z ', ['mount' => $f['mount']]).round($pct).' %', 'Volno '.Number::fileSize($f['free'], 1));
                     }
                 }
+                foreach (app(DiskForecast::class)->soon($m['filesystems'] ?? []) as $mount => $days) {
+                    $add('disk:forecast:'.$mount, null, $days < DiskForecast::URGENT ? 'danger' : 'warning', self::fullIn($mount, $days),
+                        __('Při současném tempu růstu. Co s tím, poradí Server → Disky a úložiště.'));
+                }
                 $mem = $m['memory'] ?? [];
                 if (($mem['total'] ?? 0) > 0 && $mem['used'] / $mem['total'] >= 0.95) {
                     $add('memory', null, 'warning', __('Dochází paměť'), __(':percent % RAM je obsazeno', ['percent' => round(100 * $mem['used'] / $mem['total'])]));
@@ -98,6 +104,12 @@ class Alerts
 
             return $out;
         });
+    }
+
+    public static function fullIn(string $mount, int $days): string
+    {
+        return $days < 1 ? __('Disk :mount se zaplní do jednoho dne', ['mount' => $mount])
+            : __('Disk :mount se zaplní asi za :days', ['mount' => $mount, 'days' => Lang::count($days, ':count den', ':count dny', ':count dní')]);
     }
 
     /** Replication lag worth a warning (seconds). */

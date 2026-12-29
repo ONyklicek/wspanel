@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Mockery;
 use Mockery\MockInterface;
@@ -119,6 +120,34 @@ class StoragePageTest extends TestCase
         $this->agent->shouldReceive('call')->with('storage.move', Mockery::any())->andThrow(new AgentException('conflict', 'folder /srv/backups/wspanel is not empty', 'storage.move'));
 
         $this->pageAction(Livewire::test(StoragePage::class), 'move', ['kind' => 'backups', 'disk' => '/srv'])->assertNotified('není prázdná');
+    }
+
+    public function test_a_full_disk_has_an_advice_that_opens_the_move(): void
+    {
+        $this->storage();
+        $this->agent->shouldReceive('call')->once()->with('storage.move', ['kind' => 'backups', 'disk' => '/srv'])->andReturn(['job_id' => 'aaaaaaaaaaaaaaaa', 'status' => 'running']);
+
+        Livewire::test(StoragePage::class)->assertSee('Na disku /var dochází místo, zbývá 1')->assertSee('Nejvíc pomůže přesunout Zálohy webů, databází, pošty a serveru na /srv')
+            ->call('moveAdvised', 'backups', '/srv')->assertSet('mountedActions.0.data.kind', 'backups')->assertSet('mountedActions.0.data.disk', '/srv')
+            ->call('callMountedAction')->assertHasNoErrors()->assertSee('Přesun na jiný disk: Zálohy');
+    }
+
+    public function test_an_advice_cannot_be_used_to_reach_another_disk(): void
+    {
+        $this->storage();
+        $this->agent->shouldNotReceive('call')->with('storage.move', Mockery::any());
+
+        Livewire::test(StoragePage::class)->call('moveAdvised', 'backups', '/etc')->assertSet('mountedActions.0.data.disk', null)->call('callMountedAction')->assertHasErrors();
+    }
+
+    public function test_the_page_says_when_a_disk_will_be_full(): void
+    {
+        $this->storage();
+        $this->get('/storage')->assertSee('se ukáže po týdnu měření')->assertDontSee('při současném tempu');
+        foreach (range(1, 14) as $i) {
+            DB::table('disk_usages')->insert(['day' => now()->subDays($i)->toDateString(), 'mount' => '/', 'used' => (40 - 2 * $i) << 30]);
+        }
+        $this->get('/storage')->assertDontSee('po týdnu měření')->assertSee('Disk / se zaplní asi za 10 dní');
     }
 
     public function test_only_administrators_see_it(): void

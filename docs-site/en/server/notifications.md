@@ -23,6 +23,7 @@ whole server.
 Administrators also get messages about the server as a whole:
 
 - the disk is 90 % full or more,
+- a disk that will be full within 14 days at the current pace,
 - memory is 95 % used or more,
 - overload (load above twice the number of cores),
 - mail waiting in the queue for over an hour (10 messages or more),

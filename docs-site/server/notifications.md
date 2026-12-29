@@ -22,6 +22,7 @@ Klient tak dostává zprávy o svých webech, správce o celém serveru.
 Správce navíc dostává zprávy o celém serveru:
 
 - disk zaplněný na 90 % a víc,
+- disk, který se při současném tempu zaplní do 14 dní,
 - paměť využitá na 95 % a víc,
 - přetížení (zátěž nad dvojnásobkem počtu jader),
 - pošta, která čeká ve frontě přes hodinu (10 a více zpráv),

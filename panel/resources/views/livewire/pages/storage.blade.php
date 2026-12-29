@@ -5,6 +5,24 @@
             <p class="text-sm text-red-600">{{ __('Stav se nepodařilo načíst:') }} {{ $error }}</p>
         </x-wire::section>
     @else
+        @if (($advice = $this->advice()) !== [])
+            <x-wire::section :heading="__('Doporučení')">
+                <ul class="divide-y divide-gray-100 text-sm dark:divide-white/5">
+                    @foreach ($advice as $a)
+                        <li class="flex flex-wrap items-center justify-between gap-3 py-3" wire:key="advice-{{ $a['mount'] }}">
+                            <div class="min-w-0 flex-1">
+                                <p class="font-medium {{ $a['level'] === 'danger' ? 'text-red-600' : ($a['level'] === 'warning' ? 'text-amber-600' : '') }}">{{ $this->adviceTitle($a) }}</p>
+                                <p class="text-gray-500">{{ $this->adviceText($a) }}</p>
+                            </div>
+                            @if ($a['kind'] !== null)
+                                <x-wire::button size="sm" color="gray" outlined wire:click="moveAdvised('{{ $a['kind'] }}', {{ \Illuminate\Support\Js::from($a['to']) }})">{{ __('Přesunout…') }}</x-wire::button>
+                            @endif
+                        </li>
+                    @endforeach
+                </ul>
+            </x-wire::section>
+        @endif
+
         <x-wire::section :heading="__('Disky')" :description="__('Zálohy nechávají na disku volnou rezervu (desetinu, nejvýš 10 GB). Záloha, která by se nevešla, se nespustí, aby plný disk nezastavil databáze.')">
             <ul class="divide-y divide-gray-100 text-sm dark:divide-white/5">
                 @foreach ($status['disks'] as $d)
@@ -19,6 +37,9 @@
                         </div>
                         @if ($this->contents($d['mount']) !== '')
                             <p class="text-xs text-gray-500">{{ $this->contents($d['mount']) }}</p>
+                        @endif
+                        @if (($soon = $this->forecast($d)) !== null)
+                            <p class="text-xs text-amber-600">{{ $soon }} {{ __('při současném tempu růstu.') }}</p>
                         @endif
                         @if ($this->whyNot($d) !== null)
                             <p class="text-xs text-gray-500">{{ __('Data sem přesunout nejde: :why.', ['why' => $this->whyNot($d)]) }}</p>
@@ -35,6 +56,9 @@
                     </li>
                 @endforeach
             </ul>
+            @unless ($this->forecastReady())
+                <p class="text-xs text-gray-500">{{ __('Odhad, kdy se disky zaplní, se ukáže po týdnu měření.') }}</p>
+            @endunless
         </x-wire::section>
 
         <x-wire::section :heading="__('Co jde přesunout')">
