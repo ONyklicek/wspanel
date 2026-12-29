@@ -93,6 +93,47 @@ class ManageStorage
     }
 
     /**
+     * What the filesystem of a disk can be grown by; null = nothing, or
+     * something is in the way of it.
+     *
+     * @param  array<string, mixed>  $disk  one of status()['disks']
+     * @return array{kind: string, device: string, by: int}|null
+     */
+    public static function growth(array $disk): ?array
+    {
+        $grow = $disk['grow'] ?? null;
+
+        return $grow === null || ($grow['blocked'] ?? '') !== '' ? null : $grow;
+    }
+
+    /**
+     * Grows a filesystem into the unused room behind it, while it is in use.
+     *
+     * @param  int|null  $by  bytes, of a volume group; null = all there is
+     * @return array<string, mixed> the agent's job
+     *
+     * @throws AgentException
+     */
+    public function grow(array $disk, ?int $by = null): array
+    {
+        $grow = self::growth($disk);
+
+        return $this->agent->call('storage.grow', ['mount' => $disk['mount'], 'device' => $grow['device'] ?? '', 'by' => min($by ?? PHP_INT_MAX, $grow['by'] ?? 0)]);
+    }
+
+    /**
+     * The disks are asked for their size again.
+     *
+     * @return list<string> those that are larger than the server knew
+     *
+     * @throws AgentException
+     */
+    public function rescan(): array
+    {
+        return $this->agent->call('storage.rescan')['grown'] ?? [];
+    }
+
+    /**
      * @return array<string, mixed> the agent's job
      *
      * @throws AgentException

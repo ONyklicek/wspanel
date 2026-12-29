@@ -80,4 +80,17 @@ class StorageAdviceTest extends TestCase
             $this->assertSame(['/var warning full -'], $this->advice([$var, $this->disk('/srv', 400, 300)], [$p]));
         }
     }
+
+    public function test_a_disk_with_unused_room_is_enlarged_first(): void
+    {
+        $grow = fn (int $gb, array $more = []) => ['grow' => $more + ['kind' => 'partition', 'device' => 'sda1', 'by' => $gb << 30]] + $this->disk('/', 20, 2, false);
+        $status = fn (array $root) => ['disks' => [$root, $this->disk('/srv', 400, 300)], 'places' => [$this->place('mariadb', '/', 7)], 'blank' => [['name' => 'sdb']]];
+
+        [$a] = StorageAdvice::for($status($grow(30)), []);
+        $this->assertSame([30 << 30, null, null], [$a['grow'], $a['kind'], $a['blank']]);
+        foreach ([$grow(1), $grow(30, ['blocked' => 'swap'])] as $root) {
+            [$a] = StorageAdvice::for($status($root), []);
+            $this->assertSame([null, 'mariadb'], [$a['grow'], $a['kind']], 'it would not help');
+        }
+    }
 }

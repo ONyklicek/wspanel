@@ -187,6 +187,50 @@ class StoragePageTest extends TestCase
         $this->assertSame('/data3', ManageStorage::freeMount(['disks' => [['mount' => '/data'], ['mount' => '/data2']]]));
     }
 
+    /** @param  array<string, mixed>  $grow */
+    private function growable(array $grow): void
+    {
+        $this->agent->shouldReceive('call')->with('storage.status')->andReturn(['disks' => [
+            ['mount' => '/', 'type' => 'ext4', 'total' => 20 << 30, 'free' => 2 << 30, 'usable' => false, 'why' => 'system', 'grow' => $grow],
+        ]]);
+    }
+
+    public function test_a_disk_grows_into_its_unused_room(): void
+    {
+        $this->growable(['kind' => 'partition', 'device' => 'sda1', 'by' => (30 << 30) + 5]);
+        $this->agent->shouldReceive('call')->once()->with('storage.grow', ['mount' => '/', 'device' => 'sda1', 'by' => (30 << 30) + 5])
+            ->andReturn(['job_id' => 'aaaaaaaaaaaaaaaa', 'status' => 'running']);
+
+        $this->get('/storage')->assertSee('Za tímto diskem je 30')->assertSee('Disk má 30');
+        Livewire::test(StoragePage::class)->call('growDisk', '/')->assertSet('mountedActions.0.data.disk', '/')->assertDontSee('Přidat (GB)')
+            ->call('callMountedAction')->assertHasNoErrors()->assertSee('Zvětšení disku /');
+        $this->assertDatabaseHas('agent_tasks', ['key' => 'storage-grow', 'status' => 'running']);
+    }
+
+    public function test_only_a_part_of_a_volume_group_can_be_taken(): void
+    {
+        $this->growable(['kind' => 'lvm', 'device' => 'deb/root', 'by' => (30 << 30) + 5]);
+        $this->agent->shouldReceive('call')->once()->with('storage.grow', ['mount' => '/', 'device' => 'deb/root', 'by' => 12 << 30])->andReturn(['job_id' => 'aaaaaaaaaaaaaaaa', 'status' => 'running']);
+
+        Livewire::test(StoragePage::class)->call('growDisk', '/')->assertSee('Přidat (GB)')->assertSet('mountedActions.0.data.gb', 30)
+            ->set('mountedActions.0.data.gb', 31)->call('callMountedAction')->assertHasErrors()
+            ->set('mountedActions.0.data.gb', 12)->call('callMountedAction')->assertHasNoErrors();
+    }
+
+    public function test_what_is_in_the_way_is_explained(): void
+    {
+        $this->growable(['kind' => 'partition', 'device' => 'sda1', 'by' => 30 << 30, 'blocked' => 'swap', 'behind' => 'sda5']);
+        $this->get('/storage')->assertSee('v cestě je oddíl sda5 se swapem')->assertDontSee('Zvětšit…');
+        Livewire::test(StoragePage::class)->call('growDisk', '/')->assertSet('mountedActions', []);
+    }
+
+    public function test_the_disks_are_asked_for_their_size(): void
+    {
+        $this->storage();
+        $this->agent->shouldReceive('call')->once()->with('storage.rescan')->andReturn(['grown' => ['sda']]);
+        $this->pageAction(Livewire::test(StoragePage::class), 'rescan')->assertNotified('/dev/sda');
+    }
+
     public function test_only_administrators_see_it(): void
     {
         $this->storage();

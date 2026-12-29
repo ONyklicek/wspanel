@@ -14,6 +14,9 @@
                                 <p class="font-medium {{ $a['level'] === 'danger' ? 'text-red-600' : ($a['level'] === 'warning' ? 'text-amber-600' : '') }}">{{ $this->adviceTitle($a) }}</p>
                                 <p class="text-gray-500">{{ $this->adviceText($a) }}</p>
                             </div>
+                            @if ($a['grow'] !== null)
+                                <x-wire::button size="sm" color="gray" outlined wire:click="growDisk({{ \Illuminate\Support\Js::from($a['mount']) }})">{{ __('Zvětšit…') }}</x-wire::button>
+                            @endif
                             @if ($a['blank'] !== null)
                                 <x-wire::button size="sm" color="gray" outlined wire:click="prepareDisk('{{ $a['blank'] }}')">{{ __('Připravit…') }}</x-wire::button>
                             @endif
@@ -43,6 +46,14 @@
                         @endif
                         @if (($soon = $this->forecast($d)) !== null)
                             <p class="text-xs text-amber-600">{{ $soon }} {{ __('při současném tempu růstu.') }}</p>
+                        @endif
+                        @if (($growth = $this->growthText($d)) !== null)
+                            <div class="flex flex-wrap items-center justify-between gap-3">
+                                <p class="text-xs text-gray-500">{{ $growth }}</p>
+                                @if (($d['grow']['blocked'] ?? '') === '')
+                                    <x-wire::button size="xs" color="gray" outlined wire:click="growDisk({{ \Illuminate\Support\Js::from($d['mount']) }})">{{ __('Zvětšit…') }}</x-wire::button>
+                                @endif
+                            </div>
                         @endif
                         @if ($this->whyNot($d) !== null)
                             <p class="text-xs text-gray-500">{{ __('Data sem přesunout nejde: :why.', ['why' => $this->whyNot($d)]) }}</p>

@@ -250,6 +250,8 @@ type storageDisk struct {
 	Why    string `json:"why,omitempty"`
 	// Spinning: a hard drive, as far as the kernel knows.
 	Spinning bool `json:"spinning"`
+	// Grow: unused room the filesystem can be grown into (storagegrow.go).
+	Grow *diskGrowth `json:"grow,omitempty"`
 }
 
 // linuxFS keep owners and modes, which the backups need.
@@ -434,7 +436,9 @@ func storageStatus(ctx context.Context, env *Env, raw json.RawMessage) (any, err
 		mounts, _ := os.ReadFile("/proc/self/mounts")
 		blank = blankDisks("/sys/block", "/run/udev/data", string(mounts))
 	}
-	return map[string]any{"disks": storageDisks(env), "places": places, "others": others, "blank": blank}, nil
+	disks := storageDisks(env)
+	addGrowth(ctx, env, disks)
+	return map[string]any{"disks": disks, "places": places, "others": others, "blank": blank}, nil
 }
 
 // ---------------------------------------------------------------- move
