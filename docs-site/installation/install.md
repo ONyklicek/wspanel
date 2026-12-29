@@ -84,7 +84,7 @@ v seznamu) a klávesou Enter. Postupně se zeptá:
 | Otázka | Možnosti |
 |---|---|
 | **Kde bude panel?** | na doméně s Let's Encrypt, na IP adrese a portu, na doméně s vlastním portem, nebo ve vnitřní síti bez internetu (viz [Adresa panelu](#adresa-panelu)) |
-| **Je server za NATem?** | veřejná IP adresa a přesměrované porty; panel podle nich navrhne DNS záznamy a ukáže správné adresy pro připojení |
+| **Je server za NATem?** | veřejná IP adresa (průvodce ji zjistí a předvyplní) a přesměrované porty; panel podle nich navrhne DNS záznamy a ukáže správné adresy pro připojení |
 | **Port SSH a přihlášení správců** | heslem i klíčem (výchozí), nebo jen klíčem; úplný zákaz přihlášení roota nabídne, jen když má klíč jiný správce se `sudo` |
 | **Databázové servery** | MariaDB, PostgreSQL; další (i MongoDB) přidáte později v panelu |
 | **Verze PHP** | 8.2, 8.3, 8.4, 8.5 |

@@ -86,7 +86,7 @@ select in a list) and Enter. It asks, in turn:
 | Question | Options |
 |---|---|
 | **Where will the panel be?** | on a domain with Let's Encrypt, on an IP address and port, on a domain with a port of its own, or on an internal network without internet (see [Panel address](#panel-address)) |
-| **Is the server behind NAT?** | the public IP address and forwarded ports; the panel uses them to suggest DNS records and show the right addresses for connecting |
+| **Is the server behind NAT?** | the public IP address (detected and filled in by the wizard) and forwarded ports; the panel uses them to suggest DNS records and show the right addresses for connecting |
 | **SSH port and how administrators sign in** | with a password and a key (default), or with a key only; it offers to forbid root sign-in entirely only when another administrator with `sudo` has a key |
 | **Database servers** | MariaDB, PostgreSQL; add others (MongoDB too) later in the panel |
 | **PHP versions** | 8.2, 8.3, 8.4, 8.5 |
