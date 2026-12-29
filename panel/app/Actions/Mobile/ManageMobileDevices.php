@@ -121,6 +121,8 @@ class ManageMobileDevices
     public function revokeAll(User $user): void
     {
         $this->cancel($user);
+        // Also for phones this database does not know: paired with the other server of a mirror.
+        User::query()->whereKey($user->id)->toBase()->update(['phones_revoked_at' => now()]);
         $n = MobileDevice::acrossUsers()->where('user_id', $user->id)->whereNull('revoked_at')->update(['revoked_at' => now()] + MobileDevice::NO_PUSH);
         if ($n > 0) {
             Log::notice('mobile: all phones removed', ['user' => $user->email, 'count' => $n]);

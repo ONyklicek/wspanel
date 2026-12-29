@@ -7,8 +7,9 @@ use Illuminate\Support\Facades\Crypt;
 
 /**
  * The key this panel is known by to the phones paired with it, whatever
- * address it answers on (the local network, a VPN, a floating IP two servers
- * hand over). Made on first use, kept encrypted; the id is its fingerprint.
+ * address it answers on (the local network, a VPN). Each server of a mirror
+ * has its own and keeps it when it takes over (MirrorNodeLocal). Made on first
+ * use, kept encrypted; the id is its fingerprint.
  */
 class ServerIdentity
 {

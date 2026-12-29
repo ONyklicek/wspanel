@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Setting;
+use App\Services\Mobile\ServerIdentity;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -25,13 +26,22 @@ use Illuminate\Support\Facades\DB;
  * So is who watches this node from outside (KEYS) and what it has reported:
  * with the primary's address and key both nodes would speak as one, and the
  * silence of the one that went down would go unnoticed.
+ *
+ * And the phones paired with this node, with the key it proves itself to them
+ * with: each node's panel has its own address, and a phone refuses an address
+ * that answers with another server's key. A phone acts as its user, who is
+ * therefore matched by e-mail, role and client, and a phone paired before the
+ * primary removed all of that user's (a new password) does not come back.
  */
 #[Signature('panel:mirror-node-local {action : export|import} {path : the JSON file}')]
-#[Description('Keep this node\'s own rows (game servers) across a mirror promotion')]
+#[Description('Keep this node\'s own rows (game servers, paired phones) across a mirror promotion')]
 class MirrorNodeLocal extends Command
 {
     /** Not monitor.error_sites: sites, whose ids are the primary's. */
     private const KEYS = ['heartbeat.url', 'heartbeat.last', 'monitor.url', 'monitor.key', 'monitor.state', 'monitor.pending', 'monitor.last'];
+
+    /** The mobile app; the identity's private key is encrypted, so it goes apart. */
+    private const MOBILE_KEYS = ['feature.mobile', 'mobile.push_relay'];
 
     public function handle(): int
     {
@@ -56,7 +66,7 @@ class MirrorNodeLocal extends Command
         // Encrypted with this node's APP_KEY, which the primary's replaces.
         $monitorKey = Setting::get('monitor.key');
         $monitorKey = is_string($monitorKey) ? rescue(fn () => Crypt::decryptString($monitorKey), null, report: false) : null;
-        $json = json_encode(['format' => 1, 'game_servers' => $rows, 'settings' => $settings, 'monitor_key' => $monitorKey, 'alerts' => $alerts], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        $json = json_encode(['format' => 1, 'game_servers' => $rows, 'settings' => $settings, 'monitor_key' => $monitorKey, 'alerts' => $alerts, 'mobile' => $this->mobile()], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         $tmp = $path.'.tmp';
         @unlink($tmp);
         // It holds a key: nobody else's from the first byte.
@@ -79,6 +89,82 @@ class MirrorNodeLocal extends Command
     {
         return DB::table('clients')->whereNotNull('linux_group')->whereNotNull('created_at')->get(['id', 'linux_group', 'created_at'])
             ->mapWithKeys(fn ($c) => ["{$c->linux_group} {$c->created_at}" => (int) $c->id])->all();
+    }
+
+    /**
+     * What is encrypted goes out readable: the primary's APP_KEY replaces this node's.
+     *
+     * @return array<string, mixed>
+     */
+    private function mobile(): array
+    {
+        $identity = Setting::get(ServerIdentity::SETTING);
+        if (is_array($identity)) {
+            $private = $this->decrypted($identity['private'] ?? null);
+            $identity = $private === null ? null : ['private' => $private, 'public' => $identity['public']];
+        }
+        $users = array_flip($this->users());
+
+        return [
+            'settings' => DB::table('settings')->whereIn('key', self::MOBILE_KEYS)->get()->map(fn ($r) => (array) $r)->all(),
+            'identity' => $identity,
+            'devices' => DB::table('mobile_devices')->get()->map(fn ($r) => [
+                'push_key' => $this->decrypted($r->push_key), 'push_secret' => $this->decrypted($r->push_secret), 'user' => $users[$r->user_id] ?? null,
+            ] + (array) $r)->all(),
+        ];
+    }
+
+    /** @return array<string, int> the users by what names the same one, with the same rights, on both nodes */
+    private function users(): array
+    {
+        $clients = array_flip($this->clients());
+
+        return DB::table('users')->get(['id', 'email', 'role', 'client_id'])->mapWithKeys(function ($u) use ($clients) {
+            $client = $u->client_id === null ? '' : ($clients[$u->client_id] ?? "unknown {$u->client_id}");
+
+            return [json_encode([$u->email, $u->role ?? 'admin', $client], JSON_THROW_ON_ERROR) => (int) $u->id];
+        })->all();
+    }
+
+    private function decrypted(mixed $value): ?string
+    {
+        return is_string($value) ? rescue(fn () => Crypt::decryptString($value), null, report: false) : null;
+    }
+
+    /** @param  array<string, mixed>  $data */
+    private function importMobile(array $data): void
+    {
+        if (! is_array($data['mobile'] ?? null)) {
+            return; // written by an older version
+        }
+        $mobile = $data['mobile'];
+        DB::table('settings')->whereIn('key', [...self::MOBILE_KEYS, ServerIdentity::SETTING])->delete();
+        DB::table('settings')->insert($mobile['settings']);
+        if (is_array($mobile['identity'])) {
+            Setting::put(ServerIdentity::SETTING, ['private' => Crypt::encryptString($mobile['identity']['private']), 'public' => $mobile['identity']['public']]);
+        }
+        // The other node's phones talk to its address, its QR codes carry its key.
+        DB::table('mobile_pairings')->delete();
+        DB::table('mobile_devices')->delete();
+        $users = $this->users();
+        $revoked = DB::table('users')->whereNotNull('phones_revoked_at')->pluck('phones_revoked_at', 'id');
+        $columns = array_flip(DB::getSchemaBuilder()->getColumnListing('mobile_devices'));
+        $lost = 0;
+        foreach ($mobile['devices'] as $r) {
+            $r['user_id'] = $users[$r['user'] ?? ''] ?? null;
+            if ($r['user_id'] === null || (string) $r['created_at'] <= (string) ($revoked[$r['user_id']] ?? '')) {
+                $lost++;
+
+                continue;
+            }
+            foreach (['push_key', 'push_secret'] as $key) {
+                $r[$key] = is_string($r[$key]) ? Crypt::encryptString($r[$key]) : null;
+            }
+            DB::table('mobile_devices')->insert(array_intersect_key($r, $columns));
+        }
+        if ($lost > 0) {
+            $this->warn("{$lost} phones were left out (their user is not the same on the primary, or has a new password)");
+        }
     }
 
     /** @param  array<string, mixed>  $data */
@@ -116,6 +202,7 @@ class MirrorNodeLocal extends Command
         $unmatched = 0;
         DB::transaction(function () use ($data, $rows, $columns, &$unmatched) {
             $this->importWatching($data);
+            $this->importMobile($data);
             // The other node's game servers run there, not here.
             DB::table('game_servers')->delete();
             $clients = $this->clients();

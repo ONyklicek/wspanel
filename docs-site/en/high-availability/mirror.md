@@ -174,6 +174,19 @@ runs them even as the mirror or while fenced.
 - Off-server backups of games are stored separately for each server in
   a mirror, so they never mix.
 
+## The mobile app belongs to its server {#phones}
+
+A phone is paired with the panel of **one server**, at that server's own
+address, whether it is the primary or the mirror at the moment. A takeover
+changes nothing about it: the server keeps its paired phones, their
+notifications and the key it proves itself to them with. The other server's
+phones do not appear in its panel.
+
+Pair the phone with both servers. When the primary goes down, the app then has
+the one that took the sites over too, and you get its notifications. The user
+needs the same e-mail and role on both servers, or loses the paired phones on
+takeover. The same happens after a password change on the other server since.
+
 ## Mail server
 
 When the mirror also holds [email with mailboxes](/en/mail/mailboxes), both

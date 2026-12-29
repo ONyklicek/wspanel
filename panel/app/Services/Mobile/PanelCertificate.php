@@ -17,7 +17,9 @@ class PanelCertificate
     /** DER; null for a panel with a public certificate (or without an own authority). */
     public function root(): ?string
     {
-        $pem = rescue(fn () => (string) ($this->tls->rootCa()['pem'] ?? ''), '', report: false);
+        // Not the sites' root: in a mirror they have the CA of one server on both.
+        $ca = rescue(fn () => $this->tls->rootCa(), [], report: false);
+        $pem = (string) ($ca['panel_pem'] ?? $ca['pem'] ?? '');
         if ($pem === '' || ! preg_match('/-----BEGIN CERTIFICATE-----(.+?)-----END CERTIFICATE-----/s', $pem, $m)) {
             return null;
         }

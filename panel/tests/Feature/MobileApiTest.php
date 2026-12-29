@@ -259,7 +259,8 @@ class MobileApiTest extends TestCase
         [$own, $pem] = $make('Local root');
         [$public] = $make('Public');
         $agent = Mockery::mock(AgentClient::class);
-        $agent->shouldReceive('call')->with('ssl.root_ca')->andReturn(['pem' => $pem]);
+        // In a mirror the sites have the other server's authority, the panel its own.
+        $agent->shouldReceive('call')->with('ssl.root_ca')->andReturn(['pem' => $make('Sites root')[1], 'panel_pem' => $pem], ['pem' => $pem]);
         $this->app->instance(AgentClient::class, $agent);
         $root = function (array $served): ?string {
             $this->app->instance(PanelCertificate::class, new class(app(ManageTls::class), $served) extends PanelCertificate
@@ -281,6 +282,7 @@ class MobileApiTest extends TestCase
         };
 
         $this->assertSame(openssl_x509_fingerprint($pem, 'sha256'), hash('sha256', (string) base64_decode(strtr((string) $root([$own]), '-_', '+/'))));
+        $this->assertNotNull($root([$own])); // an older agent names only one
         $this->assertNull($root([$public]));
         $this->assertNotNull($root([])); // the panel could not be asked
     }

@@ -74,7 +74,7 @@ func TestARestoredStateGetsTheNumbersOfThisServer(t *testing.T) {
 	if g := read(t, guard); strings.Contains(g, "988") || !strings.Contains(g, "600 . 0") {
 		t.Errorf("the guard lets the other server's number in:\n%s", g)
 	}
-	if u := read(t, unit); strings.Contains(u, "988") || strings.Contains(u, "981") || !strings.Contains(u, "//192.0.2.5/data") {
+	if u := read(t, unit); strings.Contains(u, "uid=988") || strings.Contains(u, "gid=981") || !strings.Contains(u, "//192.0.2.5/data") {
 		t.Errorf("the disk belongs to the other server's number:\n%s", u)
 	}
 	if _, err := os.Stat(filepath.Join(env.Cfg.SystemdDir, mountUnit(l.User, "gone"))); err == nil {

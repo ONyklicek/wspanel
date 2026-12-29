@@ -2,10 +2,18 @@ package ops
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"math/big"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"wspanel/agent/internal/fsx"
 )
@@ -55,6 +63,49 @@ func TestSitesShareOneCAInAMirror(t *testing.T) {
 		t.Error("the CA's definition does not go along with the state")
 	}
 	_ = st
+}
+
+// A server that took the sites over has the other server's CA for them, and
+// its own for its panel: the phones paired with it need the latter.
+func TestThePanelsRootIsNotTheSites(t *testing.T) {
+	env, _ := testEnv(t)
+	env.Cfg.ProxyConfig = filepath.Join(filepath.Dir(env.Cfg.ProxySitesDir), "Caddyfile")
+	roots := map[string]string{}
+	for _, name := range []string{"local", sitesCAName} {
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: name}, NotAfter: time.Now().Add(time.Hour)}
+		der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &key.PublicKey, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+		roots[name] = string(b)
+		if err := os.MkdirAll(authorityDir(env.Cfg, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(authorityDir(env.Cfg, name), "root.crt"), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(sites string) {
+		t.Helper()
+		out, err := sslRootCA(context.Background(), env, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := out.(map[string]any)
+		if m["pem"] != roots[sites] || m["subject"] != sites || m["panel_pem"] != roots["local"] {
+			t.Errorf("sites %v (want %s), the panel's is its own: %v", m["subject"], sites, m["panel_pem"] == roots["local"])
+		}
+	}
+	check("local")
+	if err := os.WriteFile(sitesCAFile(env.Cfg), []byte(sitesCAConfig), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	check(sitesCAName)
 }
 
 func TestOnlyTheServerThatSetTheMirrorUpMakesTheCA(t *testing.T) {

@@ -165,6 +165,19 @@ i na zrcadle nebo na odstaveném serveru.
 - Zálohy her mimo server se v zrcadle ukládají odděleně pro každý server,
   takže se nemíchají.
 
+## Mobilní aplikace patří ke svému serveru {#phones}
+
+Telefon se páruje s panelem **jednoho serveru** a jeho vlastní adresou, ať
+je server zrovna primár, nebo zrcadlo. Převzetí na tom nic nemění: server si
+ponechá své spárované telefony, jejich notifikace i klíč, kterým se jim
+prokazuje. Telefony druhého serveru se v jeho panelu neobjeví.
+
+Spárujte telefon s oběma servery. Po výpadku primáru tak máte v aplikaci
+i ten, který weby převzal, a chodí vám jeho notifikace. Uživatel musí mít na
+obou serverech stejný e-mail a stejnou roli, jinak o spárované telefony při
+převzetí přijde. Přijde o ně i tehdy, když si na druhém serveru mezitím změnil
+heslo.
+
 ## Poštovní server
 
 Když zrcadlo drží i [poštu se schránkami](/mail/mailboxes), musí mít oba
