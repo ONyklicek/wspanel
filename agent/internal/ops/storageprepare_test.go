@@ -80,7 +80,7 @@ func TestAnEmptyDiskIsFormattedAndMounted(t *testing.T) {
 	if !ran(dr, "mkfs.ext4 -q -m 1 -U "+uuid+" -- "+filepath.Join(devDir, "sdb")) || ran(dr, "wipefs --all") {
 		t.Errorf("%v", dr.Calls())
 	}
-	if !strings.Contains(string(withDisk(nil, "u", "/data", "network")), "nofail,_netdev") {
+	if !strings.Contains(string(withDisk(nil, "u", "/data", "ext4", "", "network", "2")), "nofail,_netdev") {
 		t.Error("a network disk waits for the network")
 	}
 }

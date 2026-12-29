@@ -172,6 +172,10 @@ nobody fetches the printed documents from the network.
 - CUPS's web interface (port 631) is off: everything goes through the panel.
 - Printers and their queues are not in the server backup; after a restore to
   a new server add them again, what the sites were given stays.
-- Printers are not copied to the mirror. Add them to both servers beforehand
-  **under the same names**: the server that takes over then lets the sites
-  print by itself. A missing printer is named in the mirror's events.
+- Printers are copied to the [mirror](/en/high-availability/mirror) only when
+  you switch on **Copy printers** in its settings on the primary. Then its
+  network printers are kept on the mirror too, with their drivers and
+  settings. USB printers stay on their own server. Without the switch add the
+  printers to both servers **under the same names**: the server that takes
+  over then lets the sites print by itself. A missing printer is named in the
+  mirror's events.

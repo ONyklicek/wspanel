@@ -183,6 +183,7 @@ func restoreServerStateWith(ctx context.Context, env *Env, path string, recovery
 	if err := ensureMountStages(env); err != nil {
 		rep.problem("the folders of the sites' network disks: %v", err)
 	}
+	settleNumbers(ctx, env, &rep)
 
 	if p, ok := extra["panel/database.sqlite"]; ok {
 		db := filepath.Join(panelShared, "database.sqlite")
@@ -259,6 +260,19 @@ func restoreServerStateWith(ctx context.Context, env *Env, path string, recovery
 		}
 	}
 	return man, rep, nil
+}
+
+// settleNumbers: the restored files that name users by number get the numbers
+// of this server. A user whose number was taken here got another one
+// (restoreAccounts); the port guard would then keep the site away from its
+// own Valkey, and its network disks would belong to a stranger.
+func settleNumbers(ctx context.Context, env *Env, rep *RestoreReport) {
+	if err := applySiteGuard(ctx, env); err != nil {
+		rep.problem("the sites' port guard: %v", err)
+	}
+	if err := rewriteMountUnits(env); err != nil {
+		rep.problem("the sites' network disks: %v", err)
+	}
 }
 
 // createRunDirs makes the folders under /run the restored tmpfiles.d entries

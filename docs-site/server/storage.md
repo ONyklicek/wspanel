@@ -62,6 +62,18 @@ Formátování nejde vrátit. Panel proto odmítne disk, na kterém najde oddíl
 
 Starý disk, ze kterého nic nepotřebujete, povolíte volbou **Smazat i neznámá data**. Disk s oddíly nebo souborovým systémem panel nenaformátuje nikdy, vyčistěte ho nejdřív sami.
 
+## Disk, na kterém už jsou data
+
+Disk se zálohou nebo z jiného serveru připojíte bez formátování:
+
+1. U disku zvolte **Připojit…**.
+2. Zkontrolujte název, velikost a sériové číslo a určete novou nebo prázdnou složku, například `/data`.
+3. Potvrďte tlačítkem **Připojit**.
+
+Na disku se nic nesmaže a zůstane připojený i po restartu (řádek v `/etc/fstab` podle UUID). Pokud nebyl naposledy čistě odpojený, systém při připojení opraví jeho souborový systém. Když se připojení nepodaří, panel svoje změny vrátí.
+
+Připojit jde ext4, ext3, ext2, XFS, btrfs, NTFS, exFAT a FAT. Data serveru se dají přesunout jen na disk se souborovým systémem Linuxu. Disk v RAIDu, LVM nebo zašifrovaný panel ukáže, ale nejdřív ho zpřístupněte ve správě serveru. Nenabídne disk, který už je v `/etc/fstab`, ani oddíly menší než 1 GB.
+
 ## Zvětšení disku
 
 Když poskytovatel VPS nebo správce virtualizace disk zvětší, oddíl a souborový systém zůstanou původně velké. Panel to pozná, ukáže u disku nevyužité místo a zvětší je za provozu:

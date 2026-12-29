@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Actions\Server\ManageStorage;
+
 /**
  * Czech wording for what the agent reports in English.
  *
@@ -363,6 +365,10 @@ final class AgentMessages
             '/^folder (\S+) is in use: something else than its service works in it$/' => 'Se složkou $1 pracuje i něco jiného než její služba. Ukončete to a zkuste to znovu.',
             '/^the service did not start with the moved data, which is back in its place: (.+)$/s' => fn ($m) => 'Služba se na novém disku nespustila, data jsou zpátky na původním místě a běží odtud. Důvod: '.$cs($m[1]),
             '/^disk (\S+) is not empty, or is not there$/' => 'Disk $1 není prázdný, nebo v serveru není. Nic se nezměnilo.',
+            '/^disk (\S+) is used or set up already, or is not there$/' => 'Disk $1 už něco používá, je nastavený v /etc/fstab, nebo v serveru není. Nic se nezměnilo.',
+            '/^disk (\S+) cannot be connected as it is \((\w+)\)$/' => fn ($m) => 'Disk '.$m[1].' takhle připojit nejde. '.__(ManageStorage::FOUND_WHY[$m[2]] ?? ManageStorage::FOUND_WHY['type']),
+            '/^disk (\S+) could not be connected: .*$/' => 'Disk $1 se nepodařilo připojit: jeho souborový systém může být poškozený nebo nebyl čistě odpojený. Data na něm panel neměnil a připojení zrušil.',
+            '/^the copying of printers is set on the primary$/' => 'Kopírování tiskáren se nastavuje na primáru.',
             '/^disk (\S+) is not the one that was chosen.*$/' => 'Pod názvem $1 je teď jiný disk, než jste vybrali. Načtěte stránku znovu. Nic se nezměnilo.',
             '/^disk (\S+) is seen twice \(as (\S+) too\).*$/' => 'Disk $1 je vidět dvakrát (i jako $2), vede k němu víc cest. Takový disk panel připravit neumí.',
             '/^disk (\S+) is failing \(SMART\).*$/' => 'Disk $1 podle SMART selhává. Vyměňte ho.',

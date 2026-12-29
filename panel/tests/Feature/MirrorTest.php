@@ -328,6 +328,24 @@ class MirrorTest extends TestCase
             ->assertHasNoErrors()->assertNotified('Uloženo');
     }
 
+    public function test_the_primary_can_copy_its_printers(): void
+    {
+        $this->state('primary', ['printers' => false]);
+        $this->agent->shouldReceive('call')->once()->with('mirror.settings', Mockery::on(fn (array $p) => $p['printers'] === true))->andReturn([]);
+        $data = ['witness' => ['192.168.1.1'], 'auto_failover' => true, 'failover_after' => 60, 'sync_every' => 60, 'lan_address' => '192.168.1.10', 'printers' => true];
+
+        $this->pageAction(Livewire::test(MirrorPage::class), 'settings', $data)->assertHasNoErrors()->assertNotified('Uloženo');
+    }
+
+    public function test_the_standby_does_not_decide_about_printers(): void
+    {
+        $this->state('standby', ['printers' => true]);
+        $this->agent->shouldReceive('call')->once()->with('mirror.settings', Mockery::on(fn (array $p) => ! array_key_exists('printers', $p)))->andReturn([]);
+        $data = ['witness' => ['192.168.1.1'], 'auto_failover' => true, 'failover_after' => 60, 'sync_every' => 60, 'lan_address' => '192.168.1.10'];
+
+        $this->pageAction(Livewire::test(MirrorPage::class), 'settings', $data)->assertHasNoErrors()->assertDontSee('Kopírovat tiskárny');
+    }
+
     public function test_automatic_failover_without_a_witness_is_stopped_in_the_form(): void
     {
         $this->state('primary');

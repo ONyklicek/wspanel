@@ -384,11 +384,7 @@ func blankDisks(sys, udev string, mounts string) []blankDisk {
 			continue
 		}
 		d := blankDisk{Name: n, Size: sectors * 512, Model: read(n, "device", "model"), Serial: udevValue(known, "ID_SERIAL")}
-		if at, _ := filepath.EvalSymlinks(filepath.Join(sys, n)); strings.Contains(at, "/usb") {
-			d.Bus = "usb"
-		} else if strings.Contains(at, "/session") { // iSCSI
-			d.Bus = "network"
-		}
+		d.Bus = diskBus(sys, n)
 		out = append(out, d)
 	}
 	return out
@@ -436,9 +432,13 @@ func storageStatus(ctx context.Context, env *Env, raw json.RawMessage) (any, err
 		mounts, _ := os.ReadFile("/proc/self/mounts")
 		blank = blankDisks("/sys/block", "/run/udev/data", string(mounts))
 	}
+	found := []foundDisk{}
+	if !env.Cfg.DryRun {
+		found = currentFound(tab)
+	}
 	disks := storageDisks(env)
 	addGrowth(ctx, env, disks)
-	return map[string]any{"disks": disks, "places": places, "others": others, "blank": blank}, nil
+	return map[string]any{"disks": disks, "places": places, "others": others, "blank": blank, "found": found}, nil
 }
 
 // ---------------------------------------------------------------- move

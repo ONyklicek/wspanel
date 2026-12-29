@@ -299,12 +299,18 @@ func mountSecret(ctx context.Context, env *Env, m siteMount, password string) (s
 	return "RCLONE_" + strings.ToUpper(m.Type) + "_PASS=" + obscured + "\n", nil
 }
 
+// mountTools: the program a kind of network disk is mounted with, and the
+// packages it comes from.
+func mountTools(typ string) (bin string, pkgs []string) {
+	if typ == "smb" {
+		return "/usr/sbin/mount.cifs", []string{"cifs-utils"}
+	}
+	return "/usr/bin/rclone", []string{"rclone", "fuse3"}
+}
+
 // ensureMountTools installs what a kind of mount needs.
 func ensureMountTools(ctx context.Context, env *Env, typ string) error {
-	bin, pkgs := "/usr/sbin/mount.cifs", []string{"cifs-utils"}
-	if typ != "smb" {
-		bin, pkgs = "/usr/bin/rclone", []string{"rclone", "fuse3"}
-	}
+	bin, pkgs := mountTools(typ)
 	if env.Cfg.DryRun || typ == "local" || fsx.Exists(bin) {
 		return nil
 	}
@@ -641,6 +647,38 @@ func mountOwner(env *Env, st siteState, l siteLayout) (fsx.Owner, error) {
 		owner.GID, _ = strconv.Atoi(g.Gid)
 	}
 	return owner, nil
+}
+
+// rewriteMountUnits writes the units of the sites' disks again with the
+// numbers the sites' users have here. A unit brought from another server
+// carries that server's.
+func rewriteMountUnits(env *Env) error {
+	var errs []error
+	for _, st := range allSiteStates(env.Cfg) {
+		if len(st.Mounts) == 0 {
+			continue
+		}
+		l, err := layout(env.Cfg, st)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		owner, err := mountOwner(env, st, l)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", st.Domain, err))
+			continue
+		}
+		for _, m := range st.Mounts {
+			f := filepath.Join(env.Cfg.SystemdDir, mountUnit(l.User, m.Name))
+			if !fsx.Exists(f) {
+				continue // a site of the other node, not set up here
+			}
+			if _, err := writeIfChanged(env, f, mountUnitContent(env, l, m, owner.UID, owner.GID)); err != nil {
+				errs = append(errs, err)
+			}
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // mountFailure: the last lines the unit logged (what mount or rclone said).

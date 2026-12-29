@@ -34,6 +34,12 @@ func makeMirrorSnapshot(ctx context.Context, env *Env) (string, int64, error) {
 	if err := env.FS.MkdirAll(dir, 0o700, fsx.Root); err != nil {
 		return "", 0, err
 	}
+	// The copy goes on without them (the standby keeps what it has).
+	if err := exportPrinters(ctx, env); err != nil {
+		printersNotRead.say(err.Error(), "nepodařilo se načíst tiskárny pro zrcadlo: %s")
+	} else {
+		printersNotRead.say("", "")
+	}
 	b, err := makeServerArchive(ctx, env, dir, "snapshot-", true)
 	if err != nil {
 		return "", 0, err
@@ -499,6 +505,42 @@ func prepareStandby(ctx context.Context, env *Env, peer *helloInfo) {
 	if peer.Mail && !mailHostingOn(env) {
 		try("mail hosting", func() error { _, err := mailInstall(ctx, env, mustJSON(map[string]any{})); return err })
 	}
+	// What the copied configuration needs besides, by the primary's state.
+	needs, nerr := snapshotNeeds(env)
+	if nerr != nil {
+		failed = append(failed, "the primary's configuration: "+nerr.Error())
+	}
+	for _, v := range needs.node {
+		if !slices.Contains(nodeMajors(env.Cfg), v) {
+			try("Node "+v, func() error { _, err := nodeInstall(ctx, env, mustJSON(map[string]any{"version": v})); return err })
+		}
+	}
+	if needs.meilisearch && !meiliInstalled(env) {
+		try("Meilisearch", func() error { _, err := meiliInstall(ctx, env, mustJSON(map[string]any{})); return err })
+	}
+	if needs.typesense && !typesenseInstalled(env) {
+		try("Typesense", func() error { _, err := typesenseInstall(ctx, env, mustJSON(map[string]any{})); return err })
+	}
+	if peer.DNS && pdnsEnabled(env) != nil {
+		try("PowerDNS", func() error { _, err := dnsInstall(ctx, env, mustJSON(map[string]any{})); return err })
+	}
+	// The sites run without these: one that cannot be installed is said, but
+	// does not keep this server from taking over.
+	var without []string
+	for _, t := range needs.tools() {
+		if env.Cfg.DryRun || fsx.Exists(t.bin) {
+			continue
+		}
+		if err := withMutate(env, func() error { return t.install(ctx, env) }); err != nil {
+			without = append(without, t.name+": "+err.Error())
+		} else {
+			missing = append(missing, t.name)
+		}
+	}
+	if nerr == nil {
+		did, problems := copyPrinters(ctx, env, needs.printers)
+		missing, without = append(missing, did...), append(without, problems...)
+	}
 	var err error
 	if len(failed) > 0 {
 		err = errors.New(strings.Join(failed, "; "))
@@ -508,6 +550,10 @@ func prepareStandby(ctx context.Context, env *Env, peer *helloInfo) {
 		detail = "installed: " + strings.Join(missing, ", ")
 		mirrorRuntime.event("info", "doinstalováno, co používá primár: %s", strings.Join(missing, ", "))
 	}
+	if len(without) > 0 {
+		detail += "; missing: " + strings.Join(without, "; ")
+	}
+	missingTools.say(strings.Join(without, "; "), "nepodařilo se připravit, co používá primár: %s")
 	mirrorRuntime.layer("software", err, detail, nil)
 }
 

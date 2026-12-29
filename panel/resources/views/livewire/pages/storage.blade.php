@@ -72,6 +72,20 @@
                         </div>
                     </li>
                 @endforeach
+                @foreach ($status['found'] ?? [] as $d)
+                    <li class="py-3" wire:key="found-{{ $d['name'] }}">
+                        <div class="flex flex-wrap items-baseline justify-between gap-x-3">
+                            <span><span class="font-mono font-medium">/dev/{{ $d['name'] }}</span> <span class="text-xs text-gray-500">{{ implode(' · ', array_filter([$d['label'] ?? '', $d['type'] ?? '', $d['model'] ?? ''])) }}</span></span>
+                            <span class="text-gray-500">{{ \Illuminate\Support\Number::fileSize($d['size'], 1) }}</span>
+                        </div>
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <p class="text-xs text-gray-500">{{ $this->foundText($d) }}</p>
+                            @if (($d['why'] ?? '') === '')
+                                <x-wire::button size="xs" color="gray" outlined wire:click="attachDisk({{ \Illuminate\Support\Js::from($d['name']) }})">{{ __('Připojit…') }}</x-wire::button>
+                            @endif
+                        </div>
+                    </li>
+                @endforeach
             </ul>
             @unless ($this->forecastReady())
                 <p class="text-xs text-gray-500">{{ __('Odhad, kdy se disky zaplní, se ukáže po týdnu měření.') }}</p>

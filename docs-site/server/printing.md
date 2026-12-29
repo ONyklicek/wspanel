@@ -164,6 +164,9 @@ nestáhne. Tiskárnu jen pro vybrané weby nesdílejte.
 - Webové rozhraní CUPS (port 631) je vypnuté: vše jde přes panel.
 - Tiskárny a jejich fronty nejsou v záloze serveru; po obnově na nový
   server je přidejte znovu, přidělení webům zůstane.
-- Na zrcadlo se tiskárny nekopírují. Přidejte je předem na obou serverech
-  **pod stejnými názvy**: server, který převezme provoz, pak webům tisk povolí
-  sám. Chybějící tiskárnu uvede v událostech zrcadla.
+- Na [zrcadlo](/high-availability/mirror) se tiskárny kopírují, jen když v jeho
+  nastavení na primáru zapnete **Kopírovat tiskárny**. Síťové tiskárny primáru
+  pak budou i s ovladači a nastavením také na zrcadle. Tiskárny na USB zůstávají
+  jen na svém serveru. Bez této volby přidejte tiskárny na obou serverech **pod
+  stejnými názvy**: server, který převezme provoz, pak webům tisk povolí sám.
+  Chybějící tiskárnu uvede v událostech zrcadla.
