@@ -148,6 +148,13 @@ func prepareDisk(ctx context.Context, env *Env, disk blankDisk, mount string, ol
 			return nil, protocol.Conflict("disk " + disk.Name + " is not empty, or is not there")
 		}
 	}
+	// Open until it is formatted: the kernel does not give the name to another
+	// disk meanwhile, so what is checked below is what gets formatted.
+	hold, err := os.Open(dev)
+	if err != nil {
+		return nil, err
+	}
+	defer hold.Close()
 	zero, err := unusedDisk(ctx, dev, disk.Size)
 	if err != nil {
 		return nil, err
@@ -156,10 +163,14 @@ func prepareDisk(ctx context.Context, env *Env, disk blankDisk, mount string, ol
 		return nil, protocol.Conflict("disk " + disk.Name + " holds data the panel does not know")
 	}
 
+	if _, err := theBlankDisk(disk.Name, disk.Size, disk.Serial); err != nil {
+		return nil, err // pulled out, or another one, since it was chosen
+	}
+
 	made := !fsx.Exists(hostPath(mount))
 	uuid := newUUID()
 	unit := mountUnitName(mount)
-	formatted := false
+	formatted, back := false, func() {}
 	defer func() {
 		if err == nil {
 			return
@@ -167,7 +178,7 @@ func prepareDisk(ctx context.Context, env *Env, disk blankDisk, mount string, ol
 		// Back to an empty disk, so that it can be tried again.
 		ctx := context.WithoutCancel(ctx)
 		_, _ = env.Exec.Run(ctx, "systemctl", "stop", unit)
-		_ = writeFstab(ctx, env, tab)
+		back()
 		if made {
 			_ = os.Remove(hostPath(mount))
 		}
@@ -190,7 +201,7 @@ func prepareDisk(ctx context.Context, env *Env, disk blankDisk, mount string, ol
 		return nil, err
 	}
 	_ = os.Chmod(hostPath(mount), 0o755)
-	if err := writeFstab(ctx, env, withDisk(tab, uuid, mount, disk.Bus)); err != nil {
+	if back, err = changeFstab(ctx, env, func(tab []byte) []byte { return withDisk(tab, uuid, mount, disk.Bus) }); err != nil {
 		return nil, err
 	}
 	if _, err := env.Exec.Run(ctx, "systemctl", "start", unit); err != nil {

@@ -21,8 +21,9 @@ func prepareEnv(t *testing.T) (env *Env, disk blankDisk, mount string, dr *execu
 	t.Helper()
 	env, dr = testEnv(t)
 	env.Cfg.DryRun = false
-	oldDev, oldThere := devDir, mountedThere
-	t.Cleanup(func() { devDir, mountedThere = oldDev, oldThere })
+	oldDev, oldThere, oldBlank := devDir, mountedThere, currentBlank
+	t.Cleanup(func() { devDir, mountedThere, currentBlank = oldDev, oldThere, oldBlank })
+	currentBlank = func() []blankDisk { return []blankDisk{{Name: "sdb", Size: 64 << 20, Serial: "WD_1"}} }
 	devDir = t.TempDir()
 	if err := os.WriteFile(filepath.Join(devDir, "sdb"), make([]byte, 64<<20), 0o600); err != nil {
 		t.Fatal(err)
@@ -92,6 +93,10 @@ func TestADiskWithAnythingOnItIsNotFormatted(t *testing.T) {
 		"in fstab": func(env *Env, mount string, _ map[string]bool) {
 			_ = os.WriteFile(env.Cfg.Fstab, []byte("UUID=x "+mount+" ext4 defaults 0 2\n"), 0o644)
 		},
+		"another disk by now": func(*Env, string, map[string]bool) {
+			currentBlank = func() []blankDisk { return []blankDisk{{Name: "sdb", Size: 64 << 20, Serial: "WD_2"}} }
+		},
+		"pulled out": func(*Env, string, map[string]bool) { currentBlank = func() []blankDisk { return nil } },
 		"unknown data": func(_ *Env, _ string, _ map[string]bool) {
 			f, _ := os.OpenFile(filepath.Join(devDir, "sdb"), os.O_WRONLY, 0)
 			_, _ = f.WriteAt([]byte{1}, 64<<20-10)
@@ -225,5 +230,45 @@ func TestDataIsLookedForAllOverTheDisk(t *testing.T) {
 		if zero, err := unusedDisk(context.Background(), dev, size); zero || err != nil {
 			t.Errorf("data at %d: %v %v", from, zero, err)
 		}
+	}
+}
+
+// The swap file is set while the disk is being formatted: its line stays,
+// whether the preparation succeeds or not.
+func TestAnotherChangeOfFstabIsKept(t *testing.T) {
+	for _, fails := range []bool{false, true} {
+		env, disk, mount, dr, fail := prepareEnv(t)
+		fail["start"] = fails
+		respond := dr.Responder
+		dr.Responder = func(c executor.Call) (executor.Result, error) {
+			if c.Name == "mkfs.ext4" {
+				if err := setFstabSwap(env, true); err != nil {
+					t.Error(err)
+				}
+			}
+			if c.Name == "systemctl" && c.Args[0] == "start" { // and one after the disk's line
+				_, _, _ = editFstab(env, func(b []byte) []byte { return append(b, "UUID=mine /mine ext4 defaults 0 2\n"...) })
+			}
+			return respond(c)
+		}
+		if _, err := prepareDisk(context.Background(), env, disk, mount, false); (err != nil) != fails {
+			t.Fatal(err)
+		}
+		tab := read2(t, env.Cfg.Fstab)
+		if !strings.HasPrefix(tab, "UUID=abc / ext4 defaults 0 1\n") || !strings.Contains(tab, env.Cfg.SwapFile+"\tnone\tswap") || !strings.Contains(tab, "/mine ext4") || inFstab([]byte(tab), mount) == fails {
+			t.Errorf("fails %v: %q", fails, tab)
+		}
+	}
+}
+
+func TestOnlyTheOwnChangeOfFstabIsUndone(t *testing.T) {
+	before := "UUID=abc / ext4 defaults 0 1\n/old /place none bind 0 0\n/swap none swap sw 0 0\n"
+	after := string(withBind([]byte(before), "/place", "/new"))
+	if got := string(undoneIn([]byte(after), []byte(before), []byte(after))); got != before {
+		t.Errorf("nothing else changed: %q", got)
+	}
+	now := strings.Replace(after, "/swap none swap sw 0 0\n", "", 1) + "UUID=x /data ext4 defaults 0 2\n"
+	if got, want := string(undoneIn([]byte(now), []byte(before), []byte(after))), "UUID=abc / ext4 defaults 0 1\nUUID=x /data ext4 defaults 0 2\n/old /place none bind 0 0\n"; got != want {
+		t.Errorf("%q", got)
 	}
 }
