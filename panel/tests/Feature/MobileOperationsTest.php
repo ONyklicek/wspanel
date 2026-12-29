@@ -177,6 +177,7 @@ class MobileOperationsTest extends TestCase
         $client = Client::factory()->create();
         [$timer, $manual, $fixed] = [$this->site('a.cz', ['client_id' => $client->id]), $this->site('b.cz'), $this->site('c.cz')];
         $db = Database::acrossClients()->create(['engine' => 'mariadb', 'name' => 'shop', 'client_id' => $client->id]);
+        $lone = Database::create(['engine' => 'mariadb', 'name' => 'rucni']);
         $game = GameServer::create(['name' => 'Parta', 'game' => 'factorio', 'flavor' => 'stable', 'version' => '2.1.24', 'port' => 34197, 'memory_mb' => 1024, 'cpu_percent' => 0, 'status' => 'active']);
         $ago = fn (int $minutes) => now()->subMinutes($minutes)->getTimestamp();
         $this->agent->shouldReceive('call')->with('backup.runs')->andReturn(['runs' => [
@@ -188,12 +189,13 @@ class MobileOperationsTest extends TestCase
         ]]);
         $this->backupTask('site.backup', $manual, 90, ['status' => 'failed', 'error' => 'an older failure']);
         $this->backupTask('site.backup', $fixed, 5);
+        $this->backupTask('db.backup', $lone, 5 * 1440, ['status' => 'failed', 'error' => 'x']); // no schedule, nobody tried again
         $this->backupTask('game.backup', $game, 10, ['status' => 'failed', 'error' => 'nejde to']);
         $this->backupTask('server.backup', null, 20, ['output' => ['backup' => 'x', 'mail' => [['domain' => 'firma.cz', 'error' => 'boom']]]]);
 
         $this->as(User::factory()->create());
         $t = $this->targets();
-        $this->assertSame([['screen' => 'game', 'game_id' => $game->id], null, ['screen' => 'backups', 'site_id' => $timer->id]], $t['backup_failed']);
+        $this->assertSame([['screen' => 'game', 'game_id' => $game->id], null, ['screen' => 'backups', 'site_id' => $timer->id], ['screen' => 'databases', 'database_id' => $lone->id]], $t['backup_failed']);
         $this->assertSame([['screen' => 'databases', 'database_id' => $db->id]], $t['backup_copy_failed']);
         $items = collect($this->send('GET', '/overview')->json('data.attention'));
         $this->assertStringContainsString('disk full', $items->firstWhere('title', 'Záloha webu a.cz selhala')['detail']);
@@ -202,6 +204,10 @@ class MobileOperationsTest extends TestCase
         [$this->key, $this->faceId] = [P256::generate(), P256::generate()]; // another phone
         $this->as(User::factory()->forClient($client)->create());
         $this->assertSame(['backup_failed' => [['screen' => 'backups', 'site_id' => $timer->id]], 'backup_copy_failed' => [['screen' => 'databases', 'database_id' => $db->id]]], $this->targets());
+        // What the storage or the server said is not the client's.
+        $answer = (string) $this->send('GET', '/overview')->getContent();
+        $this->assertStringNotContainsString('disk full', $answer);
+        $this->assertStringNotContainsString('timeout', $answer);
     }
 
     public function test_a_crashed_game_server_is_reported_to_its_owner(): void

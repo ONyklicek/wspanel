@@ -81,7 +81,8 @@ final class Attention
                 'game' => [__('herního serveru :name', ['name' => $s->name]), ['screen' => 'game', 'game_id' => $s->id]],
                 'server' => [__('serveru'), null],
             };
-            $detail = $b['at']->diffForHumans().($b['error'] !== '' ? ' · '.$b['error'] : '');
+            // Why is the administrator's: the error may name the storage, its account or a path on the server.
+            $detail = $b['at']->diffForHumans().($admin && $b['error'] !== '' ? ' · '.$b['error'] : '');
             $url = $b['kind'] === 'server' ? url('/offsite') : null;
             $b['copy']
                 ? $add('backup_copy_failed', 'warning', __('Kopie zálohy :what do úložiště selhala', ['what' => $what]), $detail, $url, $target, $b['at'])

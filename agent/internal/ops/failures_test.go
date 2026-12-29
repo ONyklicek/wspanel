@@ -24,7 +24,7 @@ func jsonOf(t *testing.T, v any) string {
 
 func TestHowTheScheduledBackupsEnded(t *testing.T) {
 	env, dr, _ := backupEnv(t)
-	for _, name := range []string{"shop", "blog", "novy"} {
+	for _, name := range []string{"shop", "blog", "novy", "stary"} {
 		if _, err := call(t, env, dbSchedule, map[string]any{"engine": "mariadb", "name": name, "frequency": "daily", "keep": 7}); err != nil {
 			t.Fatal(err)
 		}
@@ -40,12 +40,21 @@ func TestHowTheScheduledBackupsEnded(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "blog-20261229T030000Z.sql.gz"), []byte("x"), 0o640); err != nil {
 		t.Fatal(err)
 	}
+	// The server was restarted since this one was backed up.
+	dir = filepath.Join(env.Cfg.BackupDir, "mariadb/stary")
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "stary-20261228T030000Z.sql.gz"), []byte("x"), 0o640); err != nil {
+		t.Fatal(err)
+	}
 	start := time.Date(2026, 12, 29, 2, 59, 50, 0, time.UTC).Unix()
 	state := map[string]string{
-		"shop": fmt.Sprintf("ActiveState=failed\nResult=exit-code\nExecMainStartTimestamp=@%d\nExecMainExitTimestamp=@%d", start, start+20),
-		"blog": fmt.Sprintf("ActiveState=failed\nResult=exit-code\nExecMainStartTimestamp=@%d\nExecMainExitTimestamp=@%d", start, start+30),
-		"novy": "ActiveState=inactive\nResult=success\nExecMainStartTimestamp=\nExecMainExitTimestamp=",
-		"web_": fmt.Sprintf("ActiveState=inactive\nResult=success\nExecMainStartTimestamp=@%d\nExecMainExitTimestamp=@%d", start, start+40),
+		"shop":  fmt.Sprintf("ActiveState=failed\nResult=exit-code\nExecMainStartTimestamp=@%d\nExecMainExitTimestamp=@%d", start, start+20),
+		"blog":  fmt.Sprintf("ActiveState=failed\nResult=exit-code\nExecMainStartTimestamp=@%d\nExecMainExitTimestamp=@%d", start, start+30),
+		"novy":  "ActiveState=inactive\nResult=success\nExecMainStartTimestamp=\nExecMainExitTimestamp=",
+		"stary": "ActiveState=inactive\nResult=success\nExecMainStartTimestamp=\nExecMainExitTimestamp=",
+		"web_":  fmt.Sprintf("ActiveState=inactive\nResult=success\nExecMainStartTimestamp=@%d\nExecMainExitTimestamp=@%d", start, start+40),
 	}
 	dr.Responder = func(c executor.Call) (executor.Result, error) {
 		line := c.String()
@@ -74,6 +83,7 @@ func TestHowTheScheduledBackupsEnded(t *testing.T) {
 		{Domain: "app.example.com", At: start + 40, OK: true},
 		{Engine: "mariadb", Name: "blog", At: start + 30, Made: true, Error: "exit-code"},
 		{Engine: "mariadb", Name: "shop", At: start + 20, Error: `dump shop failed: "disk" full`},
+		{Engine: "mariadb", Name: "stary", At: time.Date(2026, 12, 28, 3, 0, 0, 0, time.UTC).Unix(), OK: true},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("%s", jsonOf(t, got))

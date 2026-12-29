@@ -64,8 +64,9 @@ var (
 	logErrRe         = regexp.MustCompile(`level=ERROR .*\berr=("(?:[^"\\]|\\.)*"|\S+)\s*$`)
 )
 
-// backupRuns: how the last scheduled backup of every site and database ended
-// (since the server started: systemd forgets with a restart).
+// backupRuns: how the last scheduled backup of every site and database ended.
+// systemd forgets with a restart of the server; the newest backup that is
+// there then says when one last succeeded.
 func backupRuns(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 	if err := decode(raw, &struct{}{}); err != nil {
 		return nil, err
@@ -97,16 +98,23 @@ func backupRuns(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	out := []backupRun{}
 	for i, r := range runs {
 		p := props[i]
-		if r.At = unixProp(p["ExecMainExitTimestamp"]); r.At == 0 || p["ActiveState"] == "activating" {
-			continue // not yet, or it runs now
+		if p["ActiveState"] == "activating" {
+			continue // it runs now
+		}
+		var made []backupInfo
+		if r.Domain != "" {
+			made = listSiteBackups(env, r.Domain)
+		} else {
+			made = listBackups(env, r.Engine, r.Name)
+		}
+		if r.At = unixProp(p["ExecMainExitTimestamp"]); r.At == 0 {
+			if len(made) > 0 {
+				r.At, r.OK = made[0].Created.Unix(), true
+				out = append(out, r)
+			}
+			continue
 		}
 		if r.OK = p["Result"] == "success"; !r.OK {
-			var made []backupInfo
-			if r.Domain != "" {
-				made = listSiteBackups(env, r.Domain)
-			} else {
-				made = listBackups(env, r.Engine, r.Name)
-			}
 			r.Made = len(made) > 0 && made[0].Created.Unix() >= unixProp(p["ExecMainStartTimestamp"])
 			r.Error = lastLoggedError(ctx, env, units[i])
 			if r.Error == "" {

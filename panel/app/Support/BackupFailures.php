@@ -15,13 +15,11 @@ use Illuminate\Support\Facades\Cache;
  * What was not backed up: the last attempt of each site, database, game
  * server and of the server itself, when it failed. Two sources: the timers,
  * which run without the panel (the agent knows how they ended), and the
- * backups the panel started (AgentTask). The newer of them decides.
+ * backups the panel started (AgentTask, kept for a week). The newer of them
+ * decides, so a failure stays until a backup succeeds.
  */
 final class BackupFailures
 {
-    /** A backup started from the panel is not worth a mention longer than this. */
-    private const TASK_DAYS = 2;
-
     private const TASKS = ['site.backup', 'db.backup', 'game.backup', 'server.backup'];
 
     /**
@@ -50,7 +48,7 @@ final class BackupFailures
         }
 
         $tasks = AgentTask::query()->whereIn('op', self::TASKS)->whereIn('status', [AgentTask::DONE, AgentTask::FAILED])
-            ->where('finished_at', '>=', now()->subDays(self::TASK_DAYS))->orderBy('finished_at')->orderBy('id')->get();
+            ->whereNotNull('finished_at')->orderBy('finished_at')->orderBy('id')->get();
         $ids = fn (string $op): array => $tasks->where('op', $op)->pluck('subject_id')->unique()->all();
         $subjects = [
             'site.backup' => Site::query()->findMany($ids('site.backup'))->keyBy('id'),
