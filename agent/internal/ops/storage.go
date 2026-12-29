@@ -314,10 +314,13 @@ type blankDisk struct {
 	Name  string `json:"name"`
 	Size  int64  `json:"size"`
 	Model string `json:"model,omitempty"`
+	// Serial tells it from another disk that got its name after a restart.
+	Serial string `json:"serial,omitempty"`
+	Bus    string `json:"bus,omitempty"` // usb, network
 }
 
 // blankDisks: whole disks nobody uses: no partition, no filesystem, no RAID
-// or LVM on them. Only shown; preparing one is left to the administrator.
+// or LVM on them. What storage.prepare may format.
 func blankDisks(sys, udev string, mounts string) []blankDisk {
 	out := []blankDisk{}
 	read := func(parts ...string) string {
@@ -338,7 +341,13 @@ func blankDisks(sys, udev string, mounts string) []blankDisk {
 			err != nil || bytes.Contains(known, []byte("ID_FS_TYPE=")) || bytes.Contains(known, []byte("ID_PART_TABLE_TYPE=")) {
 			continue
 		}
-		out = append(out, blankDisk{Name: n, Size: sectors * 512, Model: read(n, "device", "model")})
+		d := blankDisk{Name: n, Size: sectors * 512, Model: read(n, "device", "model"), Serial: udevValue(known, "ID_SERIAL")}
+		if at, _ := filepath.EvalSymlinks(filepath.Join(sys, n)); strings.Contains(at, "/usb") {
+			d.Bus = "usb"
+		} else if strings.Contains(at, "/session") { // iSCSI
+			d.Bus = "network"
+		}
+		out = append(out, d)
 	}
 	return out
 }

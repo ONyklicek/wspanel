@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Server\ManageStorage;
 use App\Livewire\Pages\StoragePage;
 use App\Models\User;
 use App\Services\Agent\AgentClient;
@@ -46,7 +47,7 @@ class StoragePageTest extends TestCase
                 ['kind' => 'mail', 'path' => '/var/mail/vmail', 'folder' => '/srv/wspanel-data/vmail', 'disk' => '/srv', 'moved' => true, 'connected' => $mailConnected, 'movable' => true, 'service' => true, 'counted' => false, 'size' => 9 << 30, 'files' => 90000],
             ],
             'others' => [['kind' => 'logs', 'path' => '/var/log', 'disk' => '/var']],
-            'blank' => [['name' => 'sdb', 'size' => 3600 << 30, 'model' => 'WD Red']],
+            'blank' => [['name' => 'sdb', 'size' => 3600 << 30, 'model' => 'WD Red', 'serial' => 'WD_1']],
         ]);
     }
 
@@ -148,6 +149,42 @@ class StoragePageTest extends TestCase
             DB::table('disk_usages')->insert(['day' => now()->subDays($i)->toDateString(), 'mount' => '/', 'used' => (40 - 2 * $i) << 30]);
         }
         $this->get('/storage')->assertDontSee('po týdnu měření')->assertSee('Disk / se zaplní asi za 10 dní');
+    }
+
+    public function test_an_empty_disk_is_prepared_in_the_background(): void
+    {
+        $this->storage();
+        $this->agent->shouldReceive('call')->once()->with('storage.prepare', ['name' => 'sdb', 'size' => 3600 << 30, 'serial' => 'WD_1', 'mount' => '/data', 'old_data' => false])
+            ->andReturn(['job_id' => 'aaaaaaaaaaaaaaaa', 'status' => 'running']);
+
+        Livewire::test(StoragePage::class)->assertSee('Připravit…')->call('prepareDisk', 'sdb')
+            ->assertSet('mountedActions.0.data.disk', 'sdb')->assertSet('mountedActions.0.data.mount', '/data')->assertSee('WD_1')
+            ->set('mountedActions.0.data.confirm', 'sdb')->call('callMountedAction')->assertHasNoErrors()->assertSee('Příprava disku /dev/sdb');
+        $this->assertDatabaseHas('agent_tasks', ['key' => 'storage-prepare', 'status' => 'running']);
+    }
+
+    public function test_a_disk_is_not_formatted_without_its_name_typed(): void
+    {
+        $this->storage();
+        $this->agent->shouldNotReceive('call')->with('storage.prepare', Mockery::any());
+
+        foreach ([['confirm' => ''], ['confirm' => 'sda'], ['disk' => 'sda', 'confirm' => 'sda'], ['mount' => '/data x', 'confirm' => 'sdb'], ['mount' => '', 'confirm' => 'sdb']] as $data) {
+            $this->pageAction(Livewire::test(StoragePage::class), 'prepare', $data)->assertHasErrors();
+        }
+    }
+
+    public function test_a_refused_disk_is_explained(): void
+    {
+        $this->storage();
+        $this->agent->shouldReceive('call')->with('storage.prepare', Mockery::any())->andThrow(new AgentException('conflict', 'disk sdb holds data the panel does not know', 'storage.prepare'));
+
+        $this->pageAction(Livewire::test(StoragePage::class), 'prepare', ['confirm' => 'sdb'])->assertNotified('Smazat i neznámá data');
+    }
+
+    public function test_a_new_disk_gets_a_folder_of_its_own(): void
+    {
+        $this->assertSame('/data', ManageStorage::freeMount(['disks' => [['mount' => '/']]]));
+        $this->assertSame('/data3', ManageStorage::freeMount(['disks' => [['mount' => '/data'], ['mount' => '/data2']]]));
     }
 
     public function test_only_administrators_see_it(): void

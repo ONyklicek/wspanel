@@ -42,11 +42,23 @@ When anything fails, the data stays where it was. That includes a database or ma
 
 The path of the data does not change: the new folder in `wspanel-data` on the chosen disk is mounted over the original place by a line in `/etc/fstab`. The same button returns the data to **The default place**.
 
-You can choose a disk with an ext4, ext3, xfs, btrfs or zfs filesystem that is mounted after a restart too. An empty disk is only shown; you have to format and mount it yourself. Do not move databases from an SSD to a hard drive, they would slow down.
+You can choose a disk with an ext4, ext3, xfs, btrfs or zfs filesystem that is mounted after a restart too. [Prepare](#a-new-disk) an empty disk first. Do not move databases from an SSD to a hard drive, they would slow down.
 
 ::: warning A move is not a copy
 Backups on another disk of the same server do not protect against losing the server. Set up copies outside it in [Backup storage](/en/server/offsite-backups).
 :::
+
+## A new disk
+
+The panel prepares an empty disk you added to the server:
+
+1. Choose **Prepare…** next to the disk.
+2. Check its size, model and serial number and set the folder, for example `/data`.
+3. Type the disk's name and confirm with **Format and mount**.
+
+The whole disk is formatted as ext4 and mounted by a line in `/etc/fstab`, so it stays mounted after a restart too. The original `/etc/fstab` is kept next to it. Then you can move data to the disk.
+
+Formatting cannot be undone. The panel therefore refuses a disk on which it finds partitions, a filesystem, RAID, LVM or unknown data, one that something uses, and one that SMART reports as failing. Allow an old disk you need nothing from with **Delete unknown data too**. The panel never formats a disk with partitions or a filesystem; clear it yourself first.
 
 ## When space runs out
 

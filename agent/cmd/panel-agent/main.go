@@ -480,9 +480,12 @@ func binaries(cfg config.Config) map[string]string {
 		"mkswap":             "/usr/sbin/mkswap",
 		"swapon":             "/usr/sbin/swapon",
 		"swapoff":            "/usr/sbin/swapoff",
-		"du":                 "/usr/bin/du",        // disk usage by directory (-x, never follows links)
-		"smartctl":           "/usr/sbin/smartctl", // disk health, read only (-i -H -A)
-		"ip":                 "/usr/sbin/ip",       // -j addr/route show; addr add/del of the mirror's floating IP only
+		"du":                 "/usr/bin/du",         // disk usage by directory (-x, never follows links)
+		"smartctl":           "/usr/sbin/smartctl",  // disk health, read only (-i -H -A)
+		"mkfs.ext4":          "/usr/sbin/mkfs.ext4", // storage.prepare only: a whole disk found empty
+		"wipefs":             "/usr/sbin/wipefs",    // -n; -a only for the filesystem storage.prepare has just made
+		"udevadm":            "/usr/bin/udevadm",    // settle
+		"ip":                 "/usr/sbin/ip",        // -j addr/route show; addr add/del of the mirror's floating IP only
 		"ufw":                cfg.UFWBinary,
 		"frankenphp":         cfg.FrankenPHPBin,
 		"fnm":                "/usr/local/bin/fnm", // install of a Node major (--fnm-dir /opt/fnm install <major>)
