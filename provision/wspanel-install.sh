@@ -406,10 +406,23 @@ fi
 # ---------------------------------------------------------------- network
 # Not every minimal system has ip(8) or sshd yet: a guess, never a failure.
 ip4="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}' || true)"
+private_ipv4() { [[ "$1" =~ ^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.) ]]; }
+# The address the internet sees this server under (as install.sh asks it);
+# empty without a way out. Only offered: the administrator can overwrite it.
+outside_ipv4() {
+  local ip
+  ip="$(curl -4 -fsS --max-time 5 https://cloudflare.com/cdn-cgi/trace 2>/dev/null | sed -n 's/^ip=//p' | head -1 || true)"
+  if [[ "$ip" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] && ! private_ipv4 "$ip"; then echo "$ip"; fi
+}
 nat_default=--defaultno
-[[ "$ip4" =~ ^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.) ]] && nat_default=""
-if whiptail --title "$TITLE" $nat_default --yesno "Je server za NATem (veřejná adresa je jiná než ${ip4:-adresa serveru} a porty se na server přesměrovávají)?\n\nPanel podle toho doporučí DNS záznamy a ukáže správné adresy pro připojení." 13 72; then
-  pub4=$(ask_valid "Veřejná IPv4 adresa (na ni budou mířit DNS záznamy):" "" '^([0-9]{1,3}\.){3}[0-9]{1,3}$' "Zadejte IPv4 adresu, např. 203.0.113.7.")
+seen4=""
+if private_ipv4 "$ip4"; then
+  nat_default=""
+  seen4="$(outside_ipv4)"
+fi
+if whiptail --title "$TITLE" $nat_default --yesno "Je server za NATem (veřejná adresa je jiná než ${ip4:-adresa serveru} a porty se na server přesměrovávají)?${seen4:+\n\nZ internetu je server vidět jako $seen4.}\n\nPanel podle toho doporučí DNS záznamy a ukáže správné adresy pro připojení." 15 72; then
+  [[ -n "$seen4" ]] || seen4="$(outside_ipv4)"
+  pub4=$(ask_valid "Veřejná IPv4 adresa (na ni budou mířit DNS záznamy):${seen4:+\n\nZjištěná automaticky. Přepište ji, jen pokud server přijímá spojení na jiné.}" "$seen4" '^([0-9]{1,3}\.){3}[0-9]{1,3}$' "Zadejte IPv4 adresu, např. 203.0.113.7.")
   flags+=("--public-ipv4=$pub4")
   pub_https=$(ask_valid "Veřejný port HTTPS (přesměrovaný na 443 serveru):" "443" '^[0-9]{2,5}$' "Port je číslo 10–65535.")
   [[ $pub_https != 443 ]] && flags+=("--public-https-port=$pub_https")
