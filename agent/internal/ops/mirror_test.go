@@ -10,8 +10,11 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
+
+	"wspanel/agent/internal/fsx"
 )
 
 // servePeerOn runs a node's mirror listener on a free loopback port (the
@@ -420,5 +423,25 @@ func TestAStoppedKVReplicaIsStartedAgain(t *testing.T) {
 	}
 	if last != "start wspanel-mirror-kv-"+l.User+".service" {
 		t.Errorf("last: systemctl %s", last)
+	}
+}
+
+// The user made again under another number: its configuration, unchanged,
+// stayed the old group's and the replica could not read it.
+func TestAnUnchangedFileGoesToItsNewOwner(t *testing.T) {
+	name := filepath.Join(t.TempDir(), "x.conf")
+	if err := os.WriteFile(name, []byte("a"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	var st syscall.Stat_t
+	if err := syscall.Stat(name, &st); err != nil {
+		t.Fatal(err)
+	}
+	uid, gid := int(st.Uid), int(st.Gid)
+	if !ownedBy(name, fsx.Owner{UID: uid, GID: gid}) || !ownedBy(name, fsx.Owner{UID: -1, GID: -1}) {
+		t.Error("in order")
+	}
+	if ownedBy(name, fsx.Owner{UID: uid, GID: gid + 1}) || ownedBy(name, fsx.Owner{UID: uid + 1, GID: gid}) {
+		t.Error("another's")
 	}
 }
