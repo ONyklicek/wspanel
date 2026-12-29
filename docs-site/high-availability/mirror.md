@@ -178,6 +178,9 @@ obou serverech stejný e-mail a stejnou roli, jinak o spárované telefony při
 převzetí přijde. Přijde o ně i tehdy, když si na druhém serveru mezitím změnil
 heslo.
 
+Heslo změněné na jednom serveru platí na druhém až po převzetí. Při podezření,
+že ho zná někdo cizí, ho změňte na obou.
+
 ## Poštovní server
 
 Když zrcadlo drží i [poštu se schránkami](/mail/mailboxes), musí mít oba

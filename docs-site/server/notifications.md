@@ -134,6 +134,8 @@ neodpovídá, neodeslané hlášení se zopakuje.
 - **V zrcadle má každý server svůj klíč.** Totéž platí pro Ping URL
   Healthchecks.io. Při převzetí provozu si je server ponechá; se stejným
   klíčem by oba mluvily za jeden a výpadek jednoho by nikdo nepoznal.
+  Hlásí se i záložní a odstavený server; odstavený má chybu v kontrole
+  **Zrcadlo**.
 - Jeden server má nejvýš 200 kontrol. Problémy toho, co se nevejde, se
   hlásí v kontrole **Ostatní problémy**, stejně jako selhané zálohy a pády
   herních serverů.

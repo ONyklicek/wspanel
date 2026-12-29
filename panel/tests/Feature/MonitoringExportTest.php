@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Console\Commands\SendAlerts;
 use App\Enums\UserRole;
 use App\Livewire\Pages\NotificationsPage;
 use App\Models\AlertState;
@@ -231,13 +232,22 @@ class MonitoringExportTest extends TestCase
         $this->assertArrayNotHasKey('retired', $this->batches()[1]);
     }
 
-    public function test_a_server_fenced_off_the_mirror_stays_quiet(): void
+    public function test_a_server_fenced_off_the_mirror_speaks_for_itself(): void
     {
+        // Each server has a key of its own: silent, a running server would look dead.
         $this->mirrorRole = 'fenced';
+        $this->site()->forceFill(['enabled' => true, 'health_ok' => false])->save(); // it runs on the other server
         MonitoringExport::enable(self::URL, self::KEY, []);
+        for ($i = 0; $i < SendAlerts::CONFIRMATIONS; $i++) {
+            $this->artisan('panel:alerts');
+        }
 
-        $this->assertFalse($this->send());
-        Http::assertNothingSent();
+        $this->assertTrue($this->send());
+        $signals = $this->signals();
+        $this->assertSame('success', $signals['panel']);
+        $this->assertSame('success', $signals['agent']);
+        $this->assertSame('success', $signals['site:a.cz']);
+        $this->assertSame('fail', $signals['mirror']);
     }
 
     public function test_problems_without_a_check_of_their_own_are_not_lost(): void

@@ -187,6 +187,9 @@ the one that took the sites over too, and you get its notifications. The user
 needs the same e-mail and role on both servers, or loses the paired phones on
 takeover. The same happens after a password change on the other server since.
 
+A password changed on one server applies to the other only after a takeover. If
+you suspect that somebody else knows it, change it on both.
+
 ## Mail server
 
 When the mirror also holds [email with mailboxes](/en/mail/mailboxes), both
