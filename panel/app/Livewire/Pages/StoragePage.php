@@ -177,7 +177,7 @@ class StoragePage extends Page
             ->color('gray')
             ->visible(fn () => $blank->isNotEmpty())
             ->modalHeading(__('Připravit prázdný disk'))
-            ->modalDescription(__('Celý disk se naformátuje na ext4 a natrvalo připojí. Co na něm je, se nenávratně smaže. Panel před tím ověří, že je disk opravdu prázdný, nikdo ho nepoužívá a podle SMART neselhává.'))
+            ->modalDescription(__('Celý disk se naformátuje na ext4 a natrvalo připojí. Co na něm je, se nenávratně smaže. Panel odmítne disk, na kterém najde oddíly nebo data, který něco používá nebo který podle SMART selhává. Velký disk ale nečte celý, jen vzorky po celé ploše. Připravte proto jen disk, o kterém víte, že z něj nic nepotřebujete.'))
             ->fillFormUsing(fn () => ['disk' => $blank->keys()->first(), 'mount' => ManageStorage::freeMount($this->status), 'old_data' => false])
             ->form([
                 Select::make('disk')->label(__('Disk'))->required()->live()->rules(['required', 'in:'.$blank->keys()->implode(',')])

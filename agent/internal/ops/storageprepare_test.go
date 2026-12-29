@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -182,6 +183,47 @@ func TestAFailingDiskIsRefused(t *testing.T) {
 		smart = c.smart
 		if err := healthyDisk(context.Background(), env, c.name); (err == nil) != c.ok {
 			t.Errorf("%+v: %v", c, err)
+		}
+	}
+}
+
+func TestDataIsLookedForAllOverTheDisk(t *testing.T) {
+	for _, size := range []int64{1000 * 512, 64 << 20, samples * piece, samples*piece + 512, 500_107_862_016, 4_000_787_030_016} {
+		at := lookAt(size)
+		slices.Sort(at)
+		if at[0] != 0 || at[len(at)-1]+piece < size {
+			t.Fatalf("%d: both ends are read: %d-%d", size, at[0], at[len(at)-1])
+		}
+		most := int64(0)
+		if size > samples*piece {
+			most = size / (samples - 1)
+		}
+		for i, o := range at {
+			if o%512 != 0 || i > 0 && o-at[i-1]-piece > most {
+				t.Fatalf("%d: a hole before %d", size, o)
+			}
+			if i > 0 && (o < edge || at[i-1] > size-edge) && o-at[i-1] > piece {
+				t.Fatalf("%d: a hole at an end, before %d", size, o)
+			}
+		}
+	}
+
+	// A piece of old data as long as the samples are apart is found wherever it is.
+	const size = 4 << 30
+	dev := filepath.Join(t.TempDir(), "sdb")
+	for _, from := range []int64{5 << 20, 1<<30 + 12345, 3<<30 + 777} {
+		f, err := os.Create(dev)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = f.Truncate(size)
+		if zero, err := unusedDisk(context.Background(), dev, size); !zero || err != nil {
+			t.Fatalf("an empty one: %v %v", zero, err)
+		}
+		_, _ = f.WriteAt([]byte(strings.Repeat("x", size/(samples-1)+piece)), from)
+		_ = f.Close()
+		if zero, err := unusedDisk(context.Background(), dev, size); zero || err != nil {
+			t.Errorf("data at %d: %v %v", from, zero, err)
 		}
 	}
 }

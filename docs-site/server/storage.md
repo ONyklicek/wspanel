@@ -58,7 +58,9 @@ Prázdný disk, který jste do serveru přidali, připraví panel za vás:
 
 Celý disk se naformátuje na ext4 a připojí řádkem v `/etc/fstab`, takže zůstane připojený i po restartu. Původní `/etc/fstab` panel uloží vedle. Potom na disk můžete přesunout data.
 
-Formátování nejde vrátit. Panel proto odmítne disk, na kterém najde oddíly, souborový systém, RAID, LVM nebo neznámá data, který něco používá nebo který podle SMART selhává. Starý disk, ze kterého nic nepotřebujete, povolíte volbou **Smazat i neznámá data**. Disk s oddíly nebo souborovým systémem panel nenaformátuje nikdy, vyčistěte ho nejdřív sami.
+Formátování nejde vrátit. Panel proto odmítne disk, na kterém najde oddíly, souborový systém, RAID, LVM nebo neznámá data, který něco používá nebo který podle SMART selhává. Velký disk nečte celý, trvalo by to hodiny: projde začátek, konec a tisíce vzorků po celé ploše, takže malý zbytek dat může minout. Připravujte proto jen disk, o kterém víte, že z něj nic nepotřebujete.
+
+Starý disk, ze kterého nic nepotřebujete, povolíte volbou **Smazat i neznámá data**. Disk s oddíly nebo souborovým systémem panel nenaformátuje nikdy, vyčistěte ho nejdřív sami.
 
 ## Když dochází místo
 

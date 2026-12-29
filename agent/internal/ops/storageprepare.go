@@ -148,7 +148,7 @@ func prepareDisk(ctx context.Context, env *Env, disk blankDisk, mount string, ol
 			return nil, protocol.Conflict("disk " + disk.Name + " is not empty, or is not there")
 		}
 	}
-	zero, err := unusedDisk(dev, disk.Size)
+	zero, err := unusedDisk(ctx, dev, disk.Size)
 	if err != nil {
 		return nil, err
 	}
@@ -219,10 +219,38 @@ func withDisk(tab []byte, uuid, mount, bus string) []byte {
 	return append(out, []byte("UUID="+uuid+"\t"+mount+"\text4\t"+opts+"\t0\t2\n")...)
 }
 
+const (
+	piece   = 64 << 10 // read at once
+	samples = 4096     // a minute or so on a hard drive
+	edge    = 16 << 20 // read whole at both ends, where data usually starts
+)
+
+// lookAt: where a disk is read: whole up to 256 MB, otherwise both ends and
+// evenly spread samples (900 MB apart on a 4 TB disk).
+func lookAt(size int64) []int64 {
+	var at []int64
+	last := max(0, size-piece) &^ 511
+	if size <= samples*piece {
+		for o := int64(0); o < last; o += piece {
+			at = append(at, o)
+		}
+		return append(at, last)
+	}
+	for o := int64(0); o < edge; o += piece {
+		at = append(at, o, last-o)
+	}
+	for i := range int64(samples) {
+		at = append(at, last/(samples-1)*i&^511)
+	}
+	return at
+}
+
 // unusedDisk: nobody has it open for himself (a mount, RAID, LVM, a virtual
-// machine), and samples from all over it are zeros. A disk encrypted without
-// a header, or a database's raw one, has no signature to be known by.
-func unusedDisk(dev string, size int64) (zero bool, err error) {
+// machine), and what is read of it is zeros. A disk encrypted without a
+// header, or a database's raw one, has no signature to be known by. Reading
+// all of a large disk would take hours, so a little data in between can be
+// missed: the page says so, and asks for the disk's name.
+func unusedDisk(ctx context.Context, dev string, size int64) (zero bool, err error) {
 	f, err := os.OpenFile(dev, os.O_RDONLY|syscall.O_EXCL, 0)
 	if errors.Is(err, syscall.EBUSY) {
 		return false, protocol.Conflict("disk " + filepath.Base(dev) + " is in use")
@@ -231,10 +259,12 @@ func unusedDisk(dev string, size int64) (zero bool, err error) {
 		return false, err
 	}
 	defer f.Close()
-	const piece, samples = 256 << 10, 128
 	buf, nothing := make([]byte, piece), make([]byte, piece)
-	for i := range int64(samples) {
-		n, err := f.ReadAt(buf, (size-piece)*i/(samples-1)&^511)
+	for _, at := range lookAt(size) {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		n, err := f.ReadAt(buf, at)
 		if err != nil && !errors.Is(err, io.EOF) {
 			return false, protocol.Conflict("disk " + filepath.Base(dev) + " cannot be read: it may be failing")
 		}

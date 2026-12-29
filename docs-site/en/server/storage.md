@@ -58,7 +58,9 @@ The panel prepares an empty disk you added to the server:
 
 The whole disk is formatted as ext4 and mounted by a line in `/etc/fstab`, so it stays mounted after a restart too. The original `/etc/fstab` is kept next to it. Then you can move data to the disk.
 
-Formatting cannot be undone. The panel therefore refuses a disk on which it finds partitions, a filesystem, RAID, LVM or unknown data, one that something uses, and one that SMART reports as failing. Allow an old disk you need nothing from with **Delete unknown data too**. The panel never formats a disk with partitions or a filesystem; clear it yourself first.
+Formatting cannot be undone. The panel therefore refuses a disk on which it finds partitions, a filesystem, RAID, LVM or unknown data, one that something uses, and one that SMART reports as failing. It does not read a large disk whole, which would take hours: it goes through the beginning, the end and thousands of samples all over it, so a small remainder of data can be missed. So prepare only a disk you know you need nothing from.
+
+Allow an old disk you need nothing from with **Delete unknown data too**. The panel never formats a disk with partitions or a filesystem; clear it yourself first.
 
 ## When space runs out
 
