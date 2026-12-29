@@ -72,7 +72,7 @@ components:
             time: { type: string, format: date-time }
             timezone: { type: string }
         push: { $ref: "#/components/schemas/Push" }
-        features: { type: array, items: { type: string, enum: [clients, games] } }
+        features: { type: array, items: { type: string, enum: [clients, games, attention_targets] } }
     Push:
       type: object
       properties:
@@ -135,10 +135,30 @@ components:
         last_seen: { type: [string, "null"], format: date-time }
         first_release: { type: [string, "null"] }
         last_release: { type: [string, "null"] }
+    Attention:
+      type: object
+      required: [level, title]
+      properties:
+        level: { type: string, enum: [danger, warning, info] }
+        key: { type: [string, "null"], description: "the kind, never translated nor renamed; several items may share it. Since attention_targets. Now: service_failed, site_down, site_failed, site_off, certificate_expired, certificate_missing, certificate_expiring, deploy_failed, panel_update, runtime_eol, runtime_expiring, runtime_available, server_dns, disk_full, disk_filling, memory_low, server_overloaded, agent_down, database_public" }
+        title: { type: string }
+        detail: { type: [string, "null"] }
+        target: { oneOf: [{ $ref: "#/components/schemas/AttentionTarget" }, { type: "null" }], description: "the screen that deals with it; null = none" }
+    AttentionTarget:
+      type: object
+      required: [screen]
+      properties:
+        screen: { type: string, description: "unknown values are ignored by the app", enum: [updates, certificates, firewall, system, services, sites, site, deploys, backups, databases, dns, mail, games, game] }
+        site_id: { type: integer, description: "required for site and deploys" }
+        game_id: { type: integer, description: "required for game" }
+        database_id: { type: integer }
+        service: { type: string, description: "id of GET /services, as a string" }
+        domain: { type: string }
+        zone: { type: string, description: "id of GET /dns, as a string" }
     Overview:
       type: object
       properties:
-        attention: { type: array, items: { type: object, properties: { level: { type: string, enum: [danger, warning, info] }, title: { type: string }, detail: { type: [string, "null"] } } } }
+        attention: { type: array, description: "danger, warning, info; within a level what lasts now, then the newest", items: { $ref: "#/components/schemas/Attention" } }
         server: { oneOf: [{ $ref: "#/components/schemas/Load" }, { type: "null" }], description: "null for a client, or while the server's agent does not answer" }
         sites: { type: object, properties: { total: { type: integer }, off: { type: integer }, failing: { type: integer } } }
         tasks: { type: array, description: running now, items: { $ref: "#/components/schemas/Task" } }

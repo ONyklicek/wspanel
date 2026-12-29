@@ -27,7 +27,7 @@ class OverviewController
         $sites = Site::query()->get();
 
         return response()->json(['data' => [
-            'attention' => array_map(fn (array $i) => Arr::only($i, ['level', 'title', 'detail']), Attention::items()),
+            'attention' => array_map(fn (array $i) => Arr::only($i, ['level', 'key', 'title', 'detail', 'target']), Attention::items()),
             'server' => Gate::allows('admin') ? $this->server() : null,
             'sites' => ['total' => $sites->count(), 'off' => $sites->where('enabled', false)->count(),
                 'failing' => $sites->filter(fn (Site $s) => $s->stateColor() === 'danger')->count()],

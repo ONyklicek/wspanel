@@ -5,9 +5,13 @@ namespace Tests\Feature;
 use App\Enums\DeviceAbility;
 use App\Models\AgentTask;
 use App\Models\Backup;
+use App\Models\Certificate;
 use App\Models\Client;
 use App\Models\Database;
+use App\Models\Deployment;
+use App\Models\DnsZone;
 use App\Models\Service;
+use App\Models\Setting;
 use App\Models\Site;
 use App\Models\SiteErrorIssue;
 use App\Models\User;
@@ -15,7 +19,9 @@ use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
 use App\Services\Mobile\P256;
 use App\Support\Features;
+use App\Support\PanelRelease;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Testing\TestResponse;
 use Mockery;
 use Mockery\MockInterface;
@@ -103,6 +109,92 @@ class MobileOperationsTest extends TestCase
         $this->travel(1)->minutes();
         $this->agent->shouldReceive('call')->with('sys.metrics')->andThrow(new AgentException('unreachable', 'down'));
         $this->send('GET', '/overview')->assertOk()->assertJsonPath('data.server', null);
+    }
+
+    /** @return array<string, list<array<string, mixed>|null>> the targets by key, in the order of the answer */
+    private function targets(): array
+    {
+        $out = [];
+        foreach ($this->send('GET', '/overview')->assertOk()->json('data.attention') as $i) {
+            $this->assertArrayHasKey('target', $i);
+            $out[$i['key']][] = $i['target'];
+        }
+
+        return $out;
+    }
+
+    public function test_what_needs_attention_says_where_it_is_dealt_with(): void
+    {
+        config(['panel.version' => '1.0.0']);
+        Setting::put(PanelRelease::SETTING, ['version' => '1.1.0', 'url' => 'https://github.com/a/b', 'published_at' => '2026-12-01T00:00:00Z']);
+        Cache::put('server.dns', array_map(fn (array $r) => $r + ['key' => $r['name'], 'want' => '203.0.113.5', 'now' => '', 'ok' => false, 'note' => ''],
+            [['name' => 'panel.firma.cz', 'type' => 'A'], ['name' => 'panel.jinde.cz', 'type' => 'A'], ['name' => '203.0.113.5', 'type' => 'PTR']]), 600);
+        $zone = DnsZone::create(['domain' => 'firma.cz', 'provider' => 'local']);
+        $down = $this->site('dolu.cz', ['health_ok' => false, 'health_checked_at' => now()]);
+        $down2 = $this->site('dolu2.cz', ['health_ok' => false, 'health_checked_at' => now()]);
+        $failed = $this->site('chyba.cz', ['status' => 'failed']);
+        $off = $this->site('vypnuty.cz', ['enabled' => false]);
+        $service = $this->service('postfix.service', state: 'failed');
+        Certificate::create(['domain' => 'app.cz', 'mode' => 'auto', 'status' => 'missing']);
+        foreach ([[$off, 5], [$down, 1]] as [$site, $hours]) {
+            Deployment::create(['site_id' => $site->id, 'release' => "r{$hours}", 'status' => 'failed', 'started_at' => now()->subHours($hours)]);
+        }
+        $this->agent->shouldReceive('call')->with('sys.metrics')->andReturn(['cpus' => 1, 'load' => [9, 9, 9], 'memory' => ['used' => 99, 'total' => 100], 'filesystems' => [['mount' => '/', 'total' => 100, 'used' => 96, 'free' => 4]]]);
+        $this->as(User::factory()->create(), DeviceAbility::Read);
+        $this->assertContains('attention_targets', $this->send('GET', '/session')->assertOk()->json('data.features'));
+
+        $t = $this->targets();
+        $site = fn (Site $s, string $screen = 'site') => ['screen' => $screen, 'site_id' => $s->id];
+        $this->assertSame([$site($down), $site($down2)], $t['site_down']);
+        $this->assertSame([$site($failed)], $t['site_failed']);
+        $this->assertSame([$site($off)], $t['site_off']);
+        $this->assertSame([$site($down, 'deploys'), $site($off, 'deploys')], $t['deploy_failed']); // the newest first
+        $this->assertSame([['screen' => 'services', 'service' => (string) $service->id]], $t['service_failed']);
+        $this->assertSame([['screen' => 'certificates', 'domain' => 'app.cz']], $t['certificate_missing']);
+        $this->assertSame([['screen' => 'updates']], $t['panel_update']);
+        $this->assertSame([['screen' => 'dns', 'zone' => (string) $zone->id], null, null], $t['server_dns']);
+        foreach (['disk_full', 'memory_low', 'server_overloaded'] as $key) {
+            $this->assertSame([['screen' => 'system']], $t[$key], $key);
+        }
+        $levels = array_column($this->send('GET', '/overview')->json('data.attention'), 'level');
+        $sorted = $levels;
+        usort($sorted, fn ($a, $b) => array_search($a, ['danger', 'warning', 'info'], true) <=> array_search($b, ['danger', 'warning', 'info'], true));
+        $this->assertSame($sorted, $levels);
+    }
+
+    public function test_an_item_no_screen_deals_with_has_no_target(): void
+    {
+        $this->as(User::factory()->create());
+        $this->agent->shouldReceive('call')->with('sys.metrics')->andThrow(new AgentException('unreachable', 'down'));
+        $this->assertSame([null], $this->targets()['agent_down']);
+    }
+
+    public function test_a_client_is_never_sent_to_the_administrators_screens(): void
+    {
+        $client = Client::factory()->create();
+        $own = $this->site('alice.cz', ['client_id' => $client->id, 'health_ok' => false, 'health_checked_at' => now()]);
+        $this->site('bob.cz', ['client_id' => Client::factory()->create()->id, 'health_ok' => false, 'health_checked_at' => now()]);
+        $this->service('postfix.service', state: 'failed');
+        foreach (['alice.cz', 'bob.cz'] as $domain) {
+            Certificate::create(['domain' => $domain, 'mode' => 'auto', 'status' => 'expiring', 'not_after' => now()->addDays(5)]);
+        }
+        $this->as(User::factory()->forClient($client)->create());
+        $target = ['screen' => 'site', 'site_id' => $own->id];
+        $this->assertSame(['site_down' => [$target], 'certificate_expiring' => [$target]], $this->targets());
+    }
+
+    /** The keys are the app's: each one is described, so none is added or renamed unnoticed. */
+    public function test_every_kind_of_attention_is_documented(): void
+    {
+        preg_match_all("/\\\$add\\('([a-z_]+)'/", (string) file_get_contents(app_path('Support/Attention.php')), $m);
+        $keys = [...array_diff($m[1], ['certificate_']), 'certificate_expired', 'certificate_missing', 'certificate_expiring', 'runtime_eol', 'runtime_expiring', 'runtime_available'];
+        $this->assertGreaterThan(15, count($keys));
+        foreach (['docs/openapi-app.yaml', 'docs-site/developers/mobile-api.md', 'docs-site/en/developers/mobile-api.md'] as $file) {
+            $text = (string) file_get_contents(base_path('../'.$file));
+            foreach ($keys as $key) {
+                $this->assertStringContainsString($key, $text, $file);
+            }
+        }
     }
 
     public function test_a_restart_runs_in_the_background_and_can_be_followed(): void
