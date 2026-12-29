@@ -42,11 +42,25 @@ Když cokoli selže, data zůstanou na původním místě. Platí to i tehdy, kd
 
 Cesta k datům se nezmění: nová složka ve `wspanel-data` na vybraném disku se připojí na původní místo řádkem v `/etc/fstab`. Stejným tlačítkem data vrátíte na **Výchozí místo**.
 
-Vybrat jde disk se souborovým systémem ext4, ext3, xfs, btrfs nebo zfs, který se připojuje i po restartu. Prázdný disk panel jen ukáže, naformátovat a připojit ho musíte sami. Databáze nedávejte z SSD na pevný disk, zpomalily by se.
+Vybrat jde disk se souborovým systémem ext4, ext3, xfs, btrfs nebo zfs, který se připojuje i po restartu. Prázdný disk nejdřív [připravte](#novy-disk). Databáze nedávejte z SSD na pevný disk, zpomalily by se.
 
 ::: warning Přesun není kopie
 Zálohy na jiném disku téhož serveru neochrání před jeho ztrátou. Kopie mimo server nastavíte v [Úložišti záloh](/server/offsite-backups).
 :::
+
+## Nový disk
+
+Prázdný disk, který jste do serveru přidali, připraví panel za vás:
+
+1. U disku zvolte **Připravit…**.
+2. Zkontrolujte velikost, model a sériové číslo a určete složku, například `/data`.
+3. Opište název disku a potvrďte **Naformátovat a připojit**.
+
+Celý disk se naformátuje na ext4 a připojí řádkem v `/etc/fstab`, takže zůstane připojený i po restartu. Původní `/etc/fstab` panel uloží vedle. Potom na disk můžete přesunout data.
+
+Formátování nejde vrátit. Panel proto odmítne disk, na kterém najde oddíly, souborový systém, RAID, LVM nebo neznámá data, který něco používá nebo který podle SMART selhává. Velký disk nečte celý, trvalo by to hodiny: projde začátek, konec a tisíce vzorků po celé ploše, takže malý zbytek dat může minout. Připravujte proto jen disk, o kterém víte, že z něj nic nepotřebujete.
+
+Starý disk, ze kterého nic nepotřebujete, povolíte volbou **Smazat i neznámá data**. Disk s oddíly nebo souborovým systémem panel nenaformátuje nikdy, vyčistěte ho nejdřív sami.
 
 ## Když dochází místo
 

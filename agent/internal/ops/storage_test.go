@@ -70,13 +70,15 @@ func TestBlankDisksAreToldFromUsedOnes(t *testing.T) {
 		}
 	}
 	disk("sda", "8:0", "E:ID_PART_TABLE_TYPE=gpt\n")
-	disk("sdb", "8:16", "E:ID_MODEL=WD\n")
+	disk("sdb", "8:16", "E:ID_MODEL=WD\nE:ID_SERIAL=WD_1\n")
 	disk("sdc", "8:32", "E:ID_FS_TYPE=ext4\n")
 	disk("sdd", "8:48", "E:ID_MODEL=WD\n", "holders/md0")
 	disk("sde", "8:64", "") // udev knows nothing: not called blank
 	disk("sdf", "8:80", "E:ID_MODEL=WD\n")
+	disk("mmcblk0", "179:0", "E:ID_NAME=SD\n") // storage.prepare would refuse it
+	disk("dm-0", "253:0", "E:DM_NAME=x\n")
 	got := blankDisks(filepath.Join(root, "block"), filepath.Join(root, "udev"), "/dev/sdf /mnt/x ext4 rw 0 0\n")
-	if len(got) != 1 || got[0] != (blankDisk{Name: "sdb", Size: 4 * gib, Model: "WD Red"}) {
+	if len(got) != 1 || got[0] != (blankDisk{Name: "sdb", Size: 4 * gib, Model: "WD Red", Serial: "WD_1"}) {
 		t.Errorf("%+v", got)
 	}
 }

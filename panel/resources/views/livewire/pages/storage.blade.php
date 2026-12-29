@@ -14,6 +14,9 @@
                                 <p class="font-medium {{ $a['level'] === 'danger' ? 'text-red-600' : ($a['level'] === 'warning' ? 'text-amber-600' : '') }}">{{ $this->adviceTitle($a) }}</p>
                                 <p class="text-gray-500">{{ $this->adviceText($a) }}</p>
                             </div>
+                            @if ($a['blank'] !== null)
+                                <x-wire::button size="sm" color="gray" outlined wire:click="prepareDisk('{{ $a['blank'] }}')">{{ __('Připravit…') }}</x-wire::button>
+                            @endif
                             @if ($a['kind'] !== null)
                                 <x-wire::button size="sm" color="gray" outlined wire:click="moveAdvised('{{ $a['kind'] }}', {{ \Illuminate\Support\Js::from($a['to']) }})">{{ __('Přesunout…') }}</x-wire::button>
                             @endif
@@ -52,7 +55,10 @@
                             <span><span class="font-mono font-medium">/dev/{{ $d['name'] }}</span> <span class="text-xs text-gray-500">{{ $d['model'] ?? '' }}</span></span>
                             <span class="text-gray-500">{{ \Illuminate\Support\Number::fileSize($d['size'], 1) }}</span>
                         </div>
-                        <p class="text-xs text-gray-500">{{ __('Prázdný nepoužitý disk. Až ho naformátujete a připojíte přes /etc/fstab, půjdou na něj data přesunout.') }}</p>
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <p class="text-xs text-gray-500">{{ __('Prázdný nepoužitý disk. Až ho připravíte, půjdou na něj přesunout data.') }}</p>
+                            <x-wire::button size="xs" color="gray" outlined wire:click="prepareDisk('{{ $d['name'] }}')">{{ __('Připravit…') }}</x-wire::button>
+                        </div>
                     </li>
                 @endforeach
             </ul>

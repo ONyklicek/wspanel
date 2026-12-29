@@ -69,6 +69,29 @@ class ManageStorage
         return $out;
     }
 
+    /** The first folder a new disk can be mounted at. */
+    public static function freeMount(array $status): string
+    {
+        $taken = array_column($status['disks'] ?? [], 'mount');
+        for ($i = 1; in_array($mount = '/data'.($i > 1 ? $i : ''), $taken, true); $i++);
+
+        return $mount;
+    }
+
+    /**
+     * Formats an empty disk and mounts it for good. The size and the serial
+     * number go along: the name alone may be another disk's after a restart.
+     *
+     * @param  array<string, mixed>  $disk  one of status()['blank']
+     * @return array<string, mixed> the agent's job
+     *
+     * @throws AgentException
+     */
+    public function prepare(array $disk, string $mount, bool $oldData): array
+    {
+        return $this->agent->call('storage.prepare', ['name' => $disk['name'], 'size' => $disk['size'], 'serial' => $disk['serial'] ?? '', 'mount' => $mount, 'old_data' => $oldData]);
+    }
+
     /**
      * @return array<string, mixed> the agent's job
      *
