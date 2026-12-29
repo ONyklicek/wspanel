@@ -166,6 +166,16 @@ class SiteControlTest extends TestCase
             ->assertSee('production.ERROR: boom');
     }
 
+    public function test_a_long_log_does_not_travel_back_with_the_page(): void
+    {
+        $site = $this->site();
+        $this->agent->shouldReceive('call')->with('site.logs', Mockery::any())->andReturn(['text' => str_repeat("boom\n", 400_000), 'file' => '/x.log']);
+
+        $logs = Livewire::test(SiteLogs::class, ['site' => $site->id])->call('load')->assertSee('boom');
+        $this->assertLessThan(5_000, strlen((string) json_encode($logs->snapshot)));
+        $logs->set('lines', 1000)->assertSee('boom');
+    }
+
     public function test_internal_domains_default_to_the_local_ca(): void
     {
         $this->agent->shouldReceive('call')->once()

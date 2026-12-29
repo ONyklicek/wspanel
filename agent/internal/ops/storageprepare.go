@@ -214,7 +214,7 @@ func prepareDisk(ctx context.Context, env *Env, disk blankDisk, mount string, ol
 		return nil, err
 	}
 	_ = os.Chmod(hostPath(mount), 0o755)
-	if back, err = changeFstab(ctx, env, func(tab []byte) []byte { return withDisk(tab, uuid, mount, disk.Bus) }); err != nil {
+	if back, err = changeFstab(ctx, env, func(tab []byte) []byte { return withDisk(tab, uuid, mount, "ext4", "", disk.Bus, "2") }); err != nil {
 		return nil, err
 	}
 	if _, err := env.Exec.Run(ctx, "systemctl", "start", unit); err != nil {
@@ -231,8 +231,11 @@ var mountedThere = func(mount string) bool { return isMountPoint(hostPath(mount)
 
 // withDisk: fstab with the disk. nofail: the server starts without it too,
 // and what is kept on it waits (needDisk).
-func withDisk(tab []byte, uuid, mount, bus string) []byte {
+func withDisk(tab []byte, uuid, mount, typ, more, bus, check string) []byte {
 	opts := "defaults,nofail"
+	if more != "" {
+		opts += "," + more
+	}
 	if bus == "network" {
 		opts += ",_netdev"
 	}
@@ -240,7 +243,7 @@ func withDisk(tab []byte, uuid, mount, bus string) []byte {
 	if len(out) > 0 {
 		out = append(slices.Clone(out), '\n')
 	}
-	return append(out, []byte("UUID="+uuid+"\t"+mount+"\text4\t"+opts+"\t0\t2\n")...)
+	return append(out, []byte("UUID="+uuid+"\t"+mount+"\t"+typ+"\t"+opts+"\t0\t"+check+"\n")...)
 }
 
 const (

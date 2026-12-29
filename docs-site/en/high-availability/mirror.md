@@ -81,8 +81,17 @@ All sites, email and databases are copied. The exceptions are game servers
 The mirror connects to the primary over a single encrypted, mutually
 authenticated connection (TLS, port 7443), which the primary opens only to
 the mirror's address. Software the primary uses (database engines, PHP and
-Python versions, Valkey, Redis, mail hosting) is installed on the mirror
-automatically.
+Python versions, Valkey, Redis, mail hosting, PowerDNS) is installed on the
+mirror automatically. So is what the sites, mail and backups need: Node
+versions, Meilisearch, Typesense, and the tools for network disks, SMB backups
+and downloading mail from external mailboxes. Install OpenSearch and RabbitMQ
+on the mirror yourself; their data is not copied.
+
+**Printers** are copied if you choose so: on the primary switch on **Settings →
+Copy printers**. The mirror then sets up the same [network
+printers](/en/server/printing) with their drivers and follows their changes, and
+the sites go on printing to them after a takeover. A network printer of the same
+name on the mirror is replaced.
 
 **Protection against a fault on the primary.** If more than half of what the
 mirror already holds is missing from the primary's site or mail folder (an

@@ -100,7 +100,8 @@ type mirrorState struct {
 	FailoverAfter int            `json:"failover_after"`
 	SyncEvery     int            `json:"sync_every"`
 	Repl          mirrorRepl     `json:"repl"`
-	Fenced        string         `json:"fenced,omitempty"` // why this node stopped serving
+	Printers      bool           `json:"printers,omitempty"` // copied too (cupsmirror.go); the primary's choice
+	Fenced        string         `json:"fenced,omitempty"`   // why this node stopped serving
 	// Rejoin: fenced by a planned switchover that the other node completed:
 	// nothing was lost, this node becomes its standby by itself.
 	Rejoin     bool          `json:"rejoin,omitempty"`
@@ -507,6 +508,7 @@ func mirrorSettings(_ context.Context, env *Env, raw json.RawMessage) (any, erro
 		PublicIPv4    *string   `json:"public_ipv4"`
 		Home          *string   `json:"home"`         // node id of the main server, "" = none
 		ReturnAfter   *int      `json:"return_after"` // seconds
+		Printers      *bool     `json:"printers"`
 	}
 	if err := decode(raw, &p); err != nil {
 		return nil, err
@@ -550,6 +552,12 @@ func mirrorSettings(_ context.Context, env *Env, raw json.RawMessage) (any, erro
 			}
 			st.PublicIPv4 = *p.PublicIPv4
 		}
+		if p.Printers != nil && *p.Printers != st.Printers {
+			if st.Role != rolePrimary {
+				return protocol.Conflict("the copying of printers is set on the primary")
+			}
+			st.Printers = *p.Printers
+		}
 		if p.Auto != nil {
 			st.Auto = *p.Auto
 		}
@@ -588,6 +596,7 @@ func mirrorPublic(st *mirrorState) map[string]any {
 		"peer": st.Peer, "witness": st.Witness, "auto_failover": st.Auto, "failover_after": st.FailoverAfter,
 		"sync_every": st.SyncEvery, "fenced": st.Fenced, "rejoin": st.Rejoin, "since": st.Since, "promoted_at": st.PromotedAt,
 		"home": st.Home, "return_after": int(returnAfter(st).Seconds()), "return": returnStatusOf(st),
+		"printers": st.Printers,
 	}
 	if st.Pairing != nil {
 		out["pairing"] = map[string]any{"expires": st.Pairing.Expires, "peer_address": st.Pairing.PeerAddr}

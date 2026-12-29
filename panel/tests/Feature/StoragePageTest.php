@@ -7,6 +7,7 @@ use App\Livewire\Pages\StoragePage;
 use App\Models\User;
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
+use App\Support\AgentMessages;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -48,6 +49,10 @@ class StoragePageTest extends TestCase
             ],
             'others' => [['kind' => 'logs', 'path' => '/var/log', 'disk' => '/var']],
             'blank' => [['name' => 'sdb', 'size' => 3600 << 30, 'model' => 'WD Red', 'serial' => 'WD_1']],
+            'found' => [
+                ['name' => 'sdc1', 'type' => 'ext4', 'label' => 'BACKUP', 'uuid' => '3a771bad-e29b', 'size' => 1800 << 30, 'model' => 'Seagate', 'serial' => 'S_1'],
+                ['name' => 'sdd', 'type' => 'crypto_LUKS', 'uuid' => 'lu-ks', 'size' => 100 << 30, 'why' => 'encrypted'],
+            ],
         ]);
     }
 
@@ -236,5 +241,28 @@ class StoragePageTest extends TestCase
         $this->storage();
         auth()->logout();
         $this->get('/storage')->assertRedirect();
+    }
+
+    public function test_a_disk_with_data_is_connected_as_it_is(): void
+    {
+        $this->storage();
+        $this->agent->shouldReceive('call')->once()->with('storage.attach', ['name' => 'sdc1', 'uuid' => '3a771bad-e29b', 'size' => 1800 << 30, 'mount' => '/data'])
+            ->andReturn(['job_id' => 'cccccccccccccccc', 'status' => 'running']);
+
+        $page = Livewire::test(StoragePage::class)->assertSee('/dev/sdc1')->assertSee('BACKUP')->assertSee('Připojením se nic nesmaže')->assertSee('Je zašifrovaný');
+        $page->call('attachDisk', 'sdd')->assertSet('mountedActions.0.data.disk', 'sdc1')->call('unmountAction');
+        $page->call('attachDisk', 'sdc1')->assertSet('mountedActions.0.data.disk', 'sdc1')->assertSet('mountedActions.0.data.mount', '/data')
+            ->call('callMountedAction')->assertHasNoErrors();
+        $this->assertDatabaseHas('agent_tasks', ['key' => 'storage-attach', 'status' => 'running']);
+    }
+
+    public function test_a_disk_that_cannot_be_connected_says_why(): void
+    {
+        $this->storage();
+        $this->agent->shouldReceive('call')->with('storage.attach', Mockery::any())->andThrow(new AgentException('conflict', 'disk sdc1 could not be connected: its filesystem may be damaged, or was not unmounted cleanly', 'storage.attach'));
+
+        $this->pageAction(Livewire::test(StoragePage::class), 'attach', ['disk' => 'sdc1', 'mount' => '/data'])->assertNotified('Disk se nepodařilo připojit');
+        $this->assertSame('Disk sdd takhle připojit nejde. Je zašifrovaný. Nejdřív ho odemkněte ve správě serveru.', AgentMessages::cs('disk sdd cannot be connected as it is (encrypted)'));
+        $this->pageAction(Livewire::test(StoragePage::class), 'attach', ['disk' => 'sdd', 'mount' => '/data'])->assertHasErrors();
     }
 }

@@ -79,7 +79,16 @@ Kopírují se všechny weby, pošta a databáze. Výjimkou jsou herní servery
 Zrcadlo se k primáru připojuje jedním šifrovaným spojením se vzájemným
 ověřením (TLS, port 7443), které je na primáru otevřené jen pro adresu
 zrcadla. Software, který primár používá (DB enginy, verze PHP a Pythonu,
-Valkey, Redis, poštovní hosting), si zrcadlo doinstaluje samo.
+Valkey, Redis, poštovní hosting, PowerDNS), si zrcadlo doinstaluje samo.
+Stejně tak to, co potřebují weby, pošta a zálohy: verze Node, Meilisearch,
+Typesense, nástroje pro síťové disky, SMB zálohy a stahování pošty z externích
+schránek. OpenSearch a RabbitMQ nainstalujte na zrcadlo sami, jejich data se
+nekopírují.
+
+**Tiskárny** se kopírují volitelně: na primáru zapněte **Nastavení → Kopírovat
+tiskárny**. Zrcadlo si pak založí stejné [síťové tiskárny](/server/printing) i s
+ovladači, převezme jejich změny a po převzetí na nich weby tisknou dál. Stejnojmennou
+síťovou tiskárnu zrcadla volba přepíše.
 
 **Ochrana před chybou na primáru.** Když ve složce webů nebo pošty na
 primáru chybí víc než polovina toho, co zrcadlo už má (nepřipojený disk,

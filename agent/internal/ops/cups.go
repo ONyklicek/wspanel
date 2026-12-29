@@ -1020,6 +1020,10 @@ func cupsDrivers(ctx context.Context, env *Env, raw json.RawMessage) (any, error
 			break
 		}
 	}
+	return map[string]any{"drivers": drivers, "packages": printerDriverPackages, "installed": installedPrinterDrivers(ctx, env)}, nil
+}
+
+func installedPrinterDrivers(ctx context.Context, env *Env) []string {
 	installed := []string{}
 	if res, err := env.Exec.Run(ctx, "dpkg-query", append([]string{"-W", "-f=${Package} ${Status}\\n"}, printerDriverPackages...)...); err == nil || res.Stdout != "" {
 		for _, line := range strings.Split(res.Stdout, "\n") {
@@ -1028,7 +1032,7 @@ func cupsDrivers(ctx context.Context, env *Env, raw json.RawMessage) (any, error
 			}
 		}
 	}
-	return map[string]any{"drivers": drivers, "packages": printerDriverPackages, "installed": installed}, nil
+	return installed
 }
 
 // cupsDriverInstall (cups.driver_install, in the background): a driver package from Debian.
@@ -1263,8 +1267,9 @@ func setSitePrinting(ctx context.Context, env *Env, st *siteState, l siteLayout,
 }
 
 // renewSitePrinting: after a takeover, the sites that came from the primary
-// may print here: their passwords, and who may print to this node's printers
-// (the printers are each node's own, matched by name).
+// may print here: their passwords, the sharing the primary had, and who may
+// print to this node's printers (its own or copied, cupsmirror.go; matched by
+// name).
 func renewSitePrinting(ctx context.Context, env *Env, rep *RestoreReport) {
 	var wanted []string
 	for _, st := range allSiteStates(env.Cfg) {
@@ -1278,9 +1283,8 @@ func renewSitePrinting(ctx context.Context, env *Env, rep *RestoreReport) {
 		}
 		return
 	}
-	if err := writeCupsPasswords(env, ""); err != nil {
+	if err := applyCupsServer(ctx, env, loadCupsState(env)); err != nil {
 		rep.problem("printing: %v", err)
-		return
 	}
 	shared := printersShared(ctx, env)
 	for _, n := range sortedKeys(shared) {

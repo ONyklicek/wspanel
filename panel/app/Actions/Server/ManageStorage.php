@@ -25,6 +25,15 @@ class ManageStorage
         'system' => 'systémový disk', 'type' => 'souborový systém neumí linuxová práva', 'temporary' => 'není v /etc/fstab, po restartu by zmizel',
     ];
 
+    /** Why a disk with data on it cannot be connected as it is. */
+    public const FOUND_WHY = [
+        'raid' => 'Je součástí softwarového RAIDu. Pole nejdřív sestavte ve správě serveru.',
+        'lvm' => 'Je v LVM. Skupinu svazků nejdřív aktivujte ve správě serveru.',
+        'encrypted' => 'Je zašifrovaný. Nejdřív ho odemkněte ve správě serveru.',
+        'type' => 'Tento souborový systém panel připojit neumí.',
+        'twice' => 'V serveru je i jeho kopie se stejným označením (UUID), takže by se mohl připojit ten druhý.',
+    ];
+
     /** The form's value for a place's own folder. */
     public const DEFAULT = 'default';
 
@@ -33,7 +42,7 @@ class ManageStorage
     ) {}
 
     /**
-     * @return array{disks: list<array<string, mixed>>, places: list<array<string, mixed>>, others: list<array<string, mixed>>, blank: list<array<string, mixed>>}
+     * @return array{disks: list<array<string, mixed>>, places: list<array<string, mixed>>, others: list<array<string, mixed>>, blank: list<array<string, mixed>>, found: list<array<string, mixed>>}
      *
      * @throws AgentException
      */
@@ -41,7 +50,7 @@ class ManageStorage
     {
         $out = $this->agent->call('storage.status');
 
-        return ['disks' => $out['disks'] ?? [], 'places' => $out['places'] ?? [], 'others' => $out['others'] ?? [], 'blank' => $out['blank'] ?? []];
+        return ['disks' => $out['disks'] ?? [], 'places' => $out['places'] ?? [], 'others' => $out['others'] ?? [], 'blank' => $out['blank'] ?? [], 'found' => $out['found'] ?? []];
     }
 
     /**
@@ -90,6 +99,19 @@ class ManageStorage
     public function prepare(array $disk, string $mount, bool $oldData): array
     {
         return $this->agent->call('storage.prepare', ['name' => $disk['name'], 'size' => $disk['size'], 'serial' => $disk['serial'] ?? '', 'mount' => $mount, 'old_data' => $oldData]);
+    }
+
+    /**
+     * Mounts a disk that holds data as it is, for good. Nothing is formatted.
+     *
+     * @param  array<string, mixed>  $disk  one of status()['found']
+     * @return array<string, mixed> the agent's job
+     *
+     * @throws AgentException
+     */
+    public function attach(array $disk, string $mount): array
+    {
+        return $this->agent->call('storage.attach', ['name' => $disk['name'], 'uuid' => $disk['uuid'] ?? '', 'size' => $disk['size'], 'mount' => $mount]);
     }
 
     /**

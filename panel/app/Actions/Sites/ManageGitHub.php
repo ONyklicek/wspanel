@@ -3,11 +3,14 @@
 namespace App\Actions\Sites;
 
 use App\Models\GithubConnection;
+use App\Models\Setting;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\Agent\AgentException;
+use App\Services\GitHub\GitHubApp;
 use App\Services\GitHub\GitHubClient;
 use App\Services\GitHub\GitHubException;
+use App\Support\CurrentClient;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
 
@@ -65,12 +68,29 @@ class ManageGitHub
      * panel users may share the installation, and uninstalling is the
      * account owner's decision there.
      */
-    public function disconnect(GithubConnection $connection): void
+    /** @return list<string> what could not be removed on GitHub */
+    public function disconnect(GithubConnection $connection): array
     {
+        $problems = [];
         foreach ($connection->sites()->get() as $site) {
-            $this->unlink($site);
+            $problems = [...$problems, ...$this->unlink($site->setRelation('githubConnection', $connection))];
         }
         $connection->delete();
+
+        return array_values(array_unique($problems));
+    }
+
+    /**
+     * Forgets the panel's app (removed on GitHub, or to be replaced) with
+     * every account connected through it, anybody's: a new one can be made.
+     */
+    public function forgetApp(): void
+    {
+        CurrentClient::unrestricted(function () {
+            GithubConnection::query()->withoutGlobalScope('owner')->whereNotNull('installation_id')->get()
+                ->each(fn (GithubConnection $c) => $this->disconnect($c));
+        });
+        Setting::query()->where('key', GitHubApp::SETTING)->delete();
     }
 
     /**
@@ -179,8 +199,14 @@ class ManageGitHub
         $problems = [];
         $connection = $site->githubConnection;
         if ($connection !== null && $site->github_repo !== null) {
-            $gh = $connection->client();
-            foreach (['github_hook_id' => 'deleteWebhook', 'github_key_id' => 'deleteDeployKey'] as $column => $call) {
+            try {
+                $gh = $connection->client();
+            } catch (GitHubException $e) {
+                // The app was removed on GitHub: there is no access left to clean up with.
+                $gh = null;
+                $problems[] = $e->getMessage();
+            }
+            foreach ($gh === null ? [] : ['github_hook_id' => 'deleteWebhook', 'github_key_id' => 'deleteDeployKey'] as $column => $call) {
                 if ($site->{$column} !== null) {
                     try {
                         $gh->{$call}($site->github_repo, (int) $site->{$column});

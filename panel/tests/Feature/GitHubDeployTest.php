@@ -14,11 +14,14 @@ use App\Models\Setting;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\Agent\AgentClient;
+use App\Services\GitHub\GitHubApp;
 use App\Services\GitHub\GitHubException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
 use Mockery;
@@ -211,6 +214,65 @@ class GitHubDeployTest extends TestCase
             && $r['environment_url'] === 'https://app.example.com/' && str_ends_with($r['log_url'], '/sites/'.$this->site->id.'/deploy'));
         $this->assertSame([77, 'success'], [$d->fresh()->github_deployment_id, $d->fresh()->github_status]);
         Http::assertSentCount(2); // the deploy from before linking is not reported
+    }
+
+    /** The panel's app was removed on GitHub: the same error filled the log every minute. */
+    public function test_an_app_removed_on_github_is_told_once_and_does_not_stop_the_other_sites(): void
+    {
+        Exceptions::fake();
+        $this->fakeGitHub([
+            self::API.'/app/installations/*' => Http::response(['message' => 'Integration not found'], 404),
+            self::API.'/repos/acme/other/deployments' => Http::response(['id' => 78], 201),
+            self::API.'/repos/acme/other/deployments/78/statuses' => Http::response([], 201),
+        ]);
+        $this->agent->shouldReceive('call')->with('deploy.history', ['domain' => 'other.example.com'])->andReturn(['deploys' => [], 'releases' => [], 'current' => '', 'running' => false, 'config' => []]);
+        $key = openssl_pkey_new(['private_key_bits' => 2048]);
+        openssl_pkey_export($key, $pem);
+        Setting::put(GitHubApp::SETTING, ['id' => 42, 'slug' => 'wspanel-test', 'client_id' => 'Iv1.abc', 'owner' => 'acme', 'secret' => Crypt::encryptString((string) json_encode(['client_secret' => 's', 'pem' => $pem]))]);
+        $gone = $this->connection();
+        $gone->update(['installation_id' => 9, 'login' => 'gone']);
+        $other = Site::create(['domain' => 'other.example.com', 'mode' => 'classic', 'framework' => 'laravel', 'php_version' => '8.4', 'status' => 'active']);
+        $this->site->update(['github_connection_id' => $gone->id, 'github_repo' => 'acme/app', 'github_linked_at' => now()->subHour()]);
+        $report = app(ReportGitHubDeployments::class);
+        $this->assertSame(0, $report->all(), 'nothing to report, nothing asked');
+        Http::assertNothingSent();
+
+        $other->update(['github_connection_id' => $this->connection()->id, 'github_repo' => 'acme/other', 'github_linked_at' => now()->subHour()]);
+        foreach ([$this->site, $other] as $site) {
+            Deployment::create(['site_id' => $site->id, 'release' => 'r1', 'status' => 'success', 'commit' => str_repeat('c', 40), 'started_at' => now()]);
+        }
+
+        $this->assertSame(1, $report->all());
+        $this->assertSame(0, $report->all());
+        Exceptions::assertReportedCount(1);
+    }
+
+    /** Disconnecting asked GitHub for a token first: with the app removed there it ended in an error 500. */
+    public function test_disconnecting_works_after_the_app_was_removed_on_github(): void
+    {
+        $this->fakeGitHub([self::API.'/app/installations/*' => Http::response(['message' => 'Integration not found'], 404)]);
+        openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048]), $pem);
+        Setting::put(GitHubApp::SETTING, ['id' => 42, 'slug' => 'wspanel-test', 'client_id' => 'Iv1.abc', 'owner' => 'acme', 'secret' => Crypt::encryptString((string) json_encode(['client_secret' => 's', 'pem' => $pem]))]);
+        $link = function (GithubConnection $c) {
+            $c->update(['installation_id' => 9]);
+            $this->site->fresh()->update(['github_connection_id' => $c->id, 'github_repo' => 'acme/app', 'github_key_id' => 11, 'github_linked_at' => now()]);
+        };
+
+        $link($this->connection());
+        $this->assertSame(['GitHub: Integration not found'], app(ManageGitHub::class)->unlink($this->site->fresh()));
+        $this->assertNull($this->site->fresh()->github_repo);
+
+        $c = GithubConnection::query()->firstOrFail();
+        $link($c);
+        $this->pageAction(Livewire::test(IntegrationsPage::class), 'disconnect_'.$c->id)->assertNotified(type: 'warning');
+        $this->assertSame(0, GithubConnection::query()->count());
+
+        // A new app can take the place of the removed one; another user's account goes too.
+        $link($this->connection(User::factory()->create()));
+        $this->pageAction(Livewire::test(IntegrationsPage::class), 'forgetApp')->assertNotified(type: 'success');
+        $this->assertNull(GitHubApp::configured());
+        $this->assertNull($this->site->fresh()->github_repo);
+        $this->assertSame(0, GithubConnection::query()->withoutGlobalScope('owner')->count());
     }
 
     public function test_a_commit_github_does_not_know_is_skipped_for_good(): void

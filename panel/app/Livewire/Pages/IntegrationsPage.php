@@ -57,7 +57,7 @@ class IntegrationsPage extends Page
 
     protected function actions(): array
     {
-        $actions = [$this->connectAction(), $this->createAppAction(), $this->organizationAppAction(), $this->existingAppAction(), $this->tokenAction()];
+        $actions = [$this->connectAction(), $this->createAppAction(), $this->organizationAppAction(), $this->existingAppAction(), $this->forgetAppAction(), $this->tokenAction()];
         foreach ($this->connections() as $c) {
             $actions[] = $this->manageAction($c);
             $actions[] = $this->disconnectAction($c);
@@ -199,8 +199,29 @@ class IntegrationsPage extends Page
             ->modalDescription(__('Panel z napojených repozitářů odebere svůj webhook a deploy klíč a zapomene připojení. Aplikaci z účtu odinstalujete na GitHubu (Settings → Applications). Nastavení deploye webů zůstane.'))
             ->modalSubmitActionLabel(__('Odpojit'))
             ->action(function () use ($c) {
-                app(ManageGitHub::class)->disconnect($c);
-                Toast::success(__('GitHub odpojen'), '@'.$c->login);
+                $problems = app(ManageGitHub::class)->disconnect($c);
+                $problems === []
+                    ? Toast::success(__('GitHub odpojen'), '@'.$c->login)
+                    : Toast::warning(__('GitHub odpojen, v repozitáři ale něco zůstalo'), implode("\n", $problems));
+            });
+    }
+
+    /** The app was deleted on GitHub (or another is to take its place): only without it a new one can be made. */
+    public function forgetAppAction(): Action
+    {
+        return Action::make('forgetApp')
+            ->visible(fn () => $this->isAdmin() && GitHubApp::configured() !== null)
+            ->label(__('Zapomenout aplikaci'))
+            ->color('gray')
+            ->quiet()
+            ->requiresConfirmation()
+            ->modalHeading(__('Zapomenout GitHub aplikaci panelu?'))
+            ->modalDescription(__('Použijte, když aplikace na GitHubu už neexistuje nebo ji chcete nahradit jinou. Odpojí se všechny účty připojené přes ni (i ostatních uživatelů panelu) a jejich weby přestanou nasazovat samy. Nastavení deploye webů zůstane. Potom můžete vytvořit novou aplikaci a weby znovu napojit.'))
+            ->modalSubmitActionLabel(__('Zapomenout aplikaci'))
+            ->action(function () {
+                Gate::authorize('admin');
+                app(ManageGitHub::class)->forgetApp();
+                Toast::success(__('GitHub aplikace zapomenuta'), __('Teď můžete vytvořit novou tlačítkem Propojit s GitHubem.'));
             });
     }
 }

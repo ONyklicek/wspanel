@@ -239,12 +239,17 @@ v repozitáři není (například lokální build), se přeskočí.
   a klíče ze všech napojených repozitářů účtu. Aplikaci z účtu na GitHubu
   nesmaže, protože instalaci můžou sdílet další uživatelé panelu. Odinstalaci
   provede vlastník účtu na GitHubu (Settings → Applications).
+- **Aplikaci panelu:** když jste ji na GitHubu smazali nebo ji chcete nahradit
+  jinou, klikněte na stránce **Integrace** na **Zapomenout aplikaci** (jen
+  správce). Odpojí se všechny účty připojené přes ni. Potom vytvořte novou
+  tlačítkem **Propojit s GitHubem** a weby znovu napojte.
 
 ## Řešení problémů
 
 | Hláška | Co s tím |
 |---|---|
 | GitHub odmítl token (vypršel nebo byl zrušen). | Vložte nový token: **Integrace → GitHub → Použít osobní token**. |
+| GitHub: Integration not found | Aplikace panelu na GitHubu už neexistuje. Na stránce **Integrace** klikněte na **Zapomenout aplikaci** a vytvořte novou. |
 | Neplatný nebo prošlý návrat z GitHubu. | Návrat z GitHubu přišel z jiné relace nebo podruhé. Klikněte na **Propojit s GitHubem** znovu. |
 | Nic k připojení | Instalaci v organizaci musí schválit vlastník, aplikace u účtu není nainstalovaná, nebo v instalaci nespravujete žádný repozitář. |
 | K repozitáři … nemáte na GitHubu práva správce | Nemáte k repozitáři roli Admin, nebo ho instalace nezahrnuje. Po změně klikněte na **Propojit s GitHubem** znovu. |

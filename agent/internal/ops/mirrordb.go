@@ -76,10 +76,20 @@ func mariadbMirrorConfig(nodeID string, replica bool) []byte {
 
 // writeIfChanged: true when the file changed.
 func writeFileIfChanged(env *Env, path string, data []byte, mode os.FileMode, owner fsx.Owner) (bool, error) {
-	if cur, err := os.ReadFile(path); err == nil && string(cur) == string(data) {
+	// Its owner too: a user made again under another number could not read it.
+	if cur, err := os.ReadFile(path); err == nil && string(cur) == string(data) && (env.FS.DryRun || ownedBy(path, owner)) {
 		return false, nil
 	}
 	return true, env.FS.WriteFile(path, data, mode, owner)
+}
+
+func ownedBy(path string, o fsx.Owner) bool {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	return !ok || ((o.UID < 0 || int(st.Uid) == o.UID) && (o.GID < 0 || int(st.Gid) == o.GID))
 }
 
 func sqlQuote(s string) string {

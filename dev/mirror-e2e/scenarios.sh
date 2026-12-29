@@ -12,7 +12,7 @@ CORE=(pairing replication)
 # A code in the right shape (it decodes) that no primary issued.
 WELLFORMED_CODE=WSPM1-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA-AAAAAAAAAAAAAAAAAAAAAAAA
 SCENARIOS=(
-	wrong-role guard floating-ip windns settings source-guard network-disks local-disk
+	wrong-role guard floating-ip windns settings source-guard network-disks local-disk fresh-standby
 	partition witness-down standby-down flapping agent-restart reboot certificates promote-by-hand auto-return
 	switchover-under-load failover-under-load failover-and-back fenced-reboot power-cut isolation promotion-race
 	switchover-incomplete switchover-unsafe switchover-every-layer failover-every-layer storage-move two-primaries switchover-cycles app-slots root-write-on-standby site-domains deleted-site game-servers site-local version unpair
@@ -30,6 +30,7 @@ describe() {
 	source-guard) echo "an emptied folder on the primary never empties the copy" ;;
 	network-disks) echo "a site's network disk: not in the snapshot, not copied, and never deleted from through the standby" ;;
 	local-disk) echo "a site's folder on the primary's own disk: not copied, a takeover works without it, back with its data untouched" ;;
+	fresh-standby) echo "a standby whose system took the site's numbers, without the tools of a network disk and the primary's printers: a takeover finds everything ready" ;;
 	partition) echo "nodes cut apart while both see the witness: no takeover" ;;
 	witness-down) echo "the primary down and no witness: no takeover" ;;
 	standby-down) echo "the standby fails: the primary serves on without a break" ;;
@@ -339,6 +340,81 @@ scenario_local_disk() {
 	docker exec "$P" umount /mnt/data
 	wait_synced "$S"
 }
+
+# What a newly installed server lacks: the number of the site's user is
+# somebody else's there, and nothing the primary's settings brought is installed.
+scenario_fresh_standby() {
+	local u=web_shop_firma_local uid gid new disk=/srv/sites/shop.firma.local/mounts/smb
+	docker exec "$D" bash -c 'command -v smbd >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -q samba >/dev/null
+		id nas >/dev/null 2>&1 || useradd -m nas; printf "nas-secret\nnas-secret\n" | smbpasswd -s -a nas >/dev/null
+		mkdir -p /srv/share && chown nas /srv/share && echo from-the-nas >/srv/share/hello.txt
+		grep -q "^\[e2e\]" /etc/samba/smb.conf || printf "[e2e]\npath=/srv/share\nread only=no\n" >>/etc/samba/smb.conf
+		pgrep -x smbd >/dev/null || smbd -D'
+	docker exec "$S" bash -c 'DEBIAN_FRONTEND=noninteractive apt-get purge -y -q cifs-utils cups cups-daemon >/dev/null 2>&1; rm -rf /etc/cups; systemctl reset-failed 2>/dev/null || true'
+	check "the standby has no tool for SMB disks" absent "$S" /usr/sbin/mount.cifs
+	for c in "$P" "$S"; do docker exec "$c" bash -c 'mount --make-rshared / && systemctl restart panel-agent'; done
+	for c in "$P" "$S"; do wait_until 60 docker exec "$c" php /opt/wspanel/dev/agent-call.php agent.ping; done
+	eventually 60 "the primary serves" is_role "$P" primary
+
+	uid=$(on "$P" id -u $u)
+	gid=$(on "$P" id -g $u)
+	docker exec "$S" bash -c "systemctl stop panel-agent 'wspanel-mirror-kv-*'; pkill -9 -u $u; userdel $u; groupdel $u 2>/dev/null
+		groupmod -g 7999 \$(getent group $gid | cut -d: -f1) 2>/dev/null; groupadd -g $gid taken; useradd -r -M -u $uid -g $gid taken; rm -rf /srv/sites/shop.firma.local; systemctl start panel-agent"
+	expect "the site's number belongs to somebody else on the standby" "$(on "$S" id -un "$uid")" taken
+
+	agent "$P" site.mount '{"domain":"shop.firma.local","action":"add","mount":{"name":"smb","type":"smb","host":"'"$DIP"'","share":"e2e","user":"nas"},"password":"nas-secret"}' >/dev/null
+	eventually 30 "the site reads its network disk on the primary" docker exec "$P" runuser -u $u -- grep -qx from-the-nas $disk/hello.txt
+	printer "$P"
+	agent "$P" cups.printer_add '{"name":"Zebra","uri":"socket://'"$DIP"':9101","model":"drv:///sample.drv/zebra.ppd","info":"Store \"2\"","location":"Hall"}' >/dev/null
+	agent "$P" site.printing '{"domain":"shop.firma.local","printers":["Labels","Zebra"]}' >/dev/null
+	contains "copying of printers is not the standby's to set" "$(agent_out "$S" mirror.settings '{"printers":true}')" "set on the primary"
+	never 40 "printers are not copied unless chosen" has_cups "$S"
+	agent "$P" mirror.settings '{"printers":true}' >/dev/null
+	agent "$S" mirror.sync_now >/dev/null
+	eventually 240 "the standby installs printing" has_cups "$S"
+	eventually 60 "and sets up the primary's printers" has_printer "$S"
+	wait_synced "$S"
+	expect "with their driver" "$(on "$S" sha256sum /etc/cups/ppd/Zebra.ppd | cut -c1-64)" "$(on "$P" sha256sum /etc/cups/ppd/Zebra.ppd | cut -c1-64)"
+	contains "and description" "$(on "$S" lpoptions -p Zebra)" "Hall"
+	check "the standby has the tool for SMB disks" docker exec "$S" test -x /usr/sbin/mount.cifs
+	new=$(on "$S" id -u $u)
+	[[ -n $new && $new != "$uid" ]] && ok "the site's user has another number there ($new, on the primary $uid)" || bad "the site's user has another number there" "$new"
+
+	agent "$P" mirror.switchover >/dev/null
+	eventually 60 "a takeover" is_role "$S" primary
+	eventually 120 "the site is served" served_at "$VIP"
+	expect "the site reaches its Valkey" "$(valkey "$S" valkey GET greeting)" before
+	contains "the port guard knows the user by the number it has here" "$(on "$S" nft list ruleset)" "$new"
+	eventually 60 "the network disk is mounted" docker exec "$S" runuser -u $u -- grep -qx from-the-nas $disk/hello.txt
+	check "and the site writes to it" docker exec "$S" runuser -u $u -- sh -c "echo new >$disk/new.txt"
+	eventually 60 "the site prints" prints "$S"
+	check "also with a driver" docker exec "$S" bash -c "echo x | runuser -u $u -- lp -d Zebra"
+	check "nobody else prints" bash -c "! docker exec $S bash -c 'echo x | runuser -u taken -- lp -d Zebra' 2>/dev/null"
+	expect "nothing failed" "$(on "$S" systemctl list-units --failed --no-legend --plain 'wspanel-*')" ""
+
+	# The new primary decides now; a printer removed there goes on the other too.
+	expect "the choice came along" "$(mget "$S" .printers)" true
+	agent "$S" cups.printer_remove '{"name":"Zebra"}' >/dev/null
+	eventually 60 "the old primary is the standby" is_role "$P" standby
+	wait_synced "$P"
+	eventually 120 "a removed printer goes on the standby" lacks_printer "$P" Zebra
+	check "the others stay" has_printer "$P"
+	eventually 120 "ready to switch back" mget_is "$P" .readiness.ready true
+	agent "$S" mirror.switchover >/dev/null
+	eventually 60 "back on the main server" is_role "$P" primary
+	eventually 120 "served there" served_at "$VIP"
+	eventually 60 "the network disk is there" docker exec "$P" runuser -u $u -- grep -qx new $disk/new.txt
+	agent "$P" site.mount '{"domain":"shop.firma.local","action":"remove","mount":{"name":"smb"}}' >/dev/null
+	agent "$P" site.printing '{"domain":"shop.firma.local","printers":[]}' >/dev/null
+	agent "$P" mirror.settings '{"printers":false}' >/dev/null
+	# The same numbers again: the scenarios after this one compare them.
+	docker exec "$S" bash -c "systemctl stop panel-agent 'wspanel-mirror-kv-*'; userdel taken; groupdel taken 2>/dev/null
+		for _ in 1 2 3 4 5 6 7 8 9 10; do pkill -9 -u $u; sleep 1; userdel $u 2>/dev/null && break; done; groupdel $u 2>/dev/null; systemctl start panel-agent"
+	wait_until 60 docker exec "$S" php /opt/wspanel/dev/agent-call.php agent.ping
+	wait_synced "$S"
+	expect "with its number free the site's user has the primary's" "$(on "$S" id -u $u)" "$uid"
+}
+lacks_printer() { ! docker exec "$1" lpstat -v "$2" >/dev/null 2>&1; } # lacks_printer NODE NAME
 
 scenario_auto_return() {
 	local id

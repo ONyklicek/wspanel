@@ -6,11 +6,15 @@ import (
 	"encoding/json"
 	"net"
 	"os"
+	"os/user"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
+
+	"wspanel/agent/internal/fsx"
 )
 
 // servePeerOn runs a node's mirror listener on a free loopback port (the
@@ -383,5 +387,88 @@ func TestOnlyAPlannedHandoverRejoinsByItself(t *testing.T) {
 	fence(env, 2, "replaced")
 	if st := currentMirror(env); st.Role != roleFenced || st.Rejoin {
 		t.Errorf("replaced after an outage: %+v", st)
+	}
+}
+
+// Its unit in order but stopped: the replica stayed down and every takeover
+// was refused ("still connecting").
+func TestAStoppedKVReplicaIsStartedAgain(t *testing.T) {
+	env, dr := testEnv(t)
+	st := siteState{Domain: "shop.example.com", Valkey: &valkeyConfig{MaxMemoryMB: 64, Policy: "allkeys-lru"}}
+	l, err := layout(env.Cfg, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	me, err := user.Current() // the site's user has to exist
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.User = me.Username
+	old := kvReplicaConfDir
+	kvReplicaConfDir = filepath.Join(t.TempDir(), "kv")
+	t.Cleanup(func() { kvReplicaConfDir = old })
+	if err := os.MkdirAll(l.Home, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // the second finds nothing to write
+		if _, err := ensureKVReplica(context.Background(), env, st, l, 17600, "secret"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	last := ""
+	for _, c := range dr.Calls() {
+		if c.Name == "systemctl" {
+			last = strings.Join(c.Args, " ")
+		}
+	}
+	if last != "start wspanel-mirror-kv-"+l.User+".service" {
+		t.Errorf("last: systemctl %s", last)
+	}
+}
+
+// The user made again under another number: its configuration, unchanged,
+// stayed the old group's and the replica could not read it.
+func TestAnUnchangedFileGoesToItsNewOwner(t *testing.T) {
+	name := filepath.Join(t.TempDir(), "x.conf")
+	if err := os.WriteFile(name, []byte("a"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	var st syscall.Stat_t
+	if err := syscall.Stat(name, &st); err != nil {
+		t.Fatal(err)
+	}
+	uid, gid := int(st.Uid), int(st.Gid)
+	if !ownedBy(name, fsx.Owner{UID: uid, GID: gid}) || !ownedBy(name, fsx.Owner{UID: -1, GID: -1}) {
+		t.Error("in order")
+	}
+	if ownedBy(name, fsx.Owner{UID: uid, GID: gid + 1}) || ownedBy(name, fsx.Owner{UID: uid + 1, GID: gid}) {
+		t.Error("another's")
+	}
+}
+
+func TestTheReplicasDataFollowsTheUsersNewNumber(t *testing.T) {
+	env, dr := testEnv(t)
+	dir := t.TempDir()
+	mine := os.Getuid()
+	if mine == 0 {
+		t.Skip("root's data is never handed over")
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		dir string
+		uid int
+	}{{dir, mine}, {link, mine + 1}, {filepath.Join(dir, "none"), mine + 1}} {
+		if err := ownDataAgain(context.Background(), env, c.dir, c.uid, "web_x"); err != nil || len(dr.Calls()) != 0 {
+			t.Errorf("%+v: %v %v", c, err, dr.Calls())
+		}
+	}
+	if err := ownDataAgain(context.Background(), env, dir, mine+1, "web_x"); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(dr.Calls()[0].Args, " "); got != "-R -h -P --from="+strconv.Itoa(mine)+" -- web_x: "+dir {
+		t.Errorf("chown %s", got)
 	}
 }

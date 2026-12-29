@@ -62,6 +62,18 @@ Formatting cannot be undone. The panel therefore refuses a disk on which it find
 
 Allow an old disk you need nothing from with **Delete unknown data too**. The panel never formats a disk with partitions or a filesystem; clear it yourself first.
 
+## A disk that already holds data
+
+A disk with a backup, or one from another server, is connected without formatting:
+
+1. Choose **Connect…** at the disk.
+2. Check the name, size and serial number, and name a new or empty folder, for example `/data`.
+3. Confirm with **Connect**.
+
+Nothing on the disk is deleted, and it stays connected after a restart (a line in `/etc/fstab` by its UUID). If it was not cleanly disconnected last time, the system repairs its filesystem while connecting it. If the connecting fails, the panel undoes its changes.
+
+You can connect ext4, ext3, ext2, XFS, btrfs, NTFS, exFAT and FAT. The server's data can be moved only to a disk with a Linux filesystem. A disk in a RAID, in LVM or an encrypted one is shown, but make it available on the server first. A disk that is already in `/etc/fstab` and partitions smaller than 1 GB are not offered.
+
 ## Enlarging a disk
 
 When a VPS provider or the administrator of the hypervisor makes a disk larger, the partition and the filesystem keep their original size. The panel notices, shows the unused room next to the disk and enlarges them while they are in use:

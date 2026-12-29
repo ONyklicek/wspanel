@@ -542,6 +542,7 @@ class MirrorPage extends Page
                     'auto_failover' => (bool) ($this->state['auto_failover'] ?? false),
                     'failover_after' => (int) ($this->state['failover_after'] ?? 60),
                     'sync_every' => (int) ($this->state['sync_every'] ?? 60),
+                    'printers' => (bool) ($this->state['printers'] ?? false),
                     'lan_address' => (string) ($this->state['lan_address'] ?? ''),
                     'public_ipv4' => (string) ($this->state['public_ipv4'] ?? ''),
                     'home' => (string) ($this->state['home'] ?? ''),
@@ -564,10 +565,13 @@ class MirrorPage extends Page
                         ->helperText(__('Jak dlouho musí být oba servery v pořádku a kopie úplná.')),
                     TextInput::make('sync_every')->label(__('Synchronizace souborů a stavu každých (s)'))->integer()->rules(['integer', 'between:15,3600'])
                         ->helperText(__('Databáze se replikují průběžně; změny na primáru (deploy, nastavení) spouští synchronizaci hned.')),
+                    Toggle::make('printers')->label(__('Kopírovat tiskárny'))
+                        ->visible(fn () => $role === 'primary' && array_key_exists('printers', $this->state))
+                        ->helperText(__('Síťové tiskárny tohoto serveru se i s ovladači a nastavením založí také na zrcadle a tisk (CUPS) se tam podle potřeby nainstaluje. Tiskárny připojené přes USB zůstávají jen na svém serveru.')),
                     TextInput::make('lan_address')->label(__('IP pro lokální DNS'))->rules(['required', 'ip']),
                     TextInput::make('public_ipv4')->label(__('Veřejná IPv4 (pro Cloudflare)'))->rules(['nullable', 'ipv4']),
                 ])
-                ->action(function (array $data) use ($m) {
+                ->action(function (array $data) use ($m, $role) {
                     try {
                         // One request: the agent checks the result as a whole
                         // (no automatic failover without a witness).
@@ -581,6 +585,8 @@ class MirrorPage extends Page
                         ] + ($this->paired() && array_key_exists('home', $this->state) ? [
                             'home' => (string) ($data['home'] ?? ''),
                             'return_after' => 60 * ((int) ($data['return_after'] ?? 0) ?: 10),
+                        ] : []) + ($role === 'primary' && array_key_exists('printers', $this->state) ? [
+                            'printers' => (bool) ($data['printers'] ?? false),
                         ] : []));
                         Toast::success(__('Uloženo'));
                     } catch (AgentException $e) {

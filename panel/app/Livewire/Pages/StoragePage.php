@@ -42,13 +42,13 @@ class StoragePage extends Page
     protected static int $navigationSort = 44;
 
     /** @var array<string, mixed> */
-    public array $status = ['disks' => [], 'places' => [], 'others' => [], 'blank' => []];
+    public array $status = ['disks' => [], 'places' => [], 'others' => [], 'blank' => [], 'found' => []];
 
     public ?string $error = null;
 
     protected function backgroundJobKeys(): array
     {
-        return ['storage-move', 'storage-prepare', 'storage-grow'];
+        return ['storage-move', 'storage-prepare', 'storage-attach', 'storage-grow'];
     }
 
     protected function backgroundJobFinished(string $key, bool $ok): void
@@ -121,6 +121,30 @@ class StoragePage extends Page
         if ($top >= 0 && collect($this->status['blank'])->contains('name', $name)) {
             $this->mountedActions[$top]['data']['disk'] = $name;
         }
+    }
+
+    /** Opens the connecting of one of the disks with data. */
+    public function attachDisk(string $name): void
+    {
+        $this->mountAction('attach');
+        $top = count($this->mountedActions) - 1;
+        if ($top >= 0 && $this->attachable()->has($name)) {
+            $this->mountedActions[$top]['data']['disk'] = $name;
+        }
+    }
+
+    /** @return Collection<string, array<string, mixed>> */
+    private function attachable(): Collection
+    {
+        return collect($this->status['found'] ?? [])->filter(fn (array $d) => ($d['why'] ?? '') === '')->keyBy('name');
+    }
+
+    /** @param  array<string, mixed>  $d  one of the disks with data */
+    public function foundText(array $d): string
+    {
+        $why = $d['why'] ?? '';
+
+        return $why === '' ? __('Nepřipojený disk s daty. Připojením se nic nesmaže.') : __(ManageStorage::FOUND_WHY[$why] ?? ManageStorage::FOUND_WHY['type']);
     }
 
     /** Opens the growing of one of the disks. */
@@ -298,6 +322,43 @@ class StoragePage extends Page
             });
     }
 
+    private function attachAction(): Action
+    {
+        $found = $this->attachable();
+
+        return Action::make('attach')->busyWhile('storage-attach')
+            ->label(__('Připojit disk'))
+            ->icon('outline:link')
+            ->color('gray')
+            ->visible(fn () => $found->isNotEmpty())
+            ->modalHeading(__('Připojit disk s daty'))
+            ->modalDescription(__('Disk se připojí tak, jak je: nic se nenaformátuje ani nesmaže a zůstane připojený i po restartu. Pokud nebyl naposledy čistě odpojený, systém při připojení opraví jeho souborový systém.'))
+            ->fillFormUsing(fn () => ['disk' => $found->keys()->first(), 'mount' => ManageStorage::freeMount($this->status)])
+            ->form([
+                Select::make('disk')->label(__('Disk'))->required()->rules(['required', 'in:'.$found->keys()->implode(',')])
+                    ->options($found->map(fn (array $d) => $this->foundLabel($d))->all()),
+                TextInput::make('mount')->label(__('Připojit do složky'))->required()->rules(['required', 'max:64', 'regex:/^(\/[A-Za-z0-9_][A-Za-z0-9._-]*)+$/'])
+                    ->helperText(__('Nová nebo prázdná složka, například /data.')),
+            ])
+            ->modalSubmitActionLabel(__('Připojit'))
+            ->action(function (array $data) use ($found) {
+                try {
+                    $what = ['disk' => '/dev/'.$data['disk'], 'mount' => $data['mount']];
+                    $this->startBackgroundJob('storage-attach', app(ManageStorage::class)->attach($found[$data['disk']], $data['mount']), [
+                        'title' => __('Připojení disku :disk', $what), 'done' => __('Disk :disk je připojený ve složce :mount', $what),
+                    ]);
+                } catch (AgentException $e) {
+                    Toast::error(__('Disk se nepodařilo připojit'), $e->getMessage());
+                }
+            });
+    }
+
+    /** @param  array<string, mixed>  $d  one of the disks with data */
+    private function foundLabel(array $d): string
+    {
+        return implode(' · ', array_filter(['/dev/'.$d['name'], $d['label'] ?? '', $d['type'] ?? '', Number::fileSize($d['size'], 1), $d['model'] ?? '', $d['serial'] ?? '']));
+    }
+
     /** @param  array<string, mixed>  $d  one of the empty disks */
     private function blankLabel(array $d): string
     {
@@ -338,6 +399,7 @@ class StoragePage extends Page
                     }
                 }),
             $this->growAction(),
+            $this->attachAction(),
             $this->prepareAction(),
             $this->rescanAction(),
         ];

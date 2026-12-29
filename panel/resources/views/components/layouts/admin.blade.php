@@ -9,6 +9,11 @@
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </x-slot:head>
 
+    {{-- What resources/js/app.js says when a request of the page fails. --}}
+    <span id="wspanel-request-failed" hidden data-debug="{{ config('app.debug') ? '1' : '0' }}"
+          data-away="{{ __('Panel teď neodpovídá: server se restartuje nebo se přepíná na zrcadlo. Za chvíli to zkuste znovu.') }}"
+          data-error="{{ __('Při zpracování nastala chyba. Obnovte stránku a zkuste to znovu; podrobnosti jsou v logu panelu.') }}"></span>
+
     {{-- <x-slot:user><x-app-user-menu /></x-slot:user> --}}
 
     @if (session()->has(\App\Actions\Clients\Impersonation::SESSION_KEY))
