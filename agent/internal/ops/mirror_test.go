@@ -468,7 +468,7 @@ func TestTheReplicasDataFollowsTheUsersNewNumber(t *testing.T) {
 	if err := ownDataAgain(context.Background(), env, dir, mine+1, "web_x"); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(dr.Calls()[0].Args, " "); got != "-R -h -P --from="+strconv.Itoa(mine)+" -- web_x:web_x "+dir {
+	if got := strings.Join(dr.Calls()[0].Args, " "); got != "-R -h -P --from="+strconv.Itoa(mine)+" -- web_x: "+dir {
 		t.Errorf("chown %s", got)
 	}
 }

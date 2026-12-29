@@ -215,7 +215,7 @@ func ownDataAgain(ctx context.Context, env *Env, dir string, uid int, name strin
 	if !ok || st.Uid == 0 || int(st.Uid) == uid {
 		return nil
 	}
-	_, err = env.Exec.Run(ctx, "chown", "-R", "-h", "-P", "--from="+strconv.Itoa(int(st.Uid)), "--", name+":"+name, dir)
+	_, err = env.Exec.Run(ctx, "chown", "-R", "-h", "-P", "--from="+strconv.Itoa(int(st.Uid)), "--", name+":", dir) // "user:" = with its login group (of its client, not one of its own name)
 	return err
 }
 
