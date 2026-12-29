@@ -4,17 +4,20 @@ namespace Tests\Feature;
 
 use App\Actions\Server\ManageMirror;
 use App\Actions\Sites\CreateSite;
+use App\Enums\DeviceAbility;
 use App\Enums\DnsProvider;
 use App\Livewire\Pages\MirrorPage;
 use App\Models\AlertState;
 use App\Models\Client;
 use App\Models\DnsZone;
 use App\Models\GameServer;
+use App\Models\MobileDevice;
 use App\Models\Setting;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
+use App\Services\Mobile\ServerIdentity;
 use App\Services\Notify\Alerts;
 use App\Services\Notify\Heartbeat;
 use App\Services\Notify\MonitoringExport;
@@ -446,6 +449,44 @@ class MirrorTest extends TestCase
         $this->assertNull(Setting::get('monitor.state'));
         $this->assertSame([5], MonitoringExport::errorSites());
         $this->assertSame(['Ours'], AlertState::query()->pluck('title')->all());
+        @unlink($file);
+    }
+
+    public function test_a_promotion_keeps_the_phones_paired_with_this_node(): void
+    {
+        $phone = fn (User $user, string $name) => MobileDevice::acrossUsers()->create(['user_id' => $user->id, 'name' => $name, 'platform' => 'ios',
+            'ability' => DeviceAbility::Read, 'public_key' => "{$name}-key", 'confirm_key' => "{$name}-confirm", 'verification_code' => '123456', 'approved_at' => now(),
+            'push_relay' => 'https://push.example.com', 'push_id' => $name, 'push_key' => "{$name}-send", 'push_secret' => "{$name}-seal", 'push_events' => ['deploy']]);
+        auth()->logout();
+        $jana = User::factory()->create(['email' => 'jana@example.com']);
+        $kept = $phone($jana, 'ours');
+        $phone(User::factory()->create(['email' => 'only-here@example.com']), 'nobody');
+        Setting::put('feature.mobile', true);
+        $server = (new ServerIdentity)->id();
+        $file = tempnam(sys_get_temp_dir(), 'node-local');
+        $this->artisan('panel:mirror-node-local', ['action' => 'export', 'path' => $file])->assertSuccessful();
+
+        // The primary's database arrives with its APP_KEY, its phones and its key.
+        $primary = new Encrypter(random_bytes(32), 'AES-256-CBC');
+        Crypt::swap($primary);
+        MobileDevice::encryptUsing($primary);
+        User::query()->whereIn('email', ['jana@example.com', 'only-here@example.com'])->delete();
+        $jana = User::factory()->create(['email' => 'jana@example.com']);
+        $phone($jana, 'theirs');
+        Setting::query()->whereIn('key', ['feature.mobile', ServerIdentity::SETTING])->delete();
+        $this->assertNotSame($server, (new ServerIdentity)->id());
+
+        $this->artisan('panel:mirror-node-local', ['action' => 'import', 'path' => $file])
+            ->expectsOutputToContain('1 phones were left out')->assertSuccessful();
+
+        $this->assertSame(['ours'], MobileDevice::acrossUsers()->pluck('name')->all());
+        $device = MobileDevice::acrossUsers()->findOrFail($kept->id);
+        $this->assertSame([$jana->id, 'ours-send', 'ours-seal', ['deploy']], [$device->user_id, $device->push_key, $device->push_secret, $device->push_events]);
+        $this->assertTrue(Setting::get('feature.mobile'));
+        $identity = new ServerIdentity;
+        $this->assertSame($server, $identity->id());
+        $this->assertNotSame('', $identity->sign('signs with the kept key'));
+        MobileDevice::encryptUsing(null);
         @unlink($file);
     }
 

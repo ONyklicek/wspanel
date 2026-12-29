@@ -160,7 +160,9 @@ func siteTLS(ctx context.Context, env *Env, raw json.RawMessage) (_ any, err err
 }
 
 // sslRootCA returns the edge's local CA root certificate (public), to be
-// installed on computers that open internal-TLS sites.
+// installed on computers that open internal-TLS sites. panel_pem is the root
+// of the panel's own certificate: another one on a mirror's server whose sites
+// have the CA of the other server (sitesca.go).
 func sslRootCA(_ context.Context, env *Env, raw json.RawMessage) (any, error) {
 	if err := decode(raw, &struct{}{}); err != nil {
 		return nil, err
@@ -178,8 +180,12 @@ func sslRootCA(_ context.Context, env *Env, raw json.RawMessage) (any, error) {
 		return nil, err
 	}
 	sum := sha256.Sum256(block.Bytes)
+	panel, err := os.ReadFile(filepath.Join(authorityDir(env.Cfg, "local"), "root.crt"))
+	if err != nil {
+		panel = b
+	}
 	return map[string]any{
-		"pem": string(b), "subject": cert.Subject.CommonName,
+		"pem": string(b), "panel_pem": string(panel), "subject": cert.Subject.CommonName,
 		"not_after": cert.NotAfter, "sha256": strings.ToUpper(hex.EncodeToString(sum[:])),
 	}, nil
 }
