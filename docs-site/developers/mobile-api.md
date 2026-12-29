@@ -188,6 +188,8 @@ stejného druhu může být víc.
 | `site_off` | web je vypnutý | `site`, `site_id` |
 | `certificate_expired`, `certificate_missing`, `certificate_expiring` | certifikát vypršel, chybí, brzy vyprší | `certificates`, `domain`; klientovi `site`, `site_id` |
 | `deploy_failed` | deploy selhal nebo se vrátil zpět | `deploys`, `site_id` |
+| `backup_failed`, `backup_copy_failed` | poslední záloha selhala, vznikla bez kopie v úložišti | `backups`, `site_id`; `databases`, `database_id`; `game`, `game_id`; záloha serveru `null` |
+| `game_crashed` | herní server padá, nebo za posledních 24 hodin spadl a sám se znovu spustil | `game`, `game_id` |
 | `panel_update` | nová verze panelu | `updates` |
 | `disk_full`, `disk_filling` | disk je zaplněný, brzy se zaplní | `system` |
 | `memory_low`, `server_overloaded` | dochází paměť, server je přetížený | `system` |

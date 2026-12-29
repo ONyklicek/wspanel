@@ -206,6 +206,30 @@ class ManageGameServers
     }
 
     /**
+     * The game servers that crashed within a day and nobody started or
+     * stopped since (systemd starts them again by itself), keyed by id;
+     * asked once a minute. Empty when the agent does not answer.
+     *
+     * @return array<int, array{id: int, count: int, last: int, result: string, down: bool}>
+     */
+    public function crashes(): array
+    {
+        return Cache::remember('games.crashes', 60, fn () => rescue(fn () => collect($this->agent->call('game.crashes')['crashes'] ?? [])->keyBy(fn ($c) => (int) $c['id'])->all(), [], report: false));
+    }
+
+    /** Why a game server ended (systemd's result), for people. */
+    public static function crashReason(string $result): string
+    {
+        return match ($result) {
+            'oom-kill' => __('došla mu paměť'),
+            'exit-code' => __('skončil s chybou'),
+            'signal', 'core-dump' => __('byl násilně ukončen nebo havaroval'),
+            'timeout' => __('neodpověděl včas'),
+            default => $result,
+        };
+    }
+
+    /**
      * A native game's own settings, as its package declares them, and what
      * the server has set (secrets only say whether they are set).
      *

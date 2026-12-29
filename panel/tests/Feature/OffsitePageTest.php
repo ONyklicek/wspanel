@@ -109,7 +109,7 @@ class OffsitePageTest extends TestCase
         $this->agent->shouldReceive('call')->once()->with('server.backup')->andReturn(['job_id' => 'abcdef0123456789']);
 
         $page = Livewire::test(OffsitePage::class)->assertSee('server-20261109T021800Z.wspbak');
-        $this->pageAction($page, 'backupServer')->assertNotified('Záloha serveru běží');
+        $this->pageAction($page, 'backupServer')->assertNotified('Spuštěno na pozadí');
     }
 
     public function test_the_nightly_server_backup_asks_the_agent(): void

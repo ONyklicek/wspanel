@@ -10,6 +10,7 @@ use App\Models\Client;
 use App\Models\Database;
 use App\Models\Deployment;
 use App\Models\DnsZone;
+use App\Models\GameServer;
 use App\Models\Service;
 use App\Models\Setting;
 use App\Models\Site;
@@ -20,6 +21,7 @@ use App\Services\Agent\AgentException;
 use App\Services\Mobile\P256;
 use App\Support\Features;
 use App\Support\PanelRelease;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Testing\TestResponse;
@@ -160,6 +162,76 @@ class MobileOperationsTest extends TestCase
         $sorted = $levels;
         usort($sorted, fn ($a, $b) => array_search($a, ['danger', 'warning', 'info'], true) <=> array_search($b, ['danger', 'warning', 'info'], true));
         $this->assertSame($sorted, $levels);
+    }
+
+    /** @param  array<string, mixed>  $with */
+    private function backupTask(string $op, ?Model $subject, int $minutesAgo, array $with = []): void
+    {
+        AgentTask::create($with + ['op' => $op, 'status' => 'done', 'title' => 't', 'done_title' => 'd', 'subject_type' => $subject?->getMorphClass(), 'subject_id' => $subject?->getKey(),
+            'started_at' => now()->subMinutes($minutesAgo + 1), 'finished_at' => now()->subMinutes($minutesAgo)]);
+    }
+
+    public function test_failed_backups_are_reported_until_one_succeeds(): void
+    {
+        Features::setGames(true);
+        $client = Client::factory()->create();
+        [$timer, $manual, $fixed] = [$this->site('a.cz', ['client_id' => $client->id]), $this->site('b.cz'), $this->site('c.cz')];
+        $db = Database::acrossClients()->create(['engine' => 'mariadb', 'name' => 'shop', 'client_id' => $client->id]);
+        $lone = Database::create(['engine' => 'mariadb', 'name' => 'rucni']);
+        $game = GameServer::create(['name' => 'Parta', 'game' => 'factorio', 'flavor' => 'stable', 'version' => '2.1.24', 'port' => 34197, 'memory_mb' => 1024, 'cpu_percent' => 0, 'status' => 'active']);
+        $ago = fn (int $minutes) => now()->subMinutes($minutes)->getTimestamp();
+        $this->agent->shouldReceive('call')->with('backup.runs')->andReturn(['runs' => [
+            ['domain' => 'a.cz', 'at' => $ago(60), 'ok' => false, 'error' => 'disk full'],
+            ['domain' => 'b.cz', 'at' => $ago(60), 'ok' => true],
+            ['domain' => 'c.cz', 'at' => $ago(60), 'ok' => false, 'error' => 'x'],
+            ['domain' => 'smazany.cz', 'at' => $ago(60), 'ok' => false, 'error' => 'x'],
+            ['engine' => 'mariadb', 'name' => 'shop', 'at' => $ago(60), 'ok' => false, 'made' => true, 'error' => 'timeout'],
+        ]]);
+        $this->backupTask('site.backup', $manual, 90, ['status' => 'failed', 'error' => 'an older failure']);
+        $this->backupTask('site.backup', $fixed, 5);
+        $this->backupTask('db.backup', $lone, 5 * 1440, ['status' => 'failed', 'error' => 'x']); // no schedule, nobody tried again
+        $this->backupTask('game.backup', $game, 10, ['status' => 'failed', 'error' => 'nejde to']);
+        $this->backupTask('server.backup', null, 20, ['output' => ['backup' => 'x', 'mail' => [['domain' => 'firma.cz', 'error' => 'boom']]]]);
+
+        $this->as(User::factory()->create());
+        $t = $this->targets();
+        $this->assertSame([['screen' => 'game', 'game_id' => $game->id], null, ['screen' => 'backups', 'site_id' => $timer->id], ['screen' => 'databases', 'database_id' => $lone->id]], $t['backup_failed']);
+        $this->assertSame([['screen' => 'databases', 'database_id' => $db->id]], $t['backup_copy_failed']);
+        $items = collect($this->send('GET', '/overview')->json('data.attention'));
+        $this->assertStringContainsString('disk full', $items->firstWhere('title', 'Záloha webu a.cz selhala')['detail']);
+        $this->assertStringContainsString('firma.cz: boom', $items->firstWhere('title', 'Záloha serveru selhala')['detail']);
+
+        [$this->key, $this->faceId] = [P256::generate(), P256::generate()]; // another phone
+        $this->as(User::factory()->forClient($client)->create());
+        $this->assertSame(['backup_failed' => [['screen' => 'backups', 'site_id' => $timer->id]], 'backup_copy_failed' => [['screen' => 'databases', 'database_id' => $db->id]]], $this->targets());
+        // What the storage or the server said is not the client's.
+        $answer = (string) $this->send('GET', '/overview')->getContent();
+        $this->assertStringNotContainsString('disk full', $answer);
+        $this->assertStringNotContainsString('timeout', $answer);
+    }
+
+    public function test_a_crashed_game_server_is_reported_to_its_owner(): void
+    {
+        Features::setGames(true);
+        $client = Client::factory()->create();
+        $game = fn (string $name, int $port, ?int $owner = null) => GameServer::acrossClients()->create(['name' => $name, 'game' => 'factorio', 'flavor' => 'stable', 'version' => '2.1.24', 'port' => $port, 'memory_mb' => 1024, 'cpu_percent' => 0, 'status' => 'active'])
+            ->forceFill(['client_id' => $owner]);
+        [$own, $other] = [$game('Moje', 34197, $client->id), $game('Cizi', 34198)];
+        $own->save();
+        $this->agent->shouldReceive('call')->with('game.crashes')->andReturn(['crashes' => [
+            ['id' => $own->id, 'count' => 1, 'last' => now()->subHour()->getTimestamp(), 'result' => 'oom-kill', 'down' => false],
+            ['id' => $other->id, 'count' => 4, 'last' => now()->subMinute()->getTimestamp(), 'result' => 'exit-code', 'down' => true],
+        ]]);
+        $this->as(User::factory()->create());
+        $this->assertSame([['screen' => 'game', 'game_id' => $other->id], ['screen' => 'game', 'game_id' => $own->id]], $this->targets()['game_crashed']);
+        [$this->key, $this->faceId] = [P256::generate(), P256::generate()]; // another phone
+        $this->as(User::factory()->forClient($client)->create());
+        $items = $this->send('GET', '/overview')->json('data.attention');
+        $this->assertSame([['warning', 'Herní server Moje spadl a znovu se spustil']], array_map(fn ($i) => [$i['level'], $i['title']], $items));
+        $this->assertStringContainsString('paměť', $items[0]['detail']);
+
+        Features::setGames(false);
+        $this->assertSame([], $this->targets());
     }
 
     public function test_an_item_no_screen_deals_with_has_no_target(): void

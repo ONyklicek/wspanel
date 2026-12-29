@@ -191,6 +191,8 @@ sends them. Several items may be of the same kind.
 | `site_off` | a site is switched off | `site`, `site_id` |
 | `certificate_expired`, `certificate_missing`, `certificate_expiring` | a certificate expired, is missing, expires soon | `certificates`, `domain`; for a client `site`, `site_id` |
 | `deploy_failed` | a deploy failed or was rolled back | `deploys`, `site_id` |
+| `backup_failed`, `backup_copy_failed` | the last backup failed, was made without its copy in the storage | `backups`, `site_id`; `databases`, `database_id`; `game`, `game_id`; the server's `null` |
+| `game_crashed` | a game server keeps crashing, or crashed in the last 24 hours and started again by itself | `game`, `game_id` |
 | `panel_update` | a new version of the panel | `updates` |
 | `disk_full`, `disk_filling` | a disk is full, will be full soon | `system` |
 | `memory_low`, `server_overloaded` | memory runs out, the server is overloaded | `system` |
