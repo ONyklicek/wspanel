@@ -9,7 +9,6 @@ use App\Models\Site;
 use App\Services\Agent\AgentClient;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Cache;
 
 /**
  * What was not backed up: the last attempt of each site, database, game
@@ -25,9 +24,38 @@ final class BackupFailures
     /**
      * The person's own (the client scopes apply), the server's only for an administrator.
      *
-     * @return list<array{kind: 'site'|'database'|'game'|'server', subject: ?Model, copy: bool, error: string, at: Carbon}> copy: the backup is there, only its copy in the storage is not
+     * @return array<string, array{kind: 'site'|'database'|'game'|'server', subject: ?Model, copy: bool, error: string, at: Carbon}> copy: the backup is there, only its copy in the storage is not
      */
     public static function current(): array
+    {
+        return array_map(fn (array $a) => ['at' => Carbon::createFromTimestamp($a['at'], config('app.timezone'))] + $a,
+            array_filter(self::latest(), fn (array $a) => ! $a['ok']));
+    }
+
+    /**
+     * What a failure is called, as a sentence.
+     *
+     * @param  array{kind: string, subject: ?Model, copy: bool}  $failure
+     */
+    public static function title(array $failure): string
+    {
+        $s = $failure['subject'];
+        $what = match ($failure['kind']) {
+            'site' => __('webu :name', ['name' => $s->domain]),
+            'database' => __('databáze :name', ['name' => $s->name]),
+            'game' => __('herního serveru :name', ['name' => $s->name]),
+            default => __('serveru'),
+        };
+
+        return $failure['copy'] ? __('Kopie zálohy :what do úložiště selhala', ['what' => $what]) : __('Záloha :what selhala', ['what' => $what]);
+    }
+
+    /**
+     * The last attempt of each, the good ones too ('at' in unix seconds).
+     *
+     * @return array<string, array{kind: string, subject: ?Model, at: int, ok: bool, copy: bool, error: string}> keyed kind:id
+     */
+    public static function latest(): array
     {
         $last = [];
         $attempt = function (string $kind, ?Model $subject, int $at, bool $ok, bool $copy, string $error) use (&$last): void {
@@ -69,8 +97,7 @@ final class BackupFailures
                 $subject, $t->finished_at->getTimestamp(), $t->status === AgentTask::DONE && $error === '', $copy, $error);
         }
 
-        return array_values(array_map(fn (array $a) => ['at' => Carbon::createFromTimestamp($a['at'], config('app.timezone'))] + $a,
-            array_filter($last, fn (array $a) => ! $a['ok'])));
+        return $last;
     }
 
     /**
@@ -92,9 +119,9 @@ final class BackupFailures
         return [(string) AgentMessages::cs($error), $error !== ''];
     }
 
-    /** @return list<array<string, mixed>> how the timers' backups ended, as the agent sees it (asked once a minute) */
+    /** @return list<array<string, mixed>> how the timers' backups ended, as the agent sees it */
     private static function scheduled(): array
     {
-        return Cache::remember('backups.runs', 60, fn () => rescue(fn () => array_values((array) (app(AgentClient::class)->call('backup.runs')['runs'] ?? [])), [], report: false));
+        return LastKnown::of('backups.runs', fn () => array_values((array) (app(AgentClient::class)->call('backup.runs')['runs'] ?? [])));
     }
 }

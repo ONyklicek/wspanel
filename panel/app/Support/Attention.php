@@ -75,25 +75,25 @@ final class Attention
         }
         foreach (BackupFailures::current() as $b) {
             $s = $b['subject'];
-            [$what, $target] = match ($b['kind']) {
-                'site' => [__('webu :name', ['name' => $s->domain]), ['screen' => 'backups', 'site_id' => $s->id]],
-                'database' => [__('databáze :name', ['name' => $s->name]), ['screen' => 'databases', 'database_id' => $s->id]],
-                'game' => [__('herního serveru :name', ['name' => $s->name]), ['screen' => 'game', 'game_id' => $s->id]],
-                'server' => [__('serveru'), null],
+            $target = match ($b['kind']) {
+                'site' => ['screen' => 'backups', 'site_id' => $s->id],
+                'database' => ['screen' => 'databases', 'database_id' => $s->id],
+                'game' => ['screen' => 'game', 'game_id' => $s->id],
+                default => null,
             };
             // Why is the administrator's: the error may name the storage, its account or a path on the server.
             $detail = $b['at']->diffForHumans().($admin && $b['error'] !== '' ? ' · '.$b['error'] : '');
             $url = $b['kind'] === 'server' ? url('/offsite') : null;
             $b['copy']
-                ? $add('backup_copy_failed', 'warning', __('Kopie zálohy :what do úložiště selhala', ['what' => $what]), $detail, $url, $target, $b['at'])
-                : $add('backup_failed', 'danger', __('Záloha :what selhala', ['what' => $what]), $detail, $url, $target, $b['at']);
+                ? $add('backup_copy_failed', 'warning', BackupFailures::title($b), $detail, $url, $target, $b['at'])
+                : $add('backup_failed', 'danger', BackupFailures::title($b), $detail, $url, $target, $b['at']);
         }
         $crashes = Features::games() ? app(ManageGameServers::class)->crashes() : [];
         foreach ($crashes === [] ? [] : GameServer::query()->where('status', 'active')->findMany(array_keys($crashes)) as $game) {
             $c = $crashes[$game->id];
             $last = Carbon::createFromTimestamp($c['last'], config('app.timezone'));
             $add('game_crashed', $c['down'] ? 'danger' : 'warning',
-                $c['down'] ? __('Herní server :name padá', ['name' => $game->name]) : __('Herní server :name spadl a znovu se spustil', ['name' => $game->name]),
+                ManageGameServers::crashTitle($game->name, $c['down']),
                 ucfirst(ManageGameServers::crashReason($c['result'])).' · '.$last->diffForHumans().($c['count'] > 1 ? ' · '.__('za posledních 24 hodin :n×', ['n' => $c['count']]) : ''),
                 target: ['screen' => 'game', 'game_id' => $game->id], since: $last);
         }

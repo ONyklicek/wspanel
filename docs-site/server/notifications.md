@@ -15,7 +15,7 @@ Klient tak dostává zprávy o svých webech, správce o celém serveru.
 
 | Událost | Kdy přijde |
 |---|---|
-| **Nový problém** | web neodpovídá, web je v chybovém stavu, certifikát vypršel, chybí nebo brzy vyprší, spadla služba, poslední běh naplánované úlohy (třeba zálohy) selhal |
+| **Nový problém** | web neodpovídá, web je v chybovém stavu, certifikát vypršel, chybí nebo brzy vyprší, spadla služba, poslední běh naplánované úlohy selhal, selhala záloha nebo její kopie do úložiště, herní server padá nebo spadl a sám se znovu spustil |
 | **Problém vyřešen** | oznámený problém pominul |
 | **Deploye** | deploy doběhl nebo selhal (volitelné) |
 
@@ -27,11 +27,21 @@ Správce navíc dostává zprávy o celém serveru:
 - přetížení (zátěž nad dvojnásobkem počtu jader),
 - pošta, která čeká ve frontě přes hodinu (10 a více zpráv),
 - agent panelu, který neodpovídá,
-- nová verze WSPanelu (jedna zpráva).
+- nová verze WSPanelu (jedna zpráva),
+- záloha celého serveru, která selhala.
 
 Panel kontroluje stav každou minutu. Problém oznámí, až trvá dvě kontroly
 po sobě, takže krátký jednorázový výpadek zprávu nespustí. Zprávy chodí
 jen při změně stavu, ne opakovaně.
+
+**Selhané zálohy** přijdou v jedné zprávě, i když jich selže víc, třeba při
+výpadku úložiště. Panel proto počká, až deset minut žádná další neselže,
+nejdéle však hodinu. Že je problém vyřešen, oznámí po další povedené záloze.
+Důvod selhání dostává jen správce, protože může obsahovat název úložiště
+nebo cestu na serveru; klient se dozví, čeho se záloha týká.
+
+**Herní server**, který spadl jednou a znovu běží, ohlásí jedna zpráva;
+„vyřešeno“ po ní nechodí. Vypnutí příkazem v konzoli pád není.
 
 ## Přidání kanálu
 
@@ -125,7 +135,8 @@ neodpovídá, neodeslané hlášení se zopakuje.
   Healthchecks.io. Při převzetí provozu si je server ponechá; se stejným
   klíčem by oba mluvily za jeden a výpadek jednoho by nikdo nepoznal.
 - Jeden server má nejvýš 200 kontrol. Problémy toho, co se nevejde, se
-  hlásí v kontrole **Ostatní problémy**.
+  hlásí v kontrole **Ostatní problémy**, stejně jako selhané zálohy a pády
+  herních serverů.
 
 ## Odesílání přes externí SMTP {#external-smtp}
 

@@ -7,12 +7,16 @@ use App\Models\Deployment;
 use App\Models\Setting;
 use App\Services\Notify\Alerts;
 use App\Services\Notify\Notifier;
+use App\Support\BackupFailures;
 use App\Support\CurrentClient;
+use App\Support\Lang;
 use App\Support\PanelRelease;
 use App\Support\RuntimeLifecycle;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
  * Announces changes, never states: a problem once it has been seen twice in
@@ -26,13 +30,39 @@ class SendAlerts extends Command
     /** Consecutive checks a problem must be there before it is announced. */
     public const CONFIRMATIONS = 2;
 
+    /**
+     * Backups run within an hour of each other and a storage that is away
+     * fails them all: they are announced together, once no other has come
+     * for BACKUPS_QUIET minutes, at the latest BACKUPS_WAIT after the first.
+     */
+    public const BACKUPS_QUIET = 10;
+
+    public const BACKUPS_WAIT = 60;
+
+    /** How many are named in one message. */
+    private const BACKUPS_NAMED = 15;
+
     public function handle(Alerts $alerts, Notifier $notifier): int
     {
         $current = collect($alerts->current())->keyBy('key');
 
         foreach (AlertState::query()->get() as $state) {
             if (! $current->has($state->key)) {
-                if ($state->notified_at !== null) {
+                if (str_starts_with($state->key, Alerts::BACKUP)) {
+                    $this->backupGone($state);
+
+                    continue;
+                }
+                if (str_starts_with($state->key, Alerts::GAME_DOWN) && $state->notified_at !== null) {
+                    // It runs again and that is said below: that it had crashed is no news.
+                    $crash = $current->get(Alerts::GAME_CRASH.Str::after($state->key, Alerts::GAME_DOWN));
+                    if ($crash !== null) {
+                        AlertState::query()->updateOrCreate(['key' => $crash['key']], ['client_id' => $crash['client_id'], 'level' => $crash['level'],
+                            'title' => $crash['title'], 'detail' => $crash['detail'], 'seen' => self::CONFIRMATIONS, 'notified_at' => now()]);
+                    }
+                }
+                // A crash the server came back from is told once; a day without another is not a resolution.
+                if ($state->notified_at !== null && ! str_starts_with($state->key, Alerts::GAME_CRASH)) {
                     $notifier->broadcast('resolved', $state->client_id, __('Vyřešeno: ').$state->title);
                 }
                 $state->delete();
@@ -42,12 +72,13 @@ class SendAlerts extends Command
             $state = AlertState::query()->firstOrNew(['key' => $key]);
             $state->fill(['client_id' => $a['client_id'], 'level' => $a['level'], 'title' => $a['title'], 'detail' => $a['detail']]);
             $state->seen = $state->exists ? $state->seen + 1 : 1;
-            if ($state->notified_at === null && $state->seen >= self::CONFIRMATIONS) {
+            if ($state->notified_at === null && $state->seen >= self::CONFIRMATIONS && ! str_starts_with($key, Alerts::BACKUP)) {
                 $notifier->broadcast('problems', $a['client_id'], ($a['level'] === 'danger' ? __('Problém: ') : __('Upozornění: ')).$a['title'], $a['detail']);
                 $state->notified_at = now();
             }
             $state->save();
         }
+        $this->backups($notifier);
         // The outside monitoring trusts the states only while they are fresh.
         Setting::put('alerts.checked_at', now()->toIso8601String());
 
@@ -56,6 +87,72 @@ class SendAlerts extends Command
         $this->runtimes($notifier);
 
         return self::SUCCESS;
+    }
+
+    /**
+     * A failure no longer reported: solved only by a backup made since (kept
+     * with seen = 0 until it is announced). Otherwise it is just forgotten:
+     * the record is a week old, the server was restarted, the site deleted.
+     */
+    private function backupGone(AlertState $state): void
+    {
+        if ($state->seen === 0) {
+            return;
+        }
+        $last = CurrentClient::unrestricted(fn () => BackupFailures::latest())[Str::after($state->key, Alerts::BACKUP.(str_starts_with($state->key, Alerts::BACKUP.'copy:') ? 'copy:' : 'failed:'))] ?? null;
+        if ($state->notified_at !== null && $last !== null && $last['ok'] && $last['at'] >= $state->created_at->getTimestamp()) {
+            $state->forceFill(['seen' => 0])->save();
+        } else {
+            $state->delete();
+        }
+    }
+
+    /** Backups that failed and those that succeeded again, each in one message. */
+    private function backups(Notifier $notifier): void
+    {
+        $states = AlertState::query()->where('key', 'like', Alerts::BACKUP.'%')->orderBy('id')->get();
+        $failed = $states->filter(fn (AlertState $s) => $s->notified_at === null && $s->seen >= self::CONFIRMATIONS);
+        if ($this->settled($failed, 'created_at')) {
+            $this->announceBackups($notifier, 'problems', __('Upozornění: '), $failed, fn (int $n) => Lang::count($n, ':count záloha selhala', ':count zálohy selhaly', ':count záloh selhalo'));
+            $failed->each(fn (AlertState $s) => $s->forceFill(['notified_at' => now()])->save());
+        }
+        $solved = $states->filter(fn (AlertState $s) => $s->seen === 0);
+        if ($this->settled($solved, 'updated_at')) {
+            $this->announceBackups($notifier, 'resolved', __('Vyřešeno: '), $solved, fn (int $n) => Lang::count($n, ':count záloha se zase povedla', ':count zálohy se zase povedly', ':count záloh se zase povedlo'));
+            $solved->each(fn (AlertState $s) => $s->delete());
+        }
+    }
+
+    /** @param  Collection<int, AlertState>  $states */
+    private function settled(Collection $states, string $since): bool
+    {
+        return $states->isNotEmpty() && ($states->max($since)->lte(now()->subMinutes(self::BACKUPS_QUIET)) || $states->min($since)->lte(now()->subMinutes(self::BACKUPS_WAIT)));
+    }
+
+    /**
+     * The administrators hear of all with the reasons, each client of its own
+     * without them (they may name the storage or a path on the server).
+     *
+     * @param  Collection<int, AlertState>  $states
+     * @param  callable(int): string  $count
+     */
+    private function announceBackups(Notifier $notifier, string $event, string $prefix, Collection $states, callable $count): void
+    {
+        $tell = function (Collection $states, ?int $client) use ($notifier, $event, $prefix, $count): void {
+            $reason = fn (AlertState $s) => $client === null && $event === 'problems' ? (string) $s->detail : '';
+            if ($states->count() === 1) {
+                $notifier->broadcast($event, $client, $prefix.$states->first()->title, $reason($states->first()), admins: $client === null);
+
+                return;
+            }
+            $lines = $states->take(self::BACKUPS_NAMED)->map(fn (AlertState $s) => $s->title.($reason($s) !== '' ? ': '.Str::limit($reason($s), 150) : ''));
+            if ($states->count() > self::BACKUPS_NAMED) {
+                $lines->push(__('a další: :count', ['count' => $states->count() - self::BACKUPS_NAMED]));
+            }
+            $notifier->broadcast($event, $client, $prefix.$count($states->count()), $lines->join("\n"), admins: $client === null);
+        };
+        $tell($states, null);
+        $states->whereNotNull('client_id')->groupBy('client_id')->each(fn (Collection $own, int $client) => $tell($own, $client));
     }
 
     /**

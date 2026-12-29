@@ -15,6 +15,7 @@ use App\Services\Agent\AgentException;
 use App\Support\AgentMessages;
 use App\Support\AgentTasks;
 use App\Support\CurrentClient;
+use App\Support\LastKnown;
 use App\Support\Limits;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -207,14 +208,18 @@ class ManageGameServers
 
     /**
      * The game servers that crashed within a day and nobody started or
-     * stopped since (systemd starts them again by itself), keyed by id;
-     * asked once a minute. Empty when the agent does not answer.
+     * stopped since (systemd starts them again by itself), keyed by id.
      *
      * @return array<int, array{id: int, count: int, last: int, result: string, down: bool}>
      */
     public function crashes(): array
     {
-        return Cache::remember('games.crashes', 60, fn () => rescue(fn () => collect($this->agent->call('game.crashes')['crashes'] ?? [])->keyBy(fn ($c) => (int) $c['id'])->all(), [], report: false));
+        return LastKnown::of('games.crashes', fn () => collect($this->agent->call('game.crashes')['crashes'] ?? [])->keyBy(fn ($c) => (int) $c['id'])->all());
+    }
+
+    public static function crashTitle(string $name, bool $down): string
+    {
+        return $down ? __('Herní server :name padá', ['name' => $name]) : __('Herní server :name spadl a znovu se spustil', ['name' => $name]);
     }
 
     /** Why a game server ended (systemd's result), for people. */
