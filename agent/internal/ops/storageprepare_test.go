@@ -130,6 +130,18 @@ func TestADiskWithAnythingOnItIsNotFormatted(t *testing.T) {
 func TestAFailedPreparationLeavesTheDiskEmptyAgain(t *testing.T) {
 	for _, what := range []string{"mkfs.ext4", "start"} {
 		env, disk, mount, dr, fail := prepareEnv(t)
+		write := func(b byte, at int64) {
+			f, _ := os.OpenFile(filepath.Join(devDir, "sdb"), os.O_WRONLY, 0)
+			_, _ = f.WriteAt([]byte{b}, at)
+			_ = f.Close()
+		}
+		respond := dr.Responder
+		dr.Responder = func(c executor.Call) (executor.Result, error) {
+			if c.Name == "mkfs.ext4" {
+				write(1, 5<<20)
+			}
+			return respond(c)
+		}
 		fail[what] = true
 		if _, err := prepareDisk(context.Background(), env, disk, mount, false); err == nil {
 			t.Fatal("no error")
@@ -137,15 +149,18 @@ func TestAFailedPreparationLeavesTheDiskEmptyAgain(t *testing.T) {
 		if !ran(dr, "wipefs --all --types ext4 -- "+filepath.Join(devDir, "sdb")) || fsx.Exists(mount) || read2(t, env.Cfg.Fstab) != "UUID=abc / ext4 defaults 0 1\n" {
 			t.Errorf("%s: %v", what, dr.Calls())
 		}
-		// What is left of that filesystem does not stop the next try.
-		f, _ := os.OpenFile(filepath.Join(devDir, "sdb"), os.O_WRONLY, 0)
-		_, _ = f.WriteAt([]byte{1}, 10)
-		_ = f.Close()
 		fail[what] = false
+		// Somebody's data written since, or another disk just like it.
+		write(7, 9<<20)
+		if _, err := prepareDisk(context.Background(), env, disk, mount, false); code(err) != protocol.CodeConflict {
+			t.Errorf("%s, other data: %v", what, err)
+		}
+		write(0, 9<<20)
+		// What is left of that filesystem does not stop the next try.
 		if _, err := prepareDisk(context.Background(), env, disk, mount, false); err != nil {
 			t.Errorf("%s, again: %v", what, err)
 		}
-		if halfDone[disk] {
+		if _, left := halfDone[disk]; left {
 			t.Error("the disk is done now")
 		}
 	}
@@ -227,12 +242,12 @@ func TestDataIsLookedForAllOverTheDisk(t *testing.T) {
 			t.Fatal(err)
 		}
 		_ = f.Truncate(size)
-		if zero, err := unusedDisk(context.Background(), dev, size); !zero || err != nil {
+		if zero, _, err := unusedDisk(context.Background(), dev, size, false); !zero || err != nil {
 			t.Fatalf("an empty one: %v %v", zero, err)
 		}
 		_, _ = f.WriteAt([]byte(strings.Repeat("x", size/(samples-1)+piece)), from)
 		_ = f.Close()
-		if zero, err := unusedDisk(context.Background(), dev, size); zero || err != nil {
+		if zero, _, err := unusedDisk(context.Background(), dev, size, false); zero || err != nil {
 			t.Errorf("data at %d: %v %v", from, zero, err)
 		}
 	}

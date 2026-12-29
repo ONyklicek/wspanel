@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -34,9 +35,10 @@ var (
 	}
 )
 
-// halfDone: disks a failed preparation formatted. Without its signature what
-// is left of that filesystem would look like somebody's data (under moveMu).
-var halfDone = map[blankDisk]bool{}
+// halfDone: what a failed preparation left on a disk, as its content's sum.
+// Without the signature it would look like somebody's data; anything else than
+// exactly this still does (under moveMu).
+var halfDone = map[blankDisk][sha256.Size]byte{}
 
 const formatTimeout = 30 * time.Minute
 
@@ -159,11 +161,12 @@ func prepareDisk(ctx context.Context, env *Env, disk blankDisk, mount string, ol
 		return nil, err
 	}
 	defer hold.Close()
-	zero, err := unusedDisk(ctx, dev, disk.Size)
+	left, again := halfDone[disk]
+	zero, sum, err := unusedDisk(ctx, dev, disk.Size, again)
 	if err != nil {
 		return nil, err
 	}
-	if !zero && !oldData && !halfDone[disk] {
+	if !zero && !oldData && !(again && sum == left) {
 		return nil, protocol.Conflict("disk " + disk.Name + " holds data the panel does not know")
 	}
 
@@ -188,7 +191,10 @@ func prepareDisk(ctx context.Context, env *Env, disk blankDisk, mount string, ol
 		}
 		if formatted {
 			_, _ = env.Exec.Run(ctx, "wipefs", "--all", "--types", "ext4", "--", dev)
-			halfDone[disk] = true
+			delete(halfDone, disk)
+			if _, sum, err := unusedDisk(ctx, dev, disk.Size, true); err == nil {
+				halfDone[disk] = sum
+			}
 		}
 	}()
 	// mkfs claims the disk for itself and refuses one that somebody has taken
@@ -267,29 +273,35 @@ func lookAt(size int64) []int64 {
 // header, or a database's raw one, has no signature to be known by. Reading
 // all of a large disk would take hours, so a little data in between can be
 // missed: the page says so, and asks for the disk's name.
-func unusedDisk(ctx context.Context, dev string, size int64) (zero bool, err error) {
+// whole: read on after the first data, for the sum of what is there.
+func unusedDisk(ctx context.Context, dev string, size int64, whole bool) (zero bool, sum [sha256.Size]byte, err error) {
 	f, err := os.OpenFile(dev, os.O_RDONLY|syscall.O_EXCL, 0)
 	if errors.Is(err, syscall.EBUSY) {
-		return false, protocol.Conflict("disk " + filepath.Base(dev) + " is in use")
+		return false, sum, protocol.Conflict("disk " + filepath.Base(dev) + " is in use")
 	}
 	if err != nil {
-		return false, err
+		return false, sum, err
 	}
 	defer f.Close()
+	zero = true
+	h := sha256.New()
 	buf, nothing := make([]byte, piece), make([]byte, piece)
 	for _, at := range lookAt(size) {
 		if err := ctx.Err(); err != nil {
-			return false, err
+			return false, sum, err
 		}
 		n, err := f.ReadAt(buf, at)
 		if err != nil && !errors.Is(err, io.EOF) {
-			return false, protocol.Conflict("disk " + filepath.Base(dev) + " cannot be read: it may be failing")
+			return false, sum, protocol.Conflict("disk " + filepath.Base(dev) + " cannot be read: it may be failing")
 		}
 		if !bytes.Equal(buf[:n], nothing[:n]) {
-			return false, nil
+			if zero = false; !whole {
+				return false, sum, nil
+			}
 		}
+		_, _ = h.Write(buf[:n])
 	}
-	return true, nil
+	return zero, [sha256.Size]byte(h.Sum(nil)), nil
 }
 
 func newUUID() string {
