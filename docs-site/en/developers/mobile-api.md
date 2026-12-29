@@ -178,6 +178,29 @@ When `panel.available` is `null`, `panel.checked_at`, `panel.error` and
 `panel.pre_releases` say why: release candidates are offered only after the
 administrator switches them on (`PATCH /server/updates`, `pre_releases`).
 
+**Needs attention.** The `attention` items of `GET /overview` have a `key`, the
+kind, which is never translated nor renamed, and a `target`, the screen that
+deals with it (`null` = none). A panel with `attention_targets` in `features`
+sends them. Several items may be of the same kind.
+
+| `key` | What happened | `target` |
+|---|---|---|
+| `service_failed` | a service does not run | `services`, `service` |
+| `site_down` | a site does not answer | `site`, `site_id` |
+| `site_failed` | a site could not be created or changed | `site`, `site_id` |
+| `site_off` | a site is switched off | `site`, `site_id` |
+| `certificate_expired`, `certificate_missing`, `certificate_expiring` | a certificate expired, is missing, expires soon | `certificates`, `domain`; for a client `site`, `site_id` |
+| `deploy_failed` | a deploy failed or was rolled back | `deploys`, `site_id` |
+| `panel_update` | a new version of the panel | `updates` |
+| `disk_full`, `disk_filling` | a disk is full, will be full soon | `system` |
+| `memory_low`, `server_overloaded` | memory runs out, the server is overloaded | `system` |
+| `database_public` | a database is reachable from the whole internet | `firewall` |
+| `server_dns` | the DNS of the server's names is wrong | `dns`, `zone` when the panel manages the zone, otherwise `null` |
+| `runtime_eol`, `runtime_expiring`, `runtime_available` | a runtime is out of support or soon will be, a new PHP is out | `null` |
+| `agent_down` | the agent does not answer | `null` |
+
+A new kind goes into `App\Support\Attention`, this table and OpenAPI.
+
 **Game servers** are there only with their module on (`games` in `features`),
 otherwise `403`. `stop` and `restart` need no confirmation, so the app asks
 before it sends them. The console needs full management: a command can make

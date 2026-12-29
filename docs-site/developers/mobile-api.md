@@ -175,6 +175,29 @@ i novou verzi panelu, `POST /server/upgrade` ji nainstaluje. Když
 a `panel.pre_releases`: testovací verze se nabízejí, až když je správce zapne
 (`PATCH /server/updates`, `pre_releases`).
 
+**Vyžaduje pozornost.** Položky `attention` z `GET /overview` mají `key`, stálý
+druh, který se nepřekládá ani nemění, a `target`, obrazovku, která problém řeší
+(`null` = žádná). Posílá je panel s `attention_targets` ve `features`. Položek
+stejného druhu může být víc.
+
+| `key` | Co se stalo | `target` |
+|---|---|---|
+| `service_failed` | služba neběží | `services`, `service` |
+| `site_down` | web neodpovídá | `site`, `site_id` |
+| `site_failed` | web se nepovedlo založit nebo změnit | `site`, `site_id` |
+| `site_off` | web je vypnutý | `site`, `site_id` |
+| `certificate_expired`, `certificate_missing`, `certificate_expiring` | certifikát vypršel, chybí, brzy vyprší | `certificates`, `domain`; klientovi `site`, `site_id` |
+| `deploy_failed` | deploy selhal nebo se vrátil zpět | `deploys`, `site_id` |
+| `panel_update` | nová verze panelu | `updates` |
+| `disk_full`, `disk_filling` | disk je zaplněný, brzy se zaplní | `system` |
+| `memory_low`, `server_overloaded` | dochází paměť, server je přetížený | `system` |
+| `database_public` | databáze je přístupná z celého internetu | `firewall` |
+| `server_dns` | DNS jména serveru nesedí | `dns`, `zone`, když zónu spravuje panel, jinak `null` |
+| `runtime_eol`, `runtime_expiring`, `runtime_available` | konec podpory běhového prostředí, nová verze PHP | `null` |
+| `agent_down` | agent neodpovídá | `null` |
+
+Nový druh se přidává v `App\Support\Attention`, do téhle tabulky a do OpenAPI.
+
 **Herní servery** jsou jen se zapnutým modulem (`games` ve `features`), jinak
 `403`. `stop` a `restart` potvrzení nechtějí, aplikace se proto před nimi zeptá.
 Konzole je až od plné správy: příkazem jde rozdat práva operátora i smazat svět.

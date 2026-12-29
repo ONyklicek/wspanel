@@ -85,7 +85,7 @@ class SessionController
             'server' => ['id' => $this->identity->id(), 'url' => rtrim((string) config('app.url'), '/'), 'version' => PanelRelease::current(),
                 'time' => now()->toIso8601String(), 'timezone' => (string) config('app.timezone')],
             'push' => $this->pushState($device),
-            'features' => array_keys(array_filter(['clients' => $user->can('clients'), 'games' => Features::games()])),
+            'features' => array_keys(array_filter(['clients' => $user->can('clients'), 'games' => Features::games(), 'attention_targets' => true])),
         ]]);
     }
 
