@@ -135,6 +135,10 @@ func prepareDisk(ctx context.Context, env *Env, disk blankDisk, mount string, ol
 	if err != nil {
 		return nil, err
 	}
+	// A link would lead the disk past what whyNotDisk allows.
+	if fi, err := os.Lstat(hostPath(mount)); err == nil && !fi.IsDir() {
+		return nil, protocol.Invalid("folder " + mount + " must be a real folder that only root can change")
+	}
 	if inFstab(tab, mount) || isMountPoint(hostPath(mount)) || !emptyFolder(hostPath(mount)) {
 		return nil, protocol.Conflict("folder " + mount + " is not empty")
 	}
@@ -187,6 +191,8 @@ func prepareDisk(ctx context.Context, env *Env, disk blankDisk, mount string, ol
 			halfDone[disk] = true
 		}
 	}()
+	// mkfs claims the disk for itself and refuses one that somebody has taken
+	// since unusedDisk let it go; so does wipefs above.
 	// Not Run: its limit of two minutes is short for a large disk that is trimmed first.
 	formatted = true
 	if _, err := env.Exec.RunIO(ctx, nil, nil, "mkfs.ext4", "-q", "-m", "1", "-U", uuid, "--", dev); err != nil {

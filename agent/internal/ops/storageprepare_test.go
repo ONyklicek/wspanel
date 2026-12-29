@@ -90,6 +90,11 @@ func TestADiskWithAnythingOnItIsNotFormatted(t *testing.T) {
 		"a signature":        func(_ *Env, _ string, fail map[string]bool) { fail["signature"] = true },
 		"unreadable":         func(_ *Env, _ string, fail map[string]bool) { fail["wipefs"] = true },
 		"the folder is used": func(_ *Env, mount string, _ map[string]bool) { _ = os.MkdirAll(filepath.Join(mount, "mine"), 0o755) },
+		"the folder is a link": func(_ *Env, mount string, _ map[string]bool) {
+			elsewhere := filepath.Join(filepath.Dir(mount), "elsewhere")
+			_ = os.Mkdir(elsewhere, 0o755)
+			_ = os.Symlink(elsewhere, mount)
+		},
 		"in fstab": func(env *Env, mount string, _ map[string]bool) {
 			_ = os.WriteFile(env.Cfg.Fstab, []byte("UUID=x "+mount+" ext4 defaults 0 2\n"), 0o644)
 		},
