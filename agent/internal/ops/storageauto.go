@@ -183,20 +183,16 @@ func bindEmpty(ctx context.Context, env *Env, p autoPlace, disk, folder string) 
 	if err := os.MkdirAll(p.Path, 0o755); err != nil {
 		return err
 	}
-	tab, err := readFstab(env)
-	if err != nil {
-		return err
-	}
-	unit := mountUnitName(p.Path)
+	back, unit := func() {}, mountUnitName(p.Path)
 	defer func() {
 		if err != nil {
 			ctx := context.WithoutCancel(ctx)
 			_, _ = env.Exec.Run(ctx, "systemctl", "stop", unit)
-			_ = writeFstab(ctx, env, tab)
+			back()
 			_ = os.Remove(hostPath(folder))
 		}
 	}()
-	if err := writeFstab(ctx, env, withBind(tab, p.Path, folder)); err != nil {
+	if back, err = changeFstab(ctx, env, func(tab []byte) []byte { return withBind(tab, p.Path, folder) }); err != nil {
 		return err
 	}
 	if _, err := env.Exec.Run(ctx, "systemctl", "start", unit); err != nil {

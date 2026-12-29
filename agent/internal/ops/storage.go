@@ -137,12 +137,52 @@ func readFstab(env *Env) ([]byte, error) {
 	return b, err
 }
 
-func writeFstab(ctx context.Context, env *Env, b []byte) error {
-	if err := env.FS.WriteFile(env.Cfg.Fstab, b, 0o644, fsx.Root); err != nil {
-		return err
+// fstabMu: a move, a new disk and the swap file run at the same time, and each
+// changes only its own line of what the file holds at that moment.
+var fstabMu sync.Mutex
+
+// editFstab returns what the file was and what it is now.
+func editFstab(env *Env, change func([]byte) []byte) (before, after []byte, err error) {
+	fstabMu.Lock()
+	defer fstabMu.Unlock()
+	if before, err = readFstab(env); err != nil {
+		return nil, nil, err
 	}
-	_, err := env.Exec.Run(ctx, "systemctl", "daemon-reload")
-	return err
+	after = change(before)
+	return before, after, env.FS.WriteFile(env.Cfg.Fstab, after, 0o644, fsx.Root)
+}
+
+// changeFstab also tells systemd. back undoes this change and no other; it is
+// there after an error too.
+func changeFstab(ctx context.Context, env *Env, change func([]byte) []byte) (back func(), err error) {
+	before, after, err := editFstab(env, change)
+	if before == nil && after == nil && err != nil {
+		return func() {}, err // not even read
+	}
+	back = func() {
+		_, _, _ = editFstab(env, func(now []byte) []byte { return undoneIn(now, before, after) })
+		_, _ = env.Exec.Run(ctx, "systemctl", "daemon-reload")
+	}
+	if err == nil {
+		_, err = env.Exec.Run(ctx, "systemctl", "daemon-reload")
+	}
+	return back, err
+}
+
+// undoneIn: now without the lines the change added, with those it removed.
+func undoneIn(now, before, after []byte) []byte {
+	if bytes.Equal(now, after) {
+		return before
+	}
+	split := func(b []byte) []string { return strings.Split(strings.TrimRight(string(b), "\n"), "\n") }
+	was, is := split(before), split(after)
+	lines := slices.DeleteFunc(split(now), func(l string) bool { return slices.Contains(is, l) && !slices.Contains(was, l) })
+	for _, l := range was {
+		if !slices.Contains(is, l) && !slices.Contains(lines, l) {
+			lines = append(lines, l)
+		}
+	}
+	return []byte(strings.Join(lines, "\n") + "\n")
 }
 
 // mountUnitName is systemd-escape --path --suffix=mount.
@@ -314,10 +354,13 @@ type blankDisk struct {
 	Name  string `json:"name"`
 	Size  int64  `json:"size"`
 	Model string `json:"model,omitempty"`
+	// Serial tells it from another disk that got its name after a restart.
+	Serial string `json:"serial,omitempty"`
+	Bus    string `json:"bus,omitempty"` // usb, network
 }
 
 // blankDisks: whole disks nobody uses: no partition, no filesystem, no RAID
-// or LVM on them. Only shown; preparing one is left to the administrator.
+// or LVM on them. What storage.prepare may format.
 func blankDisks(sys, udev string, mounts string) []blankDisk {
 	out := []blankDisk{}
 	read := func(parts ...string) string {
@@ -327,7 +370,7 @@ func blankDisks(sys, udev string, mounts string) []blankDisk {
 	entries, _ := os.ReadDir(sys)
 	for _, e := range entries {
 		n := e.Name()
-		if strings.HasPrefix(n, "loop") || strings.HasPrefix(n, "ram") || strings.HasPrefix(n, "zram") || strings.HasPrefix(n, "sr") || strings.HasPrefix(n, "dm-") || strings.HasPrefix(n, "md") || strings.HasPrefix(n, "nbd") || read(n, "removable") == "1" || read(n, "ro") == "1" {
+		if !wholeDiskRe.MatchString(n) || read(n, "removable") == "1" || read(n, "ro") == "1" {
 			continue
 		}
 		sectors, _ := strconv.ParseInt(read(n, "size"), 10, 64)
@@ -338,7 +381,13 @@ func blankDisks(sys, udev string, mounts string) []blankDisk {
 			err != nil || bytes.Contains(known, []byte("ID_FS_TYPE=")) || bytes.Contains(known, []byte("ID_PART_TABLE_TYPE=")) {
 			continue
 		}
-		out = append(out, blankDisk{Name: n, Size: sectors * 512, Model: read(n, "device", "model")})
+		d := blankDisk{Name: n, Size: sectors * 512, Model: read(n, "device", "model"), Serial: udevValue(known, "ID_SERIAL")}
+		if at, _ := filepath.EvalSymlinks(filepath.Join(sys, n)); strings.Contains(at, "/usb") {
+			d.Bus = "usb"
+		} else if strings.Contains(at, "/session") { // iSCSI
+			d.Bus = "network"
+		}
+		out = append(out, d)
 	}
 	return out
 }
@@ -592,7 +641,7 @@ func movePlace(ctx context.Context, env *Env, place storagePlace, target string)
 		if fi, err := os.Stat(hostPath(source)); err == nil { // removing the mark changed it
 			_ = os.Chtimes(copyTo, time.Time{}, fi.ModTime())
 		}
-		old, back, err := switchPlace(ctx, env, place, tab, source, target, copyTo)
+		old, back, err := switchPlace(ctx, env, place, source, target, copyTo)
 		if err != nil || !service {
 			return old, err
 		}
@@ -655,7 +704,7 @@ func prepareCopy(dir, place string) error {
 
 // switchPlace puts the finished copy in the place and returns the original's
 // folder, and what puts everything back. When a step fails, it has been.
-func switchPlace(ctx context.Context, env *Env, place storagePlace, tab []byte, source, target, copyTo string) (original string, back undo, err error) {
+func switchPlace(ctx context.Context, env *Env, place storagePlace, source, target, copyTo string) (original string, back undo, err error) {
 	ctx = context.WithoutCancel(ctx) // not left halfway
 	unit := mountUnitName(place.Path)
 	var steps undo
@@ -687,14 +736,16 @@ func switchPlace(ctx context.Context, env *Env, place storagePlace, tab []byte, 
 			return "", nil, err
 		}
 		steps.add(func() { _ = os.Rename(place.Path, copyTo); _ = os.Mkdir(place.Path, 0o750) })
-		steps.add(func() { _ = writeFstab(ctx, env, tab) })
-		if err := writeFstab(ctx, env, withBind(tab, place.Path, "")); err != nil {
+		back, err := changeFstab(ctx, env, func(tab []byte) []byte { return withBind(tab, place.Path, "") })
+		steps.add(back)
+		if err != nil {
 			return "", nil, err
 		}
 		return source, steps, nil
 	}
-	steps.add(func() { _ = writeFstab(ctx, env, tab) })
-	if err := writeFstab(ctx, env, withBind(tab, place.Path, target)); err != nil {
+	unbind, err := changeFstab(ctx, env, func(tab []byte) []byte { return withBind(tab, place.Path, target) })
+	steps.add(unbind)
+	if err != nil {
 		return "", nil, err
 	}
 	old := source

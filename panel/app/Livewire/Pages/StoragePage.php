@@ -13,6 +13,8 @@ use App\Support\Toast;
 use App\Wire\Actions\Action;
 use Illuminate\Support\Number;
 use NyonCode\WireForms\Components\Select;
+use NyonCode\WireForms\Components\TextInput;
+use NyonCode\WireForms\Components\Toggle;
 use NyonCode\WirePanels\Pages\Page;
 
 /** The server's disks, what is kept on them, and moving it to another one. */
@@ -45,7 +47,7 @@ class StoragePage extends Page
 
     protected function backgroundJobKeys(): array
     {
-        return ['storage-move'];
+        return ['storage-move', 'storage-prepare'];
     }
 
     protected function backgroundJobFinished(string $key, bool $ok): void
@@ -94,7 +96,7 @@ class StoragePage extends Page
     {
         return match (true) {
             $a['kind'] !== null => __('Nejvíc pomůže přesunout :what na :to, kde je volno :free.', ['what' => $this->kindLabel($a['kind']), 'to' => $a['to'], 'free' => Number::fileSize($a['to_free'], 1)]),
-            $a['blank'] !== null => __('Přesunout teď není kam. V serveru je nepoužitý disk /dev/:name: naformátujte ho a připojte přes /etc/fstab, pak na něj půjde přesunout data.', ['name' => $a['blank']]),
+            $a['blank'] !== null => __('Přesunout teď není kam. V serveru je nepoužitý disk /dev/:name. Připravte ho a pak na něj půjde přesunout data.', ['name' => $a['blank']]),
             default => __('Přesunem se tu místo získat nedá. Smažte, co není potřeba (staré zálohy, logy), nebo disk zvětšete.'),
         };
     }
@@ -106,6 +108,16 @@ class StoragePage extends Page
         $top = count($this->mountedActions) - 1;
         if ($top >= 0 && array_key_exists($disk, ManageStorage::targets($this->status, $kind))) {
             $this->mountedActions[$top]['data'] = ['kind' => $kind, 'disk' => $disk];
+        }
+    }
+
+    /** Opens the preparation of one of the empty disks. */
+    public function prepareDisk(string $name): void
+    {
+        $this->mountAction('prepare');
+        $top = count($this->mountedActions) - 1;
+        if ($top >= 0 && collect($this->status['blank'])->contains('name', $name)) {
+            $this->mountedActions[$top]['data']['disk'] = $name;
         }
     }
 
@@ -155,6 +167,48 @@ class StoragePage extends Page
         return ($place['counted'] ?? true) ? $size : __('víc než :size', ['size' => $size]);
     }
 
+    private function prepareAction(): Action
+    {
+        $blank = collect($this->status['blank'])->keyBy('name');
+
+        return Action::make('prepare')->busyWhile('storage-prepare')
+            ->label(__('Připravit disk'))
+            ->icon('outline:plus')
+            ->color('gray')
+            ->visible(fn () => $blank->isNotEmpty())
+            ->modalHeading(__('Připravit prázdný disk'))
+            ->modalDescription(__('Celý disk se naformátuje na ext4 a natrvalo připojí. Co na něm je, se nenávratně smaže. Panel odmítne disk, na kterém najde oddíly nebo data, který něco používá nebo který podle SMART selhává. Velký disk ale nečte celý, jen vzorky po celé ploše. Připravte proto jen disk, o kterém víte, že z něj nic nepotřebujete.'))
+            ->fillFormUsing(fn () => ['disk' => $blank->keys()->first(), 'mount' => ManageStorage::freeMount($this->status), 'old_data' => false])
+            ->form([
+                Select::make('disk')->label(__('Disk'))->required()->live()->rules(['required', 'in:'.$blank->keys()->implode(',')])
+                    ->options($blank->map(fn (array $d) => $this->blankLabel($d))->all())
+                    ->helperText(fn ($get = null) => ($blank[$get === null ? '' : (string) $get('disk')]['bus'] ?? null) === 'usb' ? __('Disk je připojený přes USB. Pro databáze a poštu se nehodí: když se odpojí, zastaví se.') : null),
+                TextInput::make('mount')->label(__('Připojit do složky'))->required()->rules(['required', 'max:64', 'regex:/^(\/[A-Za-z0-9_][A-Za-z0-9._-]*)+$/'])
+                    ->helperText(__('Nová nebo prázdná složka, například /data.')),
+                Toggle::make('old_data')->label(__('Smazat i neznámá data'))
+                    ->helperText(__('Zapněte jen u disku, který jste dřív používali a víte, že z něj nic nepotřebujete. Jinak panel disk s neznámým obsahem odmítne.')),
+                TextInput::make('confirm')->label(__('Pro potvrzení napište název disku'))->placeholder(fn ($get = null) => $get === null ? null : $get('disk'))->required()
+                    ->rules(fn ($get) => ['required', 'in:'.$get('disk')]),
+            ])
+            ->modalSubmitActionLabel(__('Naformátovat a připojit'))
+            ->action(function (array $data) use ($blank) {
+                try {
+                    $what = ['disk' => '/dev/'.$data['disk'], 'mount' => $data['mount']];
+                    $this->startBackgroundJob('storage-prepare', app(ManageStorage::class)->prepare($blank[$data['disk']], $data['mount'], (bool) ($data['old_data'] ?? false)), [
+                        'title' => __('Příprava disku :disk', $what), 'done' => __('Disk :disk je připravený ve složce :mount', $what),
+                    ]);
+                } catch (AgentException $e) {
+                    Toast::error(__('Disk se nepodařilo připravit'), $e->getMessage());
+                }
+            });
+    }
+
+    /** @param  array<string, mixed>  $d  one of the empty disks */
+    private function blankLabel(array $d): string
+    {
+        return implode(' · ', array_filter(['/dev/'.$d['name'], Number::fileSize($d['size'], 1), $d['model'] ?? '', $d['serial'] ?? '']));
+    }
+
     protected function headerActions(): array
     {
         $kinds = collect($this->status['places'])->filter(fn (array $p) => ManageStorage::targets($this->status, $p['kind']) !== [])
@@ -188,6 +242,7 @@ class StoragePage extends Page
                         Toast::error(__('Data se nepodařilo přesunout'), $e->getMessage());
                     }
                 }),
+            $this->prepareAction(),
         ];
     }
 }

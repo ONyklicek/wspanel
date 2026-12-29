@@ -511,21 +511,20 @@ func resizeSwapFile(ctx context.Context, env *Env, sizeMB int) error {
 
 // setFstabSwap adds or removes the swap file's line in /etc/fstab.
 func setFstabSwap(env *Env, on bool) error {
-	b, err := os.ReadFile(env.Cfg.Fstab)
-	if err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	lines := []string{}
-	for _, l := range strings.Split(strings.TrimRight(string(b), "\n"), "\n") {
-		if f := strings.Fields(l); len(f) >= 3 && f[0] == env.Cfg.SwapFile && f[2] == "swap" {
-			continue
+	_, _, err := editFstab(env, func(b []byte) []byte {
+		lines := []string{}
+		for _, l := range strings.Split(strings.TrimRight(string(b), "\n"), "\n") {
+			if f := strings.Fields(l); len(f) >= 3 && f[0] == env.Cfg.SwapFile && f[2] == "swap" {
+				continue
+			}
+			lines = append(lines, l)
 		}
-		lines = append(lines, l)
-	}
-	if on {
-		lines = append(lines, env.Cfg.SwapFile+"\tnone\tswap\tsw\t0\t0")
-	}
-	return env.FS.WriteFile(env.Cfg.Fstab, []byte(strings.Join(lines, "\n")+"\n"), 0o644, fsx.Root)
+		if on {
+			lines = append(lines, env.Cfg.SwapFile+"\tnone\tswap\tsw\t0\t0")
+		}
+		return []byte(strings.Join(lines, "\n") + "\n")
+	})
+	return err
 }
 
 // ---------------------------------------------------------------- disk usage
