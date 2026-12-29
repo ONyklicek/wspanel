@@ -2,6 +2,7 @@
 
 namespace App\Services\Notify;
 
+use App\Actions\Games\ManageGameServers;
 use App\Actions\Mail\ManageMail;
 use App\Actions\Monitoring\ServerMetrics;
 use App\Actions\Server\ManageMirror;
@@ -9,12 +10,15 @@ use App\Actions\Server\ManageTakeover;
 use App\Enums\SiteStatus;
 use App\Models\Certificate;
 use App\Models\CronJob;
+use App\Models\GameServer;
 use App\Models\Service;
 use App\Models\Site;
 use App\Services\Agent\AgentException;
 use App\Services\Dns\ServerDns;
 use App\Services\Storage\DiskForecast;
+use App\Support\BackupFailures;
 use App\Support\CurrentClient;
+use App\Support\Features;
 use App\Support\Lang;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Number;
@@ -33,6 +37,14 @@ class Alerts
     /** How many such messages are worth a notification. */
     public const STUCK_MAIL_COUNT = 10;
 
+    /** What was not backed up; how these are announced, see SendAlerts::backups(). */
+    public const BACKUP = 'backup:';
+
+    /** A game server that keeps crashing, and one that crashed and runs again. */
+    public const GAME_DOWN = 'game-down:';
+
+    public const GAME_CRASH = 'game-crash:';
+
     /** @return list<array{key: string, client_id: int|null, level: string, title: string, detail: string}> */
     public function current(): array
     {
@@ -50,11 +62,21 @@ class Alerts
             foreach (Site::acrossClients()->where('status', SiteStatus::Failed)->get() as $site) {
                 $add('site-failed:'.$site->domain, $site->client_id, 'danger', __(':domain: chyba', ['domain' => $site->domain]), (string) $site->last_error);
             }
-            // Scheduled tasks (backups among them) whose last run failed.
+            // Scheduled tasks whose last run failed.
             foreach (CronJob::query()->with('site')->whereNotNull('last_result')->where('last_result', '!=', 'success')->get() as $job) {
                 $add('cron:'.$job->id, $job->site?->client_id, 'warning',
                     __('Naplánovaná úloha selhala: :domain', ['domain' => $job->site?->domain ?? '?']),
                     $job->commandLine().' ('.$job->last_result.($job->last_run ? ', '.$job->last_run : '').')');
+            }
+            // A warning like a failed task: the server itself is fine (the heartbeat reports the serious ones).
+            foreach (BackupFailures::current() as $key => $b) {
+                $add(self::BACKUP.($b['copy'] ? 'copy:' : 'failed:').$key, $b['subject']?->client_id, 'warning', BackupFailures::title($b), $b['error']);
+            }
+            $crashes = Features::games() ? app(ManageGameServers::class)->crashes() : [];
+            foreach ($crashes === [] ? [] : GameServer::query()->where('status', 'active')->findMany(array_keys($crashes)) as $game) {
+                $c = $crashes[$game->id];
+                $add(($c['down'] ? self::GAME_DOWN : self::GAME_CRASH).$game->id, $game->client_id, $c['down'] ? 'danger' : 'warning',
+                    ManageGameServers::crashTitle($game->name, $c['down']), ucfirst(ManageGameServers::crashReason($c['result'])));
             }
             $owners = Site::acrossClients()->pluck('client_id', 'domain');
             foreach (Certificate::query()->whereIn('status', ['expired', 'missing', 'expiring'])->get() as $c) {

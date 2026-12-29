@@ -84,7 +84,7 @@ class MonitorChecks
             }
             $checks = array_slice($checks, 0, self::MAX, true);
 
-            foreach (AlertState::query()->orderBy('key')->get() as $alert) {
+            foreach (AlertState::query()->where('seen', '>', 0)->orderBy('key')->get() as $alert) {
                 $key = self::key($units[$alert->key] ?? self::checkOf($alert->key));
                 $key = isset($checks[$key]) ? $key : 'other';
                 if ($alert->seen < SendAlerts::CONFIRMATIONS) {

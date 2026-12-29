@@ -16,7 +16,7 @@ whole server.
 
 | Event | When it arrives |
 |---|---|
-| **New problem** | a site does not answer, a site is in an error state, a certificate has expired, is missing or expires soon, a service has gone down, the last run of a scheduled job (a backup, for example) failed |
+| **New problem** | a site does not answer, a site is in an error state, a certificate has expired, is missing or expires soon, a service has gone down, the last run of a scheduled job failed, a backup or its copy to the storage failed, a game server keeps crashing or crashed and started again by itself |
 | **Problem resolved** | a problem that was reported has gone away |
 | **Deploys** | a deploy finished or failed (optional) |
 
@@ -28,11 +28,22 @@ Administrators also get messages about the server as a whole:
 - overload (load above twice the number of cores),
 - mail waiting in the queue for over an hour (10 messages or more),
 - the panel agent does not answer,
-- a new WSPanel version is out (a single message).
+- a new WSPanel version is out (a single message),
+- the backup of the whole server failed.
 
 The panel checks the state every minute. It reports a problem once it lasts
 for two checks in a row, so a short one-off outage does not trigger a
 message. Messages arrive only when the state changes, not repeatedly.
+
+**Failed backups** arrive in one message even when several fail, as when the
+storage is away. The panel waits until no other has failed for ten minutes,
+an hour at most. It reports the problem as resolved after the next backup
+that succeeds. Only administrators get the reason, which may name the storage
+or a path on the server; a client learns what the backup was of.
+
+**A game server** that crashed once and runs again is reported in one
+message, with no "resolved" after it. Stopping it with a command in the
+console is not a crash.
 
 ## Adding a channel
 
@@ -133,7 +144,8 @@ not answer, the unsent report is repeated.
   URL of Healthchecks.io. A server keeps them when it takes over; with the
   same key both would speak as one, and nobody would notice that one went down.
 - One server has 200 checks at most. Problems of what does not fit are
-  reported in the check **Other problems**.
+  reported in the check **Other problems**, as are failed backups and
+  crashed game servers.
 
 ## Sending through an external SMTP server {#external-smtp}
 
