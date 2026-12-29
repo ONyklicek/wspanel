@@ -612,7 +612,7 @@
     "Kontrola DNS": "DNS check",
     "Kontrola doručitelnosti": "Deliverability check",
     "Kontrola selhala": "The check failed",
-    "Kontroluje se jednou denně v :repo": "Checked daily in :repo",
+    "Kontroluje se každých :hours hodin v :repo": "Checked every :hours hours in :repo",
     "Kopie leží v": "Copies are in",
     "Kopie v úložišti se nepodařilo načíst:": "Could not load the copies in the storage:",
     "Kopie stagingu se nekopíruje.": "A staging copy is not copied again.",

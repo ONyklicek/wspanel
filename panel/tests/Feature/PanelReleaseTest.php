@@ -11,7 +11,9 @@ use App\Services\Agent\AgentClient;
 use App\Services\Notify\Alerts;
 use App\Support\Attention;
 use App\Support\PanelRelease;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
 use Mockery;
@@ -135,6 +137,70 @@ class PanelReleaseTest extends TestCase
         $this->assertStringContainsString('acme/wspanel', $out['error']);
         $this->actingAs(User::factory()->create());
         Livewire::test(UpdatesPage::class)->assertSee('není žádné vydání');
+    }
+
+    public function test_no_answer_keeps_the_release_that_was_known(): void
+    {
+        $answer = Http::response(['tag_name' => 'v1.3.0', 'html_url' => 'https://github.com/acme/wspanel/releases/tag/v1.3.0', 'published_at' => '2026-11-01T10:00:00Z']);
+        Http::fake(['api.github.com/*' => function () use (&$answer) {
+            return $answer instanceof \Closure ? $answer() : $answer;
+        }]);
+        PanelRelease::check();
+        $known = PanelRelease::available();
+
+        foreach (['HTTP 503' => Http::response('', 503), 'HTTP 403' => Http::response(['message' => 'rate limit'], 403), 'timed out' => fn () => throw new ConnectionException('timed out')] as $error => $answer) {
+            $this->assertStringContainsString($error, PanelRelease::check()['error']);
+            $this->assertEquals($known, PanelRelease::available(), $error);
+        }
+        $this->actingAs(User::factory()->create());
+        Livewire::test(UpdatesPage::class)->assertSee('Aktualizovat na 1.3.0')->assertSee('timed out')->assertSee('každých 6 hodin');
+
+        $answer = Http::response(['message' => 'Not Found'], 404);
+        PanelRelease::check();
+        $this->assertNull(PanelRelease::available(), 'GitHub did answer: there is no release');
+    }
+
+    public function test_a_candidate_no_longer_wanted_is_not_kept(): void
+    {
+        Setting::put(PanelRelease::PRE_RELEASES, true);
+        Setting::put(PanelRelease::SETTING, ['version' => '1.3.0-rc1', 'url' => 'https://github.com/acme/wspanel/releases/tag/v1.3.0-rc1', 'published_at' => null, 'checked_at' => now()->toIso8601String(), 'error' => null]);
+        Http::fake(['api.github.com/*' => Http::response('', 503)]);
+        PanelRelease::check();
+        $this->assertSame('1.3.0-rc1', PanelRelease::available()['version']);
+
+        PanelRelease::setPreReleases(false);
+        $this->assertNull(PanelRelease::available());
+    }
+
+    public function test_it_looks_every_six_hours_and_an_hour_after_a_failure(): void
+    {
+        $status = 200;
+        Http::fake(['api.github.com/*' => function () use (&$status) {
+            return Http::response(['tag_name' => 'v1.2.0', 'html_url' => ''], $status);
+        }]);
+        $event = collect(app(Schedule::class)->events())->first(fn ($e) => $e->description === 'release-check');
+        $this->assertMatchesRegularExpression('/^[1-5]?\d \* \* \* \*$/', $event->expression);
+        // The hours of a day in which GitHub is asked.
+        $hours = function () use ($event): array {
+            $out = [];
+            foreach (range(0, 23) as $hour) {
+                if ($event->filtersPass($this->app)) {
+                    PanelRelease::check();
+                    $out[] = $hour;
+                }
+                $this->travel(1)->hours();
+            }
+
+            return $out;
+        };
+        $this->freezeTime();
+        $this->assertSame([0, 6, 12, 18], $hours());
+
+        $status = 503;
+        $this->assertSame(range(0, 23), $hours());
+
+        config(['panel.version' => null]);
+        $this->assertFalse(PanelRelease::due());
     }
 
     public function test_the_upgrade_runs_from_the_button_and_is_followed(): void

@@ -49,14 +49,15 @@ Schedule::call(fn () => app(ManageXhprof::class)->expire())->name('xhprof-expire
 Schedule::call(fn () => app(SiteDiagnostics::class)->expire())->name('xdebug-expire')->everyMinute()->withoutOverlapping();
 // Blocking by country: the address ranges change, download them again weekly.
 Schedule::call(fn () => app(ManageGeoblock::class)->refresh())->name('geoblock-refresh')->weekly()->withoutOverlapping();
-// A newer WSPanel: asked once a day, at a time of this server's own so that
-// not every installation asks GitHub in the same minute.
+// A newer WSPanel: asked every six hours, an hour after a check that failed,
+// at a minute of this server's own so that not every installation asks GitHub
+// in the same one.
 Schedule::call(fn () => PanelRelease::check())->name('release-check')
-    ->dailyAt(sprintf('%02d:%02d', crc32((string) config('app.key')) % 24, intdiv(crc32((string) config('app.url')), 7) % 60))
-    ->when(fn () => PanelRelease::checkable())->withoutOverlapping();
+    ->hourlyAt(intdiv(crc32((string) config('app.url').config('app.key')), 7) % 60)
+    ->when(fn () => PanelRelease::due())->withoutOverlapping();
 
 // Until when the runtimes on the server are supported, and which newer one is
-// out (endoflife.date): daily, half a day from the release check.
+// out (endoflife.date): daily, at a time of this server's own.
 Schedule::call(fn () => RuntimeLifecycle::check())->name('runtimes-check')
     ->dailyAt(sprintf('%02d:%02d', (crc32((string) config('app.key')) + 12) % 24, intdiv(crc32((string) config('app.url')), 7) % 60))
     ->when(fn () => PanelRelease::checkable())->withoutOverlapping();
