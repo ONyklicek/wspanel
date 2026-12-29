@@ -12,6 +12,8 @@ use App\Models\Service;
 use App\Models\Site;
 use App\Services\Agent\AgentException;
 use App\Services\Dns\ServerDns;
+use App\Services\Notify\Alerts;
+use App\Services\Storage\DiskForecast;
 use Illuminate\Support\Number;
 
 /**
@@ -72,8 +74,11 @@ final class Attention
                 foreach ($m['filesystems'] ?? [] as $f) {
                     $pct = $f['total'] > 0 ? 100 * $f['used'] / $f['total'] : 0;
                     if ($pct >= 85) {
-                        $add($pct >= 95 ? 'danger' : 'warning', __('Disk :mount je zaplněný z ', ['mount' => $f['mount']]).round($pct).' %', 'Volno '.Number::fileSize($f['free'], 1));
+                        $add($pct >= 95 ? 'danger' : 'warning', __('Disk :mount je zaplněný z ', ['mount' => $f['mount']]).round($pct).' %', 'Volno '.Number::fileSize($f['free'], 1), url('/storage'));
                     }
+                }
+                foreach (app(DiskForecast::class)->soon($m['filesystems'] ?? []) as $mount => $days) {
+                    $add($days < DiskForecast::URGENT ? 'danger' : 'warning', Alerts::fullIn($mount, $days), __('Při současném tempu růstu. Co s tím, poradí Server → Disky a úložiště.'), url('/storage'));
                 }
                 $mem = $m['memory'] ?? [];
                 if (($mem['total'] ?? 0) > 0 && $mem['used'] / $mem['total'] >= 0.9) {

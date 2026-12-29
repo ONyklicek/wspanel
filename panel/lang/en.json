@@ -4893,5 +4893,19 @@
     "Vlastní disk připojený správcem serveru.": "A disk of its own, mounted by the server's administrator.",
     "disk": "disk",
     "Hledání aktualizací": "Looking for updates",
-    "Hledání aktualizací dokončeno": "Finished looking for updates"
+    "Hledání aktualizací dokončeno": "Finished looking for updates",
+    "Při současném tempu růstu. Co s tím, poradí Server → Disky a úložiště.": "At the current pace of growth. Server → Disks and storage says what to do about it.",
+    "Disk :mount se zaplní do jednoho dne": "Disk :mount will be full within a day",
+    "Disk :mount se zaplní asi za :days": "Disk :mount will be full in about :days",
+    ":count den": ":count day",
+    ":count dny": ":count days",
+    "Na disku :mount dochází místo, zbývá :free": "Disk :mount is running out of space, :free left",
+    "Disk :mount je malý, zbývá na něm :free": "Disk :mount is small, :free left on it",
+    "Nejvíc pomůže přesunout :what na :to, kde je volno :free.": "Moving :what to :to, which has :free free, helps the most.",
+    "Přesunout teď není kam. V serveru je nepoužitý disk /dev/:name: naformátujte ho a připojte přes /etc/fstab, pak na něj půjde přesunout data.": "There is nowhere to move data now. The server has an unused disk /dev/:name: format it and mount it through /etc/fstab, then data can be moved to it.",
+    "Přesunem se tu místo získat nedá. Smažte, co není potřeba (staré zálohy, logy), nebo disk zvětšete.": "Moving data does not free space here. Delete what is not needed (old backups, logs), or enlarge the disk.",
+    "Doporučení": "Recommendations",
+    "Přesunout…": "Move…",
+    "při současném tempu růstu.": "at the current pace of growth.",
+    "Odhad, kdy se disky zaplní, se ukáže po týdnu měření.": "The estimate of when the disks fill up appears after a week of measuring."
 }

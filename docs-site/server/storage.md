@@ -6,6 +6,12 @@ description: Přehled disků serveru, co na nich leží, přesun záloh, databá
 
 Stránka **Server → Disky a úložiště** ukazuje disky serveru, volné místo a co na kterém disku leží. Otevřít ji může jen správce serveru.
 
+## Doporučení a odhad zaplnění
+
+Když na disku dochází místo nebo je malý a jinde je volno, stránka nahoře poradí, co kam přesunout. Tlačítko **Přesunout…** otevře přesun s předvyplněnou volbou, sám panel nic nepřesune. Databáze z SSD na pevný disk nedoporučí.
+
+Panel také sleduje, jak disky rostou, a odhadne, za kolik dní se zaplní. Potřebuje k tomu aspoň týden měření, počítá s posledními dvěma týdny a jednorázové nahrání velkých dat ani zálohy, které se pravidelně mažou, za růst nepovažuje. Když do zaplnění zbývá 14 dní nebo méně, upozorní na to Přehled i [notifikace](/server/notifications). Náhlé zaplnění během několika hodin odhad nezachytí, na to je upozornění na disk zaplněný z 90 %.
+
 ## Kam se ukládají data na novém serveru
 
 Instalátor Debianu umí disk rozdělit na oddíly. Oddělený `/var` je pak malý (u 500GB disku asi 13 GB) a většina místa zůstane v `/home` nebo `/srv`. WSPanel to při instalaci pozná a databáze, poštu, zálohy i weby uloží rovnou tam, kde je místo, do složky `wspanel-data`. Nemusíte nic nastavovat a cesty zůstávají stejné, například `/var/lib/mysql`.

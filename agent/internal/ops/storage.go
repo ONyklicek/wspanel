@@ -208,6 +208,8 @@ type storageDisk struct {
 	// Usable: backups can be moved to it; Why not otherwise (system, type, temporary).
 	Usable bool   `json:"usable"`
 	Why    string `json:"why,omitempty"`
+	// Spinning: a hard drive, as far as the kernel knows.
+	Spinning bool `json:"spinning"`
 }
 
 // linuxFS keep owners and modes, which the backups need.
@@ -225,7 +227,7 @@ func storageDisks(env *Env) []storageDisk {
 		if err != nil {
 			continue
 		}
-		d := storageDisk{Mount: m.Mount, Type: m.Type, Total: total, Free: free, Why: whyNotDisk(m.Mount, m.Type, permanentDisk(env, tab, m.Mount, m.Type))}
+		d := storageDisk{Mount: m.Mount, Type: m.Type, Total: total, Free: free, Why: whyNotDisk(m.Mount, m.Type, permanentDisk(env, tab, m.Mount, m.Type)), Spinning: spinning(hostPath(m.Mount))}
 		d.Usable = d.Why == ""
 		out = append(out, d)
 	}

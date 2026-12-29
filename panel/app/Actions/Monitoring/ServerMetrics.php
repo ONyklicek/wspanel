@@ -4,6 +4,7 @@ namespace App\Actions\Monitoring;
 
 use App\Models\ServerMetric;
 use App\Services\Agent\AgentClient;
+use App\Services\Storage\DiskForecast;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -72,6 +73,7 @@ class ServerMetrics
         }
         Cache::put('server.metrics.counters', $c + ['at' => now()->getTimestamp()], now()->addMinutes(10));
 
+        app(DiskForecast::class)->record($m['filesystems'] ?? []);
         $disk = collect($m['filesystems'] ?? [])->filter(fn ($f) => $f['total'] > 0)
             ->map(fn ($f) => 100 * $f['used'] / $f['total'])->max() ?? 0;
 

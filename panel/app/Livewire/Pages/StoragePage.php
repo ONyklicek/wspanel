@@ -6,6 +6,9 @@ use App\Actions\Server\ManageStorage;
 use App\Livewire\Concerns\TranslatesPageText;
 use App\Livewire\Concerns\WatchesBackgroundJobs;
 use App\Services\Agent\AgentException;
+use App\Services\Notify\Alerts;
+use App\Services\Storage\DiskForecast;
+use App\Services\Storage\StorageAdvice;
 use App\Support\Toast;
 use App\Wire\Actions\Action;
 use Illuminate\Support\Number;
@@ -68,6 +71,55 @@ class StoragePage extends Page
     public function kindLabel(string $kind): string
     {
         return __(ManageStorage::KINDS[$kind] ?? $kind);
+    }
+
+    /** @return list<array<string, mixed>> what to do about the disks, the most urgent first */
+    public function advice(): array
+    {
+        return StorageAdvice::for($this->status, app(DiskForecast::class)->soon($this->status['disks']));
+    }
+
+    /** @param  array<string, mixed>  $a  one of advice() */
+    public function adviceTitle(array $a): string
+    {
+        return match ($a['reason']) {
+            'full' => __('Na disku :mount dochází místo, zbývá :free', ['mount' => $a['mount'], 'free' => Number::fileSize($a['free'], 1)]),
+            'soon' => Alerts::fullIn($a['mount'], $a['days']),
+            default => __('Disk :mount je malý, zbývá na něm :free', ['mount' => $a['mount'], 'free' => Number::fileSize($a['free'], 1)]),
+        };
+    }
+
+    /** @param  array<string, mixed>  $a  one of advice() */
+    public function adviceText(array $a): string
+    {
+        return match (true) {
+            $a['kind'] !== null => __('Nejvíc pomůže přesunout :what na :to, kde je volno :free.', ['what' => $this->kindLabel($a['kind']), 'to' => $a['to'], 'free' => Number::fileSize($a['to_free'], 1)]),
+            $a['blank'] !== null => __('Přesunout teď není kam. V serveru je nepoužitý disk /dev/:name: naformátujte ho a připojte přes /etc/fstab, pak na něj půjde přesunout data.', ['name' => $a['blank']]),
+            default => __('Přesunem se tu místo získat nedá. Smažte, co není potřeba (staré zálohy, logy), nebo disk zvětšete.'),
+        };
+    }
+
+    /** Opens the move with the advised choice filled in; what is offered is checked there. */
+    public function moveAdvised(string $kind, string $disk): void
+    {
+        $this->mountAction('move');
+        $top = count($this->mountedActions) - 1;
+        if ($top >= 0 && array_key_exists($disk, ManageStorage::targets($this->status, $kind))) {
+            $this->mountedActions[$top]['data'] = ['kind' => $kind, 'disk' => $disk];
+        }
+    }
+
+    /** When the disk will be full, once it is worth saying. */
+    public function forecast(array $disk): ?string
+    {
+        $days = app(DiskForecast::class)->daysLeft($disk['mount'], (int) $disk['free']);
+
+        return $days !== null && $days <= 90 ? Alerts::fullIn($disk['mount'], $days) : null;
+    }
+
+    public function forecastReady(): bool
+    {
+        return app(DiskForecast::class)->ready();
     }
 
     /** What lies on a disk, for its row. */

@@ -11,7 +11,10 @@ use App\Services\Agent\AgentClient;
 use App\Services\Notify\Alerts;
 use App\Services\Notify\Heartbeat;
 use App\Services\Notify\Notifier;
+use App\Support\Attention;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Mockery;
 use Mockery\MockInterface;
@@ -58,6 +61,20 @@ class HealthAlertsTest extends TestCase
         $this->queue[] = ['arrival' => now()->getTimestamp()]; // a fresh one is fine
 
         $this->assertSame(['memory' => 'warning', 'load' => 'warning', 'mail-queue' => 'warning'], $this->alerts());
+    }
+
+    public function test_a_disk_that_fills_soon_is_reported_before_it_is_full(): void
+    {
+        foreach (range(1, 14) as $i) {
+            DB::table('disk_usages')->insert(['day' => now()->subDays($i)->toDateString(), 'mount' => '/var', 'used' => (40 - $i) << 30]);
+        }
+        $this->metrics['filesystems'] = [['mount' => '/var', 'total' => 60 << 30, 'used' => 39 << 30, 'free' => 10 << 30], ['mount' => '/srv', 'total' => 60 << 30, 'used' => 1 << 30, 'free' => 59 << 30]];
+        $this->assertSame(['disk:forecast:/var' => 'warning'], $this->alerts());
+        $this->assertContains('Disk /var se zaplní asi za 10 dní', array_column(Attention::items(), 'title'));
+
+        $this->metrics['filesystems'][0]['free'] = 2 << 30;
+        Cache::forget('server.metrics.now');
+        $this->assertSame('danger', $this->alerts()['disk:forecast:/var']);
     }
 
     public function test_a_failed_site_and_a_failed_scheduled_task_are_reported(): void

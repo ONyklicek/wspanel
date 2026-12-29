@@ -6,6 +6,12 @@ description: The server's disks and what is on them, moving backups, databases a
 
 **Server → Disks and storage** shows the server's disks, their free space and what is kept on each. Only a server administrator can open it.
 
+## Recommendations and the forecast
+
+When a disk is running out of space, or is small while another one has room, the top of the page says what to move where. **Move…** opens the move with that choice filled in; the panel moves nothing on its own. It does not recommend moving databases from an SSD to a hard drive.
+
+The panel also watches how the disks grow and estimates in how many days they fill up. It needs at least a week of measuring and uses the last two weeks. One large upload, or backups that are deleted regularly, do not count as growth. When 14 days or fewer are left, the Overview and the [notifications](/en/server/notifications) say so. The estimate does not catch a disk that fills up within hours; the warning about a disk 90% full is there for that.
+
 ## Where a new server keeps its data
 
 Debian's installer can split the disk into partitions. A separate `/var` is then small (about 13 GB of a 500 GB disk) and most of the room ends up in `/home` or `/srv`. WSPanel notices this during installation and keeps the databases, mail, backups and sites where the room is, in a folder named `wspanel-data`. There is nothing to set up and the paths stay the same, for example `/var/lib/mysql`.
