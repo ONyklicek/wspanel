@@ -29,7 +29,9 @@ use Illuminate\Support\Facades\DB;
  *
  * And the phones paired with this node, with the key it proves itself to them
  * with: each node's panel has its own address, and a phone refuses an address
- * that answers with another server's key. A phone's user is matched by e-mail.
+ * that answers with another server's key. A phone acts as its user, who is
+ * therefore matched by e-mail, role and client, and a phone paired before the
+ * primary removed all of that user's (a new password) does not come back.
  */
 #[Signature('panel:mirror-node-local {action : export|import} {path : the JSON file}')]
 #[Description('Keep this node\'s own rows (game servers, paired phones) across a mirror promotion')]
@@ -101,15 +103,27 @@ class MirrorNodeLocal extends Command
             $private = $this->decrypted($identity['private'] ?? null);
             $identity = $private === null ? null : ['private' => $private, 'public' => $identity['public']];
         }
-        $emails = DB::table('users')->pluck('email', 'id');
+        $users = array_flip($this->users());
 
         return [
             'settings' => DB::table('settings')->whereIn('key', self::MOBILE_KEYS)->get()->map(fn ($r) => (array) $r)->all(),
             'identity' => $identity,
             'devices' => DB::table('mobile_devices')->get()->map(fn ($r) => [
-                'push_key' => $this->decrypted($r->push_key), 'push_secret' => $this->decrypted($r->push_secret), 'user' => $emails[$r->user_id] ?? null,
+                'push_key' => $this->decrypted($r->push_key), 'push_secret' => $this->decrypted($r->push_secret), 'user' => $users[$r->user_id] ?? null,
             ] + (array) $r)->all(),
         ];
+    }
+
+    /** @return array<string, int> the users by what names the same one, with the same rights, on both nodes */
+    private function users(): array
+    {
+        $clients = array_flip($this->clients());
+
+        return DB::table('users')->get(['id', 'email', 'role', 'client_id'])->mapWithKeys(function ($u) use ($clients) {
+            $client = $u->client_id === null ? '' : ($clients[$u->client_id] ?? "unknown {$u->client_id}");
+
+            return [json_encode([$u->email, $u->role ?? 'admin', $client], JSON_THROW_ON_ERROR) => (int) $u->id];
+        })->all();
     }
 
     private function decrypted(mixed $value): ?string
@@ -132,12 +146,13 @@ class MirrorNodeLocal extends Command
         // The other node's phones talk to its address, its QR codes carry its key.
         DB::table('mobile_pairings')->delete();
         DB::table('mobile_devices')->delete();
-        $users = DB::table('users')->pluck('id', 'email');
+        $users = $this->users();
+        $revoked = DB::table('users')->whereNotNull('phones_revoked_at')->pluck('phones_revoked_at', 'id');
         $columns = array_flip(DB::getSchemaBuilder()->getColumnListing('mobile_devices'));
         $lost = 0;
         foreach ($mobile['devices'] as $r) {
             $r['user_id'] = $users[$r['user'] ?? ''] ?? null;
-            if ($r['user_id'] === null) {
+            if ($r['user_id'] === null || (string) $r['created_at'] <= (string) ($revoked[$r['user_id']] ?? '')) {
                 $lost++;
 
                 continue;
@@ -148,7 +163,7 @@ class MirrorNodeLocal extends Command
             DB::table('mobile_devices')->insert(array_intersect_key($r, $columns));
         }
         if ($lost > 0) {
-            $this->warn("{$lost} phones were left out (the primary does not have their user)");
+            $this->warn("{$lost} phones were left out (their user is not the same on the primary, or has a new password)");
         }
     }
 

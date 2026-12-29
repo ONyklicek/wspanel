@@ -184,7 +184,8 @@ phones do not appear in its panel.
 
 Pair the phone with both servers. When the primary goes down, the app then has
 the one that took the sites over too, and you get its notifications. The user
-needs the same e-mail on both servers, or loses the paired phones on takeover.
+needs the same e-mail and role on both servers, or loses the paired phones on
+takeover. The same happens after a password change on the other server since.
 
 ## Mail server
 

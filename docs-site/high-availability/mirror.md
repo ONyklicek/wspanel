@@ -174,7 +174,9 @@ prokazuje. Telefony druhého serveru se v jeho panelu neobjeví.
 
 Spárujte telefon s oběma servery. Po výpadku primáru tak máte v aplikaci
 i ten, který weby převzal, a chodí vám jeho notifikace. Uživatel musí mít na
-obou serverech stejný e-mail, jinak o spárované telefony při převzetí přijde.
+obou serverech stejný e-mail a stejnou roli, jinak o spárované telefony při
+převzetí přijde. Přijde o ně i tehdy, když si na druhém serveru mezitím změnil
+heslo.
 
 ## Poštovní server
 

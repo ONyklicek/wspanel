@@ -6,6 +6,7 @@ use App\Actions\Server\ManageMirror;
 use App\Actions\Sites\CreateSite;
 use App\Enums\DeviceAbility;
 use App\Enums\DnsProvider;
+use App\Enums\UserRole;
 use App\Livewire\Pages\MirrorPage;
 use App\Models\AlertState;
 use App\Models\Client;
@@ -487,6 +488,32 @@ class MirrorTest extends TestCase
         $this->assertSame($server, $identity->id());
         $this->assertNotSame('', $identity->sign('signs with the kept key'));
         MobileDevice::encryptUsing(null);
+        @unlink($file);
+    }
+
+    public function test_a_kept_phone_never_gets_other_rights_nor_survives_a_new_password(): void
+    {
+        auth()->logout();
+        $client = Client::factory()->create(['linux_group' => 'wsc_1', 'created_at' => '2026-11-01 10:00:00']);
+        $users = [];
+        foreach (['same', 'admin-there', 'other-client', 'new-password'] as $name) {
+            $users[$name] = User::factory()->create(['email' => "{$name}@example.com", 'role' => UserRole::Client, 'client_id' => $client->id]);
+            MobileDevice::acrossUsers()->create(['user_id' => $users[$name]->id, 'name' => $name, 'platform' => 'ios', 'ability' => DeviceAbility::Manage,
+                'public_key' => "{$name}-key", 'confirm_key' => "{$name}-confirm", 'verification_code' => '123456', 'approved_at' => now()]);
+        }
+        $file = tempnam(sys_get_temp_dir(), 'node-local');
+        $this->artisan('panel:mirror-node-local', ['action' => 'export', 'path' => $file])->assertSuccessful();
+
+        // On the primary the same addresses are somebody else, or removed their phones since.
+        $users['admin-there']->update(['role' => UserRole::Admin, 'client_id' => null]);
+        $users['other-client']->update(['client_id' => Client::factory()->create(['linux_group' => 'wsc_2', 'created_at' => '2026-11-05 10:00:00'])->id]);
+        $this->travel(1)->minutes();
+        $users['new-password']->update(['password' => 'a-new-password']);
+
+        $this->artisan('panel:mirror-node-local', ['action' => 'import', 'path' => $file])
+            ->expectsOutputToContain('3 phones were left out')->assertSuccessful();
+
+        $this->assertSame(['same'], MobileDevice::acrossUsers()->pluck('name')->all());
         @unlink($file);
     }
 
