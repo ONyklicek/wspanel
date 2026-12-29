@@ -40,3 +40,23 @@ document.addEventListener('keydown', (event) => {
         event.stopPropagation();
     }
 }, true);
+
+// While the server is restarting or the mirror takes over, the proxy answers
+// with an empty 502: Livewire would open an empty window for each of them. A
+// failed request is told in a sentence instead, once for a burst of them.
+// (With debugging on, Laravel's own error page is still shown.)
+let failureTold = 0;
+document.addEventListener('livewire:init', () => {
+    window.Livewire.interceptRequest(({ onError }) => {
+        onError(({ response, preventDefault }) => {
+            const texts = document.getElementById('wspanel-request-failed')?.dataset;
+            if (response.status < 500 || ! texts || ! window.wireToast) return;
+            const away = [502, 503, 504].includes(response.status);
+            if (! away && texts.debug === '1') return;
+            preventDefault();
+            if (Date.now() - failureTold < 10000) return;
+            failureTold = Date.now();
+            window.wireToast[away ? 'warning' : 'error'](away ? texts.away : texts.error);
+        });
+    });
+});

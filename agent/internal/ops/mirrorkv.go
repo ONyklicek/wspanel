@@ -22,9 +22,11 @@ import (
 
 func kvReplicaUnit(user string) string { return "wspanel-mirror-kv-" + user + ".service" }
 
+var kvReplicaConfDir = "/etc/wspanel/mirror/kv" // a test's own
+
 func kvReplicaPaths(env *Env, user string) (unitFile, conf, runDir, socket string) {
 	runDir = "/run/wspanel-mirror-kv/" + user
-	return filepath.Join(env.Cfg.SystemdDir, kvReplicaUnit(user)), filepath.Join("/etc/wspanel/mirror/kv", user+".conf"), runDir, runDir + "/kv.sock"
+	return filepath.Join(env.Cfg.SystemdDir, kvReplicaUnit(user)), filepath.Join(kvReplicaConfDir, user+".conf"), runDir, runDir + "/kv.sock"
 }
 
 // kvPorts: the tunnel port of each site (kept, so a replica's config does not change).
@@ -180,6 +182,11 @@ func ensureKVReplica(ctx context.Context, env *Env, st siteState, l siteLayout, 
 		if err := installService(ctx, env, unitFile, data, &rb); err != nil {
 			return false, err
 		}
+	}
+	// A unit in order but stopped (by hand, by a takeover that was undone) would
+	// stay down for good and hold every takeover: nothing where it runs.
+	if _, err := env.Exec.Run(ctx, "systemctl", "start", filepath.Base(unitFile)); err != nil {
+		return false, err
 	}
 	if env.Cfg.DryRun {
 		return true, nil

@@ -253,12 +253,17 @@ the repository does not have (a local build, for example) is skipped.
   does not uninstall the app from the GitHub account, because other panel users
   may share the installation. The account's owner uninstalls it on GitHub
   (Settings → Applications).
+- **The panel's app:** when you deleted it on GitHub or want to replace it,
+  click **Forget the app** on the **Integrations** page (administrators only).
+  Every account connected through it is disconnected. Then create a new one
+  with **Connect GitHub** and link the sites again.
 
 ## Troubleshooting
 
 | Message | What to do |
 |---|---|
 | GitHub rejected the token (expired or revoked). | Paste a new token: **Integrations → GitHub → Use a personal token**. |
+| GitHub: Integration not found | The panel's app no longer exists on GitHub. Click **Forget the app** on the **Integrations** page and create a new one. |
 | Invalid or expired return from GitHub. Try again. | The return from GitHub came from another session or a second time. Click **Connect GitHub** again. |
 | Nothing to connect | An organisation owner has to approve the installation, the app is not installed on the account, or you administer no repository in the installation. |
 | You are not an administrator of … on GitHub | You lack the Admin role on the repository, or the installation does not include it. After a change, click **Connect GitHub** again. |

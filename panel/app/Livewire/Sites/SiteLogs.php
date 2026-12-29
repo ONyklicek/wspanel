@@ -17,12 +17,6 @@ class SiteLogs extends Component
 
     public int $lines = 200;
 
-    public string $text = '';
-
-    public ?string $file = null;
-
-    public ?string $error = null;
-
     public bool $loaded = false;
 
     public function getSite(): Site
@@ -43,18 +37,27 @@ class SiteLogs extends Component
 
     public function load(): void
     {
-        if (! array_key_exists($this->source, $this->sources()) || ! in_array($this->lines, [100, 200, 500, 1000], true)) {
-            return;
-        }
         $this->loaded = true;
-        $this->error = null;
+    }
+
+    /**
+     * Read at every render and never kept in the state: long lines of a log
+     * go over the size Livewire takes back (1 MB).
+     *
+     * @return array{text: string, file: ?string, error: ?string}
+     */
+    private function tail(): array
+    {
+        $none = ['text' => '', 'file' => null, 'error' => null];
+        if (! $this->loaded || ! array_key_exists($this->source, $this->sources()) || ! in_array($this->lines, [100, 200, 500, 1000], true)) {
+            return $none;
+        }
         try {
             $out = app(ControlSite::class)->logs($this->getSite(), $this->source, lines: $this->lines);
-            $this->text = ($out['missing'] ?? false) ? '' : (string) ($out['text'] ?? '');
-            $this->file = $out['file'] ?? $out['unit'] ?? null;
+
+            return ['text' => ($out['missing'] ?? false) ? '' : (string) ($out['text'] ?? ''), 'file' => $out['file'] ?? $out['unit'] ?? null, 'error' => null];
         } catch (AgentException $e) {
-            $this->text = '';
-            $this->error = $e->getMessage();
+            return ['error' => $e->getMessage()] + $none;
         }
     }
 
@@ -65,6 +68,6 @@ class SiteLogs extends Component
 
     public function render(): View
     {
-        return view('livewire.sites.site-logs');
+        return view('livewire.sites.site-logs', $this->tail());
     }
 }

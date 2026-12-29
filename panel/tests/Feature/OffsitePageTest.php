@@ -119,6 +119,14 @@ class OffsitePageTest extends TestCase
         $this->artisan('panel:server-backup')->expectsOutputToContain('job abcdef0123456789')->assertSuccessful();
     }
 
+    public function test_a_standby_leaves_the_server_backup_to_the_serving_server(): void
+    {
+        $this->agent->shouldReceive('call')->with('mirror.status')->andReturn(['role' => 'standby']);
+        $this->agent->shouldNotReceive('call')->with('server.backup');
+
+        $this->artisan('panel:server-backup')->assertSuccessful();
+    }
+
     public function test_choosing_an_s3_provider_fills_in_its_address(): void
     {
         $this->actingAs(User::factory()->create());

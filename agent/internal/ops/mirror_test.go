@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net"
 	"os"
+	"os/user"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -383,5 +384,41 @@ func TestOnlyAPlannedHandoverRejoinsByItself(t *testing.T) {
 	fence(env, 2, "replaced")
 	if st := currentMirror(env); st.Role != roleFenced || st.Rejoin {
 		t.Errorf("replaced after an outage: %+v", st)
+	}
+}
+
+// Its unit in order but stopped: the replica stayed down and every takeover
+// was refused ("still connecting").
+func TestAStoppedKVReplicaIsStartedAgain(t *testing.T) {
+	env, dr := testEnv(t)
+	st := siteState{Domain: "shop.example.com", Valkey: &valkeyConfig{MaxMemoryMB: 64, Policy: "allkeys-lru"}}
+	l, err := layout(env.Cfg, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	me, err := user.Current() // the site's user has to exist
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.User = me.Username
+	old := kvReplicaConfDir
+	kvReplicaConfDir = filepath.Join(t.TempDir(), "kv")
+	t.Cleanup(func() { kvReplicaConfDir = old })
+	if err := os.MkdirAll(l.Home, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // the second finds nothing to write
+		if _, err := ensureKVReplica(context.Background(), env, st, l, 17600, "secret"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	last := ""
+	for _, c := range dr.Calls() {
+		if c.Name == "systemctl" {
+			last = strings.Join(c.Args, " ")
+		}
+	}
+	if last != "start wspanel-mirror-kv-"+l.User+".service" {
+		t.Errorf("last: systemctl %s", last)
 	}
 }

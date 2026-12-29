@@ -4972,5 +4972,13 @@
     "Disk :disk je připojený ve složce :mount": "Disk :disk is connected in folder :mount",
     "Připojit…": "Connect…",
     "Kopírovat tiskárny": "Copy printers",
-    "Síťové tiskárny tohoto serveru se i s ovladači a nastavením založí také na zrcadle a tisk (CUPS) se tam podle potřeby nainstaluje. Tiskárny připojené přes USB zůstávají jen na svém serveru.": "The network printers of this server are set up on the mirror too, with their drivers and settings, and printing (CUPS) is installed there when needed. Printers connected by USB stay on their own server."
+    "Síťové tiskárny tohoto serveru se i s ovladači a nastavením založí také na zrcadle a tisk (CUPS) se tam podle potřeby nainstaluje. Tiskárny připojené přes USB zůstávají jen na svém serveru.": "The network printers of this server are set up on the mirror too, with their drivers and settings, and printing (CUPS) is installed there when needed. Printers connected by USB stay on their own server.",
+    "Tato služba není na serveru nainstalovaná.": "This service is not installed on the server.",
+    "Panel teď neodpovídá: server se restartuje nebo se přepíná na zrcadlo. Za chvíli to zkuste znovu.": "The panel is not answering now: the server is restarting or the mirror is taking over. Try again in a moment.",
+    "Při zpracování nastala chyba. Obnovte stránku a zkuste to znovu; podrobnosti jsou v logu panelu.": "An error occurred. Reload the page and try again; the details are in the panel's log.",
+    "Zapomenout aplikaci": "Forget the app",
+    "Zapomenout GitHub aplikaci panelu?": "Forget the panel's GitHub app?",
+    "Použijte, když aplikace na GitHubu už neexistuje nebo ji chcete nahradit jinou. Odpojí se všechny účty připojené přes ni (i ostatních uživatelů panelu) a jejich weby přestanou nasazovat samy. Nastavení deploye webů zůstane. Potom můžete vytvořit novou aplikaci a weby znovu napojit.": "Use this when the app no longer exists on GitHub or you want to replace it. Every account connected through it is disconnected (other panel users' too) and their sites stop deploying on their own. The sites' deploy settings stay. Then you can create a new app and link the sites again.",
+    "GitHub aplikace zapomenuta": "GitHub app forgotten",
+    "Teď můžete vytvořit novou tlačítkem Propojit s GitHubem.": "You can now create a new one with the Connect GitHub button."
 }

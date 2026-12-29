@@ -48,17 +48,13 @@ class ServerLogsPage extends Page
 
     public bool $follow = false;
 
-    /** @var list<string> */
-    public array $lines = [];
-
-    public ?string $error = null;
-
-    public function mount(): void
-    {
-        $this->load();
-    }
-
-    public function load(): void
+    /**
+     * Read anew at every render and never kept in the page's state: a thousand
+     * lines of the proxy are over the size Livewire takes back (1 MB).
+     *
+     * @return array{lines: list<string>, missing: bool, error: ?string}
+     */
+    public function records(): array
     {
         $this->source = array_key_exists($this->source, self::SOURCES) ? $this->source : 'mail';
         $this->since = in_array($this->since, ['15m', '1h', '24h', '7d'], true) ? $this->since : '1h';
@@ -66,18 +62,10 @@ class ServerLogsPage extends Page
         $this->filter = mb_substr(str_replace(["\n", "\r", "\0"], ' ', $this->filter), 0, 200);
         try {
             $out = app(AgentClient::class)->call('sys.log', ['source' => $this->source, 'since' => $this->since, 'priority' => $this->priority, 'filter' => trim($this->filter), 'lines' => 1000]);
-            $this->lines = array_values($out['lines'] ?? []);
-            $this->error = null;
-        } catch (AgentException $e) {
-            $this->lines = [];
-            $this->error = $e->getMessage();
-        }
-    }
 
-    public function updated(string $name): void
-    {
-        if ($name !== 'follow') {
-            $this->load();
+            return ['lines' => array_values($out['lines'] ?? []), 'missing' => (bool) ($out['missing'] ?? false), 'error' => null];
+        } catch (AgentException $e) {
+            return ['lines' => [], 'missing' => false, 'error' => $e->getMessage()];
         }
     }
 }

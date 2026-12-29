@@ -6,6 +6,7 @@ use App\Models\Deployment;
 use App\Models\Site;
 use App\Services\GitHub\GitHubException;
 use App\Support\CurrentClient;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Every deploy of a site linked to GitHub appears there as a deployment of
@@ -24,7 +25,14 @@ class ReportGitHubDeployments
         $reported = 0;
         $sites = CurrentClient::unrestricted(fn () => Site::query()->whereNotNull('github_repo')->whereNotNull('github_connection_id')->with('githubConnection')->get());
         foreach ($sites as $site) {
-            $reported += $this->site($site);
+            try {
+                $reported += $this->site($site);
+            } catch (GitHubException $e) {
+                // An app removed on GitHub: the other sites go on, and the log is told once a day.
+                if (Cache::add('github.report.failed.'.$site->github_connection_id, true, now()->addDay())) {
+                    report($e);
+                }
+            }
         }
 
         return $reported;
@@ -41,6 +49,9 @@ class ReportGitHubDeployments
             ->where(fn ($q) => $q->whereNull('github_status')->orWhereColumn('github_status', '!=', 'status'))
             ->where(fn ($q) => $q->whereNull('github_status')->orWhere('github_status', '!=', 'skipped'))
             ->orderBy('started_at')->get();
+        if ($pending->isEmpty()) {
+            return 0;
+        }
 
         $gh = $site->githubConnection->client();
         $done = 0;

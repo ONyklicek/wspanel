@@ -94,6 +94,9 @@
             <div class="flex shrink-0 flex-wrap items-center gap-2">
                 <x-wire-actions::button :action="$this->tokenAction()" />
                 @if ($app)
+                    @if ($this->isAdmin())
+                        <x-wire-actions::button :action="$this->forgetAppAction()" />
+                    @endif
                     <x-wire-actions::button :action="$this->connectAction()" />
                 @elseif ($this->isAdmin())
                     <x-wire-actions::button :action="$this->existingAppAction()" />
