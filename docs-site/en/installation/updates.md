@@ -15,8 +15,8 @@ packages, the kernel, restarting the server) are covered in
 
 ## How you hear about a new version
 
-Once a day, the panel checks WSPanel's releases on GitHub. When it finds a
-newer version, it:
+Every 6 hours, the panel checks WSPanel's releases on GitHub. When GitHub
+does not answer, it tries again in an hour. When it finds a newer version, it:
 
 - shows it on the **Overview** and in **Security → Updates**,
 - sends the administrators one notification (channels with the **New

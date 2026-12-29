@@ -78,7 +78,7 @@
         </div>
         @if (\App\Support\PanelRelease::checkable())
             <p class="mt-2 text-xs text-gray-500">
-                {{ __('Kontroluje se jednou denně v :repo', ['repo' => \App\Support\PanelRelease::repo()]) }}@if ($lastCheck['checked_at'] ?? null){{ __(', naposledy :when', ['when' => \Illuminate\Support\Carbon::parse($lastCheck['checked_at'])->diffForHumans()]) }}@endif.
+                {{ __('Kontroluje se každých :hours hodin v :repo', ['hours' => \App\Support\PanelRelease::EVERY, 'repo' => \App\Support\PanelRelease::repo()]) }}@if ($lastCheck['checked_at'] ?? null){{ __(', naposledy :when', ['when' => \Illuminate\Support\Carbon::parse($lastCheck['checked_at'])->diffForHumans()]) }}@endif.
                 @if ($lastCheck['error'] ?? null)<span class="text-red-600">{{ $lastCheck['error'] }}</span>@endif
             </p>
             <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">

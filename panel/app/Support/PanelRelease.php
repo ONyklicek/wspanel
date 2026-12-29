@@ -11,7 +11,8 @@ use Throwable;
  * Which WSPanel this server runs and whether a newer one is out: the newest
  * release of the repository it came from (GitHub's "latest" = the newest
  * one that is not a pre-release; release candidates only when the
- * administrator opted in, see preReleases()), checked daily. Zabezpečení →
+ * administrator opted in, see preReleases()), checked every few hours, sooner
+ * after a failure. Zabezpečení →
  * Aktualizace upgrades with one button (the agent's panel.upgrade).
  */
 final class PanelRelease
@@ -20,6 +21,9 @@ final class PanelRelease
 
     /** Whether release candidates are offered too (off: releases only). */
     public const PRE_RELEASES = 'panel.release_pre';
+
+    /** Hours between two checks; the schedule asks every hour whether it is time. */
+    public const EVERY = 6;
 
     private const VERSION_RE = '/^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/';
 
@@ -45,8 +49,24 @@ final class PanelRelease
         return self::current() !== null && self::repo() !== null;
     }
 
+    /** Whether it is time to look: the last check is old, or it failed. */
+    public static function due(): bool
+    {
+        if (! self::checkable()) {
+            return false;
+        }
+        $last = self::last();
+        if (! is_string($last['checked_at'] ?? null) || ($last['error'] ?? null) !== null) {
+            return true;
+        }
+
+        // The schedule runs at the same minute each hour: a few seconds must not cost another hour.
+        return Carbon::parse($last['checked_at'])->lte(now()->subHours(self::EVERY)->addMinutes(5));
+    }
+
     /**
-     * Asks GitHub for the newest release and keeps the answer.
+     * Asks GitHub for the newest release and keeps the answer. No answer
+     * keeps the release that was known, with the error beside it.
      *
      * @return array{version: ?string, url: ?string, published_at: ?string, checked_at: string, error: ?string}
      */
@@ -69,7 +89,7 @@ final class PanelRelease
             if ($response->status() === 404 || ($response->successful() && $release === [])) {
                 $out['error'] = __('V repozitáři :repo zatím není žádné vydání (nebo je soukromý).', ['repo' => self::repo()]);
             } elseif (! $response->successful()) {
-                $out['error'] = 'GitHub: HTTP '.$response->status();
+                $out = ['error' => 'GitHub: HTTP '.$response->status()] + self::known() + $out;
             } else {
                 $version = ltrim((string) ($release['tag_name'] ?? ''), 'v');
                 $url = (string) ($release['html_url'] ?? '');
@@ -82,11 +102,28 @@ final class PanelRelease
                 }
             }
         } catch (Throwable $e) {
-            $out['error'] = $e->getMessage();
+            $out = ['error' => $e->getMessage()] + self::known() + $out;
         }
         Setting::put(self::SETTING, $out);
 
         return $out;
+    }
+
+    /**
+     * The release the last check knew, unless it is a candidate that is no
+     * longer wanted.
+     *
+     * @return array<string, mixed>
+     */
+    private static function known(): array
+    {
+        $last = self::last();
+        $version = $last['version'] ?? null;
+        if (! is_string($version) || (str_contains($version, '-') && ! self::preReleases())) {
+            return [];
+        }
+
+        return ['version' => $version, 'url' => $last['url'] ?? null, 'published_at' => $last['published_at'] ?? null];
     }
 
     /**

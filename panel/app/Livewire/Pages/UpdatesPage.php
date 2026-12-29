@@ -293,7 +293,7 @@ class UpdatesPage extends Page
         return $out;
     }
 
-    /** Asks GitHub for the newest WSPanel now (otherwise daily). */
+    /** Asks GitHub for the newest WSPanel now (otherwise every few hours). */
     public function checkRelease(): void
     {
         $out = PanelRelease::check();

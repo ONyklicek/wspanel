@@ -15,8 +15,8 @@ Tato stránka popisuje aktualizace samotného WSPanelu. Aktualizace systému
 
 ## Jak se dozvíte o nové verzi
 
-Panel se jednou denně podívá do vydání WSPanelu na GitHubu. Když najde
-novější verzi:
+Panel se každých 6 hodin podívá do vydání WSPanelu na GitHubu. Když GitHub
+neodpoví, zkusí to za hodinu znovu. Když najde novější verzi:
 
 - ukáže ji na **Přehledu** a v **Zabezpečení → Aktualizace**,
 - pošle správcům jednu notifikaci (kanály s událostí **Nový problém**).
