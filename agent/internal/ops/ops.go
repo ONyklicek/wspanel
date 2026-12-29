@@ -94,6 +94,7 @@ func Registry() map[string]Op {
 		{"db.password", true, dbPassword},
 		{"db.backup", false, dbBackup},
 		{"db.backups", false, dbBackups},
+		{"backup.runs", false, backupRuns},
 		{"db.backup_delete", true, dbBackupDelete},
 		{"db.restore", false, dbRestore}, // async; claims only the database it writes (dbclaim.go)
 		{"db.schedule", true, dbSchedule},
@@ -328,6 +329,7 @@ func Registry() map[string]Op {
 		{"game.list", false, gameList},
 		{"game.status", false, gameStatus},
 		{"game.logs", false, gameLogs},
+		{"game.crashes", false, gameCrashes},
 		{"game.backups", false, gameBackups},
 		{"game.create", false, gameCreate}, // async; locks Mutate only for the privileged steps
 		{"game.options", false, gameOptions},

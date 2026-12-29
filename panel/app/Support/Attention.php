@@ -4,11 +4,13 @@ namespace App\Support;
 
 use App\Actions\Databases\ManageDatabaseServers;
 use App\Actions\Dns\ManageSiteDns;
+use App\Actions\Games\ManageGameServers;
 use App\Actions\Monitoring\ServerMetrics;
 use App\Enums\SiteStatus;
 use App\Livewire\Pages\DatabaseServersPage;
 use App\Models\Certificate;
 use App\Models\Deployment;
+use App\Models\GameServer;
 use App\Models\Service;
 use App\Models\Site;
 use App\Services\Agent\AgentException;
@@ -70,6 +72,29 @@ final class Attention
         }
         foreach (Deployment::query()->with('site')->whereIn('status', ['failed', 'rolled_back'])->where('started_at', '>=', now()->subDay())->latest('started_at')->limit(5)->get() as $d) {
             $add('deploy_failed', 'warning', 'Deploy selhal: '.($d->site?->domain ?? '?'), $d->statusLabel().' · '.$d->started_at?->diffForHumans().($d->error ? ' · '.$d->error : ''), target: $toSite($d->site, 'deploys'), since: $d->started_at);
+        }
+        foreach (BackupFailures::current() as $b) {
+            $s = $b['subject'];
+            [$what, $target] = match ($b['kind']) {
+                'site' => [__('webu :name', ['name' => $s->domain]), ['screen' => 'backups', 'site_id' => $s->id]],
+                'database' => [__('databáze :name', ['name' => $s->name]), ['screen' => 'databases', 'database_id' => $s->id]],
+                'game' => [__('herního serveru :name', ['name' => $s->name]), ['screen' => 'game', 'game_id' => $s->id]],
+                'server' => [__('serveru'), null],
+            };
+            $detail = $b['at']->diffForHumans().($b['error'] !== '' ? ' · '.$b['error'] : '');
+            $url = $b['kind'] === 'server' ? url('/offsite') : null;
+            $b['copy']
+                ? $add('backup_copy_failed', 'warning', __('Kopie zálohy :what do úložiště selhala', ['what' => $what]), $detail, $url, $target, $b['at'])
+                : $add('backup_failed', 'danger', __('Záloha :what selhala', ['what' => $what]), $detail, $url, $target, $b['at']);
+        }
+        $crashes = Features::games() ? app(ManageGameServers::class)->crashes() : [];
+        foreach ($crashes === [] ? [] : GameServer::query()->where('status', 'active')->findMany(array_keys($crashes)) as $game) {
+            $c = $crashes[$game->id];
+            $last = Carbon::createFromTimestamp($c['last'], config('app.timezone'));
+            $add('game_crashed', $c['down'] ? 'danger' : 'warning',
+                $c['down'] ? __('Herní server :name padá', ['name' => $game->name]) : __('Herní server :name spadl a znovu se spustil', ['name' => $game->name]),
+                ucfirst(ManageGameServers::crashReason($c['result'])).' · '.$last->diffForHumans().($c['count'] > 1 ? ' · '.__('za posledních 24 hodin :n×', ['n' => $c['count']]) : ''),
+                target: ['screen' => 'game', 'game_id' => $game->id], since: $last);
         }
         if ($admin && ($release = PanelRelease::available()) !== null) {
             $add('panel_update', 'info', __('K dispozici je WSPanel :version (tento server má :current)', ['version' => $release['version'], 'current' => PanelRelease::current()]),

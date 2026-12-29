@@ -15,7 +15,7 @@ class BackupServer extends Command
     public function handle(ManageOffsite $offsite): int
     {
         try {
-            $this->info('job '.$offsite->backupServer());
+            $this->info('job '.$offsite->backupServer()->job_id);
         } catch (AgentException $e) {
             $this->error($e->getMessage());
 

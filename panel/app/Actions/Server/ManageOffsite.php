@@ -127,13 +127,15 @@ class ManageOffsite
 
     /**
      * A server backup now (with the mail of every hosted domain), copied
-     * off-site when storage is set up. Runs in the background; returns the job.
+     * off-site when storage is set up. Runs in the background; how it ends is kept (Vyžaduje pozornost).
      *
      * @throws AgentException
      */
-    public function backupServer(): string
+    public function backupServer(): AgentTask
     {
-        return (string) $this->agent->call('server.backup')['job_id'];
+        return AgentTasks::start($this->agent->call('server.backup'), 'server.backup', [
+            'title' => __('Záloha serveru'), 'done' => __('Záloha serveru vytvořena'),
+        ]);
     }
 
     /**

@@ -140,7 +140,7 @@ components:
       required: [level, title]
       properties:
         level: { type: string, enum: [danger, warning, info] }
-        key: { type: [string, "null"], description: "the kind, never translated nor renamed; several items may share it. Since attention_targets. Now: service_failed, site_down, site_failed, site_off, certificate_expired, certificate_missing, certificate_expiring, deploy_failed, panel_update, runtime_eol, runtime_expiring, runtime_available, server_dns, disk_full, disk_filling, memory_low, server_overloaded, agent_down, database_public" }
+        key: { type: [string, "null"], description: "the kind, never translated nor renamed; several items may share it. Since attention_targets. Now: service_failed, site_down, site_failed, site_off, certificate_expired, certificate_missing, certificate_expiring, deploy_failed, panel_update, runtime_eol, runtime_expiring, runtime_available, server_dns, disk_full, disk_filling, memory_low, server_overloaded, agent_down, database_public, backup_failed, backup_copy_failed, game_crashed" }
         title: { type: string }
         detail: { type: [string, "null"] }
         target: { oneOf: [{ $ref: "#/components/schemas/AttentionTarget" }, { type: "null" }], description: "the screen that deals with it; null = none" }

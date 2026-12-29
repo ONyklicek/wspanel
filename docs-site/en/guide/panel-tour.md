@@ -12,7 +12,7 @@ you find where.
 
 | Menu | What is there |
 |---|---|
-| **Overview** | on a new server the **Finish setting up the server** list, then what **Needs attention** (failed services, sites not answering, certificates, failed deploys, a full disk), server load and recent deploys |
+| **Overview** | on a new server the **Finish setting up the server** list, then what **Needs attention** (failed services, sites not answering, certificates, failed deploys and backups, crashed game servers, a full disk), server load and recent deploys |
 | **Hosting → Clients** | clients, their packages and limits, usage, suspension, signing in as a client |
 | **Hosting → Sites** | the list of sites; a site's detail page with its status, processes, logs and actions, and the **Deploy**, **Files**, **Backups**, **DNS** and other tabs |
 | **Hosting → Databases** | databases, their backups, phpMyAdmin and Adminer |

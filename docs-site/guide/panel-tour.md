@@ -12,7 +12,7 @@ co kde najdete.
 
 | Menu | Co tam je |
 |---|---|
-| **Přehled** | u nového serveru seznam **Dokončení nastavení serveru**, dále co **Vyžaduje pozornost** (spadlé služby, neodpovídající weby, certifikáty, chyby deploye, plný disk), zátěž serveru a poslední deploye |
+| **Přehled** | u nového serveru seznam **Dokončení nastavení serveru**, dále co **Vyžaduje pozornost** (spadlé služby, neodpovídající weby, certifikáty, chyby deploye, selhané zálohy, pády herních serverů, plný disk), zátěž serveru a poslední deploye |
 | **Hosting → Klienti** | klienti, jejich balíčky a limity, spotřeba, pozastavení, přihlášení jako klient |
 | **Hosting → Weby** | seznam webů; detail webu se stavem, procesy, logy a akcemi a se záložkami **Deploy**, **Soubory**, **Zálohy**, **DNS** a dalšími |
 | **Hosting → Databáze** | databáze, jejich zálohy, phpMyAdmin a Adminer |

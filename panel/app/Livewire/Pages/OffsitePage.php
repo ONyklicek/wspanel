@@ -124,7 +124,6 @@ class OffsitePage extends Page
                 ->action(function () {
                     try {
                         app(ManageOffsite::class)->backupServer();
-                        Toast::success(__('Záloha serveru běží'), __('Za chvíli bude v seznamu (i s poštou) a v úložišti záloh.'));
                     } catch (AgentException $e) {
                         Toast::error(__('Zálohu serveru se nepodařilo spustit'), $e->getMessage());
                     }
