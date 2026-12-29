@@ -27,6 +27,7 @@ import (
 // what is written on it now, by its content, and by nobody holding it.
 
 var (
+	// The disks offered and accepted: no memory cards (mmcblk), no loop, dm, md.
 	wholeDiskRe  = regexp.MustCompile(`^(sd[a-z]{1,3}|vd[a-z]{1,3}|xvd[a-z]{1,3}|nvme[0-9]{1,3}n[0-9]{1,3})$`)
 	devDir       = "/dev"
 	currentBlank = func() []blankDisk {

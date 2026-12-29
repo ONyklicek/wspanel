@@ -370,7 +370,7 @@ func blankDisks(sys, udev string, mounts string) []blankDisk {
 	entries, _ := os.ReadDir(sys)
 	for _, e := range entries {
 		n := e.Name()
-		if strings.HasPrefix(n, "loop") || strings.HasPrefix(n, "ram") || strings.HasPrefix(n, "zram") || strings.HasPrefix(n, "sr") || strings.HasPrefix(n, "dm-") || strings.HasPrefix(n, "md") || strings.HasPrefix(n, "nbd") || read(n, "removable") == "1" || read(n, "ro") == "1" {
+		if !wholeDiskRe.MatchString(n) || read(n, "removable") == "1" || read(n, "ro") == "1" {
 			continue
 		}
 		sectors, _ := strconv.ParseInt(read(n, "size"), 10, 64)
