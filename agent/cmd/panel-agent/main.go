@@ -485,7 +485,14 @@ func binaries(cfg config.Config) map[string]string {
 		"mkfs.ext4":          "/usr/sbin/mkfs.ext4", // storage.prepare only: a whole disk found empty
 		"wipefs":             "/usr/sbin/wipefs",    // -n; -a only for the filesystem storage.prepare has just made
 		"udevadm":            "/usr/bin/udevadm",    // settle
-		"ip":                 "/usr/sbin/ip",        // -j addr/route show; addr add/del of the mirror's floating IP only
+		"sfdisk":             "/usr/sbin/sfdisk",    // --json, --dump; -N only to grow a partition (storage.grow)
+		"partx":              "/usr/bin/partx",      // --update after that
+		"lvs":                "/usr/sbin/lvs",
+		"vgs":                "/usr/sbin/vgs",
+		"pvs":                "/usr/sbin/pvs",
+		"pvresize":           "/usr/sbin/pvresize", // storage.grow
+		"lvextend":           "/usr/sbin/lvextend", // storage.grow
+		"ip":                 "/usr/sbin/ip",       // -j addr/route show; addr add/del of the mirror's floating IP only
 		"ufw":                cfg.UFWBinary,
 		"frankenphp":         cfg.FrankenPHPBin,
 		"fnm":                "/usr/local/bin/fnm", // install of a Node major (--fnm-dir /opt/fnm install <major>)

@@ -62,6 +62,19 @@ Formátování nejde vrátit. Panel proto odmítne disk, na kterém najde oddíl
 
 Starý disk, ze kterého nic nepotřebujete, povolíte volbou **Smazat i neznámá data**. Disk s oddíly nebo souborovým systémem panel nenaformátuje nikdy, vyčistěte ho nejdřív sami.
 
+## Zvětšení disku
+
+Když poskytovatel VPS nebo správce virtualizace disk zvětší, oddíl a souborový systém zůstanou původně velké. Panel to pozná, ukáže u disku nevyužité místo a zvětší je za provozu:
+
+1. Udělejte si zálohu nebo snapshot serveru.
+2. U disku zvolte **Zvětšit…**. Pokud se nevyužité místo neukazuje, zkuste nejdřív **Načíst velikost disků**.
+3. U LVM určete, kolik GB přidat. Zbytek zůstane ve skupině pro další svazky.
+4. Potvrďte tlačítkem **Zvětšit**.
+
+Nic se nezastaví a data zůstanou, kde jsou. Zvětšení nejde vrátit, zmenšovat panel neumí. Původní tabulku oddílů panel uloží do `/var/lib/panel-agent/partitions`, a kdyby se změnila jinak, než měla, vrátí ji.
+
+Zvětšit jde ext4, ext3 a XFS na oddílu, na celém disku nebo v LVM. Panel zabere jen místo hned za oddílem. Oddíly nemaže ani neposouvá, takže když je v cestě jiný oddíl, například swap, jen to oznámí. Softwarový RAID, šifrované disky, btrfs a ZFS zvětšete jejich vlastními nástroji.
+
 ## Když dochází místo
 
 Zálohy nechávají na disku volnou rezervu: desetinu jeho velikosti, nejvýš 10 GB. Záloha, která by se podle velikosti té předchozí nevešla, se nespustí, a záloha, která disk nečekaně zaplňuje, se zastaví. Plný disk by jinak zastavil i databáze.

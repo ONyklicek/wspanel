@@ -2,6 +2,8 @@
 
 namespace App\Services\Storage;
 
+use App\Actions\Server\ManageStorage;
+
 /**
  * What to do about a disk that is running out of room, or that is small while
  * another one is empty: one step for each disk, the next one once it is done.
@@ -25,7 +27,7 @@ class StorageAdvice
     /**
      * @param  array<string, mixed>  $status  the agent's storage.status
      * @param  array<string, int>  $soon  mount => days until it is full
-     * @return list<array{mount: string, level: string, reason: string, days: int|null, free: int, kind: string|null, to: string|null, to_free: int, blank: string|null}>
+     * @return list<array{mount: string, level: string, reason: string, days: int|null, free: int, kind: string|null, to: string|null, to_free: int, blank: string|null, grow: int|null}>
      */
     public static function for(array $status, array $soon): array
     {
@@ -39,6 +41,10 @@ class StorageAdvice
             if (! $low && $move === null) {
                 continue;
             }
+            // Growing the disk stops nothing and moves nothing, but it has to help.
+            $grow = ManageStorage::growth($d)['by'] ?? 0;
+            $grow = $grow >= $d['total'] / 10 ? $grow : null;
+            $move = $grow === null ? $move : null;
             $out[] = [
                 'mount' => $d['mount'],
                 'level' => ! $low ? 'info' : (self::percent($d) >= 95 || ($days !== null && $days < DiskForecast::URGENT) ? 'danger' : 'warning'),
@@ -48,7 +54,8 @@ class StorageAdvice
                 'kind' => $move['kind'] ?? null,
                 'to' => $move['to'] ?? null,
                 'to_free' => $move['free'] ?? 0,
-                'blank' => $move === null ? ($status['blank'][0]['name'] ?? null) : null,
+                'blank' => $move === null && $grow === null ? ($status['blank'][0]['name'] ?? null) : null,
+                'grow' => $grow,
             ];
         }
         $order = ['danger' => 0, 'warning' => 1, 'info' => 2];

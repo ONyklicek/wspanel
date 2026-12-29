@@ -11,6 +11,7 @@ use App\Services\Storage\DiskForecast;
 use App\Services\Storage\StorageAdvice;
 use App\Support\Toast;
 use App\Wire\Actions\Action;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Number;
 use NyonCode\WireForms\Components\Select;
 use NyonCode\WireForms\Components\TextInput;
@@ -47,7 +48,7 @@ class StoragePage extends Page
 
     protected function backgroundJobKeys(): array
     {
-        return ['storage-move', 'storage-prepare'];
+        return ['storage-move', 'storage-prepare', 'storage-grow'];
     }
 
     protected function backgroundJobFinished(string $key, bool $ok): void
@@ -95,6 +96,7 @@ class StoragePage extends Page
     public function adviceText(array $a): string
     {
         return match (true) {
+            $a['grow'] !== null => __('Za tímto diskem je :size nevyužitého místa. Zvětšete ho, nic se při tom nezastaví ani nepřesune.', ['size' => Number::fileSize($a['grow'], 1)]),
             $a['kind'] !== null => __('Nejvíc pomůže přesunout :what na :to, kde je volno :free.', ['what' => $this->kindLabel($a['kind']), 'to' => $a['to'], 'free' => Number::fileSize($a['to_free'], 1)]),
             $a['blank'] !== null => __('Přesunout teď není kam. V serveru je nepoužitý disk /dev/:name. Připravte ho a pak na něj půjde přesunout data.', ['name' => $a['blank']]),
             default => __('Přesunem se tu místo získat nedá. Smažte, co není potřeba (staré zálohy, logy), nebo disk zvětšete.'),
@@ -119,6 +121,43 @@ class StoragePage extends Page
         if ($top >= 0 && collect($this->status['blank'])->contains('name', $name)) {
             $this->mountedActions[$top]['data']['disk'] = $name;
         }
+    }
+
+    /** Opens the growing of one of the disks. */
+    public function growDisk(string $mount): void
+    {
+        $this->mountAction('grow');
+        $top = count($this->mountedActions) - 1;
+        if ($top >= 0 && ($disk = $this->growable()->get($mount)) !== null) {
+            $this->mountedActions[$top]['data'] = ['disk' => $mount, 'gb' => self::wholeGb($disk)];
+        }
+    }
+
+    /** What can be done with the unused room of a disk, for its row. */
+    public function growthText(array $disk): ?string
+    {
+        $grow = $disk['grow'] ?? null;
+        if ($grow === null) {
+            return null;
+        }
+        $what = ['size' => Number::fileSize($grow['by'], 1), 'part' => $grow['behind'] ?? ''];
+
+        return match ($grow['blocked'] ?? '') {
+            '' => $grow['kind'] === 'lvm' ? __('Ve skupině LVM a za ní je :size nevyužitého místa.', $what) : __('Disk má :size nevyužitého místa.', $what),
+            'swap' => __('Disk má na konci :size nevyužitého místa, ale v cestě je oddíl :part se swapem. Panel oddíly nemaže ani neposouvá.', $what),
+            default => __('Disk má na konci :size nevyužitého místa, ale v cestě je oddíl :part. Panel oddíly nemaže ani neposouvá.', $what),
+        };
+    }
+
+    /** @return Collection<string, array<string, mixed>> the disks with room to grow into, by mount */
+    private function growable(): Collection
+    {
+        return collect($this->status['disks'])->filter(fn (array $d) => ManageStorage::growth($d) !== null)->keyBy('mount');
+    }
+
+    private static function wholeGb(array $disk): int
+    {
+        return intdiv((int) ManageStorage::growth($disk)['by'], 1 << 30);
     }
 
     /** When the disk will be full, once it is worth saying. */
@@ -165,6 +204,62 @@ class StoragePage extends Page
         $size = Number::fileSize($place['size'] ?? 0, 1);
 
         return ($place['counted'] ?? true) ? $size : __('víc než :size', ['size' => $size]);
+    }
+
+    private function growAction(): Action
+    {
+        $disks = $this->growable();
+        $lvm = fn ($get = null) => $get !== null && ($disks[(string) $get('disk')]['grow']['kind'] ?? null) === 'lvm';
+
+        return Action::make('grow')->busyWhile('storage-grow')
+            ->label(__('Zvětšit disk'))
+            ->icon('outline:arrows-pointing-out')
+            ->color('gray')
+            ->visible(fn () => $disks->isNotEmpty())
+            ->modalHeading(__('Zvětšit disk o nevyužité místo'))
+            ->modalDescription(__('Oddíl a souborový systém se zvětší za provozu, nic se nezastaví a data zůstanou, kde jsou. Zmenšit zpátky je panel neumí. Předem si udělejte zálohu nebo snapshot serveru.'))
+            ->fillFormUsing(fn () => ['disk' => $disks->keys()->first(), 'gb' => $disks->isEmpty() ? null : self::wholeGb($disks->first())])
+            ->form([
+                Select::make('disk')->label(__('Disk'))->required()->live()->rules(['required', 'in:'.$disks->keys()->implode(',')])
+                    ->options($disks->map(fn (array $d) => __(':mount (:device) – přibude až :size', ['mount' => $d['mount'], 'device' => $d['grow']['device'], 'size' => Number::fileSize($d['grow']['by'], 1)]))->all())
+                    ->afterStateUpdated(fn ($set, $state) => $set('gb', isset($disks[$state]) ? self::wholeGb($disks[$state]) : null)),
+                TextInput::make('gb')->label(__('Přidat (GB)'))->numeric()->visible($lvm)
+                    ->rules(fn ($get) => $lvm($get) ? ['required', 'integer', 'min:1', 'max:'.self::wholeGb($disks[(string) $get('disk')])] : [])
+                    ->helperText(__('Místo ve skupině LVM může využít kterýkoli její svazek. Nechte si rezervu, pokud chcete později zvětšit i jiný nebo dělat snapshoty.')),
+            ])
+            ->modalSubmitActionLabel(__('Zvětšit'))
+            ->action(function (array $data) use ($disks) {
+                $disk = $disks[$data['disk']];
+                $gb = (int) ($data['gb'] ?? 0);
+                // Everything but a chosen part of a volume group is taken whole.
+                $by = $disk['grow']['kind'] === 'lvm' && $gb > 0 && $gb < self::wholeGb($disk) ? $gb << 30 : null;
+                try {
+                    $what = ['disk' => $disk['mount']];
+                    $this->startBackgroundJob('storage-grow', app(ManageStorage::class)->grow($disk, $by), [
+                        'title' => __('Zvětšení disku :disk', $what), 'done' => __('Disk :disk je větší', $what),
+                    ]);
+                } catch (AgentException $e) {
+                    Toast::error(__('Disk se nepodařilo zvětšit'), $e->getMessage());
+                }
+            });
+    }
+
+    /** A disk made larger in the hypervisor while the server runs. */
+    private function rescanAction(): Action
+    {
+        return Action::make('rescan')
+            ->label(__('Načíst velikost disků'))
+            ->icon('outline:arrow-path')
+            ->color('gray')
+            ->action(function () {
+                try {
+                    $grown = app(ManageStorage::class)->rescan();
+                    $this->refreshStatus();
+                    Toast::success($grown === [] ? __('Žádný disk není větší než dřív') : __('Větší než dřív: :disks', ['disks' => '/dev/'.implode(', /dev/', $grown)]));
+                } catch (AgentException $e) {
+                    Toast::error(__('Velikost disků se nepodařilo načíst'), $e->getMessage());
+                }
+            });
     }
 
     private function prepareAction(): Action
@@ -242,7 +337,9 @@ class StoragePage extends Page
                         Toast::error(__('Data se nepodařilo přesunout'), $e->getMessage());
                     }
                 }),
+            $this->growAction(),
             $this->prepareAction(),
+            $this->rescanAction(),
         ];
     }
 }

@@ -62,6 +62,19 @@ Formatting cannot be undone. The panel therefore refuses a disk on which it find
 
 Allow an old disk you need nothing from with **Delete unknown data too**. The panel never formats a disk with partitions or a filesystem; clear it yourself first.
 
+## Enlarging a disk
+
+When a VPS provider or the administrator of the hypervisor makes a disk larger, the partition and the filesystem keep their original size. The panel notices, shows the unused room next to the disk and enlarges them while they are in use:
+
+1. Make a backup or a snapshot of the server.
+2. Choose **Enlarge…** next to the disk. If no unused room is shown, try **Read disk sizes again** first.
+3. With LVM, set how many GB to add. The rest stays in the group for other volumes.
+4. Confirm with **Enlarge**.
+
+Nothing stops and the data stays where it is. It cannot be undone, the panel does not shrink disks. The original partition table is kept in `/var/lib/panel-agent/partitions`, and the panel puts it back if it changes in any other way than it should.
+
+ext4, ext3 and XFS can be enlarged on a partition, on a whole disk or in LVM. The panel takes only the room right behind the partition. It does not delete or move partitions, so when another one is in the way, such as swap, it only says so. Enlarge software RAID, encrypted disks, btrfs and ZFS with their own tools.
+
 ## When space runs out
 
 Backups leave a reserve free on the disk: a tenth of its size, 10 GB at most. A backup that would not fit, judging by the previous one, is not started, and a backup that fills the disk unexpectedly is stopped. A full disk would stop the databases too.
