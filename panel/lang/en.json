@@ -5124,5 +5124,12 @@
     "a další: :count": "and more: :count",
     "Neobvykle mnoho přihlášení přes SSH": "Unusually many SSH sign-ins",
     "Za krátkou dobu jich bylo tolik, že :count nejstarších tu není vypsaných. Projděte je v Server → Logy.": "There were so many in a short time that the :count oldest are not listed. Go through them in Server → Logs.",
-    "Problém trval jen během aktualizace serveru, nic se neposlalo.": "The problem lasted only during an update of the server, nothing was sent."
+    "Problém trval jen během aktualizace, restartu nebo přepnutí serveru, nic se neposlalo.": "The problem lasted only during an update, a restart or a switch of the server, nothing was sent.",
+    "V zrcadle se změnil server, na kterém běží provoz.": "Another server of the mirror runs the service now.",
+    "Provoz převzal server :name": "Server :name has taken over",
+    "Server :peer přestal odpovídat, weby teď běží na :name.": "Server :peer stopped answering, the sites now run on :name.",
+    "Až bude :peer zase v pořádku, provoz se na něj sám vrátí.": "Once :peer is fine again, the service returns to it by itself.",
+    "Provoz je zpět na hlavním serveru :name": "The service is back on the main server :name",
+    "Provoz přepnut na server :name": "The service was switched to server :name",
+    "Plánované přepnutí ze serveru :peer.": "A planned switch from server :peer."
 }

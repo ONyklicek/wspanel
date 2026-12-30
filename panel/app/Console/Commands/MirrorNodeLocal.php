@@ -44,7 +44,7 @@ class MirrorNodeLocal extends Command
 {
     /** Not monitor.error_sites: sites, whose ids are the primary's. */
     private const KEYS = ['heartbeat.url', 'heartbeat.last', 'monitor.url', 'monitor.key', 'monitor.state', 'monitor.pending', 'monitor.last',
-        SshLogins::SINCE, SshLogins::SEEN, UpdateWindow::SEEN];
+        SshLogins::SINCE, SshLogins::SEEN, UpdateWindow::SEEN, SendAlerts::TAKEOVER];
 
     /** The mobile app; the identity's private key is encrypted, so it goes apart. */
     private const MOBILE_KEYS = ['feature.mobile', 'mobile.push_relay'];

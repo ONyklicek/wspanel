@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Actions\Server\ManageMirror;
 use App\Models\AlertState;
 use App\Models\Deployment;
 use App\Models\NotificationLog;
@@ -17,6 +18,7 @@ use App\Support\RuntimeLifecycle;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -41,12 +43,16 @@ class SendAlerts extends Command
 
     public const BACKUPS_WAIT = 60;
 
+    /** The promotion told last; this node's own, kept at the next one. */
+    public const TAKEOVER = 'alerts.takeover';
+
     /** How many are named in one message. */
     private const BACKUPS_NAMED = 15;
 
     public function handle(Alerts $alerts, Notifier $notifier, UpdateWindow $update): int
     {
         $current = collect($alerts->current())->keyBy('key');
+        $this->takeover($notifier);
 
         foreach (AlertState::query()->get() as $state) {
             if (! $current->has($state->key)) {
@@ -185,6 +191,33 @@ class SendAlerts extends Command
         // Only what is still true: a version back near its date after a
         // reinstall is news again.
         Setting::put('alerts.runtimes_announced', $notices->keys()->values()->all());
+    }
+
+    /**
+     * The mirror's service moved here: one message from the server that has it
+     * now, in place of what each of them would say about the other.
+     */
+    private function takeover(Notifier $notifier): void
+    {
+        $st = rescue(fn () => app(ManageMirror::class)->status(), [], report: false);
+        $at = (string) ($st['promoted_at'] ?? '');
+        if (($st['role'] ?? '') !== 'primary' || ! filled($st['took_over'] ?? null) || Setting::get(self::TAKEOVER) === $at) {
+            return;
+        }
+        Setting::put(self::TAKEOVER, $at);
+        if (Carbon::parse($at)->lt(now()->subHour())) {
+            return; // long known
+        }
+        $names = ['name' => (string) ($st['name'] ?? ''), 'peer' => (string) ($st['peer']['name'] ?? '')];
+        if ($st['took_over'] === 'outage') {
+            $return = ($st['return']['due'] ?? false) && blank($st['return']['blocked'] ?? null);
+            $notifier->broadcast('problems', null, __('Provoz převzal server :name', $names),
+                __('Server :peer přestal odpovídat, weby teď běží na :name.', $names).($return ? ' '.__('Až bude :peer zase v pořádku, provoz se na něj sám vrátí.', $names) : ''), why: 'takeover');
+        } elseif (($st['home'] ?? '') !== '' && $st['home'] === ($st['node_id'] ?? null)) {
+            $notifier->broadcast('resolved', null, __('Provoz je zpět na hlavním serveru :name', $names), why: 'takeover');
+        } else {
+            $notifier->broadcast('problems', null, __('Provoz přepnut na server :name', $names), __('Plánované přepnutí ze serveru :peer.', $names), why: 'takeover');
+        }
     }
 
     /** A newer WSPanel, announced to the administrators once per version. */

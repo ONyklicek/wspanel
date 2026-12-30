@@ -104,11 +104,13 @@ type mirrorState struct {
 	Fenced        string         `json:"fenced,omitempty"`   // why this node stopped serving
 	// Rejoin: fenced by a planned switchover that the other node completed:
 	// nothing was lost, this node becomes its standby by itself.
-	Rejoin     bool          `json:"rejoin,omitempty"`
-	Since      time.Time     `json:"since"` // of the current role
-	PromotedAt time.Time     `json:"promoted_at,omitzero"`
-	WinDNS     *winDNSConfig `json:"windns,omitempty"`
-	VIP        *mirrorVIP    `json:"vip,omitempty"` // the floating IP the serving node holds
+	Rejoin     bool      `json:"rejoin,omitempty"`
+	Since      time.Time `json:"since"` // of the current role
+	PromotedAt time.Time `json:"promoted_at,omitzero"`
+	// TookOver: why this node was promoted the last time (outage | planned).
+	TookOver string        `json:"took_over,omitempty"`
+	WinDNS   *winDNSConfig `json:"windns,omitempty"`
+	VIP      *mirrorVIP    `json:"vip,omitempty"` // the floating IP the serving node holds
 	// The main server and the way back to it (mirrorreturn.go).
 	Home         string      `json:"home,omitempty"`          // node id
 	HomeAt       time.Time   `json:"home_at,omitzero"`        // when it was decided: the newer decision counts on both nodes
@@ -594,7 +596,7 @@ func mirrorPublic(st *mirrorState) map[string]any {
 		"role": st.Role, "node_id": st.NodeID, "name": st.Name, "epoch": st.Epoch, "port": st.Port,
 		"address": st.Address, "lan_address": st.LANAddress, "public_ipv4": st.PublicIPv4,
 		"peer": st.Peer, "witness": st.Witness, "auto_failover": st.Auto, "failover_after": st.FailoverAfter,
-		"sync_every": st.SyncEvery, "fenced": st.Fenced, "rejoin": st.Rejoin, "since": st.Since, "promoted_at": st.PromotedAt,
+		"sync_every": st.SyncEvery, "fenced": st.Fenced, "rejoin": st.Rejoin, "since": st.Since, "promoted_at": st.PromotedAt, "took_over": st.TookOver,
 		"home": st.Home, "return_after": int(returnAfter(st).Seconds()), "return": returnStatusOf(st),
 		"printers": st.Printers,
 	}

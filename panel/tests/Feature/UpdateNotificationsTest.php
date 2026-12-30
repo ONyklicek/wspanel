@@ -30,6 +30,9 @@ class UpdateNotificationsTest extends TestCase
     /** @var array<string, mixed> */
     private array $mirror = [];
 
+    /** @var array<string, mixed> */
+    private array $node = [];
+
     /** @var array<string, string> key => level */
     public array $problems = [];
 
@@ -40,7 +43,7 @@ class UpdateNotificationsTest extends TestCase
         $this->agent = Mockery::mock(AgentClient::class);
         $this->agent->shouldReceive('call')->andReturn([])->byDefault();
         $this->agent->shouldReceive('call')->with('sys.updating')->andReturnUsing(fn () => $this->updating === null ? throw new AgentException('unavailable', 'away', 'agent') : ['updating' => $this->updating]);
-        $this->agent->shouldReceive('call')->with('mirror.status')->andReturnUsing(fn () => ['role' => 'primary', 'status' => $this->mirror]);
+        $this->agent->shouldReceive('call')->with('mirror.status')->andReturnUsing(fn () => $this->node + ['role' => 'primary', 'status' => $this->mirror]);
         $this->app->instance(AgentClient::class, $this->agent);
         $this->app->instance(Alerts::class, new class($this) extends Alerts
         {
@@ -110,6 +113,29 @@ class UpdateNotificationsTest extends TestCase
 
         $this->minutes(2); // it said so more than five minutes ago and has not come back
         $this->assertContains('Upozornění: mirror:peer-down (confirmed)', $this->told());
+    }
+
+    public function test_the_server_that_took_over_says_so_once(): void
+    {
+        $this->node = ['node_id' => 'b', 'home' => 'a', 'name' => 'LDC2', 'peer' => ['name' => 'LDC1'], 'took_over' => 'outage', 'promoted_at' => now()->toIso8601String(), 'return' => ['due' => true]];
+        $this->mirror = ['peer_up' => false, 'peer' => ['updating' => true], 'peer_seen' => now()->toIso8601String()];
+        $this->problems = ['mirror:peer-down' => 'warning'];
+        $this->minutes(4);
+        $this->assertSame(['Provoz převzal server LDC2 (takeover)'], $this->told());
+        $this->assertSame('Server LDC1 přestal odpovídat, weby teď běží na LDC2. Až bude LDC1 zase v pořádku, provoz se na něj sám vrátí.', NotificationLog::sole()->body);
+
+        // The same panel as the main server's after the return, and after a planned switch.
+        $this->problems = [];
+        $this->node = ['node_id' => 'a', 'took_over' => 'planned', 'promoted_at' => now()->toIso8601String()] + ['name' => 'LDC1', 'peer' => ['name' => 'LDC2']] + $this->node;
+        $this->minutes(2);
+        $this->node = ['node_id' => 'b', 'promoted_at' => now()->toIso8601String()] + $this->node;
+        $this->minutes(2);
+        $told = array_values(array_filter($this->told(), fn ($t) => str_contains($t, 'takeover')));
+        $this->assertSame(['Provoz je zpět na hlavním serveru LDC1 (takeover)', 'Provoz přepnut na server LDC1 (takeover)'], array_slice($told, 1));
+
+        $this->node = ['promoted_at' => now()->subDay()->toIso8601String()] + $this->node; // not known yet, but old
+        $this->minutes();
+        $this->assertCount(3, array_filter($this->told(), fn ($t) => str_contains($t, 'takeover')));
     }
 
     public function test_a_told_problem_is_not_solved_by_an_update_or_by_a_silent_agent(): void

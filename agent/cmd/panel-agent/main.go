@@ -315,7 +315,9 @@ func run(cfgPath string, log *slog.Logger) error {
 	go ops.NetTrialOnStart(ctx, env, func(format string, args ...any) { log.Info(fmt.Sprintf(format, args...)) })
 	go ops.MirrorRun(ctx, env, func(format string, args ...any) { log.Info(fmt.Sprintf(format, args...)) })
 	go ops.TransferRun(ctx, env, func(format string, args ...any) { log.Info(fmt.Sprintf(format, args...)) })
-	return srv.Serve(ctx, ln)
+	err = srv.Serve(ctx, ln)
+	ops.MirrorGoodbye(env)
+	return err
 }
 
 // runBackupMode runs one scheduled backup (from a systemd timer) with the same

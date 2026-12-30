@@ -10,11 +10,12 @@ import (
 	"time"
 )
 
-// Whether this server is being updated, or was a moment ago: what stops and
-// starts meanwhile is no problem to report. The panel asks (sys.updating),
+// Whether this server is being updated, starts after a restart or changes its
+// role in a mirror, or did a moment ago: what stops and starts meanwhile is no
+// problem to report. The panel asks (sys.updating),
 // and the other node of a mirror is told in the hello.
 
-// updateSettles: after an update the replicas reconnect and the checks come round.
+// updateSettles: afterwards the replicas reconnect and the checks come round.
 const updateSettles = 5 * time.Minute
 
 // dpkgLog changes with every package installed, whoever did it (the panel,
@@ -48,6 +49,13 @@ func updating(ctx context.Context, env *Env) bool {
 }
 
 func readUpdating(ctx context.Context, env *Env) bool {
+	up := uptimeSeconds()
+	if up > 0 && up < updateSettles.Seconds() || mirrorRuntime.currentAction() != "" {
+		return true
+	}
+	if st := currentMirror(env); st.Role != roleNone && time.Since(st.Since) < updateSettles {
+		return true
+	}
 	if fi, err := os.Stat(dpkgLog); err == nil && time.Since(fi.ModTime()) < updateSettles {
 		return true
 	}
@@ -64,6 +72,36 @@ func readUpdating(ctx context.Context, env *Env) bool {
 		return false
 	}
 	ended, _ := strconv.ParseInt(strings.TrimSpace(res.Stdout), 10, 64)
-	up := uptimeSeconds()
 	return ended > 0 && up > 0 && up-float64(ended)/1e6 < updateSettles.Seconds()
+}
+
+// MirrorGoodbye: an agent that ends because its server shuts down or restarts
+// says so to the other node, which then does not report it as gone at once.
+// (Whether it takes over is not changed by it.)
+func MirrorGoodbye(env *Env) {
+	st := currentMirror(env)
+	if env.Cfg.DryRun || st.Peer == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	// Its exit status is not zero then: the word is what counts.
+	if res, _ := env.Exec.Run(ctx, "systemctl", "is-system-running"); strings.TrimSpace(res.Stdout) != "stopping" {
+		return
+	}
+	hello := localHello(env)
+	hello.Updating = true
+	_ = peerCall(ctx, env, "hello", hello, nil)
+}
+
+// peerSettles: the other node said it is being updated or restarts.
+func peerSettles(node string) {
+	m := mirrorRuntime
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.Peer != nil && m.Peer.NodeID == node {
+		them := *m.Peer
+		them.Updating = true
+		m.Peer = &them
+	}
 }
