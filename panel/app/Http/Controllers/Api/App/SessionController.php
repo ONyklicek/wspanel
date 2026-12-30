@@ -90,7 +90,7 @@ class SessionController
                 'mirror' => $user->can('admin') ? app(ManageMirror::class)->summary() : null],
             'push' => $this->pushState($device),
             'features' => array_keys(array_filter(['clients' => $user->can('clients'), 'games' => Features::games(), 'attention_targets' => true, 'error_cleanup' => true,
-                'mirror' => $user->can('admin'), 'storage' => $user->can('admin')])),
+                'mirror' => $user->can('admin'), 'storage' => $user->can('admin'), 'ssh_sessions' => $user->can('admin')])),
         ]]);
     }
 
@@ -117,7 +117,7 @@ class SessionController
                 }
             }],
             'events' => ['required', 'array', 'min:1'],
-            'events.*' => ['string', 'distinct', 'in:'.implode(',', array_keys(NotificationChannel::EVENTS))],
+            'events.*' => ['string', 'distinct', 'in:'.implode(',', array_keys(NotificationChannel::eventsFor($request->user())))],
         ]);
         // Only the relay the administrator chose: a phone cannot point the panel elsewhere.
         if (PushRelay::url() === null || rtrim($data['relay'], '/') !== PushRelay::url()) {
@@ -156,7 +156,7 @@ class SessionController
     private function pushState(MobileDevice $device): array
     {
         return ['relay' => PushRelay::url(), 'registered' => $device->hasPush(), 'registration' => $device->hasPush() ? $device->push_id : null,
-            'events' => $device->hasPush() ? $device->push_events : [], 'available_events' => array_keys(NotificationChannel::EVENTS),
+            'events' => $device->hasPush() ? $device->push_events : [], 'available_events' => array_keys(NotificationChannel::eventsFor($device->user)),
             'last_sent_at' => $device->push_sent_at?->toIso8601String(), 'error' => $device->push_error];
     }
 

@@ -68,7 +68,7 @@ class NotificationChannelTable extends Component
                 ->rules(['nullable', 'regex:/^[A-Za-z0-9_-]{12,64}$/']),
             TextInput::make('ntfy_token')->label(__('Přístupový token (nepovinné)'))->password()->revealable()->visibleWhen('type', 'ntfy')
                 ->helperText(__('Pro rezervované téma účtu ntfy.sh (tk_…).'))->rules(['nullable', 'regex:/^tk_[A-Za-z0-9]{20,60}$/']),
-            CheckboxList::make('events')->label(__('Posílat'))->options(Lang::values(NotificationChannel::EVENTS))->default(['problems', 'resolved'])->required(),
+            CheckboxList::make('events')->label(__('Posílat'))->options(Lang::values(NotificationChannel::eventsFor(auth()->user())))->default(['problems', 'resolved'])->required(),
         ];
     }
 
@@ -112,7 +112,7 @@ class NotificationChannelTable extends Component
                     ->fillFormUsing(fn (NotificationChannel $r) => ['name' => $r->name, 'events' => $r->events, 'enabled' => $r->enabled])
                     ->form([
                         TextInput::make('name')->label(__('Název'))->required()->rules(['string', 'max:100']),
-                        CheckboxList::make('events')->label(__('Posílat'))->options(Lang::values(NotificationChannel::EVENTS))->required(),
+                        CheckboxList::make('events')->label(__('Posílat'))->options(Lang::values(NotificationChannel::eventsFor(auth()->user())))->required(),
                         Toggle::make('enabled')->label(__('Zapnuto')),
                     ])
                     ->action(function (NotificationChannel $record, array $data) {

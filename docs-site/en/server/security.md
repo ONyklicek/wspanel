@@ -166,6 +166,23 @@ the databases.
 what fail2ban watches. Release an address blocked by mistake (your own,
 after a few wrong passwords, for example) with **Unblock**.
 
+## SSH sign-ins {#ssh}
+
+**Security → SSH** shows who is connected to the server now and the sign-ins of
+the last 24 hours: the account, the address, and whether it came with a key
+(its fingerprint) or a password. The sites' own accounts (SFTP and SSH) are
+there too, with the name of the site.
+
+**End** disconnects and also stops what runs in the connection. Signing in
+again is still possible. To prevent it, remove the key, change the password or
+deny the address in the [firewall](#firewall).
+
+**Notifications** of new sign-ins are switched on in **Account →
+Notifications**: tick **Sign-in to the server (SSH)** at a channel. They arrive
+within a minute. Only the server's accounts are reported, not the sites', and
+the same account from the same address with the same key again only after an
+hour without a sign-in. In a mirror each server watches itself.
+
 ## Two-factor sign-in
 
 Two-factor sign-in protects an account even when the password leaks: on

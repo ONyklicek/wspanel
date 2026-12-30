@@ -465,6 +465,7 @@ func binaries(cfg config.Config) map[string]string {
 		"rclone":             "/usr/bin/rclone",      // obscure only (a mount's password, on stdin)
 		"ssh-keyscan":        "/usr/bin/ssh-keyscan", // an SFTP disk's host key, when it is added
 		"journalctl":         "/usr/bin/journalctl",
+		"loginctl":           "/usr/bin/loginctl",
 		"dpkg-query":         "/usr/bin/dpkg-query",
 		"phpenmod":           "/usr/sbin/phpenmod", // an extension on/off for a whole PHP version
 		"phpdismod":          "/usr/sbin/phpdismod",

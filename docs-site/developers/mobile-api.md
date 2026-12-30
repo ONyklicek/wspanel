@@ -112,7 +112,7 @@ a `5xx` to panel hodinu zkouší znovu se stejným `id`.
 
 V notifikaci je `r` (registrace) a `s` (`sealed`): base64 z nonce (12 B), šifrovaného
 textu a tagu (16 B), AES-256-GCM, přidaná data `wspanel-push-v1\n<device id>`. Uvnitř je JSON
-`v`, `id`, `event` (`problems`, `resolved`, `deploys`, `test`), `title`, `body`, `at`.
+`v`, `id`, `event` (`problems`, `resolved`, `deploys`, `logins`, `test`), `title`, `body`, `at`.
 
 ```text
 key                bajty 00 01 02 … 1f
@@ -153,7 +153,7 @@ sha256(message)    fa12caa684a552849538a5635043092843375a7fc16570e46d5a77c365766
 | Pošta | domény, schránky, aliasy | – | **domény**, **schránky**, **aliasy** |
 | Herní servery | stav, hráči, zálohy, nastavení, porty, pluginy | start, stop, restart, hráči (whitelist, vyhození, bany), záloha teď | konzole, hledání pluginů a modpacků, **založení**, **úprava**, **aktualizace**, **nastavení hry**, **porty**, **operátoři**, **pluginy, módy a modpacky**, **obnova**, **smazání** |
 | Služby (jen správce) | seznam | start, reload, reset, **restart** | **zastavení** |
-| Server (jen správce) | firewall, bany, certifikáty, aktualizace, procesy | hledání aktualizací | **firewall**, **přístup k panelu**, **blokování zemí**, **aktualizace systému i panelu**, **testovací verze panelu**, **restart serveru**, **název a čas**, **ukončení procesu** |
+| Server (jen správce) | firewall, bany, certifikáty, aktualizace, procesy, spojení a přihlášení SSH | hledání aktualizací | **firewall**, **přístup k panelu**, **blokování zemí**, **aktualizace systému i panelu**, **testovací verze panelu**, **restart serveru**, **název a čas**, **ukončení procesu**, **ukončení spojení SSH** |
 | Zrcadlo (jen správce) | role, druhý server, stav kopie, události | synchronizace teď | **přepnutí**, **povýšení**, **připojení zpět**, **obnovení provozu** |
 | Disky (jen správce) | disky, co na nich je, doporučení | načtení velikosti | **přesun dat**, **zvětšení**, **připojení**, **příprava (formátování)** |
 | Klienti (jen správce) | seznam | – | **založení**, **úprava**, **pozastavení**, **smazání** |

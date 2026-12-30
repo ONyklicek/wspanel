@@ -413,6 +413,19 @@ class MobileManagementTest extends TestCase
         $this->send('POST', '/server/processes/42/kill', ['start' => 7])->assertNoContent();
     }
 
+    public function test_an_ssh_connection_is_seen_and_ended_from_the_phone(): void
+    {
+        $this->as(User::factory()->create());
+        $this->agent->shouldReceive('call')->with('sys.ssh_sessions')->andReturn(['sessions' => [['id' => '12', 'leader' => 400, 'user' => 'root', 'address' => '192.0.2.7', 'tty' => 'pts/0']]]);
+        $this->agent->shouldReceive('call')->with('sys.ssh_logins', Mockery::any())->andReturn(['now' => 1, 'logins' => [['at' => 1_798_650_000_000_000, 'user' => 'root', 'address' => '192.0.2.7', 'method' => 'password']]]);
+        $this->send('GET', '/server/ssh')->assertOk()->assertJsonPath('data.sessions.0', ['id' => '12', 'leader' => 400, 'user' => 'root', 'address' => '192.0.2.7', 'terminal' => true, 'since' => null, 'site' => null])
+            ->assertJsonPath('data.logins.0.method', 'password')->assertJsonPath('data.logins.0.key', null);
+        $this->send('POST', '/server/ssh/12/end', ['leader' => 400], confirm: false)->assertStatus(428);
+        $this->send('POST', '/server/ssh/12/end')->assertStatus(422);
+        $this->expects('sys.ssh_end', ['id' => '12', 'leader' => 400]);
+        $this->send('POST', '/server/ssh/12/end', ['leader' => 400])->assertNoContent();
+    }
+
     public function test_a_new_version_of_the_panel_is_found_from_the_phone(): void
     {
         config(['panel.version' => '1.2.0-rc1', 'panel.release_repo' => 'acme/wspanel']);

@@ -10,7 +10,17 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /** Where a panel user gets notified: e-mail, Slack, Discord or Telegram. */
 class NotificationChannel extends Model
 {
-    public const EVENTS = ['problems' => 'Nový problém', 'resolved' => 'Problém vyřešen', 'deploys' => 'Deploye'];
+    public const EVENTS = ['problems' => 'Nový problém', 'resolved' => 'Problém vyřešen', 'deploys' => 'Deploye', 'logins' => 'Přihlášení na server (SSH)'];
+
+    /**
+     * What a user can be told about: the server's sign-ins are the administrator's.
+     *
+     * @return array<string, string>
+     */
+    public static function eventsFor(?User $user): array
+    {
+        return $user?->isAdmin() ? self::EVENTS : array_diff_key(self::EVENTS, ['logins' => true]);
+    }
 
     protected $fillable = ['user_id', 'type', 'name', 'config', 'events', 'enabled', 'last_sent_at', 'last_error'];
 

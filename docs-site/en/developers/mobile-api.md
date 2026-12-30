@@ -114,7 +114,7 @@ with `Authorization: Bearer <manage_key>`. The panel sends
 The notification carries `r` (the registration) and `s` (`sealed`): base64 of
 the nonce (12 B), ciphertext and tag (16 B), AES-256-GCM, additional data
 `wspanel-push-v1\n<device id>`. Inside is JSON: `v`, `id`, `event` (`problems`,
-`resolved`, `deploys`, `test`), `title`, `body`, `at`.
+`resolved`, `deploys`, `logins`, `test`), `title`, `body`, `at`.
 
 ```text
 key                bytes 00 01 02 … 1f
@@ -155,7 +155,7 @@ sha256(message)    fa12caa684a552849538a5635043092843375a7fc16570e46d5a77c365766
 | Mail | domains, mailboxes, aliases | – | **domains**, **mailboxes**, **aliases** |
 | Game servers | state, players, backups, settings, ports, plugins | start, stop, restart, players (whitelist, kick, bans), back up now | console, search plugins and modpacks, **create**, **change**, **upgrade**, **game settings**, **ports**, **operators**, **plugins, mods and modpacks**, **restore**, **delete** |
 | Services (administrator only) | list | start, reload, reset, **restart** | **stop** |
-| Server (administrator only) | firewall, bans, certificates, updates, processes | look for updates | **firewall**, **access to the panel**, **blocked countries**, **system and panel updates**, **release candidates of the panel**, **server restart**, **name and time**, **end a process** |
+| Server (administrator only) | firewall, bans, certificates, updates, processes, SSH connections and sign-ins | look for updates | **firewall**, **access to the panel**, **blocked countries**, **system and panel updates**, **release candidates of the panel**, **server restart**, **name and time**, **end a process**, **end an SSH connection** |
 | Mirror (administrator only) | role, the other server, state of the copy, events | synchronize now | **switch over**, **promote**, **rejoin**, **serve again** |
 | Disks (administrator only) | disks, what is on them, advice | read their size again | **move data**, **enlarge**, **connect**, **prepare (format)** |
 | Clients (administrator only) | list | – | **create**, **change**, **suspend**, **delete** |

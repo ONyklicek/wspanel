@@ -19,6 +19,7 @@ whole server.
 | **New problem** | a site does not answer, a site is in an error state, a certificate has expired, is missing or expires soon, a service has gone down, the last run of a scheduled job failed, a backup or its copy to the storage failed, a game server keeps crashing or crashed and started again by itself |
 | **Problem resolved** | a problem that was reported has gone away |
 | **Deploys** | a deploy finished or failed (optional) |
+| **Sign-in to the server (SSH)** | someone signed in to the server over SSH (optional, administrators only), see [SSH sign-ins](/en/server/security#ssh) |
 
 Administrators also get messages about the server as a whole:
 

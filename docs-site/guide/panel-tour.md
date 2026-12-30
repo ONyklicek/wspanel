@@ -36,6 +36,7 @@ co kde najdete.
 | **Server → Uživatelé** | účty panelu |
 | **Zabezpečení → Firewall** | pravidla firewallu, přístup k panelu z vybraných adres, blokování zemí |
 | **Zabezpečení → Fail2ban** | zablokované adresy a jejich odblokování |
+| **Zabezpečení → SSH** | kdo je připojený přes SSH, ukončení spojení, poslední přihlášení |
 | **Zabezpečení → Aktualizace** | aktualizace WSPanelu, balíčky k aktualizaci (bezpečnostní zvlášť), automatické aktualizace, restart serveru |
 | **Zabezpečení → Audit** | co přesně a kdy agent na serveru udělal |
 | **Účet → Integrace** | propojení s GitHubem, připojené účty a organizace |

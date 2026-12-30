@@ -36,6 +36,7 @@ you find where.
 | **Server → Users** | panel accounts |
 | **Security → Firewall** | firewall rules, panel access from chosen addresses only, blocking by country |
 | **Security → Fail2ban** | blocked addresses and unblocking them |
+| **Security → SSH** | who is connected over SSH, ending a connection, recent sign-ins |
 | **Security → Updates** | WSPanel upgrades, packages to update (security ones separately), automatic updates, server restart |
 | **Security → Audit** | exactly what the agent did on the server, and when |
 | **Account → Integrations** | the GitHub connection, connected accounts and organisations |

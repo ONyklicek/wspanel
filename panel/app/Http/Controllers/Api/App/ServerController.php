@@ -7,6 +7,7 @@ use App\Actions\Firewall\ManageGeoblock;
 use App\Actions\Firewall\SyncFirewall;
 use App\Actions\ManagePanelAccess;
 use App\Actions\Security\ManageFail2ban;
+use App\Actions\Security\SshLogins;
 use App\Actions\SyncCertificatesAndTasks;
 use App\Actions\System\ManageSystem;
 use App\Actions\System\ManageUpdates;
@@ -27,6 +28,7 @@ use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -253,6 +255,25 @@ class ServerController
     {
         $data = $request->validate(['start' => ['required', 'integer', 'min:0'], 'force' => ['nullable', 'boolean']]);
         $this->system->kill($pid, (int) $data['start'], (bool) ($data['force'] ?? false));
+
+        return response()->noContent();
+    }
+
+    /** Who is connected over SSH now, and the last day's sign-ins (the newest first). */
+    public function ssh(SshLogins $ssh): JsonResponse
+    {
+        return response()->json(['data' => [
+            'sessions' => array_map(fn (array $s) => ['id' => $s['id'], 'leader' => $s['leader'], 'user' => $s['user'], 'address' => $s['address'],
+                'terminal' => ($s['tty'] ?? '') !== '', 'since' => ($s['since'] ?? '') ?: null, 'site' => ($s['site'] ?? '') ?: null], $ssh->sessions()),
+            'logins' => array_map(fn (array $l) => ['at' => Carbon::createFromTimestamp(intdiv($l['at'], 1_000_000))->toIso8601String(), 'user' => $l['user'], 'address' => $l['address'],
+                'method' => $l['method'], 'key' => ($l['key'] ?? '') ?: null, 'site' => ($l['site'] ?? '') ?: null], array_slice($ssh->recent(), 0, 100)),
+        ]]);
+    }
+
+    /** leader says it is still the connection that was listed, not another with its number. */
+    public function endSsh(Request $request, string $session, SshLogins $ssh): Response
+    {
+        $ssh->end($session, (int) $request->validate(['leader' => ['required', 'integer', 'min:2']])['leader']);
 
         return response()->noContent();
     }
