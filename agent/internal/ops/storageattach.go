@@ -30,6 +30,7 @@ type foundDisk struct {
 	Model  string `json:"model,omitempty"`
 	Serial string `json:"serial,omitempty"`
 	Bus    string `json:"bus,omitempty"` // usb, network
+	label  string // as it is on the disk; Label has its spaces replaced
 	// Why it cannot be joined: raid, lvm, encrypted, type, twice (a clone).
 	Why string `json:"why,omitempty"`
 }
@@ -78,7 +79,7 @@ func foundDisks(sys, udev, mounts string, tab []byte) []foundDisk {
 				sysText(dir, "ro") == "1" || strings.Contains(mounts, "/dev/"+name+" ") || udevValue(known, "ID_PART_ENTRY_TYPE") == efiPart {
 				continue
 			}
-			d := foundDisk{Name: name, Type: udevValue(known, "ID_FS_TYPE"), Label: udevValue(known, "ID_FS_LABEL"), UUID: uuid,
+			d := foundDisk{Name: name, Type: udevValue(known, "ID_FS_TYPE"), Label: udevValue(known, "ID_FS_LABEL"), label: plainUdev(udevValue(known, "ID_FS_LABEL_ENC")), UUID: uuid,
 				Size: sectors * 512, Model: sysText(sys, n, "device", "model"), Serial: udevValue(known, "ID_SERIAL"), Bus: diskBus(sys, n)}
 			if namedInFstab(tab, d, udevValue(known, "ID_PART_ENTRY_UUID"), udevValue(known, "ID_PART_ENTRY_NAME")) {
 				continue // set up already, only not connected now
@@ -127,13 +128,13 @@ func namedInFstab(tab []byte, d foundDisk, partUUID, partLabel string) bool {
 		if len(f) < 3 || strings.HasPrefix(f[0], "#") {
 			continue
 		}
-		what := strings.ReplaceAll(f[0], `"`, "")
+		what := plainFstab(strings.ReplaceAll(f[0], `"`, ""))
 		if real, err := filepath.EvalSymlinks(what); err == nil {
 			what = real
 		}
 		key, value, _ := strings.Cut(what, "=")
-		if what == "/dev/"+d.Name || value != "" && (key == "UUID" && strings.EqualFold(value, d.UUID) || key == "LABEL" && value == d.Label ||
-			key == "PARTUUID" && strings.EqualFold(value, partUUID) || key == "PARTLABEL" && value == partLabel) {
+		if what == "/dev/"+d.Name || value != "" && (key == "UUID" && strings.EqualFold(value, d.UUID) || key == "LABEL" && (value == d.Label || value == d.label) ||
+			key == "PARTUUID" && strings.EqualFold(value, partUUID) || key == "PARTLABEL" && (value == partLabel || value == plainUdev(partLabel))) {
 			return true
 		}
 	}
@@ -189,11 +190,8 @@ func attachDisk(ctx context.Context, env *Env, name, uuid string, size int64, mo
 	if disk.Why != "" {
 		return nil, protocol.Conflict("disk " + name + " cannot be connected as it is (" + disk.Why + ")")
 	}
-	if fi, err := os.Lstat(hostPath(mount)); err == nil && !fi.IsDir() {
-		return nil, protocol.Invalid("folder " + mount + " must be a real folder that only root can change")
-	}
-	if inFstab(tab, mount) || isMountPoint(hostPath(mount)) || !emptyFolder(hostPath(mount)) {
-		return nil, protocol.Conflict("folder " + mount + " is not empty")
+	if err := folderForDisk(tab, mount); err != nil {
+		return nil, err
 	}
 	// Mounted elsewhere, in RAID, given to a virtual machine: not ours.
 	f, err := os.OpenFile(filepath.Join(devDir, name), os.O_RDONLY|syscall.O_EXCL, 0)

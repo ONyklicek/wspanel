@@ -1,5 +1,5 @@
 ---
-description: Přehled disků serveru, co na nich leží, přesun záloh, databází a pošty na jiný disk a rezerva místa, kterou zálohy nechávají volnou.
+description: Přehled disků serveru, co na nich leží, přesun záloh, databází a pošty na jiný disk, formátování, rozdělení a odpojení disku a rezerva místa, kterou zálohy nechávají volnou.
 ---
 
 # Disky a úložiště
@@ -42,7 +42,7 @@ Když cokoli selže, data zůstanou na původním místě. Platí to i tehdy, kd
 
 Cesta k datům se nezmění: nová složka ve `wspanel-data` na vybraném disku se připojí na původní místo řádkem v `/etc/fstab`. Stejným tlačítkem data vrátíte na **Výchozí místo**.
 
-Vybrat jde disk se souborovým systémem ext4, ext3, xfs, btrfs nebo zfs, který se připojuje i po restartu. Prázdný disk nejdřív [připravte](#novy-disk). Databáze nedávejte z SSD na pevný disk, zpomalily by se.
+Vybrat jde disk se souborovým systémem ext4, ext3, xfs, btrfs nebo zfs, který se připojuje i po restartu. Nový disk nejdřív [naformátujte](#novy-disk). Databáze nedávejte z SSD na pevný disk, zpomalily by se.
 
 ::: warning Přesun není kopie
 Zálohy na jiném disku téhož serveru neochrání před jeho ztrátou. Kopie mimo server nastavíte v [Úložišti záloh](/server/offsite-backups).
@@ -50,17 +50,52 @@ Zálohy na jiném disku téhož serveru neochrání před jeho ztrátou. Kopie m
 
 ## Nový disk
 
-Prázdný disk, který jste do serveru přidali, připraví panel za vás:
+Nový nebo nepotřebný disk naformátuje a připojí panel za vás:
 
-1. U disku zvolte **Připravit…**.
-2. Zkontrolujte velikost, model a sériové číslo a určete složku, například `/data`.
-3. Opište název disku a potvrďte **Naformátovat a připojit**.
+1. U prázdného disku zvolte **Připravit…**, u disku s oddíly nebo daty **Naformátovat…**.
+2. Zkontrolujte velikost, model, sériové číslo a co se smaže.
+3. Vyberte souborový systém, jestli disk [rozdělit](#rozdeleni-disku), a určete složku, například `/data`.
+4. Opište název disku a potvrďte **Naformátovat a připojit**.
 
-Celý disk se naformátuje na ext4 a připojí řádkem v `/etc/fstab`, takže zůstane připojený i po restartu. Původní `/etc/fstab` panel uloží vedle. Potom na disk můžete přesunout data.
+Disk se připojí řádkem v `/etc/fstab`, takže zůstane připojený i po restartu. Původní `/etc/fstab` panel uloží vedle. Potom na disk můžete přesunout data.
 
-Formátování nejde vrátit. Panel proto odmítne disk, na kterém najde oddíly, souborový systém, RAID, LVM nebo neznámá data, který něco používá nebo který podle SMART selhává. Velký disk nečte celý, trvalo by to hodiny: projde začátek, konec a tisíce vzorků po celé ploše, takže malý zbytek dat může minout. Připravujte proto jen disk, o kterém víte, že z něj nic nepotřebujete.
+::: danger Formátování nejde vrátit
+Smaže se celý vybraný disk se všemi oddíly, nebo celá vybraná část. Pokud si nejste jistí, co na něm je, nejdřív ho [připojte](#disk-na-kterem-uz-jsou-data) a podívejte se. Formátování data nepřepisuje, takže disk, který dáváte z ruky, smažte jinak.
+:::
 
-Starý disk, ze kterého nic nepotřebujete, povolíte volbou **Smazat i neznámá data**. Disk s oddíly nebo souborovým systémem panel nenaformátuje nikdy, vyčistěte ho nejdřív sami.
+Panel naformátuje jen disk, který nic nepoužívá. Odmítne disk připojený, uvedený v `/etc/fstab`, `/etc/crypttab` nebo v systemd, disk v RAIDu, LVM nebo ZFS, disk otevřený jiným programem a disk, který podle SMART selhává. Připojený disk nejdřív [odpojte](#odpojeni-disku).
+
+::: warning Vypnuté virtuální stroje
+Disk předaný přímo virtuálnímu stroji panel pozná, jen dokud stroj běží. Disk vypnutého stroje vypadá jako nepoužívaný, proto před formátováním zkontrolujte, komu patří.
+:::
+
+Na zdánlivě prázdném disku panel hledá neznámá data. Velký disk nečte celý, trvalo by to hodiny: projde začátek, konec a tisíce vzorků po celé ploše, takže malý zbytek dat může minout. Když nějaká najde, disk odmítne, dokud nezapnete **Smazat i neznámá data**.
+
+| Souborový systém | Kdy ho vybrat |
+| --- | --- |
+| ext4 | výchozí a pro většinu disků nejlepší volba |
+| XFS | velké disky s velkými soubory; nejde ho zmenšit |
+| exFAT | přenosný disk, který chcete číst i ve Windows; data serveru na něj přesunout nejde |
+
+### Rozdělení disku
+
+Před formátováním můžete disk rozdělit na 2 až 4 části. Každá má vlastní složku a vlastní volné místo, takže například zálohy nezaplní místo pro databáze. Velikost zadáte v GB, poslední část dostane zbytek.
+
+Jednu část můžete kdykoli odpojit a naformátovat znovu, ostatní mezitím běží dál. Zmenšit část nejde. Zvětšit jde o volné místo hned za ní, a to za provozu:
+
+1. Data z následující části přesuňte jinam a část [odpojte](#odpojeni-disku).
+2. Zvolte u ní **Smazat…** a opište její název.
+3. U předchozí části zvolte **Zvětšit…**.
+
+Smazat jde jen část, za kterou předchozí může růst: disk musí mít tabulku oddílů GPT a předchozí část ext4, ext3 nebo XFS. Původní tabulku oddílů panel uloží do `/var/lib/panel-agent/partitions`.
+
+Když rozdělení nepotřebujete, nechte disk v celku. Části jsou pořád jeden disk: když selže, přijdete o všechny.
+
+## Odpojení disku
+
+Než disk vyjmete nebo naformátujete, odpojte ho tlačítkem **Odpojit…**. Data na něm zůstanou, panel jen odebere jeho řádek z `/etc/fstab`, takže se nepřipojí ani po restartu. Zpátky ho vrátíte tlačítkem **Připojit…**.
+
+Odpojit nejde systémový disk ani disk, na kterém leží data serveru, složka některého webu, kopie záloh nebo swap. Stránka u něj napíše, co na něm je. Když s diskem zrovna pracuje nějaký program nebo kontejner, panel ho nechá připojený a program vypíše.
 
 ## Disk, na kterém už jsou data
 
@@ -85,7 +120,7 @@ Když poskytovatel VPS nebo správce virtualizace disk zvětší, oddíl a soubo
 
 Nic se nezastaví a data zůstanou, kde jsou. Zvětšení nejde vrátit, zmenšovat panel neumí. Původní tabulku oddílů panel uloží do `/var/lib/panel-agent/partitions`, a kdyby se změnila jinak, než měla, vrátí ji.
 
-Zvětšit jde ext4, ext3 a XFS na oddílu, na celém disku nebo v LVM. Panel zabere jen místo hned za oddílem. Oddíly nemaže ani neposouvá, takže když je v cestě jiný oddíl, například swap, jen to oznámí. Softwarový RAID, šifrované disky, btrfs a ZFS zvětšete jejich vlastními nástroji.
+Zvětšit jde ext4, ext3 a XFS na oddílu, na celém disku nebo v LVM. Panel zabere jen místo hned za oddílem. Při zvětšování oddíly nemaže ani neposouvá, takže když je v cestě jiný oddíl, například swap, jen to oznámí. Softwarový RAID, šifrované disky, btrfs a ZFS zvětšete jejich vlastními nástroji.
 
 ## Když dochází místo
 

@@ -89,6 +89,7 @@ type tablePart struct {
 	Start int64  `json:"start"`
 	Size  int64  `json:"size"`
 	Type  string `json:"type"`
+	UUID  string `json:"uuid"`
 }
 
 type partTable struct {
@@ -174,20 +175,25 @@ func roomBehind(t partTable, disk, name string, diskSize int64) (g partGrowth, b
 }
 
 // partRoom: the same, read from the disk; the table only when the disk's end
-// is free.
+// or the place right behind it is free.
 func partRoom(ctx context.Context, env *Env, name string) (g partGrowth, blocked, behind string, tail int64, err error) {
 	disk := parentDisk(name)
 	if disk == "" || !wholeDiskRe.MatchString(disk) {
 		return
 	}
 	size, end := bytesOf(disk), int64(0)
+	from, _ := strconv.ParseInt(sysRead("class/block", name, "start"), 10, 64)
+	next := size // where the one behind it starts
 	entries, _ := os.ReadDir(filepath.Join(sysDir, "class/block", disk) + "/")
 	for _, e := range entries {
 		if start, err := strconv.ParseInt(sysRead("class/block", disk, e.Name(), "start"), 10, 64); err == nil {
 			end = max(end, start*512+bytesOf(e.Name()))
+			if start > from {
+				next = min(next, start*512)
+			}
 		}
 	}
-	if size-end < leastGrowth {
+	if size-end < leastGrowth && next-from*512-bytesOf(name) < leastGrowth {
 		return
 	}
 	t, err := readTable(ctx, env, disk)
@@ -465,6 +471,23 @@ func grow(ctx context.Context, env *Env, mount, typ string, g *diskGrowth, by in
 	return err
 }
 
+// inUseTable: sfdisk on a disk whose other partitions are in use: it neither
+// asks the kernel to read the table again nor touches what is in them.
+var inUseTable = []string{"--quiet", "--no-reread", "--no-tell-kernel", "--wipe", "never", "--wipe-partitions", "never"}
+
+// keepTable: the partition table as it is, kept in the folder too.
+func keepTable(ctx context.Context, env *Env, disk string) (dump, dir string, err error) {
+	res, err := env.Exec.Run(ctx, "sfdisk", "--dump", "--", filepath.Join(devDir, disk))
+	if err != nil {
+		return "", "", err
+	}
+	dir = filepath.Join(env.Cfg.StateDir, "partitions")
+	if err := env.FS.MkdirAll(dir, 0o700, fsx.Root); err != nil {
+		return "", "", err
+	}
+	return res.Stdout, dir, env.FS.WriteFile(filepath.Join(dir, disk+"-"+time.Now().UTC().Format("20060102T150405Z")+".sfdisk"), []byte(res.Stdout), 0o600, fsx.Root)
+}
+
 // growPartition moves the end of a partition in use to the end of what is
 // free behind it. The table is kept in a file, and put back when anything
 // else in it changed.
@@ -474,19 +497,12 @@ func growPartition(ctx context.Context, env *Env, p partGrowth) error {
 	if err != nil {
 		return err
 	}
-	dump, err := env.Exec.Run(ctx, "sfdisk", "--dump", "--", dev)
+	dump, dir, err := keepTable(ctx, env, p.disk)
 	if err != nil {
 		return err
 	}
-	dir := filepath.Join(env.Cfg.StateDir, "partitions")
-	if err := env.FS.MkdirAll(dir, 0o700, fsx.Root); err != nil {
-		return err
-	}
-	if err := env.FS.WriteFile(filepath.Join(dir, p.disk+"-"+time.Now().UTC().Format("20060102T150405Z")+".sfdisk"), []byte(dump.Stdout), 0o600, fsx.Root); err != nil {
-		return err
-	}
 	size := bytesOf(p.name)
-	quiet := []string{"--quiet", "--no-reread", "--no-tell-kernel", "--wipe", "never", "--wipe-partitions", "never"}
+	quiet := inUseTable
 	for _, n := range p.numbers {
 		if _, err = env.Exec.RunIO(ctx, strings.NewReader(",+\n"), nil, "sfdisk", append(slices.Clone(quiet), "-N", strconv.Itoa(n), "--", dev)...); err != nil {
 			break
@@ -499,7 +515,7 @@ func growPartition(ctx context.Context, env *Env, p partGrowth) error {
 		}
 	}
 	if err != nil {
-		if _, back := env.Exec.RunIO(ctx, strings.NewReader(dump.Stdout), nil, "sfdisk", append(quiet, "--", dev)...); back != nil {
+		if _, back := env.Exec.RunIO(ctx, strings.NewReader(dump), nil, "sfdisk", append(slices.Clone(quiet), "--", dev)...); back != nil {
 			return fmt.Errorf("%w; the partition table could not be put back (%v), it is kept in %s", err, back, dir)
 		}
 		return fmt.Errorf("%w; the partition table is as it was", err)

@@ -482,11 +482,14 @@ func binaries(cfg config.Config) map[string]string {
 		"swapoff":            "/usr/sbin/swapoff",
 		"du":                 "/usr/bin/du",         // disk usage by directory (-x, never follows links)
 		"smartctl":           "/usr/sbin/smartctl",  // disk health, read only (-i -H -A)
-		"mkfs.ext4":          "/usr/sbin/mkfs.ext4", // storage.prepare only: a whole disk found empty
-		"wipefs":             "/usr/sbin/wipefs",    // -n; -a only for the filesystem storage.prepare has just made
-		"udevadm":            "/usr/bin/udevadm",    // settle
-		"sfdisk":             "/usr/sbin/sfdisk",    // --json, --dump; -N only to grow a partition (storage.grow)
-		"partx":              "/usr/bin/partx",      // --update after that
+		"mkfs.ext4":          "/usr/sbin/mkfs.ext4", // storage.prepare only: a disk found empty, or given up
+		"mkfs.xfs":           "/usr/sbin/mkfs.xfs",
+		"mkfs.exfat":         "/usr/sbin/mkfs.exfat",
+		"blkid":              "/usr/sbin/blkid",  // the UUID mkfs.exfat gave
+		"wipefs":             "/usr/sbin/wipefs", // -n; -a only for what storage.prepare has just made, and a partition given up
+		"udevadm":            "/usr/bin/udevadm", // settle, trigger of the disks just formatted
+		"sfdisk":             "/usr/sbin/sfdisk", // --json, --dump; -N only to grow a partition (storage.grow); a new table (storage.prepare)
+		"partx":              "/usr/bin/partx",   // --update after that; --delete of the one deleted (storage.drop_part)
 		"lvs":                "/usr/sbin/lvs",
 		"vgs":                "/usr/sbin/vgs",
 		"pvs":                "/usr/sbin/pvs",

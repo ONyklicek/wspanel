@@ -77,7 +77,7 @@ func TestAnEmptyDiskIsFormattedAndMounted(t *testing.T) {
 	if saved, _ := filepath.Glob(env.Cfg.Fstab + ".wspanel-*"); len(saved) != 1 {
 		t.Errorf("fstab was not kept: %v", saved)
 	}
-	if !ran(dr, "mkfs.ext4 -q -m 1 -U "+uuid+" -- "+filepath.Join(devDir, "sdb")) || ran(dr, "wipefs --all") {
+	if !ran(dr, "mkfs.ext4 -q -m 1 -U "+uuid+" -- "+filepath.Join(devDir, "sdb")) || calledWith(dr, "wipefs --all") {
 		t.Errorf("%v", dr.Calls())
 	}
 	if !strings.Contains(string(withDisk(nil, "u", "/data", "ext4", "", "network", "2")), "nofail,_netdev") {
@@ -115,7 +115,7 @@ func TestADiskWithAnythingOnItIsNotFormatted(t *testing.T) {
 			if _, err := prepareDisk(context.Background(), env, disk, mount, false); err == nil {
 				t.Error("no error")
 			}
-			if ran(dr, "mkfs") || ran(dr, "wipefs --all") || read2(t, env.Cfg.Fstab) != before {
+			if calledWith(dr, "mkfs") || calledWith(dr, "wipefs --all") || read2(t, env.Cfg.Fstab) != before {
 				t.Errorf("%v", dr.Calls())
 			}
 			if name == "unknown data" {

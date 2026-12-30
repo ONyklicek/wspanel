@@ -73,7 +73,7 @@ trait ReadsStorage
         return match ($grow['blocked'] ?? '') {
             '' => $grow['kind'] === 'lvm' ? __('Ve skupině LVM a za ní je :size nevyužitého místa.', $what) : __('Disk má :size nevyužitého místa.', $what),
             'swap' => __('Disk má na konci :size nevyužitého místa, ale v cestě je oddíl :part se swapem. Panel oddíly nemaže ani neposouvá.', $what),
-            default => __('Disk má na konci :size nevyužitého místa, ale v cestě je oddíl :part. Panel oddíly nemaže ani neposouvá.', $what),
+            default => __('Disk má na konci :size nevyužitého místa, ale v cestě je oddíl :part. Když ho nepotřebujete, odpojte ho a smažte.', $what),
         };
     }
 

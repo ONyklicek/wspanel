@@ -24,7 +24,8 @@ import (
 // An empty disk made ready for the server's data: a filesystem on the whole
 // of it, a line in /etc/fstab and the mount. Formatting cannot be undone, so
 // the disk must be found empty four times over: by the kernel and udev, by
-// what is written on it now, by its content, and by nobody holding it.
+// what is written on it now, by its content, and by nobody holding it. One
+// that is to be divided, or erased, goes to storageerase.go.
 
 var (
 	// The disks offered and accepted: no memory cards (mmcblk), no loop, dm, md.
@@ -61,7 +62,13 @@ func storagePrepare(ctx context.Context, env *Env, raw json.RawMessage) (any, er
 		Size    int64  `json:"size"`
 		Serial  string `json:"serial"`
 		Mount   string `json:"mount"`
+		FS      string `json:"fs"`       // ext4 (default), xfs, exfat
 		OldData bool   `json:"old_data"` // what an unknown content is on it may be lost
+		// Divided into parts; without them the filesystem is on the whole disk.
+		Parts []diskPart `json:"parts"`
+		// Erase: a disk with partitions or data, which was seen as Content.
+		Erase   bool   `json:"erase"`
+		Content string `json:"content"`
 	}
 	if err := decode(raw, &p); err != nil {
 		return nil, err
@@ -69,7 +76,20 @@ func storagePrepare(ctx context.Context, env *Env, raw json.RawMessage) (any, er
 	if !wholeDiskRe.MatchString(p.Name) {
 		return nil, protocol.Invalid("name: a whole disk, such as sdb")
 	}
-	if whyNotDisk(p.Mount, "ext4", true) != "" || len(p.Mount) > 64 {
+	if p.FS == "" {
+		p.FS = "ext4"
+	}
+	if !slices.Contains(newFS, p.FS) {
+		return nil, protocol.Invalid("fs: ext4, xfs or exfat")
+	}
+	divide := p.Erase || len(p.Parts) > 0 || p.FS != "ext4"
+	if len(p.Parts) == 0 {
+		p.Parts = []diskPart{{Mount: p.Mount}}
+	}
+	if err := checkParts(p.Parts, p.Size); divide && err != nil {
+		return nil, err
+	}
+	if !divide && (whyNotDisk(p.Mount, "ext4", true) != "" || len(p.Mount) > 64) {
 		return nil, protocol.Invalid("mount: a folder of its own outside the system's, such as /data")
 	}
 	if env.Cfg.DryRun {
@@ -79,10 +99,25 @@ func storagePrepare(ctx context.Context, env *Env, raw json.RawMessage) (any, er
 		return nil, protocol.Conflict("another move is running")
 	}
 	defer moveMu.Unlock()
-	if err := freeTarget(env, "/", p.Mount); err != nil {
-		return nil, err
+	for _, part := range p.Parts {
+		if err := freeTarget(env, "/", part.Mount); err != nil {
+			return nil, err
+		}
 	}
-	disk, err := theBlankDisk(p.Name, p.Size, p.Serial)
+	find := func() (blankDisk, error) {
+		if err := notOpen(p.Name); err != nil {
+			return blankDisk{}, err
+		}
+		if !p.Erase {
+			return theBlankDisk(p.Name, p.Size, p.Serial)
+		}
+		tab, err := setUpDisks(env)
+		if err != nil {
+			return blankDisk{}, err
+		}
+		return theUsedDisk(tab, p.Name, p.Size, p.Serial, p.Content)
+	}
+	disk, err := find()
 	if err != nil {
 		return nil, err
 	}
@@ -91,6 +126,9 @@ func storagePrepare(ctx context.Context, env *Env, raw json.RawMessage) (any, er
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), formatTimeout)
 	defer cancel()
+	if divide {
+		return divideDisk(ctx, env, disk, p.Parts, p.FS, p.Erase, p.OldData, func() error { _, err := find(); return err })
+	}
 	return prepareDisk(ctx, env, disk, p.Mount, p.OldData)
 }
 
@@ -133,27 +171,43 @@ func healthyDisk(ctx context.Context, env *Env, name string) error {
 	return nil
 }
 
+// folderForDisk: nothing is in the folder a disk is to be mounted at.
+func folderForDisk(tab []byte, mount string) error {
+	// A link would lead the disk past what whyNotDisk allows.
+	if fi, err := os.Lstat(hostPath(mount)); err == nil && !fi.IsDir() {
+		return protocol.Invalid("folder " + mount + " must be a real folder that only root can change")
+	}
+	if inFstab(tab, mount) || isMountPoint(hostPath(mount)) || !emptyFolder(hostPath(mount)) {
+		return protocol.Conflict("folder " + mount + " is not empty")
+	}
+	return nil
+}
+
+// noSignature: no filesystem, partition table or the like is written on it.
+func noSignature(ctx context.Context, env *Env, name string) error {
+	res, err := env.Exec.Run(ctx, "wipefs", "--no-act", "--parsable", "--", filepath.Join(devDir, name))
+	if err != nil {
+		return err
+	}
+	for _, l := range strings.Split(res.Stdout, "\n") {
+		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "#") {
+			return protocol.Conflict("disk " + name + " is not empty, or is not there")
+		}
+	}
+	return nil
+}
+
 func prepareDisk(ctx context.Context, env *Env, disk blankDisk, mount string, oldData bool) (_ any, err error) {
 	tab, err := readFstab(env)
 	if err != nil {
 		return nil, err
 	}
-	// A link would lead the disk past what whyNotDisk allows.
-	if fi, err := os.Lstat(hostPath(mount)); err == nil && !fi.IsDir() {
-		return nil, protocol.Invalid("folder " + mount + " must be a real folder that only root can change")
-	}
-	if inFstab(tab, mount) || isMountPoint(hostPath(mount)) || !emptyFolder(hostPath(mount)) {
-		return nil, protocol.Conflict("folder " + mount + " is not empty")
-	}
-	dev := filepath.Join(devDir, disk.Name)
-	res, err := env.Exec.Run(ctx, "wipefs", "--no-act", "--parsable", "--", dev)
-	if err != nil {
+	if err := folderForDisk(tab, mount); err != nil {
 		return nil, err
 	}
-	for _, l := range strings.Split(res.Stdout, "\n") {
-		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "#") {
-			return nil, protocol.Conflict("disk " + disk.Name + " is not empty, or is not there")
-		}
+	dev := filepath.Join(devDir, disk.Name)
+	if err := noSignature(ctx, env, disk.Name); err != nil {
+		return nil, err
 	}
 	// Open until it is formatted: the kernel does not give the name to another
 	// disk meanwhile, so what is checked below is what gets formatted.

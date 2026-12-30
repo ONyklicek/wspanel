@@ -34,6 +34,20 @@ class ManageStorage
         'twice' => 'V serveru je i jeho kopie se stejným označením (UUID), takže by se mohl připojit ten druhý.',
     ];
 
+    /** Why a disk with something on it cannot be formatted. */
+    public const USED_WHY = [
+        'fstab' => 'Je v nastavení serveru (/etc/fstab, /etc/crypttab nebo systemd), jen teď není připojený. Nejdřív ho z nastavení odeberte.',
+        'raid' => 'Je součástí RAIDu, LVM nebo ZFS. Nejdřív ho vyřaďte ve správě serveru.',
+        'open' => 'Má ho otevřený jiný program, třeba virtuální stroj.',
+        'twice' => 'Vede k němu víc cest, je vidět vícekrát.',
+    ];
+
+    /** Into how many parts a disk can be divided. */
+    public const MOST_PARTS = 4;
+
+    /** What a disk can be formatted to. */
+    public const FILESYSTEMS = ['ext4' => 'ext4 (doporučeno)', 'xfs' => 'XFS', 'exfat' => 'exFAT (čte ho i Windows)'];
+
     /** The form's value for a place's own folder. */
     public const DEFAULT = 'default';
 
@@ -42,7 +56,7 @@ class ManageStorage
     ) {}
 
     /**
-     * @return array{disks: list<array<string, mixed>>, places: list<array<string, mixed>>, others: list<array<string, mixed>>, blank: list<array<string, mixed>>, found: list<array<string, mixed>>}
+     * @return array{disks: list<array<string, mixed>>, places: list<array<string, mixed>>, others: list<array<string, mixed>>, blank: list<array<string, mixed>>, found: list<array<string, mixed>>, used: list<array<string, mixed>>, parts: list<array<string, mixed>>}
      *
      * @throws AgentException
      */
@@ -50,7 +64,7 @@ class ManageStorage
     {
         $out = $this->agent->call('storage.status');
 
-        return ['disks' => $out['disks'] ?? [], 'places' => $out['places'] ?? [], 'others' => $out['others'] ?? [], 'blank' => $out['blank'] ?? [], 'found' => $out['found'] ?? []];
+        return ['disks' => $out['disks'] ?? [], 'places' => $out['places'] ?? [], 'others' => $out['others'] ?? [], 'blank' => $out['blank'] ?? [], 'found' => $out['found'] ?? [], 'used' => $out['used'] ?? [], 'parts' => $out['parts'] ?? []];
     }
 
     /**
@@ -79,9 +93,9 @@ class ManageStorage
     }
 
     /** The first folder a new disk can be mounted at. */
-    public static function freeMount(array $status): string
+    public static function freeMount(array $status, array $taken = []): string
     {
-        $taken = array_column($status['disks'] ?? [], 'mount');
+        $taken = [...$taken, ...array_column($status['disks'] ?? [], 'mount')];
         for ($i = 1; in_array($mount = '/data'.($i > 1 ? $i : ''), $taken, true); $i++);
 
         return $mount;
@@ -99,6 +113,86 @@ class ManageStorage
     public function prepare(array $disk, string $mount, bool $oldData): array
     {
         return $this->agent->call('storage.prepare', ['name' => $disk['name'], 'size' => $disk['size'], 'serial' => $disk['serial'] ?? '', 'mount' => $mount, 'old_data' => $oldData]);
+    }
+
+    /**
+     * Formats a whole disk divided into parts, or one with something on it
+     * that is given up. What was seen on it goes along too: anything else is
+     * not erased.
+     *
+     * @param  array<string, mixed>  $disk  one of status()['blank'] or ['used']
+     * @param  list<array{mount: string, size: int}>  $parts  bytes, the last one 0 = the rest
+     * @return array<string, mixed> the agent's job
+     *
+     * @throws AgentException
+     */
+    public function format(array $disk, array $parts, bool $oldData, string $fs = 'ext4'): array
+    {
+        return $this->agent->call('storage.prepare', ['name' => $disk['name'], 'size' => $disk['size'], 'serial' => $disk['serial'] ?? '', 'old_data' => $oldData,
+            'fs' => $fs, 'parts' => $parts, 'erase' => isset($disk['content']), 'content' => $disk['content'] ?? '']);
+    }
+
+    /**
+     * Formats one partition; the others on its disk stay as they are.
+     *
+     * @param  array<string, mixed>  $part  one of status()['parts']
+     * @return array<string, mixed> the agent's job
+     *
+     * @throws AgentException
+     */
+    public function formatPart(array $part, string $mount, string $fs): array
+    {
+        return $this->agent->call('storage.format_part', self::seen($part) + ['fs' => $fs, 'mount' => $mount]);
+    }
+
+    /**
+     * Deletes one partition, so that the one before it can be enlarged.
+     *
+     * @param  array<string, mixed>  $part  one of status()['parts']
+     * @return array<string, mixed> the agent's job
+     *
+     * @throws AgentException
+     */
+    public function dropPart(array $part): array
+    {
+        return $this->agent->call('storage.drop_part', self::seen($part));
+    }
+
+    /** @return array<string, mixed> what a partition is known by */
+    private static function seen(array $part): array
+    {
+        return ['name' => $part['name'], 'size' => $part['size'], 'serial' => $part['serial'] ?? '', 'content' => $part['content']];
+    }
+
+    /**
+     * Unmounts a disk nothing needs and takes it out of /etc/fstab. Its data stays on it.
+     *
+     * @param  array<string, mixed>  $disk  one of status()['disks']
+     * @return array<string, mixed> the agent's job
+     *
+     * @throws AgentException
+     */
+    public function detach(array $disk): array
+    {
+        return $this->agent->call('storage.detach', ['mount' => $disk['mount'], 'device' => $disk['device'] ?? '', 'total' => $disk['total']]);
+    }
+
+    /** What keeps a disk connected, in words; null = nothing the user could do about it. */
+    public static function staysText(string $why, string $by): ?string
+    {
+        return match ($why) {
+            'place' => in_array($by, ['sites', 'games'], true)
+                ? __('Odpojit nejde, leží na něm: :what.', ['what' => __(self::KINDS[$by])])
+                : __('Odpojit nejde, leží na něm: :what. Nejdřív je přesuňte jinam.', ['what' => __(self::KINDS[$by] ?? $by)]),
+            'site' => __('Odpojit nejde, používá ho web :site. Nejdřív ho odeberte v jeho síťových discích.', ['site' => $by]),
+            'offsite' => __('Odpojit nejde, kopírují se na něj zálohy (:path). Nejdřív změňte úložiště záloh.', ['path' => $by]),
+            'swap' => __('Odpojit nejde, je na něm swap (:path).', ['path' => $by]),
+            'bound' => __('Odpojit nejde, jeho složka je připojená i jako :path.', ['path' => $by]),
+            'nested' => __('Odpojit nejde, uvnitř je připojený další disk (:path).', ['path' => $by]),
+            'unit' => __('Odpojit nejde, připojuje ho vlastní jednotka systemd.'),
+            'zfs' => __('Odpojit nejde, ZFS se spravuje vlastními nástroji.'),
+            default => null,
+        };
     }
 
     /**
