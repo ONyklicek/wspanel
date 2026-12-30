@@ -7,6 +7,9 @@ Type=simple
 User=panel
 Group=panel
 WorkingDirectory=/srv/panel/current
+# Nothing runs yet: a lock left by a task that was killed (a power cut), or
+# that came with another server's database, would hold that task for a day.
+ExecStartPre=-/usr/bin/php8.4 artisan schedule:clear-cache
 ExecStart=/usr/bin/php8.4 artisan schedule:work
 Restart=always
 RestartSec=5s

@@ -466,9 +466,12 @@ class MirrorTest extends TestCase
         Heartbeat::configure('https://hc-ping.com/22222222-2222-4222-8222-222222222222');
         AlertState::query()->delete();
         AlertState::query()->create(['key' => 'load', 'level' => 'warning', 'title' => 'Theirs', 'seen' => 3, 'notified_at' => now()]);
+        // Copied while the primary ran panel:alerts: its lock would keep this node silent for a day.
+        DB::table('cache_locks')->insert(['key' => 'schedule-alerts', 'owner' => 'primary', 'expiration' => now()->addDay()->timestamp]);
 
         $this->artisan('panel:mirror-node-local', ['action' => 'import', 'path' => $file])->assertSuccessful();
 
+        $this->assertSame(0, DB::table('cache_locks')->count());
         $this->assertSame('key-of-this-node-0123456789', $primary->decryptString(Setting::get('monitor.key')));
         $this->assertSame('https://hc-ping.com/11111111-1111-4111-8111-111111111111', Heartbeat::url());
         $this->assertNull(Setting::get('monitor.state'));

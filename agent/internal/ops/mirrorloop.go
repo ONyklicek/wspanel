@@ -483,6 +483,7 @@ func peerVersionMismatch() string {
 }
 
 // checkPairSettings: what both nodes must agree on, as the "settings" layer.
+// (The version is the standby's "version" layer: one difference, one message.)
 func checkPairSettings(env *Env, st *mirrorState, them *helloInfo) {
 	if them == nil {
 		return
@@ -499,9 +500,6 @@ func checkPairSettings(env *Env, st *mirrorState, them *helloInfo) {
 	}
 	if them.MailHost != "" && mailHostingOn(env) && them.MailHost != mailHostName(env) {
 		diff = append(diff, "poštovní server ("+mailHostName(env)+" / "+them.MailHost+")")
-	}
-	if them.Version != "" && them.Version != Version {
-		diff = append(diff, "verze WSPanelu ("+Version+" / "+them.Version+")")
 	}
 	if len(diff) == 0 {
 		mirrorRuntime.layer("settings", nil, "oba servery mají stejné nastavení", nil)
