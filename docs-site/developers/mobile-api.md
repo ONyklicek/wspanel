@@ -154,6 +154,8 @@ sha256(message)    fa12caa684a552849538a5635043092843375a7fc16570e46d5a77c365766
 | Herní servery | stav, hráči, zálohy, nastavení, porty, pluginy | start, stop, restart, hráči (whitelist, vyhození, bany), záloha teď | konzole, hledání pluginů a modpacků, **založení**, **úprava**, **aktualizace**, **nastavení hry**, **porty**, **operátoři**, **pluginy, módy a modpacky**, **obnova**, **smazání** |
 | Služby (jen správce) | seznam | start, reload, reset, **restart** | **zastavení** |
 | Server (jen správce) | firewall, bany, certifikáty, aktualizace, procesy | hledání aktualizací | **firewall**, **přístup k panelu**, **blokování zemí**, **aktualizace systému i panelu**, **testovací verze panelu**, **restart serveru**, **název a čas**, **ukončení procesu** |
+| Zrcadlo (jen správce) | role, druhý server, stav kopie, události | synchronizace teď | **přepnutí**, **povýšení**, **připojení zpět**, **obnovení provozu** |
+| Disky (jen správce) | disky, co na nich je, doporučení | načtení velikosti | **přesun dat**, **zvětšení**, **připojení**, **příprava (formátování)** |
 | Klienti (jen správce) | seznam | – | **založení**, **úprava**, **pozastavení**, **smazání** |
 
 Tučné akce potřebují potvrzení na telefonu. Platí užší z práv telefonu
@@ -200,6 +202,20 @@ stejného druhu může být víc.
 
 Nový druh se přidává v `App\Support\Attention`, do téhle tabulky a do OpenAPI.
 
+**Zrcadlo.** `server.mirror` ze `/session` říká správci `role` (`none`,
+`primary`, `standby`, `fenced`, `unknown`) a `peer`, druhý server. Telefon se
+páruje s každým serverem zvlášť; dvojici aplikace pozná podle toho, že
+`peer.node_id` jednoho je `node_id` druhého. `GET /server/mirror` vrací
+v `actions` jen to, co teď jde: `switchover` na primáru, `promote` a `sync` na
+zrcadle, `rejoin` a `unfence` na odstaveném serveru. `promote` posílá `node_id`
+serveru a zvlášť povolí každou položku z `overrides`. Převzetím server převezme
+i data panelu, proto se jeho výsledek pozná podle `role`, ne podle úlohy.
+
+**Disky.** `GET /server/storage` vrací disky, co na nich leží, kam to jde
+přesunout a co s nimi doporučuje panel. Příprava disku ho **naformátuje**: posílá
+se název opsaný uživatelem i velikost a sériové číslo z výpisu. Když pod názvem
+mezitím je jiný disk, přijde `409`.
+
 **Herní servery** jsou jen se zapnutým modulem (`games` ve `features`), jinak
 `403`. `stop` a `restart` potvrzení nechtějí, aplikace se proto před nimi zeptá.
 Konzole je až od plné správy: příkazem jde rozdat práva operátora i smazat svět.
@@ -211,7 +227,7 @@ převádí ho `App\Support\GameSettingsForm`.
 soubor, a při uložení pošle `modified` z výpisu jako `if_modified`. Když se
 soubor mezitím změnil, dostane `409`.
 
-**Jen v panelu** zůstává zrcadlo a jeho přepnutí, tisk, moduly, vzdálené zálohy,
+**Jen v panelu** zůstává spárování zrcadla a jeho nastavení, tisk, moduly, vzdálené zálohy,
 soubory, SFTP a databáze herních serverů, herní balíčky, přenos webů, staging, externí schránky, IP adresa serveru,
 balíčky klientů a jejich limity.
 

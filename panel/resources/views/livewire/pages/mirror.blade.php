@@ -11,7 +11,7 @@
         @if ($this->role() === 'fenced')
             <x-wire::callout color="danger" icon="outline:shield-exclamation" :heading="__('Tento server je odstavený')">
                 {{ __('Neobsluhuje weby ani poštu a databáze jsou jen pro čtení. Důvod:') }}
-                <strong>{{ match ($state['fenced'] ?? '') { 'isolated' => __('ztratil spojení se zrcadlem i se svědky (sám se vrátí, když zrcadlo nepřevzalo provoz)'), 'replaced' => ($state['rejoin'] ?? false) ? __('druhý server převzal provoz plánovaně; tento server se sám připojí zpět jako zrcadlo') : ($this->rejoinsAsHome() ? __('druhý server převzal provoz při výpadku; tento je hlavní, proto se sám připojí zpět a pak převezme provoz') : __('druhý server převzal provoz')), 'switchover' => __('plánované přepnutí'), 'starting' => __('po startu čeká na potvrzení zrcadla (sám začne obsluhovat, jakmile zrcadlo odpoví, nebo po době přepnutí, když zrcadlo mlčí, svědek odpovídá a plovoucí IP nikdo nedrží)'), default => $state['fenced'] ?? '' } }}</strong>.
+                <strong>{{ $this->fencedReason() }}</strong>.
                 @unless (($state['rejoin'] ?? false) || $this->rejoinsAsHome())
                     {{ __('Když je druhý server primár, připojte tento zpět jako jeho zrcadlo.') }}
                 @endunless

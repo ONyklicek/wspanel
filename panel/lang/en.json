@@ -4984,5 +4984,10 @@
     "Zapomenout GitHub aplikaci panelu?": "Forget the panel's GitHub app?",
     "Použijte, když aplikace na GitHubu už neexistuje nebo ji chcete nahradit jinou. Odpojí se všechny účty připojené přes ni (i ostatních uživatelů panelu) a jejich weby přestanou nasazovat samy. Nastavení deploye webů zůstane. Potom můžete vytvořit novou aplikaci a weby znovu napojit.": "Use this when the app no longer exists on GitHub or you want to replace it. Every account connected through it is disconnected (other panel users' too) and their sites stop deploying on their own. The sites' deploy settings stay. Then you can create a new app and link the sites again.",
     "GitHub aplikace zapomenuta": "GitHub app forgotten",
-    "Teď můžete vytvořit novou tlačítkem Propojit s GitHubem.": "You can now create a new one with the Connect GitHub button."
+    "Teď můžete vytvořit novou tlačítkem Propojit s GitHubem.": "You can now create a new one with the Connect GitHub button.",
+    "Tohle není ID tohoto serveru.": "This is not this server's ID.",
+    "Teď to na tomto serveru nejde.": "This server cannot do that now.",
+    "Na tento disk to přesunout nejde.": "It cannot be moved to this disk.",
+    "Tento disk zvětšit nejde.": "This disk cannot be enlarged.",
+    "Disky se mezitím změnily. Načtěte je znovu.": "The disks have changed meanwhile. Load them again."
 }
