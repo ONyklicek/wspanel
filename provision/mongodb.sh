@@ -44,7 +44,8 @@ EOF
 # The newer suite is taken as soon as it carries the server.
 write_source "$SUITE"
 apt-get update -q >/dev/null || true
-if ! apt-cache show mongodb-org-server >/dev/null 2>&1 && [[ $SUITE != bookworm ]]; then
+# (madison: what the repositories have; `show` also knows the installed one.)
+if [[ $SUITE != bookworm && -z $(apt-cache madison mongodb-org-server 2>/dev/null) ]]; then
   echo "MongoDB $VER has no server for $SUITE yet: its Debian 12 (bookworm) build" >&2
   write_source bookworm
 fi
@@ -93,8 +94,10 @@ security:
 CONF
 }
 wait_mongod() { # $1: connection string
-  for _ in $(seq 60); do
-    mongosh --quiet --norc "$1" --eval 'db.runCommand({ping: 1}).ok' >/dev/null 2>&1 && return 0
+  local end=$((SECONDS + 120))
+  while ((SECONDS < end)); do
+    # (mongosh alone tries for half a minute.)
+    timeout 15 mongosh --quiet --norc "$1" --eval 'db.runCommand({ping: 1}).ok' >/dev/null 2>&1 && return 0
     sleep 1
   done
   echo "mongod does not answer" >&2
@@ -126,6 +129,8 @@ ROT
 # the administrator provably exists: the password file is only a hint (an
 # interrupted run, a wiped data directory). On any error mongod stays stopped.
 BOOT=/run/wspanel-mongodb-setup
+OVERRIDE=/etc/systemd/system/mongod.service.d/zz-wspanel-setup.conf
+admin_ok=0
 SOCK_URI="mongodb://$(printf '%s' "$BOOT/mongod.sock" | sed 's|/|%2F|g')"
 done_ok=0
 cleanup() {
@@ -135,14 +140,26 @@ cleanup() {
     echo "MongoDB left stopped: the setup did not finish" >&2
   fi
   rm -rf "$BOOT"
+  # Without the administrator it stays, over a reboot too: whoever starts
+  # mongod gets no listener (the socket's directory is gone). Run this again.
+  if [[ $admin_ok == 1 && -e $OVERRIDE ]]; then
+    rm -f "$OVERRIDE"
+    systemctl daemon-reload
+  fi
 }
 trap cleanup EXIT
 install -d -o mongodb -g mongodb -m 0700 "$BOOT"
-# The mirror's settings name addresses to listen on (the agent puts them back).
-if [[ -e /etc/systemd/system/mongod.service.d/wspanel-mirror.conf ]]; then
-  rm -f /etc/systemd/system/mongod.service.d/wspanel-mirror.conf
-  systemctl daemon-reload
-fi
+# The mirror's settings (wspanel-mirror.conf) name addresses to listen on. They
+# stay, but do not count until the administrator exists: removed, the running agent
+# could put them back before mongod starts.
+install -d -m 0755 "${OVERRIDE%/*}"
+cat >"$OVERRIDE" <<'UNIT'
+# Managed by WSPanel (mongodb.sh), until the setup is done.
+[Service]
+ExecStart=
+ExecStart=/usr/bin/mongod --config /etc/mongod.conf
+UNIT
+systemctl daemon-reload
 write_conf "$BOOT/mongod.sock" "$BOOT"
 systemctl restart mongod
 wait_mongod "$SOCK_URI/admin"
@@ -174,9 +191,12 @@ if ! admin_works; then
   admin_works || { echo "the panel's MongoDB administrator does not work" >&2; exit 1; }
 fi
 chmod 0600 "$PW_FILE"
+admin_ok=1
 
 # Only now on 127.0.0.1: the administrator exists, the exception is gone.
 write_conf 127.0.0.1 /tmp
+rm -f "$OVERRIDE"
+systemctl daemon-reload
 systemctl restart mongod
 wait_mongod "mongodb://127.0.0.1:27017/admin"
 done_ok=1

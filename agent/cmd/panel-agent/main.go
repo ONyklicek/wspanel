@@ -315,8 +315,18 @@ func run(cfgPath string, log *slog.Logger) error {
 	go ops.NetTrialOnStart(ctx, env, func(format string, args ...any) { log.Info(fmt.Sprintf(format, args...)) })
 	go ops.MirrorRun(ctx, env, func(format string, args ...any) { log.Info(fmt.Sprintf(format, args...)) })
 	go ops.TransferRun(ctx, env, func(format string, args ...any) { log.Info(fmt.Sprintf(format, args...)) })
+	// At once, not after Serve: that waits for the running jobs, and systemd
+	// may end the agent before they do.
+	told := make(chan struct{})
+	go func() {
+		defer close(told)
+		<-ctx.Done()
+		ops.Goodbye(env)
+	}()
 	err = srv.Serve(ctx, ln)
-	ops.Goodbye(env)
+	if ctx.Err() != nil {
+		<-told
+	}
 	return err
 }
 
