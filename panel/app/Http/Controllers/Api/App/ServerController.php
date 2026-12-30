@@ -11,6 +11,7 @@ use App\Actions\SyncCertificatesAndTasks;
 use App\Actions\System\ManageSystem;
 use App\Actions\System\ManageUpdates;
 use App\Http\Controllers\Api\App\Concerns\DescribesTasks;
+use App\Http\Controllers\Api\App\Concerns\RunsOnce;
 use App\Livewire\Pages\UpdatesPage;
 use App\Livewire\Server\ListFirewallRules;
 use App\Models\Certificate;
@@ -35,6 +36,7 @@ use InvalidArgumentException;
 class ServerController
 {
     use DescribesTasks;
+    use RunsOnce;
 
     private const TIME = 'regex:/^([01][0-9]|2[0-3]):[0-5][0-9]$/D';
 
@@ -253,13 +255,6 @@ class ServerController
         $this->system->kill($pid, (int) $data['start'], (bool) ($data['force'] ?? false));
 
         return response()->noContent();
-    }
-
-    private function idle(string $key): void
-    {
-        if (RunningTasks::has($key)) {
-            throw new AgentException('conflict', __('Tahle operace už běží.'), 'panel');
-        }
     }
 
     /** @return list<int> */

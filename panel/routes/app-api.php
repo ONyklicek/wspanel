@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\App\DatabasesController;
 use App\Http\Controllers\Api\App\DnsController;
 use App\Http\Controllers\Api\App\GamesController;
 use App\Http\Controllers\Api\App\MailController;
+use App\Http\Controllers\Api\App\MirrorController;
 use App\Http\Controllers\Api\App\OverviewController;
 use App\Http\Controllers\Api\App\ServerController;
 use App\Http\Controllers\Api\App\ServicesController;
@@ -12,6 +13,7 @@ use App\Http\Controllers\Api\App\SessionController;
 use App\Http\Controllers\Api\App\SiteContentController;
 use App\Http\Controllers\Api\App\SitesController;
 use App\Http\Controllers\Api\App\SiteSettingsController;
+use App\Http\Controllers\Api\App\StorageController;
 use App\Http\Middleware\AuthenticateDevice;
 use App\Http\Middleware\ConfirmedOnDevice;
 use App\Http\Middleware\DescribeAppErrors;
@@ -85,6 +87,8 @@ Route::middleware([SignAppResponse::class, DescribeAppErrors::class, 'throttle:a
             Route::get('/server/certificates/{certificate}/check', [ServerController::class, 'checkCertificate'])->whereNumber('certificate')->name('server.certificates.check');
             Route::get('/server/updates', [ServerController::class, 'updates'])->name('server.updates');
             Route::get('/server/processes', [ServerController::class, 'processes'])->name('server.processes');
+            Route::get('/server/mirror', [MirrorController::class, 'show'])->name('server.mirror');
+            Route::get('/server/storage', [StorageController::class, 'show'])->name('server.storage');
         });
         Route::get('/clients', [ClientsController::class, 'index'])->middleware('can:clients')->name('clients');
     });
@@ -105,6 +109,8 @@ Route::middleware([SignAppResponse::class, DescribeAppErrors::class, 'throttle:a
         Route::post('/sites/{site}/processes/restart', [SiteContentController::class, 'controlProcess'])->defaults('action', 'restart')->whereNumber('site')->name('sites.processes.restart');
         Route::post('/sites/{site}/processes/reset', [SiteContentController::class, 'controlProcess'])->defaults('action', 'reset')->whereNumber('site')->name('sites.processes.reset');
         Route::post('/server/updates/refresh', [ServerController::class, 'refreshUpdates'])->middleware('can:admin')->name('server.updates.refresh');
+        Route::post('/server/mirror/sync', [MirrorController::class, 'sync'])->middleware('can:admin')->name('server.mirror.sync');
+        Route::post('/server/storage/rescan', [StorageController::class, 'rescan'])->middleware('can:admin')->name('server.storage.rescan');
 
         Route::middleware('can:games')->group(function () {
             // Not confirmed on the phone, as agreed: the app asks before it sends the players away.
@@ -213,6 +219,14 @@ Route::middleware([SignAppResponse::class, DescribeAppErrors::class, 'throttle:a
             Route::post('/server/reboot', [ServerController::class, 'reboot'])->name('server.reboot');
             Route::delete('/server/reboot', [ServerController::class, 'cancelReboot'])->name('server.reboot.cancel');
             Route::post('/server/processes/{pid}/kill', [ServerController::class, 'killProcess'])->whereNumber('pid')->name('server.processes.kill');
+            Route::post('/server/mirror/switchover', [MirrorController::class, 'switchover'])->name('server.mirror.switchover');
+            Route::post('/server/mirror/promote', [MirrorController::class, 'promote'])->name('server.mirror.promote');
+            Route::post('/server/mirror/rejoin', [MirrorController::class, 'rejoin'])->name('server.mirror.rejoin');
+            Route::post('/server/mirror/unfence', [MirrorController::class, 'unfence'])->name('server.mirror.unfence');
+            Route::post('/server/storage/move', [StorageController::class, 'move'])->name('server.storage.move');
+            Route::post('/server/storage/grow', [StorageController::class, 'grow'])->name('server.storage.grow');
+            Route::post('/server/storage/attach', [StorageController::class, 'attach'])->name('server.storage.attach');
+            Route::post('/server/storage/prepare', [StorageController::class, 'prepare'])->name('server.storage.prepare');
         });
         Route::middleware('can:clients')->group(function () {
             Route::post('/clients', [ClientsController::class, 'store'])->name('clients.store');

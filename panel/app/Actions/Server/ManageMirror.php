@@ -117,6 +117,38 @@ class ManageMirror
     }
 
     /**
+     * This server's place in the mirror, for the list of servers in the
+     * mobile app: which one it is, and of whom. Node ids are the same on both
+     * servers, so the app finds the other one among its own. Role 'unknown':
+     * the agent does not answer.
+     *
+     * @return array{role: string, node_id: string|null, name: string|null, peer: array{node_id: string, name: string, panel_url: string|null, up: bool}|null}
+     */
+    public function summary(): array
+    {
+        $state = $this->cached();
+        $role = (string) ($state['role'] ?? '');
+        $peer = (array) ($state['peer'] ?? []);
+        $text = fn (mixed $v): ?string => is_string($v) && $v !== '' ? $v : null;
+
+        return [
+            'role' => $state === [] ? 'unknown' : ($role === '' ? 'none' : $role),
+            'node_id' => $role === '' ? null : $text($state['node_id'] ?? null),
+            'name' => $role === '' ? null : $text($state['name'] ?? null),
+            'peer' => $role === '' || ($peer['node_id'] ?? '') === '' ? null : [
+                'node_id' => (string) $peer['node_id'], 'name' => (string) ($peer['name'] ?? ''),
+                'panel_url' => self::panelUrl($state['status']['peer']['panel_url'] ?? null), 'up' => (bool) ($state['status']['peer_up'] ?? false),
+            ],
+        ];
+    }
+
+    /** Only an https address from the other node goes into a link. */
+    private static function panelUrl(mixed $url): ?string
+    {
+        return is_string($url) && str_starts_with($url, 'https://') && filter_var($url, FILTER_VALIDATE_URL) ? $url : null;
+    }
+
+    /**
      * Sites, databases and mail are created where they are served: on a
      * mirror's standby (or a fenced node) the agent refuses them anyway, and
      * this says so before the panel stores anything.
@@ -325,10 +357,8 @@ class ManageMirror
             return null;
         }
         $peer = (array) ($state['status']['peer'] ?? []);
-        $url = (string) ($peer['panel_url'] ?? '');
 
-        // Only an https address from the other node goes into a link.
-        return ($peer['role'] ?? '') === 'primary' && str_starts_with($url, 'https://') && filter_var($url, FILTER_VALIDATE_URL) ? $url : '';
+        return ($peer['role'] ?? '') === 'primary' ? (string) self::panelUrl($peer['panel_url'] ?? null) : '';
     }
 
     /** @throws AgentException */

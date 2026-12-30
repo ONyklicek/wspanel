@@ -71,8 +71,16 @@ components:
             version: { type: [string, "null"] }
             time: { type: string, format: date-time }
             timezone: { type: string }
+            mirror:
+              type: [object, "null"]
+              description: "since the feature mirror; null for a client. The server's place in a mirror; unknown = its agent does not answer, keep what was known"
+              properties:
+                role: { type: string, enum: [none, primary, standby, fenced, unknown] }
+                node_id: { type: [string, "null"], description: "the same id the other server has in its peer.node_id" }
+                name: { type: [string, "null"] }
+                peer: { type: [object, "null"], properties: { node_id: { type: string }, name: { type: string }, panel_url: { type: [string, "null"] }, up: { type: boolean } } }
         push: { $ref: "#/components/schemas/Push" }
-        features: { type: array, items: { type: string, enum: [clients, games, attention_targets] } }
+        features: { type: array, items: { type: string, enum: [clients, games, attention_targets, mirror, storage] } }
     Push:
       type: object
       properties:
@@ -1984,6 +1992,188 @@ paths:
       requestBody: { content: { application/json: { schema: { type: object, required: [start], properties: { start: { type: integer }, force: { type: boolean } } } } } }
       responses:
         "204": { description: Done }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /server/mirror:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    get:
+      summary: "Whose mirror this server is, how fresh the copy is, what can be done now"
+      description: "ability read; the administrator only"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { role: { type: string, enum: [none, primary, standby, fenced] }, node_id: { type: [string, "null"] }, name: { type: [string, "null"] }, version: { type: [string, "null"] }, since: { type: [string, "null"], format: date-time }, fenced: { type: [string, "null"], description: "why a fenced server does not serve, in words" }, rejoining: { type: boolean, description: "a fenced server that comes back by itself" }, peer: { type: [object, "null"], description: "the other server", properties: { node_id: { type: string }, name: { type: string }, panel_url: { type: [string, "null"] }, up: { type: boolean }, role: { type: [string, "null"] }, version: { type: [string, "null"] }, seen_at: { type: [string, "null"], format: date-time }, error: { type: [string, "null"] } } }, sync: { type: [object, "null"], description: "how the copy goes; null outside a pair", properties: { state: { type: string, enum: [ok, running, failed, unknown] }, title: { type: string }, note: { type: string } } }, layers: { type: array, items: { type: object, properties: { key: { type: string }, title: { type: string }, ok: { type: boolean }, detail: { type: [string, "null"] }, error: { type: [string, "null"] }, lag_seconds: { type: [number, "null"] }, at: { type: [string, "null"], format: date-time } } } }, switch: { type: [object, "null"], properties: { ready: { type: [boolean, "null"], description: "whether the standby could take over now; null = not known" }, waits_for: { type: array, items: { type: string } } } }, overrides: { type: array, description: "what a promotion now has to be allowed despite, each on its own", items: { type: object, properties: { key: { type: string, enum: [allow_version_mismatch, allow_unseeded, allow_primary_up] }, label: { type: string }, detail: { type: string } } } }, main_server: { type: [object, "null"], description: "where the traffic returns after an outage", properties: { node_id: { type: string }, name: { type: string }, note: { type: [string, "null"] } } }, auto_failover: { type: boolean }, failover_after: { type: [integer, "null"], description: "seconds" }, floating_ip: { type: [object, "null"], properties: { address: { type: string }, held: { type: boolean, description: "this server holds it" } } }, running: { type: boolean, description: "a role is being changed" }, actions: { type: array, description: "what can be done now; offer nothing else", items: { type: string, enum: [sync, switchover, promote, rejoin, unfence] } }, events: { type: array, description: "the newest 20, the newest first", items: { type: object, properties: { at: { type: [string, "null"], format: date-time }, level: { type: string, enum: [info, warning, danger] }, message: { type: string } } } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /server/mirror/sync:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    post:
+      summary: "Bring the copy up to date now (on the standby)"
+      description: "ability operate; the administrator only"
+      responses:
+        "204": { description: Done }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /server/mirror/switchover:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    post:
+      summary: "Hand over to the standby without a loss (on the primary); the sites are away for tens of seconds"
+      description: "ability manage; confirmed on the phone; the administrator only"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /server/mirror/promote:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    post:
+      summary: "Take over (on the standby). Afterwards ask GET /server/mirror for the role, not the task"
+      description: "ability manage; confirmed on the phone; the administrator only"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [node_id], properties: { node_id: { type: string, description: "of this server, from GET /server/mirror" }, allow_version_mismatch: { type: boolean }, allow_unseeded: { type: boolean }, allow_primary_up: { type: boolean } } } } } }
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /server/mirror/rejoin:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    post:
+      summary: "A fenced server becomes the standby of the other one"
+      description: "ability manage; confirmed on the phone; the administrator only"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /server/mirror/unfence:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    post:
+      summary: "A fenced server serves again; refused while the other one is the primary"
+      description: "ability manage; confirmed on the phone; the administrator only"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      responses:
+        "204": { description: Done }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /server/storage:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    get:
+      summary: "Disks, what is kept on them and what to do about them"
+      description: "ability read; the administrator only"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { disks: { type: array, items: { type: object, properties: { mount: { type: string }, type: { type: string }, total: { type: integer }, free: { type: integer }, usable: { type: boolean, description: "data can be moved to it" }, why: { type: [string, "null"], description: "why not" }, spinning: { type: boolean }, forecast: { type: [string, "null"], description: "when it will be full, once that is worth saying" }, grow: { type: [object, "null"], description: "unused room behind it", properties: { possible: { type: boolean }, by: { type: integer, description: "bytes" }, partial: { type: boolean, description: "a part can be taken" }, detail: { type: string } } } } } }, places: { type: array, items: { type: object, properties: { kind: { type: string }, title: { type: string }, folder: { type: string }, disk: { type: string }, size: { type: integer }, size_complete: { type: boolean, description: "false: there is more than size" }, moved: { type: boolean }, connected: { type: boolean, description: "false: the disk with it is missing" }, outage: { type: [string, "null"], description: "what stops at the end of the move; say it before" }, targets: { type: array, description: "empty: it cannot be moved", items: { type: object, properties: { disk: { type: string, description: "send it back; default = its own place" }, title: { type: string } } } } } } }, others: { type: array, items: { type: object, properties: { kind: { type: string }, title: { type: string }, disk: { type: string } } } }, blank: { type: array, description: "empty disks; preparing one formats it", items: { type: object, properties: { name: { type: string }, size: { type: integer, description: "bytes" }, model: { type: [string, "null"] }, serial: { type: [string, "null"] }, bus: { type: [string, "null"], description: "usb, network" } } } }, found: { type: array, description: "disks with data that are not connected", items: { type: object, properties: { name: { type: string }, size: { type: integer, description: "bytes" }, model: { type: [string, "null"] }, serial: { type: [string, "null"] }, bus: { type: [string, "null"], description: "usb, network" }, type: { type: [string, "null"] }, label: { type: [string, "null"] }, uuid: { type: [string, "null"] }, attachable: { type: boolean }, detail: { type: string } } } }, free_mount: { type: string, description: "a folder to offer for a new disk" }, advice: { type: array, items: { type: object, properties: { level: { type: string, enum: [danger, warning, info] }, title: { type: string }, detail: { type: string }, mount: { type: string }, action: { type: [object, "null"], description: "what to open, filled in", properties: { do: { type: string, enum: [grow, move, prepare] }, mount: { type: string }, kind: { type: string }, disk: { type: string }, name: { type: string } } } } } }, running: { type: array, items: { type: string, enum: [move, prepare, attach, grow] } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /server/storage/rescan:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    post:
+      summary: "Ask the disks for their size again"
+      description: "ability operate; the administrator only"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { grown: { type: array, description: "disks larger than the server knew", items: { type: string } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /server/storage/move:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    post:
+      summary: "Move data to another disk"
+      description: "ability manage; confirmed on the phone; the administrator only"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [kind, disk], properties: { kind: { type: string }, disk: { type: string, description: "one of the targets of the place" } } } } } }
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /server/storage/grow:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    post:
+      summary: "Grow a disk into the unused room behind it; it cannot be made smaller again"
+      description: "ability manage; confirmed on the phone; the administrator only"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [mount], properties: { mount: { type: string }, by: { type: [integer, "null"], description: "bytes, at least 1 GiB, where partial is true; null = all" } } } } } }
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /server/storage/attach:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    post:
+      summary: "Connect a disk with data as it is"
+      description: "ability manage; confirmed on the phone; the administrator only"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, uuid, mount], properties: { name: { type: string }, uuid: { type: string }, mount: { type: string, maxLength: 64, pattern: "^(/[A-Za-z0-9_][A-Za-z0-9._-]*)+$", description: "a new or empty folder" } } } } } }
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /server/storage/prepare:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+    post:
+      summary: "Format an empty disk and connect it. What is on it is lost"
+      description: "ability manage; confirmed on the phone; the administrator only"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, size, serial, mount, confirm], properties: { name: { type: string }, size: { type: integer, description: "as listed; another disk is refused with 409" }, serial: { type: [string, "null"], description: "as listed" }, mount: { type: string, maxLength: 64, pattern: "^(/[A-Za-z0-9_][A-Za-z0-9._-]*)+$", description: "a new or empty folder" }, old_data: { type: boolean, description: "content nobody recognises may be lost too" }, confirm: { type: string, description: "the name of the disk, typed by the person" } } } } } }
+      responses:
+        "202": { $ref: "#/components/responses/Started" }
         "428": { $ref: "#/components/responses/ConfirmationRequired" }
         "429": { $ref: "#/components/responses/TooMany" }
         default: { $ref: "#/components/responses/Refused" }
