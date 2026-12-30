@@ -8,12 +8,10 @@ use App\Livewire\Concerns\TranslatesPageText;
 use App\Livewire\Concerns\WatchesBackgroundJobs;
 use App\Models\Site;
 use App\Services\Agent\AgentException;
-use App\Support\AgentMessages;
+use App\Support\ReadsMirror;
 use App\Support\Toast;
 use App\Wire\Actions\Action;
 use App\Wire\Forms\Options;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Number;
 use NyonCode\WireForms\Components\Select;
 use NyonCode\WireForms\Components\Tags;
 use NyonCode\WireForms\Components\TextInput;
@@ -27,6 +25,7 @@ use NyonCode\WirePanels\Pages\Page;
  */
 class MirrorPage extends Page
 {
+    use ReadsMirror;
     use TranslatesPageText;
     use WatchesBackgroundJobs;
 
@@ -77,16 +76,6 @@ class MirrorPage extends Page
         $this->refreshState();
     }
 
-    public function role(): string
-    {
-        return (string) ($this->state['role'] ?? '');
-    }
-
-    public function roleLabel(?string $role = null): string
-    {
-        return __(ManageMirror::ROLES[$role ?? $this->role()] ?? (string) $role);
-    }
-
     public function roleColor(?string $role = null): string
     {
         return match ($role ?? $this->role()) {
@@ -95,170 +84,6 @@ class MirrorPage extends Page
             'fenced' => 'danger',
             default => 'gray',
         };
-    }
-
-    /** The other node answered with another WSPanel version. */
-    public function versionsDiffer(): bool
-    {
-        $peer = (string) ($this->runtime()['peer']['version'] ?? '');
-
-        return $peer !== '' && $peer !== (string) ($this->state['version'] ?? '');
-    }
-
-    /**
-     * Whether the standby could take over now, as it says itself; the primary
-     * has it from their last contact. Null: not known (no contact, or the
-     * other server's older version does not say).
-     */
-    public function switchReady(): ?bool
-    {
-        $r = $this->readiness();
-
-        return $r === null ? null : (bool) ($r['ready'] ?? false);
-    }
-
-    /** @return list<string> what a switchover waits for */
-    public function switchWaitsFor(): array
-    {
-        return array_map(fn (array $b) => $this->blockText($b), array_values((array) ($this->readiness()['blocks'] ?? [])));
-    }
-
-    /** @return array<string, mixed>|null */
-    private function readiness(): ?array
-    {
-        $r = match ($this->role()) {
-            'standby' => $this->state['readiness'] ?? null,
-            'primary' => ($this->runtime()['peer_up'] ?? false) ? ($this->runtime()['peer']['readiness'] ?? null) : null,
-            default => null,
-        };
-
-        return is_array($r) ? $r : null;
-    }
-
-    /** @param  array<string, mixed>  $b */
-    private function blockText(array $b): string
-    {
-        $engine = match ($b['engine'] ?? '') {
-            'mariadb' => 'MariaDB',
-            'postgresql' => 'PostgreSQL',
-            'mongodb' => 'MongoDB',
-            'instances' => __('Vyhrazený DB server'),
-            default => (string) ($b['engine'] ?? ''),
-        };
-        $error = trim((string) ($b['error'] ?? ''));
-        $text = match (true) {
-            ($b['code'] ?? '') === 'first_sync' => __('První synchronizace ještě neskončila, zrcadlo nemá stav primáru.'),
-            ($b['code'] ?? '') === 'action' => __('Právě probíhá jiná změna role.'),
-            ($b['code'] ?? '') === 'copy' => __('Kopie není v pořádku: :what', ['what' => $this->copyText($error)]),
-            ($b['code'] ?? '') !== 'seed' => (string) ($b['code'] ?? ''),
-            ! empty($b['since']) && (int) ($b['bytes'] ?? 0) > 0 => __(':engine se plní z primáru: zkopírováno :size, začalo :ago.', ['engine' => $engine, 'size' => Number::fileSize((int) $b['bytes'], 1), 'ago' => $this->ago($b['since'])]),
-            ! empty($b['since']) => __(':engine se plní z primáru, začalo :ago.', ['engine' => $engine, 'ago' => $this->ago($b['since'])]),
-            $error !== '' => __('Naplnění :engine z primáru selhalo, zrcadlo to zkusí znovu.', ['engine' => $engine]),
-            default => __(':engine čeká na naplnění z primáru.', ['engine' => $engine]),
-        };
-
-        if (($b['code'] ?? '') === 'copy') {
-            return $text;
-        }
-
-        return $error === '' ? $text : $text.' '.__('Poslední chyba: :error', ['error' => AgentMessages::cs($error)]);
-    }
-
-    /** "sites: rsync: …" with the layer named as the Kopie card names it. */
-    private function copyText(string $error): string
-    {
-        [$layer, $why] = array_pad(explode(': ', $error, 2), 2, '');
-
-        return (isset(ManageMirror::LAYERS[$layer]) ? __(ManageMirror::LAYERS[$layer]) : $layer).': '.match (true) {
-            $why === 'not copied yet' => __('ještě se nezkopírovalo'),
-            (bool) preg_match('/^(\d+) s behind the primary$/', $why, $m) => __(':s s za primárem', ['s' => $m[1]]),
-            default => (string) AgentMessages::cs($why),
-        };
-    }
-
-    /** @return list<string> what a standby does not hold completely */
-    private function incomplete(): array
-    {
-        return array_merge(
-            array_map(fn ($e) => ['mariadb' => 'MariaDB', 'postgresql' => 'PostgreSQL'][$e] ?? (string) $e, array_values((array) ($this->state['unseeded'] ?? []))),
-            ($this->state['copied'] ?? true) ? [] : [__('soubory webů')],
-        );
-    }
-
-    public function paired(): bool
-    {
-        return ! empty($this->state['peer']);
-    }
-
-    /** @return array<string, mixed> */
-    public function runtime(): array
-    {
-        return (array) ($this->state['status'] ?? []);
-    }
-
-    /**
-     * The standby's sync: its own on the standby, on the primary as the
-     * standby said at their last contact. Null: not known (no contact yet, or
-     * the standby's older version does not say).
-     *
-     * @return array<string, mixed>|null
-     */
-    private function copy(): ?array
-    {
-        $c = match ($this->role()) {
-            'standby' => $this->runtime(),
-            'primary' => $this->runtime()['peer']['copy'] ?? null,
-            default => null,
-        };
-
-        return is_array($c) ? $c : null;
-    }
-
-    /** @return array{color: string, label: string, note: string} the sync in one line */
-    public function syncSummary(): array
-    {
-        $c = $this->copy();
-        $up = (bool) ($this->runtime()['peer_up'] ?? false);
-        if ($c === null) {
-            return ['color' => 'gray', 'label' => __('neznámé'), 'note' => $up && ($this->runtime()['peer']['role'] ?? '') === 'standby'
-                ? __('Zrcadlo má starší verzi WSPanelu, která stav synchronizace neposílá. Aktualizujte ho, nebo se podívejte v jeho panelu.')
-                : __('Zrcadlo se zatím neozvalo.')];
-        }
-        $last = $this->ago($c['last_sync'] ?? null);
-        $note = $last === '—' ? __('První synchronizace ještě neskončila.') : __('Poslední synchronizace: :ago', ['ago' => $last]);
-        $failed = collect((array) ($c['layers'] ?? []))->contains(fn ($l) => ! ($l['ok'] ?? false));
-
-        return match (true) {
-            ! $up => ['color' => 'danger', 'label' => __('spojení přerušeno'), 'note' => $note.' · '.__('Níže je poslední známý stav.')],
-            $failed => ['color' => 'danger', 'label' => __('chyba'), 'note' => $note],
-            (bool) ($c['syncing'] ?? false) => ['color' => 'info', 'label' => __('právě běží'), 'note' => $note],
-            $last === '—' => ['color' => 'gray', 'label' => __('čeká'), 'note' => $note],
-            default => ['color' => 'success', 'label' => __('v pořádku'), 'note' => $note],
-        };
-    }
-
-    /** @return list<array{key: string, label: string, ok: bool, detail: string, error: string, lag: ?float, at: ?string}> */
-    public function layers(): array
-    {
-        $have = (array) ($this->runtime()['layers'] ?? []);
-        if ($this->role() === 'primary') {
-            // The copy is the standby's; of its own the primary has only what
-            // concerns the pair (others are left from when it was a standby).
-            $have = array_intersect_key($have, ['vip' => 1, 'windns' => 1]) + (array) ($this->copy()['layers'] ?? []);
-        }
-        $out = [];
-        foreach (ManageMirror::LAYERS as $key => $label) {
-            if (! isset($have[$key])) {
-                continue;
-            }
-            $l = $have[$key];
-            $out[] = [
-                'key' => $key, 'label' => __($label), 'ok' => (bool) ($l['ok'] ?? false), 'detail' => (string) ($l['detail'] ?? ''),
-                'error' => (string) ($l['error'] ?? ''), 'lag' => isset($l['lag_seconds']) ? (float) $l['lag_seconds'] : null, 'at' => $l['at'] ?? null,
-            ];
-        }
-
-        return $out;
     }
 
     /**
@@ -313,64 +138,6 @@ class MirrorPage extends Page
             'here' => (bool) ($s['here'] ?? false),
             'databases' => collect($s['databases'] ?? [])->pluck('name')->join(', '),
         ])->values()->all();
-    }
-
-    /** @return array<string, string> */
-    private function homeOptions(): array
-    {
-        $peer = (array) ($this->state['peer'] ?? []);
-
-        return ['' => __('žádný (provoz se sám nevrací)')]
-            + array_filter([(string) ($this->state['node_id'] ?? '') => (string) ($this->state['name'] ?? ''), (string) ($peer['node_id'] ?? '') => (string) ($peer['name'] ?? '')]);
-    }
-
-    /** This fenced server is the main one: it rejoins by itself. */
-    public function rejoinsAsHome(): bool
-    {
-        $r = (array) ($this->runtime()['peer']['return'] ?? []);
-
-        return ($this->state['home'] ?? '') !== '' && $this->state['home'] === ($this->state['node_id'] ?? null)
-            && ($r['due'] ?? false) && ($r['blocked'] ?? '') === '';
-    }
-
-    /**
-     * The main server and how the way back to it goes. Null: none is set.
-     *
-     * @return array{name: string, color: string, note: string}|null
-     */
-    public function homeServer(): ?array
-    {
-        $home = (string) ($this->state['home'] ?? '');
-        if ($home === '' || ! $this->paired()) {
-            return null;
-        }
-        // The serving node decides: on the other one it is what that node said.
-        $r = (array) (($this->role() === 'primary' ? $this->state['return'] ?? null : $this->runtime()['peer']['return'] ?? null) ?? []);
-        $at = (string) ($r['at'] ?? '');
-        [$color, $note] = match (true) {
-            ! ($r['due'] ?? false) => ['gray', ''],
-            ($r['blocked'] ?? '') === 'outages' => ['danger', __('Návrat je zastavený: 3 výpadky za 24 hodin. Zkontrolujte server, pak přepněte ručně, nebo znovu uložte nastavení.')],
-            ($r['blocked'] ?? '') === 'failed' => ['danger', __('Návrat je zastavený: třikrát se nepovedl. Důvod je v událostech. Pak přepněte ručně, nebo znovu uložte nastavení.')],
-            $at !== '' && ! str_starts_with($at, '0001') => ['info', __('Provoz se vrátí :when.', ['when' => Carbon::parse($at)->isPast() ? __('během chvíle') : Carbon::parse($at)->diffForHumans()])],
-            default => ['warning', __('Provoz se vrátí, až bude hlavní server připojený a kopie úplná.')],
-        };
-
-        return ['name' => $this->homeOptions()[$home] ?? $home, 'color' => $color, 'note' => $note];
-    }
-
-    /** @return list<array{at: string, level: string, message: string}> */
-    public function events(): array
-    {
-        return array_reverse(array_slice((array) ($this->runtime()['events'] ?? []), -20));
-    }
-
-    public function ago(?string $at): string
-    {
-        if ($at === null || $at === '' || str_starts_with($at, '0001')) {
-            return '—';
-        }
-
-        return Carbon::parse($at)->diffForHumans();
     }
 
     protected function headerActions(): array
@@ -464,29 +231,18 @@ class MirrorPage extends Page
                 ->label(__('Synchronizovat teď'))
                 ->icon('outline:arrow-path')
                 ->color('gray')
-                ->visible($role === 'standby')
+                ->visible($this->allows('sync'))
                 ->action(fn () => $run(fn () => $m()->syncNow(), __('Synchronizace začala'), __('Synchronizace nejde'))),
             Action::make('promote')->busyWhile('mirror')
                 ->label(__('Povýšit na primár'))
                 ->icon('outline:arrow-up-circle')
                 ->color('danger')
-                // While the primary answers this is a planned switchover: not
-                // offered before it can work (the page says what it waits for).
-                // Without the primary it stays, for an emergency.
-                ->visible($role === 'standby' && ! ($this->switchReady() === false && ($this->runtime()['peer_up'] ?? false)))
+                ->visible($this->allows('promote'))
                 ->modalHeading(__('Povýšit toto zrcadlo na primár'))
                 ->modalDescription(__('Když primár odpovídá, proběhne plánované přepnutí: primár přestane přijímat zápisy, zrcadlo ho dožene a převezme provoz bez ztráty dat. Když neodpovídá, zrcadlo převezme provoz s tím, co má (změny od poslední synchronizace se mohou ztratit) a starý primár se po návratu sám odstaví. Pro potvrzení opište ID tohoto serveru.'))
                 ->form([
                     TextInput::make('confirm')->label(__('ID tohoto serveru: :id', ['id' => $id]))->required()->rules(['required', 'in:'.$id]),
-                    Toggle::make('allow_version_mismatch')->label(__('Povýšit i přes jinou verzi WSPanelu'))
-                        ->helperText(__('Primár má jinou verzi (:peer, tento server :own). Stav novější verze nemusí starší kód správně převzít: nejdřív raději sjednoťte verze.', ['peer' => (string) ($this->runtime()['peer']['version'] ?? '?'), 'own' => (string) ($this->state['version'] ?? '?')]))
-                        ->visible(fn () => $this->versionsDiffer()),
-                    Toggle::make('allow_unseeded')->label(__('Povýšit i s neúplnou replikou'))
-                        ->helperText(__('Zrcadlo ještě nemá všechna data (:what): weby by po povýšení běžely neúplné. Raději počkejte, až se kopie dokončí.', ['what' => implode(', ', $this->incomplete())]))
-                        ->visible(fn () => $this->incomplete() !== []),
-                    Toggle::make('allow_primary_up')->label(__('Povýšit, i když web primáru odpovídá'))
-                        ->helperText(__('Selhalo jen spojení zrcadla, weby primáru ale podle všeho dál běží. Běžely by dva primáry a co by se zapsalo na starém, se ztratí. Nejdřív primár vypněte.'))
-                        ->visible(fn () => in_array(true, (array) ($this->runtime()['probes'] ?? []), true)),
+                    ...collect($this->overrides())->map(fn (array $o) => Toggle::make($o['key'])->label($o['label'])->helperText($o['detail']))->all(),
                 ])
                 ->action(function (array $data) use ($m, $id) {
                     try {
@@ -500,7 +256,7 @@ class MirrorPage extends Page
                 ->label(__('Plánované přepnutí'))
                 ->icon('outline:arrows-right-left')
                 ->color('warning')
-                ->visible($role === 'primary' && $this->paired() && $this->switchReady() !== false)
+                ->visible($this->allows('switchover'))
                 ->requiresConfirmation()
                 ->modalHeading(__('Přepnout provoz na zrcadlo'))
                 ->modalDescription(__('Tento server přestane přijímat zápisy, zrcadlo ho dožene (databáze, soubory, stav) a převezme provoz bez ztráty dat. Tento server se pak stane jeho zrcadlem. Weby budou pár desítek sekund nedostupné. Hodí se před údržbou tohoto serveru.'))
@@ -515,7 +271,7 @@ class MirrorPage extends Page
             Action::make('rejoin')->busyWhile('mirror')
                 ->label(__('Připojit zpět jako zrcadlo'))
                 ->icon('outline:arrow-uturn-left')
-                ->visible($role === 'fenced')
+                ->visible($this->allows('rejoin'))
                 ->requiresConfirmation()
                 ->modalDescription(__('Druhý server je teď primár. Tento server se stane jeho zrcadlem: databáze se znovu naplní z primáru (co měl jen tento server, se nejdřív uloží stranou do /var/backups/wspanel/mirror), soubory se srovnají s primárem (rozdíly se uloží stranou). Pak půjde plánovaně přepnout zpět.'))
                 // Stopping the units and asking the primary: in the background.
@@ -525,7 +281,7 @@ class MirrorPage extends Page
                 ->label(__('Znovu obsluhovat weby'))
                 ->icon('outline:play')
                 ->color('gray')
-                ->visible($role === 'fenced')
+                ->visible($this->allows('unfence'))
                 ->requiresConfirmation()
                 ->modalDescription(__('Jen když druhý server primárem není (např. nedokončené přepnutí). Panel to ověří: když je druhý server primár, odmítne to.'))
                 ->action(fn () => $run(fn () => $m()->unfence(), __('Server znovu obsluhuje weby'), __('Nejde'))),

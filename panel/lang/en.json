@@ -5036,5 +5036,10 @@
     "část disku": "part of a disk",
     "Smazat…": "Delete…",
     "neznámý obsah": "unknown content",
-    "Část disku, kterou nic nepoužívá.": "A part of a disk that nothing uses."
+    "Část disku, kterou nic nepoužívá.": "A part of a disk that nothing uses.",
+    "Tohle není ID tohoto serveru.": "This is not this server's ID.",
+    "Teď to na tomto serveru nejde.": "This server cannot do that now.",
+    "Na tento disk to přesunout nejde.": "It cannot be moved to this disk.",
+    "Tento disk zvětšit nejde.": "This disk cannot be enlarged.",
+    "Disky se mezitím změnily. Načtěte je znovu.": "The disks have changed meanwhile. Load them again."
 }

@@ -156,6 +156,8 @@ sha256(message)    fa12caa684a552849538a5635043092843375a7fc16570e46d5a77c365766
 | Game servers | state, players, backups, settings, ports, plugins | start, stop, restart, players (whitelist, kick, bans), back up now | console, search plugins and modpacks, **create**, **change**, **upgrade**, **game settings**, **ports**, **operators**, **plugins, mods and modpacks**, **restore**, **delete** |
 | Services (administrator only) | list | start, reload, reset, **restart** | **stop** |
 | Server (administrator only) | firewall, bans, certificates, updates, processes | look for updates | **firewall**, **access to the panel**, **blocked countries**, **system and panel updates**, **release candidates of the panel**, **server restart**, **name and time**, **end a process** |
+| Mirror (administrator only) | role, the other server, state of the copy, events | synchronize now | **switch over**, **promote**, **rejoin**, **serve again** |
+| Disks (administrator only) | disks, what is on them, advice | read their size again | **move data**, **enlarge**, **connect**, **prepare (format)** |
 | Clients (administrator only) | list | – | **create**, **change**, **suspend**, **delete** |
 
 Actions in bold need a confirmation on the phone. The narrower of the phone's
@@ -203,6 +205,21 @@ sends them. Several items may be of the same kind.
 
 A new kind goes into `App\Support\Attention`, this table and OpenAPI.
 
+**Mirror.** `server.mirror` from `/session` tells an administrator the `role`
+(`none`, `primary`, `standby`, `fenced`, `unknown`) and the `peer`, the other
+server. A phone is paired with each server on its own; the app knows a pair by
+one's `peer.node_id` being the other's `node_id`. `GET /server/mirror` lists in
+`actions` only what can be done now: `switchover` on the primary, `promote` and
+`sync` on the standby, `rejoin` and `unfence` on a fenced server. `promote`
+sends the server's `node_id` and allows each item of `overrides` on its own. A
+server that takes over takes the panel's data over too, so the `role` says how
+it ended, not the task.
+
+**Disks.** `GET /server/storage` returns the disks, what is on them, where it
+can be moved and what the panel advises. Preparing a disk **formats** it: the
+name typed by the person is sent with the size and the serial number listed.
+When another disk has that name meanwhile, the answer is `409`.
+
 **Game servers** are there only with their module on (`games` in `features`),
 otherwise `403`. `stop` and `restart` need no confirmation, so the app asks
 before it sends them. The console needs full management: a command can make
@@ -215,7 +232,7 @@ game (fields with a type, a value and a range), made by
 file, and saves with `modified` from the listing as `if_modified`. If the file
 has changed since, the answer is `409`.
 
-**Only in the panel** remain the mirror and its switchover, printing,
+**Only in the panel** remain pairing a mirror and its settings, printing,
 modules, off-site backups, the files, SFTP and databases of game servers, game
 packages, site transfers, staging, external mailboxes, the server's IP address, client packages and their limits.
 

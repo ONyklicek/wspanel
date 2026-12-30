@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\App;
 
 use App\Actions\Mobile\ManageMobileDevices;
+use App\Actions\Server\ManageMirror;
 use App\Http\Middleware\AuthenticateDevice;
 use App\Jobs\SendPush;
 use App\Models\MobileDevice;
@@ -83,9 +84,12 @@ class SessionController
             'device' => ['id' => $device->id, 'name' => $device->name, 'ability' => $device->ability->value, 'paired_at' => $device->approved_at->toIso8601String()],
             'user' => ['name' => $user->name, 'email' => $user->email, 'role' => $user->isAdmin() ? 'admin' : 'client', 'locale' => $user->locale],
             'server' => ['id' => $this->identity->id(), 'url' => rtrim((string) config('app.url'), '/'), 'version' => PanelRelease::current(),
-                'time' => now()->toIso8601String(), 'timezone' => (string) config('app.timezone')],
+                'time' => now()->toIso8601String(), 'timezone' => (string) config('app.timezone'),
+                // The servers behind the panel are the administrator's business.
+                'mirror' => $user->can('admin') ? app(ManageMirror::class)->summary() : null],
             'push' => $this->pushState($device),
-            'features' => array_keys(array_filter(['clients' => $user->can('clients'), 'games' => Features::games(), 'attention_targets' => true])),
+            'features' => array_keys(array_filter(['clients' => $user->can('clients'), 'games' => Features::games(), 'attention_targets' => true,
+                'mirror' => $user->can('admin'), 'storage' => $user->can('admin')])),
         ]]);
     }
 
