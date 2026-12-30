@@ -126,15 +126,19 @@ func adoptHome(env *Env, st *mirrorState, them *helloInfo) {
 }
 
 // tookOver: in the promotion's change of state. outage: the old primary was
-// down, nobody planned this.
-func (s *mirrorState) tookOver(outage bool, now time.Time) {
+// down, nobody planned this. restart: it had said it was shutting down or
+// restarting, which is no sign of a server that keeps failing.
+func (s *mirrorState) tookOver(outage, restart bool, now time.Time) {
 	s.TookOver = "planned"
 	if outage {
 		s.TookOver = "outage"
+		if restart {
+			s.TookOver = "restart"
+		}
 	}
 	s.ReturnFailed = 0
 	s.ReturnDue = outage && s.Home != "" && s.Home != s.NodeID
-	if s.ReturnDue {
+	if s.ReturnDue && !restart {
 		s.Outages = append(recentOutages(s, now), now)
 	}
 }

@@ -209,10 +209,10 @@ class SendAlerts extends Command
             return; // long known
         }
         $names = ['name' => (string) ($st['name'] ?? ''), 'peer' => (string) ($st['peer']['name'] ?? '')];
-        if ($st['took_over'] === 'outage') {
+        if (in_array($st['took_over'], ['outage', 'restart'], true)) {
             $return = ($st['return']['due'] ?? false) && blank($st['return']['blocked'] ?? null);
             $notifier->broadcast('problems', null, __('Provoz převzal server :name', $names),
-                __('Server :peer přestal odpovídat, weby teď běží na :name.', $names).($return ? ' '.__('Až bude :peer zase v pořádku, provoz se na něj sám vrátí.', $names) : ''), why: 'takeover');
+                ($st['took_over'] === 'restart' ? __('Server :peer se restartuje nebo vypnul, weby teď běží na :name.', $names) : __('Server :peer přestal odpovídat, weby teď běží na :name.', $names)).($return ? ' '.__('Až bude :peer zase v pořádku, provoz se na něj sám vrátí.', $names) : ''), why: 'takeover');
         } elseif (($st['home'] ?? '') !== '' && $st['home'] === ($st['node_id'] ?? null)) {
             $notifier->broadcast('resolved', null, __('Provoz je zpět na hlavním serveru :name', $names), why: 'takeover');
         } else {

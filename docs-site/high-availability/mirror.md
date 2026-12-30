@@ -325,11 +325,11 @@ Provoz se sám **nevrací**:
 
 - po ručním plánovaném přepnutí (třeba kvůli údržbě),
 - po třetím výpadku hlavního serveru za 24 hodin; tehdy se hlavní server ani
-  sám nepřipojí zpět,
+  sám nepřipojí zpět (restart nebo vypnutí příkazem se nepočítá),
 - po třech nepovedených návratech.
 
 V posledních dvou případech to panel ohlásí. Po kontrole serveru přepněte ručně,
-nebo znovu uložte nastavení zrcadla. Volba platí od příštího výpadku.
+nebo znovu uložte nastavení zrcadla; tím se počet výpadků vynuluje. Volba platí od příštího výpadku.
 
 ### Návrat po výpadku
 

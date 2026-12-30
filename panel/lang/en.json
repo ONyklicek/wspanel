@@ -5127,6 +5127,7 @@
     "Problém trval jen během aktualizace, restartu nebo přepnutí serveru, nic se neposlalo.": "The problem lasted only during an update, a restart or a switch of the server, nothing was sent.",
     "V zrcadle se změnil server, na kterém běží provoz.": "Another server of the mirror runs the service now.",
     "Provoz převzal server :name": "Server :name has taken over",
+    "Server :peer se restartuje nebo vypnul, weby teď běží na :name.": "Server :peer restarts or was shut down, the sites now run on :name.",
     "Server :peer přestal odpovídat, weby teď běží na :name.": "Server :peer stopped answering, the sites now run on :name.",
     "Až bude :peer zase v pořádku, provoz se na něj sám vrátí.": "Once :peer is fine again, the service returns to it by itself.",
     "Provoz je zpět na hlavním serveru :name": "The service is back on the main server :name",
