@@ -53,13 +53,17 @@ Choose another version under **Settings → Runtime and PHP → Version**. The
 process restarts on the new version and the site is unavailable for a few
 seconds. Over SSH, `node` and `npm` always match the site's version.
 
+Add further LTS lines (from Node 14) under **Server → Modules → Add a Node.js
+version**. Lines marked EOL no longer get security fixes and may not be safe.
+**Move sites** switches all sites on one version at once.
+
 ## Python sites {#python-sites}
 
 ::: info
 Python is an optional module and is not part of the base installation. Switch
 it on under **Server → Modules → Install Python** (or with `--python=3.13`
 when installing the server). The panel downloads the uv Python manager and the
-chosen CPython version. Add further versions (3.12, 3.13, 3.14) with the same
+chosen CPython version. Add further versions (3.8 to 3.15; those without security support are marked EOL) with the same
 button. Until Python is installed, the Python mode is not offered when
 creating a site.
 :::

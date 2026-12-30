@@ -4,6 +4,7 @@ namespace App\Services\Agent;
 
 use App\Enums\DatabaseEngine;
 use App\Enums\SiteMode;
+use App\Support\RuntimeLifecycle;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -31,7 +32,7 @@ class SystemInfo
 
         return collect($php)
             ->filter(fn (array $v) => $v['installed'])
-            ->mapWithKeys(fn (array $v) => [$v['version'] => 'PHP '.$v['version']])
+            ->mapWithKeys(fn (array $v) => [$v['version'] => RuntimeLifecycle::named('php', $v['version'])])
             ->sortKeysDesc()
             ->all();
     }
@@ -97,7 +98,7 @@ class SystemInfo
             return [];
         }
 
-        return collect($majors)->sortDesc()->mapWithKeys(fn (string $v) => [$v => "Node {$v}"])->all();
+        return collect($majors)->sortDesc()->mapWithKeys(fn (string $v) => [$v => RuntimeLifecycle::named('node', $v, "Node {$v}")])->all();
     }
 
     /** @return array<string, string> minor => label, newest first */
@@ -109,7 +110,7 @@ class SystemInfo
             return [];
         }
 
-        return collect($minors)->sortDesc(SORT_NATURAL)->mapWithKeys(fn (string $v) => [$v => "Python {$v}"])->all();
+        return collect($minors)->sortDesc(SORT_NATURAL)->mapWithKeys(fn (string $v) => [$v => RuntimeLifecycle::named('python', $v)])->all();
     }
 
     /** @return array<string, string> installed minor => its exact version ("3.13" => "3.13.18") */

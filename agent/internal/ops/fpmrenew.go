@@ -33,7 +33,7 @@ ini_set('memory_limit', '-1');
 $n = 0;
 if (function_exists('opcache_get_status') && ($s = @opcache_get_status(true))) {
     foreach (array_keys($s['scripts'] ?? []) as $f) {
-        if (str_starts_with($f, $_SERVER['WSP_HOME']) && ($_SERVER['WSP_KEEP'] === '' || !str_starts_with($f, $_SERVER['WSP_KEEP']))) {
+        if (strpos($f, $_SERVER['WSP_HOME']) === 0 && ($_SERVER['WSP_KEEP'] === '' || strpos($f, $_SERVER['WSP_KEEP']) !== 0)) {
             $n += (int) opcache_invalidate($f, true);
         }
     }
@@ -122,7 +122,7 @@ func retireFPMChildren(ctx context.Context, env *Env, l siteLayout) (int, error)
 	}
 	sock := l.StatusSocket
 	if l.OwnFPM {
-		sock = filepath.Join(env.Cfg.FPMStatusDir, l.User+"-own.sock")
+		sock = ownStatusSocket(env, l)
 	}
 	body, err := fcgiGet(ctx, sock, map[string]string{
 		"SCRIPT_NAME": "/wsp-fpm-status", "SCRIPT_FILENAME": "/wsp-fpm-status", "REQUEST_URI": "/wsp-fpm-status?json&full",

@@ -514,14 +514,24 @@ db=$(W --separate-output --checklist "Databázové servery (další jdou doinsta
   mariadb "MariaDB (MySQL)" ON \
   postgres "PostgreSQL" OFF | paste -sd, -)
 flags+=("--db=${db:-none}")
-php=$(W --separate-output --checklist "Verze PHP pro weby:" 14 72 4 \
-  8.2 "PHP 8.2" OFF  8.3 "PHP 8.3" ON  8.4 "PHP 8.4" ON  8.5 "PHP 8.5" OFF | paste -sd, -)
+# Only versions that still get security fixes; older ones from the panel.
+. "$HERE/provision/runtimes.sh"
+choices() { # kind label [preselected]...: whiptail's items
+  local kind=$1 label=$2 v; shift 2
+  items=()
+  for v in $(runtimes_offered "$kind"); do
+    [[ " $* " == *" $v "* ]] && items+=("$v" "$label $v" ON) || items+=("$v" "$label $v" OFF)
+  done
+}
+older="Starší verze bez podpory jdou přidat z panelu."
+choices php PHP 8.3 8.4
+php=$(W --separate-output --checklist "Verze PHP pro weby:\n$older" $((9 + ${#items[@]} / 3)) 72 $((${#items[@]} / 3)) "${items[@]}" | paste -sd, -)
 flags+=("--php=${php:-8.4}")
-node=$(W --separate-output --checklist "Node.js pro SSR weby (Nuxt, Next):" 12 72 3 \
-  22 "Node 22" ON  24 "Node 24" ON | paste -sd, -)
+choices node Node $(runtimes_offered node | tail -2)
+node=$(W --separate-output --checklist "Node.js pro SSR weby (Nuxt, Next):\n$older" $((9 + ${#items[@]} / 3)) 72 $((${#items[@]} / 3)) "${items[@]}" | paste -sd, -)
 flags+=("--node=${node:-none}")
-python=$(W --separate-output --checklist "Python pro Python weby (Django, Flask, FastAPI):" 13 72 3 \
-  3.12 "Python 3.12" OFF  3.13 "Python 3.13" OFF  3.14 "Python 3.14" OFF | paste -sd, -)
+choices python Python
+python=$(W --separate-output --checklist "Python pro Python weby (Django, Flask, FastAPI):\n$older" $((9 + ${#items[@]} / 3)) 72 $((${#items[@]} / 3)) "${items[@]}" | paste -sd, -)
 flags+=("--python=${python:-none}")
 say "Databáze: ${db:-žádná}; PHP ${php:-8.4}; Node ${node:-žádný}; Python ${python:-žádný}"
 

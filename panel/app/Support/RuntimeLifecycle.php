@@ -9,6 +9,7 @@ use App\Livewire\Pages\PhpPage;
 use App\Models\Setting;
 use App\Models\Site;
 use App\Services\Agent\AgentClient;
+use App\Services\Agent\SystemInfo;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -39,6 +40,17 @@ final class RuntimeLifecycle
         'mongodb' => 'mongodb',
         'valkey' => 'valkey',
         'redis' => 'redis',
+    ];
+
+    /**
+     * End of support known when this release was made: until the first daily
+     * check (and without it) an old version is marked all the same. The same
+     * dates as provision/runtimes.sh, which the installer chooses by.
+     */
+    public const KNOWN = [
+        'php' => ['7.4' => '2022-11-28', '8.0' => '2023-11-26', '8.1' => '2025-12-31', '8.2' => '2026-12-31', '8.3' => '2027-12-31', '8.4' => '2028-12-31', '8.5' => '2029-12-31', '8.6' => '2030-12-31'],
+        'node' => ['14' => '2023-04-30', '16' => '2023-09-11', '18' => '2025-04-30', '20' => '2026-04-30', '22' => '2027-04-30', '24' => '2028-04-30', '26' => '2029-04-30'],
+        'python' => ['3.8' => '2024-10-07', '3.9' => '2025-10-31', '3.10' => '2026-10-01', '3.11' => '2027-10-31', '3.12' => '2028-10-31', '3.13' => '2029-10-31', '3.14' => '2030-10-31', '3.15' => '2031-10-31'],
     ];
 
     /** Runtimes whose cycle is the major alone (the rest: major.minor). */
@@ -132,7 +144,7 @@ final class RuntimeLifecycle
     public static function eol(string $kind, string $version): ?Carbon
     {
         $cycle = self::cycle($kind, $version);
-        $eol = $cycle === null ? null : (self::cycles($kind)[$cycle]['eol'] ?? null);
+        $eol = $cycle === null ? null : (self::cycles($kind)[$cycle]['eol'] ?? self::KNOWN[$kind][$cycle] ?? null);
 
         return $eol ? Carbon::parse($eol)->startOfDay() : null;
     }
@@ -148,6 +160,27 @@ final class RuntimeLifecycle
             $eol->lte(now()->addDays(self::SOON_DAYS)) => 'soon',
             default => 'ok',
         };
+    }
+
+    /** A version for a list to choose from: "PHP 8.1 (EOL, bez podpory od 31. 12. 2025)". */
+    public static function named(string $kind, string $version, ?string $name = null): string
+    {
+        $name ??= self::label($kind).' '.$version;
+        $date = self::eol($kind, $version)?->format('j. n. Y');
+
+        return match (self::state($kind, $version)) {
+            'eol' => $name.' ('.__('EOL, bez podpory od :date', ['date' => $date]).')',
+            'soon' => $name.' ('.__('podpora končí').' '.$date.')',
+            default => $name,
+        };
+    }
+
+    /** What to know before a version out of support is installed or chosen; null for the others. */
+    public static function warning(string $kind, ?string $version): ?string
+    {
+        return $version !== null && self::state($kind, $version) === 'eol'
+            ? __('Tahle verze už nedostává bezpečnostní opravy a nemusí být bezpečná. Použijte ji jen pro aplikaci, která na novější neběží.')
+            : null;
     }
 
     /**
@@ -272,10 +305,15 @@ final class RuntimeLifecycle
                 : ['key' => "eol-soon:{$r['kind']}:{$r['version']}", 'level' => 'warning',
                     'title' => __(':name: konec podpory :date', ['name' => $name, 'date' => $date]), 'detail' => trim($detail), 'url' => self::url($r['kind'])];
         }
-        $php = self::installed()['php'] ?? [];
-        if ($php !== [] && ($newer = self::newer('php', $php)) !== null) {
-            $out[] = ['key' => "new:php:{$newer}", 'level' => 'info', 'title' => __('K dispozici je PHP :version', ['version' => $newer]),
-                'detail' => __('Nainstalujete ho v Server → PHP → Doinstalovat verzi PHP; weby si ho pak zvolí samy.'), 'url' => self::url('php')];
+        foreach (['php', 'node', 'python'] as $kind) {
+            $have = self::installed()[$kind] ?? [];
+            $newer = $have === [] ? null : self::newer($kind, $have);
+            if ($newer === null || ($kind === 'python' && ! in_array($newer, app(SystemInfo::class)->installablePython(), true))) {
+                continue;
+            }
+            $out[] = ['key' => "new:{$kind}:{$newer}", 'level' => 'info', 'title' => __('K dispozici je :name', ['name' => self::label($kind).' '.$newer]),
+                'detail' => $kind === 'php' ? __('Nainstalujete ho v Server → PHP → Doinstalovat verzi PHP; weby si ho pak zvolí samy.')
+                    : __('Nainstalujete ho v Server → Moduly; weby si ho pak zvolí samy.'), 'url' => self::url($kind)];
         }
 
         return $out;

@@ -23,7 +23,9 @@ import (
 
 // InstallablePHP are the versions sury publishes for Debian 13 that the agent
 // knows how to set up (the binary allowlist covers each of them).
-var InstallablePHP = []string{"8.1", "8.2", "8.3", "8.4", "8.5"}
+// Those out of support are offered as such (the panel knows until when each
+// is supported); the installer offers only the rest (provision/runtimes.sh).
+var InstallablePHP = []string{"7.4", "8.0", "8.1", "8.2", "8.3", "8.4", "8.5", "8.6"}
 
 // Packages a version gets when installed from the panel (as install.sh does).
 var basePHPPackages = []string{"fpm", "cli", "common", "opcache", "intl", "bcmath", "mbstring", "xml", "curl", "zip", "gd", "sqlite3", "redis", "apcu"}
@@ -242,6 +244,9 @@ func phpInstall(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	}
 	if _, err := env.Exec.RunIO(ctx, nil, nil, "apt-get", append([]string{"install", "-y", "-q", "--no-install-recommends"}, pkgs...)...); err != nil {
 		restorePin()
+		return nil, err
+	}
+	if err := ensureComposer(ctx, env, p.Version); err != nil {
 		return nil, err
 	}
 	// The same php.ini additions and idle pool as the versions install.sh set up.

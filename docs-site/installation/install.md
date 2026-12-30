@@ -87,9 +87,9 @@ v seznamu) a klávesou Enter. Postupně se zeptá:
 | **Je server za NATem?** | veřejná IP adresa (průvodce ji zjistí a předvyplní) a přesměrované porty; panel podle nich navrhne DNS záznamy a ukáže správné adresy pro připojení |
 | **Port SSH a přihlášení správců** | heslem i klíčem (výchozí), nebo jen klíčem; úplný zákaz přihlášení roota nabídne, jen když má klíč jiný správce se `sudo` |
 | **Databázové servery** | MariaDB, PostgreSQL; další (i MongoDB) přidáte později v panelu |
-| **Verze PHP** | 8.2, 8.3, 8.4, 8.5 |
-| **Node.js** | 22, 24 (pro weby v Nuxtu a Next.js) |
-| **Python** | 3.12, 3.13, 3.14 (pro weby v Djangu, Flasku a FastAPI) |
+| **Verze PHP** | verze s bezpečnostní podporou: 8.3, 8.4, 8.5, 8.6. Starší přidáte později v panelu |
+| **Node.js** | 22, 24, 26 (pro weby v Nuxtu a Next.js) |
+| **Python** | 3.11 až 3.15 (pro weby v Djangu, Flasku a FastAPI) |
 | **Moduly** | klienti a balíčky, herní servery, pošta se schránkami, DNS server, profilování PHP |
 | **Server pro cache, fronty a session** | Valkey, Redis 8, nebo oba (každý web si vybere) |
 | **Pošta z webů** | odesílat, nebo zachytávat v Mailpitu (vývojový server) |
@@ -150,7 +150,7 @@ Heslo správce se vygeneruje a vypíše na konci instalace.
 | `--local-certs` | | certifikát panelu od vlastní certifikační autority serveru (panel ve vnitřní síti); weby mají každý své nastavení a na veřejných doménách dostanou Let's Encrypt |
 | `--admin-name=`, `--admin-email=` | | první správce panelu |
 | `--db=` | `none` | `mariadb`, `postgres`, `mariadb,postgres` nebo `none` |
-| `--php=` | `8.4` | verze PHP-FPM, např. `8.3,8.4` |
+| `--php=` | `8.4` | verze PHP-FPM, např. `8.3,8.4`; verzi bez bezpečnostní podpory nový server odmítne, přidáte ji z panelu (totéž `--node` a `--python`) |
 | `--node=` | `22,24` | verze Node.js; `none` = jen pro sestavení panelu |
 | `--python=` | `none` | verze Pythonu, např. `3.13` |
 | `--kv=` | `valkey` | `valkey`, `redis` nebo `both` |

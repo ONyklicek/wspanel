@@ -53,13 +53,17 @@ V **Nastavení → Běh a PHP → Verze** zvolte jinou verzi. Proces se restartu
 s novou verzí, web je pár sekund nedostupný. V SSH jsou `node` a `npm` vždy
 ve verzi webu.
 
+Další řady LTS (od Node 14) přidáte v **Server → Moduly → Přidat verzi
+Node.js**. Řady označené EOL už nedostávají bezpečnostní opravy a nemusí být
+bezpečné. Všechny weby jedné verze přepne naráz **Převést weby**.
+
 ## Python weby {#python-weby}
 
 ::: info Poznámka
 Python je volitelný modul a v základní instalaci není. Zapnete ho v **Server →
 Moduly → Nainstalovat Python** (nebo při instalaci serveru volbou
 `--python=3.13`). Panel stáhne správce Pythonu uv a zvolenou verzi CPythonu.
-Další verze (3.12, 3.13, 3.14) přidáte stejným tlačítkem. Dokud Python není
+Další verze (3.8 až 3.15; ty bez bezpečnostní podpory jsou označené EOL) přidáte stejným tlačítkem. Dokud Python není
 nainstalovaný, režim Python se při zakládání webu nenabízí.
 :::
 

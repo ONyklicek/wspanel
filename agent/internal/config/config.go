@@ -66,6 +66,7 @@ type Config struct {
 	// script the idle pool runs to report OPcache.
 	FPMStatusDir   string `json:"fpm_status_dir"`
 	FPMSlowLogDir  string `json:"fpm_slowlog_dir"`
+	OldComposer    string `json:"old_composer"` // the official Composer, for PHP Debian's does not run on
 	OpcacheScript  string `json:"opcache_script"`
 	XdebugDir      string `json:"xdebug_dir"`      // a debugging site's own PHP-FPM instance (config, ini)
 	ProfilePrepend string `json:"profile_prepend"` // the prepend of continuous profiling and tracing
@@ -255,6 +256,7 @@ func Defaults() Config {
 		SiteRunDir:      "/run/wspanel-sites",
 		FPMStatusDir:    "/run/wspanel-fpm",
 		FPMSlowLogDir:   "/var/log/wspanel-fpm-slow",
+		OldComposer:     "/usr/lib/wspanel/composer.phar",
 		OpcacheScript:   "/usr/lib/wspanel/files/opcache-status.php",
 		ProfilePrepend:  "/usr/lib/wspanel/files/observe.php",
 		XdebugDir:       "/etc/wspanel/xdebug",

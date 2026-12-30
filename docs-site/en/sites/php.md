@@ -86,10 +86,15 @@ The **Server → PHP** page shows the installed PHP-FPM versions, which sites
 use them, their extensions and the version marked as the default for new
 sites.
 
-- **Install a PHP version:** installs a version from 8.1 to 8.5 with the usual
+- **Install a PHP version:** installs a version from 7.4 to 8.6 with the usual
   set of extensions (intl, mbstring, xml, curl, zip, gd, redis…), database
   drivers included. Sites can then choose it under **Settings → Runtime and
   PHP → Version**.
+- **Versions marked EOL** no longer get security fixes and may not be safe. Use
+  them only for an application that does not run on a newer version, and move
+  the site as soon as you can (**Move sites**). Profiling, tracing and XHProf
+  cannot be switched on with PHP 7.4; for PHP 7.4 and 8.0 the panel downloads
+  the official Composer, as Debian's does not run on them.
 - **Add extension:** installs `php8.x-…` packages from the packages.sury.org
   repository (for example imagick, mongodb, amqp, xdebug) for every ticked PHP
   version at once and reloads PHP-FPM gracefully. **Sets** make choosing

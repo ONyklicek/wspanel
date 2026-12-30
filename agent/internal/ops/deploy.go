@@ -790,7 +790,12 @@ func (d *deployment) build(ctx context.Context) error {
 		if l.Framework == "symfony" {
 			composerEnv = []string{"APP_ENV=prod", "APP_DEBUG=0"}
 		}
-		if err := d.step(ctx, "Composer", dir, composerEnv, php, "/usr/bin/composer", "install", "--no-dev", "--optimize-autoloader", "--no-interaction", "--no-progress", "--prefer-dist"); err != nil {
+		if l.Mode == "classic" {
+			if err := ensureComposer(ctx, d.env, l.PHPVersion); err != nil {
+				return err
+			}
+		}
+		if err := d.step(ctx, "Composer", dir, composerEnv, php, composerFor(d.env, l), "install", "--no-dev", "--optimize-autoloader", "--no-interaction", "--no-progress", "--prefer-dist"); err != nil {
 			return err
 		}
 	}

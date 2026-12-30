@@ -43,12 +43,12 @@ func TestPHPPinKeepsNewerPHPOff(t *testing.T) {
 	}
 }
 
-// sury publishes 8.6 (and an unrelated package): offered as new.
+// sury publishes 8.7 (and an unrelated package): offered as new.
 func suryWithNewer(dr *executor.DryRun) {
 	prev := dr.Responder
 	dr.Responder = func(c executor.Call) (executor.Result, error) {
 		if c.Name == "apt-cache" && len(c.Args) == 2 && c.Args[0] == "pkgnames" && c.Args[1] == "php" {
-			return executor.Result{Stdout: "php8.4-fpm\nphp8.5-fpm\nphp8.6-fpm\nphp8.6-cli\nphp-fpm\nphp8.6-fpm-dbgsym\nphp7.4-fpm\n"}, nil
+			return executor.Result{Stdout: "php8.4-fpm\nphp8.5-fpm\nphp8.7-fpm\nphp8.7-cli\nphp-fpm\nphp8.7-fpm-dbgsym\nphp7.4-fpm\n"}, nil
 		}
 		return prev(c)
 	}
@@ -67,7 +67,7 @@ func TestPHPStatusOffersANewerVersionSuryPublishes(t *testing.T) {
 		New     []string `json:"new"`
 	}
 	_ = json.Unmarshal(b, &st)
-	if strings.Join(st.Install, ",") != "8.1,8.2,8.5,8.6" || strings.Join(st.New, ",") != "8.6" {
+	if strings.Join(st.Install, ",") != "7.4,8.0,8.1,8.2,8.5,8.6,8.7" || strings.Join(st.New, ",") != "8.7" {
 		t.Fatalf("installable %v, new %v", st.Install, st.New)
 	}
 }
@@ -82,7 +82,7 @@ func TestPHPInstallOfANewerVersionRaisesThePin(t *testing.T) {
 		_ = os.MkdirAll(filepath.Dir(filepath.Join(etc, path)), 0o755)
 		_ = os.WriteFile(filepath.Join(etc, path), []byte(body), 0o644)
 	}
-	if _, err := call(t, env, phpInstall, map[string]string{"version": "8.7"}); code(err) != protocol.CodeInvalidParams {
+	if _, err := call(t, env, phpInstall, map[string]string{"version": "8.8"}); code(err) != protocol.CodeInvalidParams {
 		t.Fatal("a version sury does not publish was accepted")
 	}
 	// apt fails: the pin goes back, nothing newer follows by itself.
@@ -93,21 +93,21 @@ func TestPHPInstallOfANewerVersionRaisesThePin(t *testing.T) {
 		}
 		return failing(c)
 	}
-	if _, err := call(t, env, phpInstall, map[string]string{"version": "8.6"}); err == nil {
+	if _, err := call(t, env, phpInstall, map[string]string{"version": "8.7"}); err == nil {
 		t.Fatal("apt failed, the install did not")
 	}
-	if b, _ := os.ReadFile(env.Cfg.PHPPin); !strings.Contains(string(b), "Package: php8.6* ") {
-		t.Fatalf("after a failed install the pin lets 8.6 through:\n%s", b)
+	if b, _ := os.ReadFile(env.Cfg.PHPPin); !strings.Contains(string(b), "Package: php8.7* ") {
+		t.Fatalf("after a failed install the pin lets 8.7 through:\n%s", b)
 	}
 	dr.Responder = failing
-	if _, err := call(t, env, phpInstall, map[string]string{"version": "8.6"}); err != nil {
+	if _, err := call(t, env, phpInstall, map[string]string{"version": "8.7"}); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(env.Cfg.PHPPin)
-	if !strings.Contains(string(b), "no PHP newer than 8.6") || strings.Contains(string(b), "php8.6*") || !strings.Contains(string(b), "php8.7*") {
-		t.Fatalf("pin after installing 8.6:\n%s", b)
+	if !strings.Contains(string(b), "no PHP newer than 8.7") || strings.Contains(string(b), "php8.7*") || !strings.Contains(string(b), "php8.8*") {
+		t.Fatalf("pin after installing 8.7:\n%s", b)
 	}
-	if !strings.Contains(strings.Join(env.Cfg.PHPVersions, ","), "8.6") {
+	if !strings.Contains(strings.Join(env.Cfg.PHPVersions, ","), "8.7") {
 		t.Fatalf("versions: %v", env.Cfg.PHPVersions)
 	}
 }

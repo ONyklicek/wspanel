@@ -21,7 +21,9 @@ pm.max_requests = 1000
 ; directories the panel reads.
 request_terminate_timeout = {{.RequestTerminateTimeout}}s
 pm.status_path = /wsp-fpm-status
+{{- if not .PHPBefore8}}
 pm.status_listen = {{.StatusSocket}}
+{{- end}}
 {{- if .SlowAfter}}
 slowlog = {{.SlowLog}}
 request_slowlog_timeout = {{.SlowAfter}}s
@@ -63,7 +65,7 @@ php_{{if .Flag}}flag{{else}}value{{end}}[{{.Key}}] = {{.Value}}
 ; on the FPM reload every deploy does (manual edits need a reload too).
 php_admin_flag[opcache.validate_timestamps] = off
 {{- end}}
-{{- if or .ProfilePeriod .TraceRatio .TraceSlow}}
+{{- if and (not .PHPBefore8) (or .ProfilePeriod .TraceRatio .TraceSlow)}}
 ; Observed by the panel (its extensions loaded by their packages, inert until used).
 php_admin_value[auto_prepend_file] = {{.ProfilePrepend}}
 {{- end}}
@@ -78,7 +80,7 @@ env[WSP_TRACE_SPOOL] = {{.TraceSpool}}
 env[WSP_TRACE_RATIO] = {{.TraceRatio}}
 env[WSP_TRACE_SLOW] = {{.TraceSlow}}
 {{- end}}
-{{- if .Xhprof}}
+{{- if and .Xhprof (not .PHPBefore8)}}
 ; XHProf: {{.XhprofRatio}} % of requests profiled into the site's own XHGui ({{.Home}}/xhgui).
 php_admin_value[extension] = xhprof.so
 php_admin_value[auto_prepend_file] = {{.XhguiDir}}/prepend.php

@@ -36,6 +36,11 @@ func quickCommands(l siteLayout) map[string]quickCommand {
 	php := func(args ...string) func(*Env, siteLayout) []string {
 		return func(e *Env, l siteLayout) []string { return append([]string{toolPHP(e, l)}, args...) }
 	}
+	composer := func(args ...string) func(*Env, siteLayout) []string {
+		return func(e *Env, l siteLayout) []string {
+			return append([]string{toolPHP(e, l), composerFor(e, l)}, args...)
+		}
+	}
 	npm := func(args ...string) func(*Env, siteLayout) []string {
 		return func(e *Env, l siteLayout) []string { return append([]string{toolNPM(e, l)}, args...) }
 	}
@@ -49,9 +54,9 @@ func quickCommands(l siteLayout) map[string]quickCommand {
 		"npm-build": {"npm run build", npm("run", "build")},
 	}
 	if l.Mode == "classic" || l.Mode == "worker" {
-		out["composer-install"] = quickCommand{"composer install --no-dev -o", php("/usr/bin/composer", "install", "--no-dev", "--optimize-autoloader", "--no-interaction", "--no-progress")}
-		out["composer-dump"] = quickCommand{"composer dump-autoload -o", php("/usr/bin/composer", "dump-autoload", "--optimize", "--no-interaction")}
-		out["composer-outdated"] = quickCommand{"composer outdated --direct", php("/usr/bin/composer", "outdated", "--direct", "--no-interaction")}
+		out["composer-install"] = quickCommand{"composer install --no-dev -o", composer("install", "--no-dev", "--optimize-autoloader", "--no-interaction", "--no-progress")}
+		out["composer-dump"] = quickCommand{"composer dump-autoload -o", composer("dump-autoload", "--optimize", "--no-interaction")}
+		out["composer-outdated"] = quickCommand{"composer outdated --direct", composer("outdated", "--direct", "--no-interaction")}
 	}
 	switch l.Framework {
 	case "laravel":
@@ -136,6 +141,11 @@ func siteExec(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 		q, ok := quickCommands(l)[p.Command]
 		if !ok {
 			return nil, protocol.Invalid("command: not a quick command of this site")
+		}
+		if strings.HasPrefix(p.Command, "composer-") && l.Mode == "classic" {
+			if err := ensureComposer(ctx, env, l.PHPVersion); err != nil {
+				return nil, err
+			}
 		}
 		argv, label = q.Argv(env, l), q.Label
 	case p.Custom != "" && p.Command == "":

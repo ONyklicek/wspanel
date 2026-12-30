@@ -242,6 +242,9 @@ func layout(cfg config.Config, st siteState) (siteLayout, error) {
 		if iso := st.Isolation; iso != nil {
 			l.OwnFPM, l.OwnMemoryMB, l.OwnCPUPercent = true, iso.MemoryMB, iso.CPUPercent
 		}
+		if l.PHPBefore8() { // no socket of its own for the status
+			l.StatusSocket = l.Socket
+		}
 		l.WebSocketFPM = l.Socket
 		l.PHPExtModules = st.PHPExtModules
 		if l.OwnFPM {

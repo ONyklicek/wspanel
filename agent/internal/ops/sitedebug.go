@@ -558,7 +558,7 @@ func siteObserve(ctx context.Context, env *Env, raw json.RawMessage) (any, error
 		return nil, err
 	}
 	defer release()
-	st, _, err := debugSite(env, p.Domain)
+	st, l, err := debugSite(env, p.Domain)
 	if err != nil {
 		return nil, err
 	}
@@ -580,6 +580,11 @@ func siteObserve(ctx context.Context, env *Env, raw json.RawMessage) (any, error
 		need["opentelemetry"] = ratio > 0 || slow > 0
 	}
 	exts := slices.Sorted(maps.Keys(need))
+	if need["excimer"] || need["opentelemetry"] {
+		if err := notBeforePHP8(l, "profiling and tracing"); err != nil {
+			return nil, err
+		}
+	}
 	for _, e := range exts {
 		if need[e] {
 			if err := observeExtOn(ctx, env, p.Domain, e); err != nil {

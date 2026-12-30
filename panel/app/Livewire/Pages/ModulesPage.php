@@ -17,6 +17,7 @@ use App\Actions\Server\ModuleMemory;
 use App\Actions\Sites\ManageXhprof;
 use App\Enums\DatabaseEngine;
 use App\Enums\DnsProvider;
+use App\Enums\SiteMode;
 use App\Http\Middleware\EnsureTwoFactor;
 use App\Livewire\Concerns\TranslatesPageText;
 use App\Livewire\Concerns\WatchesBackgroundJobs;
@@ -28,6 +29,7 @@ use App\Models\GameServer;
 use App\Models\MailDomain;
 use App\Models\MobileDevice;
 use App\Models\Setting;
+use App\Models\Site;
 use App\Services\Agent\AgentException;
 use App\Services\Agent\SystemInfo;
 use App\Services\Mobile\PushRelay;
@@ -116,18 +118,19 @@ class ModulesPage extends Page
         return collect(array_keys(app(SystemInfo::class)->nodeVersionOptions()))->map(fn ($v) => (string) $v)->sort(SORT_NATURAL)->values()->all();
     }
 
+    /** @return array<string, list<string>> domains by the Node major they run on */
+    public function nodeSites(): array
+    {
+        return Site::acrossClients()->where('mode', SiteMode::Node)->whereNotNull('node_version')->orderBy('domain')->get(['domain', 'node_version'])
+            ->groupBy('node_version')->map(fn ($s) => $s->pluck('domain')->all())->all();
+    }
+
     /**
-     * A runtime version with its support: "Node 22 (podpora do 30. 4. 2027)".
+     * A runtime version with its support, when that is over or ends soon.
      */
     public function supportLabel(string $kind, string $version, string $name): string
     {
-        $eol = RuntimeLifecycle::eol($kind, $version);
-
-        return match (RuntimeLifecycle::state($kind, $version)) {
-            'eol' => $name.' ('.__('bez podpory od :date', ['date' => $eol?->format('j. n. Y')]).')',
-            'soon' => $name.' ('.__('podpora končí').' '.$eol?->format('j. n. Y').')',
-            default => $name,
-        };
+        return RuntimeLifecycle::named($kind, $version, $name);
     }
 
     /** @return list<string> installed Python versions with the exact build, newest first ("Python 3.13.18") */
@@ -146,7 +149,7 @@ class ModulesPage extends Page
         return collect($system->installablePython())
             ->diff(array_keys($system->pythonVersionOptions()))
             ->sortDesc(SORT_NATURAL)
-            ->mapWithKeys(fn (string $v) => [$v => "Python {$v}"])
+            ->mapWithKeys(fn (string $v) => [$v => RuntimeLifecycle::named('python', $v)])
             ->all();
     }
 
@@ -312,7 +315,8 @@ class ModulesPage extends Page
                 ->form(fn () => [
                     Select::make('version')->label(__('Verze'))->options($this->installablePython())
                         ->default(array_key_first($this->installablePython()))->required()
-                        ->rules([fn () => 'in:'.implode(',', array_keys($this->installablePython()))]),
+                        ->rules([fn () => 'in:'.implode(',', array_keys($this->installablePython()))])
+                        ->live()->helperText(fn ($get = null) => $get === null ? null : RuntimeLifecycle::warning('python', $get('version'))),
                 ])
                 ->action(function (array $data) {
                     try {
@@ -326,12 +330,13 @@ class ModulesPage extends Page
                 ->label(__('Přidat verzi Node.js'))
                 ->icon('outline:plus')
                 ->visible(fn () => ManageNode::installable($this->nodeVersions()) !== [])
-                ->modalDescription(__('Stáhne nejnovější vydání zvolené řady LTS přes fnm do /opt/fnm. Weby ji pak zvolí v Nastavení → Běh a PHP → Verze.'))
+                ->modalDescription(__('Stáhne nejnovější vydání zvolené řady LTS přes fnm do /opt/fnm. Řady označené EOL už nemají bezpečnostní podporu. Weby ji pak zvolí v Nastavení → Běh a PHP → Verze.'))
                 ->form(fn () => [
                     Select::make('version')->label(__('Verze'))->required()
                         ->options(collect(ManageNode::installable($this->nodeVersions()))->mapWithKeys(fn ($v) => [$v => $this->supportLabel('node', $v, "Node.js {$v}")])->all())
                         ->default(ManageNode::installable($this->nodeVersions())[0] ?? null)
-                        ->rules([fn () => 'in:'.implode(',', ManageNode::installable($this->nodeVersions()))]),
+                        ->rules([fn () => 'in:'.implode(',', ManageNode::installable($this->nodeVersions()))])
+                        ->live()->helperText(fn ($get = null) => $get === null ? null : RuntimeLifecycle::warning('node', $get('version'))),
                 ])
                 ->action(function (array $data) {
                     try {
@@ -340,6 +345,26 @@ class ModulesPage extends Page
                         Toast::error(__('Instalace selhala'), $e->getMessage());
                     }
                     $this->loadBackgroundJobs();
+                }),
+            Action::make('moveNodeSites')
+                ->label(__('Převést weby'))
+                ->icon('outline:arrows-right-left')
+                ->color('gray')
+                ->visible(fn () => $this->nodeSites() !== [] && count($this->nodeVersions()) > 1)
+                ->modalHeading(__('Převést weby na jinou verzi Node.js'))
+                ->modalDescription(__('Proces každého webu se restartuje na zvolené verzi (krátký výpadek).'))
+                ->form(fn () => [
+                    Select::make('from')->label(__('Z verze'))->required()->live()->default(array_key_first($this->nodeSites()))
+                        ->options(collect($this->nodeSites())->map(fn (array $sites, $v) => $this->supportLabel('node', (string) $v, "Node.js {$v}").' · '.implode(', ', array_slice($sites, 0, 5)).(count($sites) > 5 ? ' …' : ''))->all())
+                        ->rules([fn () => 'in:'.implode(',', array_keys($this->nodeSites()))]),
+                    Select::make('to')->label(__('Na verzi'))->required()->default(last($this->nodeVersions()))
+                        ->options(collect($this->nodeVersions())->reverse()->mapWithKeys(fn ($v) => [$v => $this->supportLabel('node', $v, "Node.js {$v}")])->all())
+                        ->rules(fn ($get) => ['in:'.implode(',', array_diff($this->nodeVersions(), [(string) $get('from')]))]),
+                ])
+                ->modalSubmitActionLabel(__('Převést'))
+                ->action(function (array $data) {
+                    $moved = app(ManageNode::class)->moveSites((string) $data['from'], (string) $data['to']);
+                    Toast::success(__('Převod webů spuštěn'), __(':count webů přechází na :to.', ['count' => count($moved), 'to' => 'Node.js '.$data['to']]));
                 }),
             Action::make('removeNode')->busyWhile(['node'])
                 ->label(__('Odebrat verzi Node.js'))

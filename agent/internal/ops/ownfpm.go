@@ -38,13 +38,22 @@ func ownSocket(cfg config.Config, version, user string) string {
 	return filepath.Join(cfg.FPMSocketDir, "php"+version+"-"+user+"-own.sock")
 }
 
+// ownStatusSocket: where the instance answers about its processes; before
+// PHP 8.0 that is the socket of the site's requests.
+func ownStatusSocket(env *Env, l siteLayout) string {
+	if l.PHPBefore8() {
+		return ownSocket(env.Cfg, l.PHPVersion, l.User)
+	}
+	return filepath.Join(env.Cfg.FPMStatusDir, l.User+"-own.sock")
+}
+
 func ownDir(env *Env, user string) string { return filepath.Join(env.Cfg.XdebugDir, user) }
 
 // ownPool renders the site's pool for its instance: its own sockets.
 func ownPool(env *Env, l siteLayout) ([]byte, string, error) {
 	pl := l
 	pl.Socket = ownSocket(env.Cfg, l.PHPVersion, l.User)
-	pl.StatusSocket = filepath.Join(env.Cfg.FPMStatusDir, l.User+"-own.sock")
+	pl.StatusSocket = ownStatusSocket(env, l)
 	pool, err := render("fpm-pool.conf.tmpl", pl)
 	return pool, pl.Socket, err
 }

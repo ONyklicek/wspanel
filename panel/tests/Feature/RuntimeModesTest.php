@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Actions\Server\ManageNode;
 use App\Actions\Services\SyncServices;
+use App\Actions\Sites\ChangeRuntime;
 use App\Enums\SiteMode;
 use App\Livewire\Pages\ModulesPage;
 use App\Livewire\Sites\CreateSitePage as CreateSite;
@@ -265,6 +266,8 @@ class RuntimeModesTest extends TestCase
             '27' => ['eol' => '2027-06-01', 'latest' => null, 'lts' => false, 'maintained' => true],
             '26' => ['eol' => '2029-04-30', 'latest' => null, 'lts' => true, 'maintained' => true],
             '24' => ['eol' => '2028-04-30', 'latest' => null, 'lts' => true, 'maintained' => true],
+            '18' => ['eol' => '2025-04-30', 'latest' => null, 'lts' => true, 'maintained' => false],
+            '12' => ['eol' => '2022-04-30', 'latest' => null, 'lts' => true, 'maintained' => false],
             '22' => ['eol' => now()->addDays(10)->toDateString(), 'latest' => null, 'lts' => true, 'maintained' => true],
         ]]]);
         $this->agent->shouldReceive('call')->once()->with('node.install', ['version' => '26'])->andReturn(['job_id' => 'n1']);
@@ -273,13 +276,26 @@ class RuntimeModesTest extends TestCase
 
         // 27 is not LTS; 24 is the newest installed, so only 22 can go.
         $page = Livewire::test(ModulesPage::class)->assertSee('podpora končí '.now()->addDays(10)->format('j. n. Y'));
-        $this->assertSame(['26'], ManageNode::installable(['22', '24']));
+        $this->assertSame(['26', '18'], ManageNode::installable(['22', '24']), 'out of support too, the newest first');
+        $page->call('mountAction', 'installNode')->assertSee('Node.js 18 (EOL, bez podpory od 30. 4. 2025)')->assertDontSee('nemusí být bezpečná')
+            ->set('mountedActions.0.data.version', '18')->assertSee('nemusí být bezpečná')->call('unmountAction');
         $this->assertSame(['22'], ManageNode::removable(['22', '24']));
         $this->assertSame(['22', '24'], ManageNode::removable(['26', '24', '22']), 'any order: the newest stays');
         $page->call('mountAction', 'installNode')->assertSet('mountedActions.0.data.version', '26')->call('callMountedAction')->assertHasNoErrors();
         // The button waits while the install runs: the job ends first.
         $page->call('pollBackgroundJobs');
         Livewire::test(ModulesPage::class)->call('mountAction', 'removeNode')->set('mountedActions.0.data.version', '22')->call('callMountedAction')->assertHasNoErrors();
+    }
+
+    public function test_node_sites_move_to_another_version(): void
+    {
+        foreach (['a' => '18', 'b' => '18', 'c' => '24'] as $name => $v) {
+            Site::create(['domain' => "$name.example.com", 'mode' => 'node', 'framework' => 'node', 'node_version' => $v, 'status' => 'active']);
+        }
+        $this->assertSame(['18' => ['a.example.com', 'b.example.com'], '24' => ['c.example.com']], Livewire::test(ModulesPage::class)->instance()->nodeSites());
+        $this->mock(ChangeRuntime::class)->shouldReceive('queueSetVersion')->twice()->with(Mockery::on(fn (Site $s) => $s->node_version === '18'), '24');
+
+        $this->assertSame(['a.example.com', 'b.example.com'], app(ManageNode::class)->moveSites('18', '24'));
     }
 
     public function test_a_node_version_a_site_chose_is_not_offered_for_removal(): void
