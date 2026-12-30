@@ -101,7 +101,7 @@ func TestADiskWithDataIsMountedAsItIs(t *testing.T) {
 	if want := before + "UUID=backup-1\t" + mount + "\text4\tdefaults,nofail,nosuid,nodev\t0\t2\n"; read2(t, env.Cfg.Fstab) != want {
 		t.Errorf("fstab: %q", read2(t, env.Cfg.Fstab))
 	}
-	if ran(dr, "mkfs") || ran(dr, "wipefs") {
+	if calledWith(dr, "mkfs") || calledWith(dr, "wipefs") {
 		t.Errorf("the disk was written to: %v", dr.Calls())
 	}
 	if l := string(withFilesystem(nil, "u", "/data", "ntfs", "network")); l != "UUID=u\t/data\tntfs3\tdefaults,nofail,nosuid,nodev,umask=0027,_netdev\t0\t0\n" {

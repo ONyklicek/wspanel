@@ -54,24 +54,38 @@ Nový nebo nepotřebný disk naformátuje a připojí panel za vás:
 
 1. U prázdného disku zvolte **Připravit…**, u disku s oddíly nebo daty **Naformátovat…**.
 2. Zkontrolujte velikost, model, sériové číslo a co se smaže.
-3. Vyberte, jestli disk [rozdělit](#rozdeleni-disku), a určete složku, například `/data`.
+3. Vyberte souborový systém, jestli disk [rozdělit](#rozdeleni-disku), a určete složku, například `/data`.
 4. Opište název disku a potvrďte **Naformátovat a připojit**.
 
-Disk se naformátuje na ext4 a připojí řádkem v `/etc/fstab`, takže zůstane připojený i po restartu. Původní `/etc/fstab` panel uloží vedle. Potom na disk můžete přesunout data.
+Disk se připojí řádkem v `/etc/fstab`, takže zůstane připojený i po restartu. Původní `/etc/fstab` panel uloží vedle. Potom na disk můžete přesunout data.
 
 ::: danger Formátování nejde vrátit
-Smaže se celý disk se všemi oddíly. Pokud si nejste jistí, co na něm je, nejdřív ho [připojte](#disk-na-kterem-uz-jsou-data) a podívejte se. Formátování data nepřepisuje, takže disk, který dáváte z ruky, smažte jinak.
+Smaže se celý vybraný disk se všemi oddíly, nebo celá vybraná část. Pokud si nejste jistí, co na něm je, nejdřív ho [připojte](#disk-na-kterem-uz-jsou-data) a podívejte se. Formátování data nepřepisuje, takže disk, který dáváte z ruky, smažte jinak.
 :::
 
 Panel naformátuje jen disk, který nic nepoužívá. Odmítne disk připojený, uvedený v `/etc/fstab`, v RAIDu, LVM nebo ZFS a disk, který podle SMART selhává. Připojený disk nejdřív [odpojte](#odpojeni-disku).
 
 Na zdánlivě prázdném disku panel hledá neznámá data. Velký disk nečte celý, trvalo by to hodiny: projde začátek, konec a tisíce vzorků po celé ploše, takže malý zbytek dat může minout. Když nějaká najde, disk odmítne, dokud nezapnete **Smazat i neznámá data**.
 
+| Souborový systém | Kdy ho vybrat |
+| --- | --- |
+| ext4 | výchozí a pro většinu disků nejlepší volba |
+| XFS | velké disky s velkými soubory; nejde ho zmenšit |
+| exFAT | přenosný disk, který chcete číst i ve Windows; data serveru na něj přesunout nejde |
+
 ### Rozdělení disku
 
 Před formátováním můžete disk rozdělit na 2 až 4 části. Každá má vlastní složku a vlastní volné místo, takže například zálohy nezaplní místo pro databáze. Velikost zadáte v GB, poslední část dostane zbytek.
 
-Části už potom nejde zvětšit ani zmenšit, jen celý disk znovu naformátovat. Když rozdělení nepotřebujete, nechte disk v celku. Části jsou pořád jeden disk: když selže, přijdete o všechny.
+Jednu část můžete kdykoli odpojit a naformátovat znovu, ostatní mezitím běží dál. Zmenšit část nejde. Zvětšit jde o volné místo hned za ní, a to za provozu:
+
+1. Data z následující části přesuňte jinam a část [odpojte](#odpojeni-disku).
+2. Zvolte u ní **Smazat…** a opište její název.
+3. U předchozí části zvolte **Zvětšit…**.
+
+Smazat jde jen část, za kterou předchozí může růst: disk musí mít tabulku oddílů GPT a předchozí část ext4, ext3 nebo XFS. Původní tabulku oddílů panel uloží do `/var/lib/panel-agent/partitions`.
+
+Když rozdělení nepotřebujete, nechte disk v celku. Části jsou pořád jeden disk: když selže, přijdete o všechny.
 
 ## Odpojení disku
 

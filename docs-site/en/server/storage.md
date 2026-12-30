@@ -54,24 +54,38 @@ The panel formats and mounts a new disk, or one you no longer need, for you:
 
 1. Choose **Prepare…** at an empty disk, or **Format…** at one with partitions or data.
 2. Check the size, model, serial number and what will be deleted.
-3. Choose whether to [divide](#dividing-a-disk) the disk, and name a folder, for example `/data`.
+3. Choose the filesystem, whether to [divide](#dividing-a-disk) the disk, and name a folder, for example `/data`.
 4. Type the name of the disk and confirm with **Format and mount**.
 
-The disk is formatted as ext4 and mounted by a line in `/etc/fstab`, so it stays connected after a restart. The panel keeps the original `/etc/fstab` beside it. You can then move data to the disk.
+The disk is mounted by a line in `/etc/fstab`, so it stays connected after a restart. The panel keeps the original `/etc/fstab` beside it. You can then move data to the disk.
 
 ::: danger Formatting cannot be undone
-The whole disk is deleted, with all its partitions. If you are not sure what is on it, [connect](#a-disk-that-already-holds-data) it first and look. Formatting does not overwrite the data, so wipe a disk you are giving away in another way.
+The whole disk you chose is deleted with all its partitions, or the whole part you chose. If you are not sure what is on it, [connect](#a-disk-that-already-holds-data) it first and look. Formatting does not overwrite the data, so wipe a disk you are giving away in another way.
 :::
 
 The panel formats only a disk that nothing uses. It refuses one that is mounted, named in `/etc/fstab`, in a RAID, LVM or ZFS, and one that SMART reports as failing. [Disconnect](#disconnecting-a-disk) a mounted disk first.
 
 On a disk that seems empty the panel looks for unknown data. It does not read a large disk whole, which would take hours: it goes through the beginning, the end and thousands of samples all over it, so a small remainder of data can be missed. When it finds some, it refuses the disk until you turn on **Delete unknown data too**.
 
+| Filesystem | When to choose it |
+| --- | --- |
+| ext4 | the default, and the best choice for most disks |
+| XFS | large disks with large files; it cannot be shrunk |
+| exFAT | a portable disk you want to read in Windows too; the server's data cannot be moved to it |
+
 ### Dividing a disk
 
 Before formatting you can divide the disk into 2 to 4 parts. Each has its own folder and its own free space, so that backups, for example, cannot fill the room for databases. Set the sizes in GB, the last part takes the rest.
 
-The parts cannot be enlarged or shrunk later, only the whole disk formatted again. If you do not need to divide the disk, leave it whole. The parts are still one disk: when it fails, you lose them all.
+You can disconnect one part and format it again at any time while the others keep running. A part cannot be shrunk. It can be enlarged into the free room right behind it, while in use:
+
+1. Move the data from the next part elsewhere and [disconnect](#disconnecting-a-disk) the part.
+2. Choose **Delete…** at it and type its name.
+3. Choose **Enlarge…** at the part before it.
+
+Only a part that the one before it can grow into can be deleted: the disk needs a GPT partition table and the part before must be ext4, ext3 or XFS. The panel keeps the original partition table in `/var/lib/panel-agent/partitions`.
+
+If you do not need to divide the disk, leave it whole. The parts are still one disk: when it fails, you lose them all.
 
 ## Disconnecting a disk
 

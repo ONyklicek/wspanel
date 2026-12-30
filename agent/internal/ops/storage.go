@@ -440,13 +440,13 @@ func storageStatus(ctx context.Context, env *Env, raw json.RawMessage) (any, err
 		mounts, _ := os.ReadFile("/proc/self/mounts")
 		blank = blankDisks("/sys/block", "/run/udev/data", string(mounts))
 	}
-	found, used := []foundDisk{}, []usedDisk{}
+	found, used, free := []foundDisk{}, []usedDisk{}, []freePart{}
 	if !env.Cfg.DryRun {
-		found, used = currentFound(tab), currentUsed(tab)
+		found, used, free = currentFound(tab), currentUsed(tab), currentFree(tab)
 	}
 	disks := storageDisks(env)
 	addGrowth(ctx, env, disks)
-	return map[string]any{"disks": disks, "places": places, "others": others, "blank": blank, "found": found, "used": used}, nil
+	return map[string]any{"disks": disks, "places": places, "others": others, "blank": blank, "found": found, "used": used, "parts": free}, nil
 }
 
 // ---------------------------------------------------------------- move

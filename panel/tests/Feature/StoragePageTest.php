@@ -281,7 +281,7 @@ class StoragePageTest extends TestCase
     public function test_a_disk_with_partitions_is_formatted_once_given_up(): void
     {
         $this->disks(['used' => [$this->diskToGiveUp()]]);
-        $this->agent->shouldReceive('call')->once()->with('storage.prepare', ['name' => 'sde', 'size' => 1000 << 30, 'serial' => 'WD_5', 'old_data' => false,
+        $this->agent->shouldReceive('call')->once()->with('storage.prepare', ['name' => 'sde', 'size' => 1000 << 30, 'serial' => 'WD_5', 'old_data' => false, 'fs' => 'ext4',
             'parts' => [['mount' => '/data', 'size' => 0]], 'erase' => true, 'content' => 'abc123'])->andReturn(['job_id' => 'aaaaaaaaaaaaaaaa', 'status' => 'running']);
 
         Livewire::test(StoragePage::class)->assertSee('sde1 ext4 „OLD“')->assertSee('Naformátovat…')->call('prepareDisk', 'sde')
@@ -293,13 +293,13 @@ class StoragePageTest extends TestCase
     public function test_a_disk_is_divided_before_it_is_formatted(): void
     {
         $this->disks(['disks' => [['mount' => '/data', 'type' => 'ext4', 'total' => 5, 'free' => 5]], 'blank' => [['name' => 'sdb', 'size' => 1000 << 30, 'serial' => 'B']]]);
-        $this->agent->shouldReceive('call')->once()->with('storage.prepare', ['name' => 'sdb', 'size' => 1000 << 30, 'serial' => 'B', 'old_data' => false,
+        $this->agent->shouldReceive('call')->once()->with('storage.prepare', ['name' => 'sdb', 'size' => 1000 << 30, 'serial' => 'B', 'old_data' => false, 'fs' => 'xfs',
             'parts' => [['mount' => '/data2', 'size' => 600 << 30], ['mount' => '/films', 'size' => 0]], 'erase' => false, 'content' => ''])->andReturn(['job_id' => 'aaaaaaaaaaaaaaaa', 'status' => 'running']);
 
         Livewire::test(StoragePage::class)->call('prepareDisk', 'sdb')->assertDontSee('1. část')
             ->set('mountedActions.0.data.parts', 2)->assertSee('1. část: velikost (GB)')->assertSee('2. část: složka')->assertDontSee('2. část: velikost')
             ->assertSet('mountedActions.0.data.gb1', 500)->assertSet('mountedActions.0.data.mount2', '/data3')
-            ->set('mountedActions.0.data.mount2', '/films')->set('mountedActions.0.data.confirm', 'sdb')
+            ->set('mountedActions.0.data.fs', 'xfs')->assertSee('Zmenšit ho nejde')->set('mountedActions.0.data.mount2', '/films')->set('mountedActions.0.data.confirm', 'sdb')
             ->set('mountedActions.0.data.gb1', 1000)->call('callMountedAction')->assertHasErrors()
             ->set('mountedActions.0.data.gb1', 600)->call('callMountedAction')->assertHasNoErrors();
     }
@@ -330,5 +330,41 @@ class StoragePageTest extends TestCase
         $this->assertStringContainsString('používá ho web a.cz', AgentMessages::cs('disk /films is needed (site a.cz)'));
         $this->assertStringContainsString('potřebuje systém', AgentMessages::cs('disk /srv is needed (system)'));
         $this->assertStringContainsString('Je součástí RAIDu', AgentMessages::cs('disk sde cannot be formatted (raid)'));
+    }
+
+    private function diskWithFreeParts(): void
+    {
+        $part = fn (string $name, array $more) => $more + ['name' => $name, 'disk' => 'sdb', 'size' => 500 << 30, 'serial' => 'B', 'content' => "c-$name"];
+        $this->disks([
+            'disks' => [['mount' => '/data', 'type' => 'ext4', 'total' => 5, 'free' => 5, 'device' => 'sdb1']],
+            'found' => [['name' => 'sdb2', 'type' => 'ext4', 'uuid' => 'abcd', 'size' => 500 << 30]],
+            'parts' => [$part('sdb2', ['type' => 'ext4', 'label' => 'FILMS', 'before' => 'sdb1']), $part('sdb4', [])],
+        ]);
+    }
+
+    public function test_one_part_of_a_disk_is_formatted(): void
+    {
+        $this->diskWithFreeParts();
+        $this->agent->shouldReceive('call')->once()->with('storage.format_part', ['name' => 'sdb2', 'size' => 500 << 30, 'serial' => 'B', 'content' => 'c-sdb2', 'fs' => 'exfat', 'mount' => '/data2'])
+            ->andReturn(['job_id' => 'aaaaaaaaaaaaaaaa', 'status' => 'running']);
+
+        Livewire::test(StoragePage::class)->assertSee('neznámý obsah')->call('prepareDisk', 'sdb2')->assertSee('Smaže se: sdb2 ext4 „FILMS“')->assertDontSee('Nerozdělovat')
+            ->set('mountedActions.0.data.fs', 'exfat')->assertSee('nepůjdou přesunout data serveru')
+            ->call('callMountedAction')->assertHasErrors()
+            ->set('mountedActions.0.data.fs', 'ntfs')->set('mountedActions.0.data.confirm', 'sdb2')->call('callMountedAction')->assertHasErrors()
+            ->set('mountedActions.0.data.fs', 'exfat')->call('callMountedAction')->assertHasNoErrors();
+    }
+
+    public function test_one_part_of_a_disk_is_deleted_for_the_one_before_it(): void
+    {
+        $this->diskWithFreeParts();
+        $this->agent->shouldReceive('call')->once()->with('storage.drop_part', ['name' => 'sdb2', 'size' => 500 << 30, 'serial' => 'B', 'content' => 'c-sdb2'])
+            ->andReturn(['job_id' => 'eeeeeeeeeeeeeeee', 'status' => 'running']);
+
+        $this->pageAction(Livewire::test(StoragePage::class), 'drop', ['disk' => 'sdb4', 'confirm' => 'sdb4'])->assertHasErrors();
+        Livewire::test(StoragePage::class)->call('dropPart', 'sdb2')->assertSee('Zvětšit potom půjde /dev/sdb1')
+            ->call('callMountedAction')->assertHasErrors()
+            ->set('mountedActions.0.data.confirm', 'sdb2')->call('callMountedAction')->assertHasNoErrors()->assertSee('Mazání části /dev/sdb2');
+        $this->assertDatabaseHas('agent_tasks', ['key' => 'storage-drop', 'status' => 'running']);
     }
 }

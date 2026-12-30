@@ -167,7 +167,7 @@ func readMem() map[string]int64 {
 	return mem
 }
 
-var realFS = map[string]bool{"ext2": true, "ext3": true, "ext4": true, "xfs": true, "btrfs": true, "zfs": true, "f2fs": true, "jfs": true, "reiserfs": true, "vfat": true}
+var realFS = map[string]bool{"ext2": true, "ext3": true, "ext4": true, "xfs": true, "btrfs": true, "zfs": true, "f2fs": true, "jfs": true, "reiserfs": true, "vfat": true, "exfat": true, "ntfs3": true}
 
 type fsInfo struct {
 	Mount       string `json:"mount"`

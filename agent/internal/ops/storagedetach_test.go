@@ -81,7 +81,7 @@ func TestADiskIsDisconnectedForGood(t *testing.T) {
 		if _, err := detachDisk(context.Background(), env, mount, "ext4"); err != nil {
 			t.Fatal(err)
 		}
-		if *mounted || read2(t, env.Cfg.Fstab) != "UUID=abc / ext4 defaults 0 1\n# LABEL=B /data\n" || !ran(dr, "systemctl stop data.mount") || ran(dr, "umount") {
+		if *mounted || read2(t, env.Cfg.Fstab) != "UUID=abc / ext4 defaults 0 1\n# LABEL=B /data\n" || !calledWith(dr, "systemctl stop data.mount") || calledWith(dr, "umount") {
 			t.Errorf("%q %v", read2(t, env.Cfg.Fstab), dr.Calls())
 		}
 		if saved, _ := filepath.Glob(env.Cfg.Fstab + ".wspanel-*"); len(saved) != 1 {

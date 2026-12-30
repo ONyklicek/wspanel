@@ -28,15 +28,15 @@ func TestWhatAPartitionCanGrowInto(t *testing.T) {
 		by, tail                int64 // GB
 		numbers, blocked, after string
 	}{
-		"the last one":      {table("gpt", tablePart{"/dev/vda1", 2048, 10 * sectors, "x"}, tablePart{"/dev/vda14", 34, 100, "x"}), "vda1", 29, 29, "[1]", "", ""},
-		"numbered first":    {table("gpt", tablePart{"/dev/vda1", 5 * sectors, 10 * sectors, "x"}, tablePart{"/dev/vda2", 2048, 4 * sectors, "x"}), "vda1", 24, 24, "[1]", "", ""},
-		"swap behind":       {table("dos", tablePart{"/dev/sda1", 2048, 10 * sectors, "83"}, tablePart{"/dev/sda2", 11*sectors - 2, sectors + 2, "5"}, tablePart{"/dev/sda5", 11 * sectors, sectors, "82"}), "sda1", 0, 28, "[1]", "swap", "sda5"},
-		"another behind":    {table("gpt", tablePart{"/dev/sda1", 2048, 10 * sectors, "x"}, tablePart{"/dev/sda2", 10*sectors + 2048, 10 * sectors, "x"}), "sda1", 0, 19, "[1]", "partition", "sda2"},
-		"in an extended":    {table("dos", tablePart{"/dev/sda1", 2048, sectors, "83"}, tablePart{"/dev/sda2", 2*sectors - 2, 8*sectors + 2, "5"}, tablePart{"/dev/sda5", 2 * sectors, 8 * sectors, "8e"}), "sda5", 30, 30, "[2 5]", "", ""},
-		"nvme":              {table("gpt", tablePart{"/dev/nvme0n1p2", 2048, 10 * sectors, "x"}), "nvme0n1p2", 29, 29, "[2]", "", ""},
+		"the last one":      {table("gpt", tablePart{"/dev/vda1", 2048, 10 * sectors, "x", ""}, tablePart{"/dev/vda14", 34, 100, "x", ""}), "vda1", 29, 29, "[1]", "", ""},
+		"numbered first":    {table("gpt", tablePart{"/dev/vda1", 5 * sectors, 10 * sectors, "x", ""}, tablePart{"/dev/vda2", 2048, 4 * sectors, "x", ""}), "vda1", 24, 24, "[1]", "", ""},
+		"swap behind":       {table("dos", tablePart{"/dev/sda1", 2048, 10 * sectors, "83", ""}, tablePart{"/dev/sda2", 11*sectors - 2, sectors + 2, "5", ""}, tablePart{"/dev/sda5", 11 * sectors, sectors, "82", ""}), "sda1", 0, 28, "[1]", "swap", "sda5"},
+		"another behind":    {table("gpt", tablePart{"/dev/sda1", 2048, 10 * sectors, "x", ""}, tablePart{"/dev/sda2", 10*sectors + 2048, 10 * sectors, "x", ""}), "sda1", 0, 19, "[1]", "partition", "sda2"},
+		"in an extended":    {table("dos", tablePart{"/dev/sda1", 2048, sectors, "83", ""}, tablePart{"/dev/sda2", 2*sectors - 2, 8*sectors + 2, "5", ""}, tablePart{"/dev/sda5", 2 * sectors, 8 * sectors, "8e", ""}), "sda5", 30, 30, "[2 5]", "", ""},
+		"nvme":              {table("gpt", tablePart{"/dev/nvme0n1p2", 2048, 10 * sectors, "x", ""}), "nvme0n1p2", 29, 29, "[2]", "", ""},
 		"not in the table":  {table("gpt"), "vda1", 0, 0, "[]", "", ""},
-		"an unknown table":  {table("sun", tablePart{"/dev/vda1", 2048, 10 * sectors, "x"}), "vda1", 0, 0, "[]", "", ""},
-		"an empty extended": {table("dos", tablePart{"/dev/sda1", 2048, 10 * sectors, "83"}, tablePart{"/dev/sda2", 11 * sectors, 29 * sectors, "f"}), "sda1", 0, 29, "[1]", "", ""},
+		"an unknown table":  {table("sun", tablePart{"/dev/vda1", 2048, 10 * sectors, "x", ""}), "vda1", 0, 0, "[]", "", ""},
+		"an empty extended": {table("dos", tablePart{"/dev/sda1", 2048, 10 * sectors, "83", ""}, tablePart{"/dev/sda2", 11 * sectors, 29 * sectors, "f", ""}), "sda1", 0, 29, "[1]", "", ""},
 	} {
 		disk := strings.TrimRight(strings.TrimSuffix(c.part, "p2"), "0123456789")
 		if strings.HasPrefix(c.part, "nvme") {
@@ -48,7 +48,7 @@ func TestWhatAPartitionCanGrowInto(t *testing.T) {
 		}
 	}
 	// An MBR ends at 2 TB.
-	if g, _, _, _ := roomBehind(table("dos", tablePart{"/dev/sda1", 2048, 2040 * sectors, "83"}), "sda", "sda1", 4000*gib); g.by/gib != 7 {
+	if g, _, _, _ := roomBehind(table("dos", tablePart{"/dev/sda1", 2048, 2040 * sectors, "83", ""}), "sda", "sda1", 4000*gib); g.by/gib != 7 {
 		t.Errorf("%d", g.by/gib)
 	}
 }
@@ -177,11 +177,11 @@ func (g *growEnv) changed() string {
 }
 
 func plainRoot() partTable {
-	return table("gpt", tablePart{"/dev/sda1", 2048, 10 * sectors, "x"}, tablePart{"/dev/sda15", 34, 100, "x"})
+	return table("gpt", tablePart{"/dev/sda1", 2048, 10 * sectors, "x", ""}, tablePart{"/dev/sda15", 34, 100, "x", ""})
 }
 
 func debianLVM() partTable {
-	return table("dos", tablePart{"/dev/sda1", 2048, sectors, "83"}, tablePart{"/dev/sda2", 2*sectors - 2, 8*sectors + 2, "5"}, tablePart{"/dev/sda5", 2 * sectors, 8 * sectors, "8e"})
+	return table("dos", tablePart{"/dev/sda1", 2048, sectors, "83", ""}, tablePart{"/dev/sda2", 2*sectors - 2, 8*sectors + 2, "5", ""}, tablePart{"/dev/sda5", 2 * sectors, 8 * sectors, "8e", ""})
 }
 
 func TestAPartitionAndItsFilesystemGrow(t *testing.T) {
@@ -282,7 +282,7 @@ func TestAVolumeGrows(t *testing.T) {
 }
 
 func TestRoomThatIsInTheWayIsSaidOnce(t *testing.T) {
-	g := newGrowEnv(t, "sda2", 10, table("dos", tablePart{"/dev/sda1", 2048, sectors, "83"}, tablePart{"/dev/sda2", sectors + 2048, 10 * sectors, "83"}, tablePart{"/dev/sda3", 12 * sectors, sectors, "82"}))
+	g := newGrowEnv(t, "sda2", 10, table("dos", tablePart{"/dev/sda1", 2048, sectors, "83", ""}, tablePart{"/dev/sda2", sectors + 2048, 10 * sectors, "83", ""}, tablePart{"/dev/sda3", 12 * sectors, sectors, "82", ""}))
 	mountBlock = func(p string) string { return map[string]string{"/": "sda2", "/boot": "sda1"}[p] }
 	for n, gb := range map[string]int64{"sda1": 1, "sda2": 10} {
 		b := make([]byte, 2048)

@@ -44,6 +44,9 @@ class ManageStorage
     /** Into how many parts a disk can be divided. */
     public const MOST_PARTS = 4;
 
+    /** What a disk can be formatted to. */
+    public const FILESYSTEMS = ['ext4' => 'ext4 (doporučeno)', 'xfs' => 'XFS', 'exfat' => 'exFAT (čte ho i Windows)'];
+
     /** The form's value for a place's own folder. */
     public const DEFAULT = 'default';
 
@@ -52,7 +55,7 @@ class ManageStorage
     ) {}
 
     /**
-     * @return array{disks: list<array<string, mixed>>, places: list<array<string, mixed>>, others: list<array<string, mixed>>, blank: list<array<string, mixed>>, found: list<array<string, mixed>>, used: list<array<string, mixed>>}
+     * @return array{disks: list<array<string, mixed>>, places: list<array<string, mixed>>, others: list<array<string, mixed>>, blank: list<array<string, mixed>>, found: list<array<string, mixed>>, used: list<array<string, mixed>>, parts: list<array<string, mixed>>}
      *
      * @throws AgentException
      */
@@ -60,7 +63,7 @@ class ManageStorage
     {
         $out = $this->agent->call('storage.status');
 
-        return ['disks' => $out['disks'] ?? [], 'places' => $out['places'] ?? [], 'others' => $out['others'] ?? [], 'blank' => $out['blank'] ?? [], 'found' => $out['found'] ?? [], 'used' => $out['used'] ?? []];
+        return ['disks' => $out['disks'] ?? [], 'places' => $out['places'] ?? [], 'others' => $out['others'] ?? [], 'blank' => $out['blank'] ?? [], 'found' => $out['found'] ?? [], 'used' => $out['used'] ?? [], 'parts' => $out['parts'] ?? []];
     }
 
     /**
@@ -122,10 +125,42 @@ class ManageStorage
      *
      * @throws AgentException
      */
-    public function format(array $disk, array $parts, bool $oldData): array
+    public function format(array $disk, array $parts, bool $oldData, string $fs = 'ext4'): array
     {
         return $this->agent->call('storage.prepare', ['name' => $disk['name'], 'size' => $disk['size'], 'serial' => $disk['serial'] ?? '', 'old_data' => $oldData,
-            'parts' => $parts, 'erase' => isset($disk['content']), 'content' => $disk['content'] ?? '']);
+            'fs' => $fs, 'parts' => $parts, 'erase' => isset($disk['content']), 'content' => $disk['content'] ?? '']);
+    }
+
+    /**
+     * Formats one partition; the others on its disk stay as they are.
+     *
+     * @param  array<string, mixed>  $part  one of status()['parts']
+     * @return array<string, mixed> the agent's job
+     *
+     * @throws AgentException
+     */
+    public function formatPart(array $part, string $mount, string $fs): array
+    {
+        return $this->agent->call('storage.format_part', self::seen($part) + ['fs' => $fs, 'mount' => $mount]);
+    }
+
+    /**
+     * Deletes one partition, so that the one before it can be enlarged.
+     *
+     * @param  array<string, mixed>  $part  one of status()['parts']
+     * @return array<string, mixed> the agent's job
+     *
+     * @throws AgentException
+     */
+    public function dropPart(array $part): array
+    {
+        return $this->agent->call('storage.drop_part', self::seen($part));
+    }
+
+    /** @return array<string, mixed> what a partition is known by */
+    private static function seen(array $part): array
+    {
+        return ['name' => $part['name'], 'size' => $part['size'], 'serial' => $part['serial'] ?? '', 'content' => $part['content']];
     }
 
     /**

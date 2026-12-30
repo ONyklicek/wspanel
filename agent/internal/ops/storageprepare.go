@@ -62,6 +62,7 @@ func storagePrepare(ctx context.Context, env *Env, raw json.RawMessage) (any, er
 		Size    int64  `json:"size"`
 		Serial  string `json:"serial"`
 		Mount   string `json:"mount"`
+		FS      string `json:"fs"`       // ext4 (default), xfs, exfat
 		OldData bool   `json:"old_data"` // what an unknown content is on it may be lost
 		// Divided into parts; without them the filesystem is on the whole disk.
 		Parts []diskPart `json:"parts"`
@@ -75,7 +76,13 @@ func storagePrepare(ctx context.Context, env *Env, raw json.RawMessage) (any, er
 	if !wholeDiskRe.MatchString(p.Name) {
 		return nil, protocol.Invalid("name: a whole disk, such as sdb")
 	}
-	divide := p.Erase || len(p.Parts) > 0
+	if p.FS == "" {
+		p.FS = "ext4"
+	}
+	if !slices.Contains(newFS, p.FS) {
+		return nil, protocol.Invalid("fs: ext4, xfs or exfat")
+	}
+	divide := p.Erase || len(p.Parts) > 0 || p.FS != "ext4"
 	if len(p.Parts) == 0 {
 		p.Parts = []diskPart{{Mount: p.Mount}}
 	}
@@ -117,7 +124,7 @@ func storagePrepare(ctx context.Context, env *Env, raw json.RawMessage) (any, er
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), formatTimeout)
 	defer cancel()
 	if divide {
-		return divideDisk(ctx, env, disk, p.Parts, p.Erase, p.OldData, func() error { _, err := find(); return err })
+		return divideDisk(ctx, env, disk, p.Parts, p.FS, p.Erase, p.OldData, func() error { _, err := find(); return err })
 	}
 	return prepareDisk(ctx, env, disk, p.Mount, p.OldData)
 }

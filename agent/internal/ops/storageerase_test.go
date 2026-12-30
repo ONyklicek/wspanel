@@ -137,7 +137,7 @@ func divideEnv(t *testing.T) (env *Env, disk blankDisk, parts []diskPart, dr *ex
 func TestADiskIsDivided(t *testing.T) {
 	ok := func() error { return nil }
 	env, disk, parts, dr, _, script := divideEnv(t)
-	if _, err := divideDisk(context.Background(), env, disk, parts, true, false, ok); err != nil {
+	if _, err := divideDisk(context.Background(), env, disk, parts, "ext4", true, false, ok); err != nil {
 		t.Fatal(err)
 	}
 	if *script != "label: gpt\nsize=40960MiB\nsize=+\n" {
@@ -149,7 +149,7 @@ func TestADiskIsDivided(t *testing.T) {
 	}
 	for i, p := range parts {
 		uuid := strings.TrimPrefix(strings.Fields(tab[i+1])[0], "UUID=")
-		if !inFstab([]byte(tab[i+1]), p.Mount) || !ran(dr, fmt.Sprintf("mkfs.ext4 -q -m 1 -U %s -- %s/sdb%d", uuid, devDir, i+1)) || !ran(dr, "systemctl start "+mountUnitName(p.Mount)) {
+		if !inFstab([]byte(tab[i+1]), p.Mount) || !calledWith(dr, fmt.Sprintf("mkfs.ext4 -q -m 1 -U %s -- %s/sdb%d", uuid, devDir, i+1)) || !calledWith(dr, "systemctl start "+mountUnitName(p.Mount)) {
 			t.Errorf("%d: %q %v", i, tab, dr.Calls())
 		}
 	}
@@ -182,10 +182,10 @@ func TestADiskIsNotDividedOverSomebodysData(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			env, disk, parts, dr, fail, _ := divideEnv(t)
 			erase, again := set(parts, fail)
-			if _, err := divideDisk(context.Background(), env, disk, parts, erase, false, again); err == nil {
+			if _, err := divideDisk(context.Background(), env, disk, parts, "ext4", erase, false, again); err == nil {
 				t.Error("no error")
 			}
-			if ran(dr, "sfdisk") || ran(dr, "mkfs") {
+			if calledWith(dr, "sfdisk") || calledWith(dr, "mkfs") {
 				t.Errorf("%v", dr.Calls())
 			}
 		})
@@ -196,7 +196,7 @@ func TestAFailedDivisionLeavesNothingBehind(t *testing.T) {
 	for _, what := range []string{"sfdisk", "mkfs.ext4", "start"} {
 		env, disk, parts, _, fail, _ := divideEnv(t)
 		fail[what] = true
-		if _, err := divideDisk(context.Background(), env, disk, parts, true, false, func() error { return nil }); err == nil {
+		if _, err := divideDisk(context.Background(), env, disk, parts, "ext4", true, false, func() error { return nil }); err == nil {
 			t.Fatal("no error")
 		}
 		if read2(t, env.Cfg.Fstab) != "UUID=abc / ext4 defaults 0 1\n" || fsx.Exists(parts[0].Mount) || fsx.Exists(parts[1].Mount) {
