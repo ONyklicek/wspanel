@@ -19,7 +19,7 @@ class Restarts
     /** The run of the server seen last (its boot id); this node's own. */
     public const BOOT = 'alerts.boot';
 
-    /** The restart that is under way, or an unexpected one a moment ago: {title, body, scheduled|until}. */
+    /** The restart that is under way, or an unexpected one a moment ago: {title, body, scheduled, until}. */
     public const STATE = 'alerts.restart';
 
     /** A planned restart is announced this long before it (seconds): panel:alerts runs every minute. */
@@ -28,6 +28,9 @@ class Restarts
     /** The monitoring outside sees an unexpected restart for this long (seconds). */
     private const SHOWN = 300;
 
+    /** And a planned one for this long after its time: then the server is back, or away for another reason. */
+    private const LASTS = 900;
+
     public function __construct(private readonly AgentClient $agent) {}
 
     /** @return array{title: string, body: string}|null for the monitoring outside */
@@ -35,7 +38,7 @@ class Restarts
     {
         $state = Setting::get(self::STATE);
 
-        return is_array($state) ? $state : null;
+        return is_array($state) && now()->lt($state['until']) ? $state : null;
     }
 
     /** Before panel:alerts notes its own time: the last one is this server's last sign of life. */
@@ -63,20 +66,20 @@ class Restarts
     {
         $state = self::current();
         $scheduled = (string) ($boot['scheduled'] ?? '');
-        if ($state !== null && (isset($state['until']) ? now()->gte($state['until']) : $scheduled !== $state['scheduled'])) {
-            Setting::put(self::STATE, null); // told long enough, called off or put off
-            $state = null;
+        if ($state !== null && $state['scheduled'] !== null && $scheduled !== $state['scheduled']) {
+            Setting::put(self::STATE, null); // called off or put off
         }
-        if ($scheduled === '' || $state !== null || Carbon::parse($scheduled)->gt(now()->addSeconds(self::SOON))) {
+        if ($scheduled === '' || $scheduled === ($state['scheduled'] ?? null) || Carbon::parse($scheduled)->gt(now()->addSeconds(self::SOON))) {
             return;
         }
         $title = __('Server :name se restartuje', ['name' => $boot['hostname'] ?? '']);
         $body = __('Plánovaný restart v :time.', ['time' => ServerTime::at($scheduled)->format('H:i')]).' '
-            .(app(ManageMirror::class)->role() === 'standby'
+            .(app(ManageMirror::class)->standsBy()
                 ? __('Weby běží na druhém serveru dál.')
                 : __('Weby budou chvíli nedostupné.')).' '
             .__('Až server znovu poběží, přijde další zpráva.');
-        Setting::put(self::STATE, ['title' => $title, 'body' => $body, 'scheduled' => $scheduled]);
+        Setting::put(self::STATE, ['title' => $title, 'body' => $body, 'scheduled' => $scheduled,
+            'until' => Carbon::parse($scheduled)->addSeconds(self::LASTS)->toIso8601String()]);
         $notifier->broadcast('problems', null, $title, $body, why: 'restart');
     }
 
@@ -85,20 +88,24 @@ class Restarts
     {
         $up = Carbon::parse($boot['booted_at'] ?? now());
         $name = ['name' => $boot['hostname'] ?? ''];
-        if (($boot['shutdown']['boot_id'] ?? null) === $known) {
-            $down = Carbon::parse($boot['shutdown']['at']);
+        $seen = Setting::get('alerts.checked_at');
+        $seen = is_string($seen) ? Carbon::parse($seen) : null;
+        // The last run may be one the panel never saw (two restarts in a row, a
+        // restored database): a shutdown noted since its last check counts too.
+        $noted = collect($boot['shutdowns'] ?? []);
+        $down = $noted->isEmpty() ? null : Carbon::parse($noted->last()['at']);
+        if ($down && ($noted->contains('boot_id', $known) || $seen?->lte($down))) {
             $notifier->broadcast('resolved', null, __('Server :name po restartu znovu běží', $name),
                 __('Vypnul se v :from, znovu se spustil v :to (za :took).', self::times($down, $up)), why: 'restart');
 
             return;
         }
         $title = __('Server :name se nečekaně restartoval', $name);
-        $seen = Setting::get('alerts.checked_at');
-        $body = (is_string($seen) && ($seen = Carbon::parse($seen))->lt($up)
+        $body = ($seen?->lt($up)
             ? __('Naposledy o sobě dal vědět v :from, znovu se spustil v :to.', self::times($seen, $up))
             : __('Znovu se spustil v :to.', self::times($up, $up)))
             .' '.__('Nevypnul ho žádný příkaz: mohl spadnout nebo přijít o proud.');
-        Setting::put(self::STATE, ['title' => $title, 'body' => $body, 'until' => now()->addSeconds(self::SHOWN)->toIso8601String()]);
+        Setting::put(self::STATE, ['title' => $title, 'body' => $body, 'scheduled' => null, 'until' => now()->addSeconds(self::SHOWN)->toIso8601String()]);
         $notifier->broadcast('problems', null, $title, $body, why: 'restart');
     }
 

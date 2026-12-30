@@ -16,6 +16,7 @@ use App\Services\Agent\AgentException;
 use App\Support\Attention;
 use App\Support\Lang;
 use App\Support\Limits;
+use App\Support\ServerTime;
 use App\Support\SetupChecklist;
 use App\Wire\Actions\Action;
 use App\Wire\Resources\SiteResource;
@@ -218,8 +219,8 @@ class OverviewDashboard extends Dashboard implements ConfiguresRoutes, ProvidesN
             Stat::make(__('Certifikáty'), (string) $certs->count())
                 ->description($badCerts ? __(':bad_certs vyžaduje pozornost', ['bad_certs' => $badCerts]) : __('všechny platí'))
                 ->icon('outline:lock-closed')->color($badCerts ? 'warning' : 'success'),
-            Stat::make(__('Deploye dnes'), (string) Deployment::query()->where('started_at', '>=', now()->startOfDay())->count())
-                ->description(Lang::count(Deployment::query()->where('started_at', '>=', now()->startOfDay())->whereIn('status', ['failed', 'rolled_back'])->count(), ':count neúspěšný', ':count neúspěšné', ':count neúspěšných'))
+            Stat::make(__('Deploye dnes'), (string) Deployment::query()->where('started_at', '>=', ServerTime::at(now())->startOfDay()->utc())->count())
+                ->description(Lang::count(Deployment::query()->where('started_at', '>=', ServerTime::at(now())->startOfDay()->utc())->whereIn('status', ['failed', 'rolled_back'])->count(), ':count neúspěšný', ':count neúspěšné', ':count neúspěšných'))
                 ->icon('outline:rocket-launch')->color('gray'),
         ];
     }

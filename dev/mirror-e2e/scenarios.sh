@@ -416,24 +416,38 @@ scenario_fresh_standby() {
 }
 lacks_printer() { ! docker exec "$1" lpstat -v "$2" >/dev/null 2>&1; } # lacks_printer NODE NAME
 
+# The scheduler's locks as a server leaves them that goes down, or is copied,
+# in the middle of its tasks: each would keep its task from running for a day.
+hold_schedule() { panel_php "$1" 'foreach (app(Illuminate\Console\Scheduling\Schedule::class)->events() as $e) { $e->mutex->create($e); }' >/dev/null; } # hold_schedule NODE
+panel_php() { docker exec "$1" runuser -u panel -- php /srv/panel/current/artisan tinker --execute="$2"; } # panel_php NODE CODE
+alerts_ran_since() { [[ $(panel_php "$1" 'echo Illuminate\Support\Carbon::parse(App\Models\Setting::get("alerts.checked_at") ?? 0)->getTimestamp();' | tail -1) -gt $2 ]]; } # alerts_ran_since NODE TIME
+told() { panel_php "$1" 'echo App\Models\NotificationLog::query()->where("why", "takeover")->pluck("title")->implode("; ");'; } # told NODE
+
 scenario_auto_return() {
-	local id
+	local id at
 	id=$(mget "$P" .node_id)
 	agent "$P" mirror.settings "{\"home\":\"$id\",\"return_after\":60}" >/dev/null
 	eventually 30 "the other node learns which is the main one" mget_is "$S" .home "$id"
 	write_row "$P" before-outage
+	hold_schedule "$P"
 	wait_synced "$S"
 	docker stop "$P" >/dev/null
 	eventually 240 "the standby takes over" is_role "$S" primary
+	at=$(date +%s)
 	eventually 60 "the site is served" served_at "$VIP"
 	write_row "$S" during-outage
+	eventually 180 "its panel watches for problems, whatever ran on the old primary" alerts_ran_since "$S" "$at"
+	contains "and says that it took over" "$(told "$S")" "Provoz převzal server"
 	expect "the return is due" "$(mget "$S" .return.due)" true
 	docker start "$P" >/dev/null
 	eventually 240 "the main server rejoins by itself" is_role "$P" standby
 	check "the other one serves meanwhile" is_role "$S" primary
 	eventually 240 "the return is announced" mget_has "$S" '.return.at // ""' 20
 	eventually 240 "the main server gets the service back" is_role "$P" primary
+	at=$(date +%s)
 	eventually 60 "the site is served from it" served_at "$VIP"
+	eventually 180 "its panel watches for problems too" alerts_ran_since "$P" "$at"
+	contains "and says that the service is back" "$(told "$P")" "Provoz je zpět na hlavním serveru"
 	eventually 60 "the other one is the standby again" is_role "$S" standby
 	check "what was written during the outage is there" has_row "$P" during-outage
 	eventually 240 "in order again" mget_is "$S" .readiness.ready true
@@ -506,6 +520,7 @@ scenario_reboot() {
 	check "from the first page it serves, the site can write" app_write "$P" first-page
 	docker exec "$P" bash -c "rm /etc/systemd/system/mariadb.service.d/e2e-slow.conf; systemctl daemon-reload"
 	eventually 240 "the primary is back" docker exec "$P" php /opt/wspanel/dev/agent-call.php agent.ping
+	contains "it noted that a command shut it down" "$(agent_out "$P" sys.boot)" '"shutdowns":[{"boot_id"'
 	contains "it waited for the standby before serving (the start gate)" "$(events "$P")" "po startu čeká na potvrzení zrcadla"
 	eventually 60 "the standby confirmed: it serves again" is_role "$P" primary
 	contains "and says so" "$(events "$P")" "zrcadlo potvrdilo"
@@ -1597,7 +1612,7 @@ scenario_rolling_upgrade() {
 
 	upgrade_asked "$S" "the standby"
 	expect "the versions differ" "$(node_version "$P") $(node_version "$S")" "$FROM $to"
-	eventually 90 "the primary says so" mget_has "$P" '.status.layers.settings.error // ""' 'verze WSPanelu'
+	eventually 90 "the standby says so" mget_has "$S" '.status.layers.version.error // ""' 'upgrade the older one'
 	# What changes on the old primary meanwhile still arrives.
 	write_row "$P" mixed-versions
 	agent "$P" site.create '{"domain":"mix.firma.local","framework":"php","php_version":"8.4"}' >/dev/null && ok "a site made on the $FROM primary" || bad "site.create mix"
@@ -1643,7 +1658,8 @@ scenario_version() {
 	docker cp "$OTHER_AGENT" "$S:/usr/sbin/panel-agent.e2e-other"
 	docker exec "$S" bash -c 'cp -a /usr/sbin/panel-agent /usr/sbin/panel-agent.e2e-orig && install -m 0755 /usr/sbin/panel-agent.e2e-other /usr/sbin/panel-agent && systemctl restart panel-agent'
 	eventually 60 "the standby runs another version" versions_differ
-	eventually 90 "both see the difference" mget_has "$P" '.status.layers.settings.error // ""' 'verze WSPanelu'
+	eventually 90 "the standby says so" mget_has "$S" '.status.layers.version.error // ""' 'upgrade the older one'
+	check "once: the settings are in agreement" layer_ok "$S" settings
 	docker stop "$P" >/dev/null
 	never $((FAILOVER * 2 + 20)) "no automatic takeover across versions" is_role "$S" primary
 	contains "the standby says why" "$(events "$S")" "sjednoťte verze"
@@ -1654,7 +1670,7 @@ scenario_version() {
 	docker start "$P" >/dev/null
 	eventually 240 "the primary is back" docker exec "$P" php /opt/wspanel/dev/agent-call.php agent.ping
 	restore_agent_binary
-	eventually 120 "same version again: in agreement" layer_ok "$S" settings
+	eventually 120 "same version again: in agreement" layer_ok "$S" version
 }
 
 scenario_unpair() {

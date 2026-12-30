@@ -6,6 +6,7 @@ use App\Models\Client;
 use App\Models\Site;
 use App\Models\User;
 use App\Support\Limits;
+use App\Support\ServerTime;
 use App\Wire\Clients\ClientActions;
 use App\Wire\Resources\ClientResource;
 use NyonCode\WireCore\Actions\ActionGroup;
@@ -58,7 +59,7 @@ class ViewClient extends ViewPage
 
         return Infolist::make()->record($client)->livewireComponent($this)->schema([
             Section::make('client')->label(__('Klient'))->icon('outline:user')->columns(2)->schema([
-                TextEntry::make('status')->label(__('Stav'))->state(fn () => $client->isSuspended() ? __('pozastavený od ').$client->suspended_at->format('j. n. Y') : __('aktivní'))
+                TextEntry::make('status')->label(__('Stav'))->state(fn () => $client->isSuspended() ? __('pozastavený od ').ServerTime::at($client->suspended_at)->format('j. n. Y') : __('aktivní'))
                     ->badge()->color($client->isSuspended() ? 'danger' : 'success'),
                 TextEntry::make('package')->label(__('Balíček'))->state(fn () => $client->package?->name ?? __('bez balíčku (neomezeno)')),
                 TextEntry::make('company')->label(__('Firma'))->state(fn () => $client->company ?: '—'),

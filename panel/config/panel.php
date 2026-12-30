@@ -10,7 +10,7 @@ return [
     // Public addresses of the server, used for suggested DNS records (A/AAAA, SPF).
     'public_ipv4' => env('PANEL_PUBLIC_IPV4'),
     // The zone times are shown in; empty = the server's, as the agent says.
-    'timezone' => env('PANEL_TIMEZONE'),
+    'timezone' => env('PANEL_TIMEZONE') ?: null,
     // The release this server was installed from (written by the installer)
     // and where newer ones are published (owner/name on GitHub). A private
     // repository needs a token that may read it to see them.

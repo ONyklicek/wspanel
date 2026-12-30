@@ -120,7 +120,7 @@ class UpdateNotificationsTest extends TestCase
     {
         config(['panel.timezone' => 'Europe/Prague']);
         $this->travelTo('2026-12-30 20:06:04');
-        $boot = ['hostname' => 'LDC1', 'boot_id' => 'one', 'booted_at' => '2026-12-30T18:31:34Z', 'scheduled' => '', 'shutdown' => null];
+        $boot = ['hostname' => 'LDC1', 'boot_id' => 'one', 'booted_at' => '2026-12-30T18:31:34Z', 'scheduled' => '', 'shutdowns' => []];
         $this->agent->shouldReceive('call')->with('sys.boot')->andReturnUsing(function () use (&$boot) {
             return $boot;
         });
@@ -135,7 +135,7 @@ class UpdateNotificationsTest extends TestCase
         $this->assertStringStartsWith('Plánovaný restart v 21:09. Weby budou chvíli nedostupné.', NotificationLog::sole()->body);
         $this->assertStringStartsWith("Server LDC1 se restartuje\nPlánovaný restart v 21:09.", $check()[0]);
 
-        $boot = ['boot_id' => 'two', 'booted_at' => '2026-12-30T20:11:08Z', 'scheduled' => '', 'shutdown' => ['boot_id' => 'one', 'at' => '2026-12-30T20:09:09Z']] + $boot;
+        $boot = ['boot_id' => 'two', 'booted_at' => '2026-12-30T20:11:08Z', 'scheduled' => '', 'shutdowns' => [['boot_id' => 'one', 'at' => '2026-12-30T20:09:09Z']]] + $boot;
         $this->minutes(3);
         $this->assertSame(['Server LDC1 se restartuje (restart)', 'Server LDC1 po restartu znovu běží (restart)'], $this->told());
         $this->assertSame('Vypnul se v 21:09:09, znovu se spustil v 21:11:08 (za 1 minuta 59 sekund).', NotificationLog::where('event', 'resolved')->sole()->body);
@@ -149,6 +149,30 @@ class UpdateNotificationsTest extends TestCase
         $this->minutes(6);
         $this->assertSame([], $check());
         $this->assertCount(3, $this->told());
+    }
+
+    public function test_a_run_the_panel_never_saw_is_no_crash_and_a_restart_after_one_is_told(): void
+    {
+        $boot = ['hostname' => 'LDC1', 'boot_id' => 'one', 'booted_at' => now()->subDay()->toIso8601String(), 'scheduled' => '', 'shutdowns' => []];
+        $this->agent->shouldReceive('call')->with('sys.boot')->andReturnUsing(function () use (&$boot) {
+            return $boot;
+        });
+        $this->minutes();
+        // Two restarts in a row: the run between them is not known here.
+        $boot = ['boot_id' => 'three', 'booted_at' => now()->addSeconds(55)->toIso8601String(), 'shutdowns' => [['boot_id' => 'two', 'at' => now()->addSeconds(30)->toIso8601String()]]] + $boot;
+        $this->minutes();
+        $this->assertSame(['Server LDC1 po restartu znovu běží (restart)'], $this->told());
+
+        $boot = ['boot_id' => 'four', 'booted_at' => now()->addSeconds(55)->toIso8601String()] + $boot;
+        $this->minutes();
+        $this->assertStringContainsString('nečekaně', Restarts::current()['title']);
+        $boot['scheduled'] = now()->addSeconds(100)->toIso8601String();
+        $this->minutes();
+        $this->assertSame('Server LDC1 se restartuje (restart)', $this->told()[2]);
+
+        $boot = []; // the agent does not come back: the state ends all the same
+        $this->travel(1)->hours();
+        $this->assertNull(Restarts::current());
     }
 
     public function test_a_restart_called_off_is_forgotten(): void
