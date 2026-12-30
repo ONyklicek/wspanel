@@ -310,7 +310,7 @@ func gamePlayerAction(ctx context.Context, env *Env, raw json.RawMessage) (any, 
 	if env.Cfg.DryRun {
 		return map[string]any{"command": cmd, "output": ""}, nil
 	}
-	out, err := rconExec(ctx, g.RconPort, g.RconPassword, cmd)
+	out, err := mcExec(ctx, env, g, cmd)
 	if err != nil {
 		return nil, fmt.Errorf("the server does not answer on its console (is it running?): %w", err)
 	}

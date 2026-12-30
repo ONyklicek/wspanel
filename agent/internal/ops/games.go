@@ -632,6 +632,17 @@ func rconExec(ctx context.Context, port int, password, command string) (string, 
 	return out, err
 }
 
+// mcExec runs the panel's own command in Minecraft and returns its answer:
+// always the game's, never one a plugin has put in its place under the same
+// name (EssentialsC has its own list and kick). Servers with plugins know the
+// game's commands by their full names too, the others only by the short ones.
+func mcExec(ctx context.Context, env *Env, g gameState, command string) (string, error) {
+	if src, err := gameSourceOf(env, g); err == nil && src.Type == "papermc" {
+		command = "minecraft:" + command
+	}
+	return rconExec(ctx, g.RconPort, g.RconPassword, command)
+}
+
 func appendLE(b []byte, v int32) []byte {
 	return append(b, byte(v), byte(v>>8), byte(v>>16), byte(v>>24))
 }
@@ -1364,7 +1375,7 @@ func gameView(ctx context.Context, env *Env, g gameState, players bool) map[stri
 		}
 		// Ready to play: its console answers (a unit is "active" long before
 		// the world is loaded). An engine with no way to ask is ready once active.
-		out["ready"] = err == nil || errors.Is(err, errNoPlayerQuery)
+		out["ready"] = err == nil || errors.Is(err, errNoPlayerQuery) || errors.Is(err, errPlayersUnread)
 	}
 	out["console"] = nativeHasConsole(env, g)
 	return out
@@ -1380,13 +1391,13 @@ func gamePlayers(ctx context.Context, env *Env, g gameState) (map[string]any, er
 			return a2sQuery(ctx, g.Port)
 		}
 	case "minecraft":
-		out, err := rconExec(ctx, g.RconPort, g.RconPassword, "list")
+		out, err := mcExec(ctx, env, g, "list")
 		if err != nil {
 			return nil, err
 		}
 		m := mcListRe.FindStringSubmatch(strings.TrimSpace(stripMCColors(out)))
 		if m == nil {
-			return nil, fmt.Errorf("unexpected answer")
+			return nil, errPlayersUnread
 		}
 		n, _ := strconv.Atoi(m[1])
 		limit, _ := strconv.Atoi(m[2])
@@ -1415,6 +1426,9 @@ func gamePlayers(ctx context.Context, env *Env, g gameState) (map[string]any, er
 
 // errNoPlayerQuery: the engine has no way to tell who plays.
 var errNoPlayerQuery = errors.New("the game's engine cannot tell who plays")
+
+// errPlayersUnread: the console answered, but not in words known here.
+var errPlayersUnread = errors.New("the answer does not say who plays")
 
 var mcColorRe = regexp.MustCompile(`§.`)
 
@@ -1742,9 +1756,9 @@ func gameBackup(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	}
 	name := fmt.Sprintf("game-%d-%s.tar.gz", g.ID, time.Now().UTC().Format("20060102T150405Z"))
 	if gameEngine(env, g) == "minecraft" {
-		if _, err := rconExec(ctx, g.RconPort, g.RconPassword, "save-off"); err == nil {
-			defer func() { _, _ = rconExec(context.WithoutCancel(ctx), g.RconPort, g.RconPassword, "save-on") }()
-			_, _ = rconExec(ctx, g.RconPort, g.RconPassword, "save-all flush")
+		if _, err := mcExec(ctx, env, g, "save-off"); err == nil {
+			defer func() { _, _ = mcExec(context.WithoutCancel(ctx), env, g, "save-on") }()
+			_, _ = mcExec(ctx, env, g, "save-all flush")
 		}
 	}
 	f, err := os.OpenFile(filepath.Join(dir, name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
