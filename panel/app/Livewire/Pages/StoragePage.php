@@ -42,13 +42,13 @@ class StoragePage extends Page
     protected static int $navigationSort = 44;
 
     /** @var array<string, mixed> */
-    public array $status = ['disks' => [], 'places' => [], 'others' => [], 'blank' => [], 'found' => []];
+    public array $status = ['disks' => [], 'places' => [], 'others' => [], 'blank' => [], 'found' => [], 'used' => []];
 
     public ?string $error = null;
 
     protected function backgroundJobKeys(): array
     {
-        return ['storage-move', 'storage-prepare', 'storage-attach', 'storage-grow'];
+        return ['storage-move', 'storage-prepare', 'storage-attach', 'storage-detach', 'storage-grow'];
     }
 
     protected function backgroundJobFinished(string $key, bool $ok): void
@@ -113,13 +113,13 @@ class StoragePage extends Page
         }
     }
 
-    /** Opens the preparation of one of the empty disks. */
+    /** Opens the formatting of one of the disks nothing uses. */
     public function prepareDisk(string $name): void
     {
         $this->mountAction('prepare');
         $top = count($this->mountedActions) - 1;
-        if ($top >= 0 && collect($this->status['blank'])->contains('name', $name)) {
-            $this->mountedActions[$top]['data']['disk'] = $name;
+        if ($top >= 0 && ($disk = $this->formattable()->get($name)) !== null) {
+            $this->mountedActions[$top]['data'] = $this->formatDefaults($disk);
         }
     }
 
@@ -286,38 +286,174 @@ class StoragePage extends Page
             });
     }
 
+    /** Formats a whole disk: an empty one, or one with something on it that is given up. */
     private function prepareAction(): Action
     {
-        $blank = collect($this->status['blank'])->keyBy('name');
+        $disks = $this->formattable();
+        $chosen = fn ($get = null): array => $disks[$get === null ? '' : (string) $get('disk')] ?? [];
+        $parts = fn ($get = null): int => $get === null ? 1 : max(1, min(ManageStorage::MOST_PARTS, (int) $get('parts')));
+        $folder = ['max:64', 'regex:/^(\/[A-Za-z0-9_][A-Za-z0-9._-]*)+$/'];
+        $fields = [];
+        for ($i = 1; $i <= ManageStorage::MOST_PARTS; $i++) {
+            $fields[] = TextInput::make($i === 1 ? 'mount' : "mount$i")->visible(fn ($get = null) => $parts($get) >= $i)
+                ->label(fn ($get = null) => $parts($get) === 1 ? __('Připojit do složky') : __(':n. část: složka', ['n' => $i]))
+                ->rules(fn ($get) => $parts($get) >= $i ? ['required', ...$folder] : [])
+                ->helperText(fn ($get = null) => $parts($get) === $i ? ($i === 1 ? __('Nová nebo prázdná složka, například /data.') : __('Poslední část dostane zbytek disku.')) : null);
+            if ($i < ManageStorage::MOST_PARTS) {
+                $fields[] = TextInput::make("gb$i")->numeric()->visible(fn ($get = null) => $parts($get) > $i)
+                    ->label(__(':n. část: velikost (GB)', ['n' => $i]))
+                    ->rules(fn ($get) => $parts($get) > $i ? ['required', 'integer', 'min:1', 'max:'.max(1, self::formatGb($chosen($get)) - 1)] : []);
+            }
+        }
 
         return Action::make('prepare')->busyWhile('storage-prepare')
-            ->label(__('Připravit disk'))
+            ->label(__('Naformátovat disk'))
             ->icon('outline:plus')
             ->color('gray')
-            ->visible(fn () => $blank->isNotEmpty())
-            ->modalHeading(__('Připravit prázdný disk'))
-            ->modalDescription(__('Celý disk se naformátuje na ext4 a natrvalo připojí. Co na něm je, se nenávratně smaže. Panel odmítne disk, na kterém najde oddíly nebo data, který něco používá nebo který podle SMART selhává. Velký disk ale nečte celý, jen vzorky po celé ploše. Připravte proto jen disk, o kterém víte, že z něj nic nepotřebujete.'))
-            ->fillFormUsing(fn () => ['disk' => $blank->keys()->first(), 'mount' => ManageStorage::freeMount($this->status), 'old_data' => false])
+            ->visible(fn () => $disks->isNotEmpty())
+            ->modalHeading(__('Naformátovat disk'))
+            ->modalDescription(__('Celý disk se naformátuje na ext4 a natrvalo připojí. Všechno, co na něm je, se nenávratně smaže. Nabízejí se jen disky, které teď nic nepoužívá; připojený disk nejdřív odpojte.'))
+            ->fillFormUsing(fn () => $this->formatDefaults($disks->first() ?? []))
             ->form([
-                Select::make('disk')->label(__('Disk'))->required()->live()->rules(['required', 'in:'.$blank->keys()->implode(',')])
-                    ->options($blank->map(fn (array $d) => $this->blankLabel($d))->all())
-                    ->helperText(fn ($get = null) => ($blank[$get === null ? '' : (string) $get('disk')]['bus'] ?? null) === 'usb' ? __('Disk je připojený přes USB. Pro databáze a poštu se nehodí: když se odpojí, zastaví se.') : null),
-                TextInput::make('mount')->label(__('Připojit do složky'))->required()->rules(['required', 'max:64', 'regex:/^(\/[A-Za-z0-9_][A-Za-z0-9._-]*)+$/'])
-                    ->helperText(__('Nová nebo prázdná složka, například /data.')),
-                Toggle::make('old_data')->label(__('Smazat i neznámá data'))
+                Select::make('disk')->label(__('Disk'))->required()->live()->rules(['required', 'in:'.$disks->keys()->implode(',')])
+                    ->options($disks->map(fn (array $d) => $this->blankLabel($d))->all())
+                    ->afterStateUpdated(function ($set, $state) use ($disks) {
+                        foreach ($this->formatDefaults($disks[$state] ?? []) as $field => $value) {
+                            $set($field, $value);
+                        }
+                    })
+                    ->helperText(function ($get = null) use ($chosen) {
+                        $d = $chosen($get);
+
+                        return implode(' ', array_filter([
+                            isset($d['content']) ? __('Smaže se: :what.', ['what' => $this->usedText($d)]) : null,
+                            ($d['bus'] ?? null) === 'usb' ? __('Disk je připojený přes USB. Pro databáze a poštu se nehodí: když se odpojí, zastaví se.') : null,
+                        ])) ?: null;
+                    }),
+                Select::make('parts')->label(__('Rozdělit'))->required()->live()->rules(['required', 'integer', 'between:1,'.ManageStorage::MOST_PARTS])
+                    ->options([1 => __('Nerozdělovat, jeden disk'), 2 => __('Na 2 části'), 3 => __('Na 3 části'), 4 => __('Na 4 části')])
+                    ->afterStateUpdated(function ($set, $get, $state) use ($chosen) {
+                        $each = intdiv(self::formatGb($chosen($get)), max(1, (int) $state));
+                        for ($i = 1; $i < ManageStorage::MOST_PARTS; $i++) {
+                            $set("gb$i", max(1, $each));
+                        }
+                    })
+                    ->helperText(__('Každá část se chová jako samostatný disk s vlastním volným místem. Velikosti pak už změnit nejde.')),
+                ...$fields,
+                Toggle::make('old_data')->label(__('Smazat i neznámá data'))->visible(fn ($get = null) => ! isset($chosen($get)['content']))
                     ->helperText(__('Zapněte jen u disku, který jste dřív používali a víte, že z něj nic nepotřebujete. Jinak panel disk s neznámým obsahem odmítne.')),
                 TextInput::make('confirm')->label(__('Pro potvrzení napište název disku'))->placeholder(fn ($get = null) => $get === null ? null : $get('disk'))->required()
                     ->rules(fn ($get) => ['required', 'in:'.$get('disk')]),
             ])
             ->modalSubmitActionLabel(__('Naformátovat a připojit'))
-            ->action(function (array $data) use ($blank) {
+            ->action(function (array $data) use ($disks) {
+                $disk = $disks[$data['disk']];
+                $count = (int) $data['parts'];
+                $list = [];
+                for ($i = 1; $i <= $count; $i++) {
+                    $list[] = ['mount' => $data[$i === 1 ? 'mount' : "mount$i"], 'size' => $i === $count ? 0 : (int) $data["gb$i"] << 30];
+                }
+                $old = (bool) ($data['old_data'] ?? false);
                 try {
-                    $what = ['disk' => '/dev/'.$data['disk'], 'mount' => $data['mount']];
-                    $this->startBackgroundJob('storage-prepare', app(ManageStorage::class)->prepare($blank[$data['disk']], $data['mount'], (bool) ($data['old_data'] ?? false)), [
+                    $storage = app(ManageStorage::class);
+                    $what = ['disk' => '/dev/'.$disk['name'], 'mount' => implode(', ', array_column($list, 'mount'))];
+                    $this->startBackgroundJob('storage-prepare', $count === 1 && ! isset($disk['content']) ? $storage->prepare($disk, $list[0]['mount'], $old) : $storage->format($disk, $list, $old), [
                         'title' => __('Příprava disku :disk', $what), 'done' => __('Disk :disk je připravený ve složce :mount', $what),
                     ]);
                 } catch (AgentException $e) {
                     Toast::error(__('Disk se nepodařilo připravit'), $e->getMessage());
+                }
+            });
+    }
+
+    /** @return Collection<string, array<string, mixed>> the disks that can be formatted, by name */
+    private function formattable(): Collection
+    {
+        return collect([...$this->status['blank'], ...array_filter($this->status['used'] ?? [], fn (array $d) => ($d['why'] ?? '') === '')])->keyBy('name');
+    }
+
+    /** @return array<string, mixed> what the form starts with */
+    private function formatDefaults(array $disk): array
+    {
+        $out = ['disk' => $disk['name'] ?? null, 'parts' => 1, 'old_data' => false, 'confirm' => ''];
+        $taken = [];
+        for ($i = 1; $i <= ManageStorage::MOST_PARTS; $i++) {
+            $taken[] = $out[$i === 1 ? 'mount' : "mount$i"] = ManageStorage::freeMount($this->status, $taken);
+        }
+
+        return $out;
+    }
+
+    private static function formatGb(array $disk): int
+    {
+        return intdiv((int) ($disk['size'] ?? 0), 1 << 30);
+    }
+
+    /** @param  array<string, mixed>  $d  one of the disks with something on them */
+    public function usedText(array $d): string
+    {
+        $parts = collect($d['parts'])->map(fn (array $p) => implode(' ', array_filter([$p['name'], $p['type'] ?? '', ($p['label'] ?? '') !== '' ? '„'.$p['label'].'“' : '', '('.Number::fileSize($p['size'], 1).')'])));
+
+        return $parts->isEmpty() ? __('prázdná tabulka oddílů') : $parts->implode(', ');
+    }
+
+    /** @param  array<string, mixed>  $d  one of the disks with something on them */
+    public function usedWhy(array $d): ?string
+    {
+        return ($d['why'] ?? '') === '' ? null : __('Naformátovat nejde.').' '.__(ManageStorage::USED_WHY[$d['why']] ?? $d['why']);
+    }
+
+    /** Opens the disconnecting of one of the disks. */
+    public function detachDisk(string $mount): void
+    {
+        $this->mountAction('detach');
+        $top = count($this->mountedActions) - 1;
+        if ($top >= 0 && $this->detachable()->has($mount)) {
+            $this->mountedActions[$top]['data']['disk'] = $mount;
+        }
+    }
+
+    /** @return Collection<string, array<string, mixed>> the disks nothing needs, by mount */
+    private function detachable(): Collection
+    {
+        return collect($this->status['disks'])->filter(fn (array $d) => ($d['device'] ?? '') !== '' && ($d['stays'] ?? '') === '')->keyBy('mount');
+    }
+
+    public function canDetach(array $disk): bool
+    {
+        return $this->detachable()->has($disk['mount']);
+    }
+
+    public function staysText(array $disk): ?string
+    {
+        return ManageStorage::staysText($disk['stays'] ?? '', $disk['stays_by'] ?? '');
+    }
+
+    private function detachAction(): Action
+    {
+        $disks = $this->detachable();
+
+        return Action::make('detach')->busyWhile('storage-detach')
+            ->label(__('Odpojit disk'))
+            ->icon('outline:link-slash')
+            ->color('gray')
+            ->visible(fn () => $disks->isNotEmpty())
+            ->modalHeading(__('Odpojit disk'))
+            ->modalDescription(__('Data na disku zůstanou, jen přestanou být na serveru dostupná, a disk se po restartu už sám nepřipojí. Potom ho můžete vyjmout, naformátovat nebo znovu připojit. Když s ním něco pracuje, panel ho neodpojí a řekne co.'))
+            ->fillFormUsing(fn () => ['disk' => $disks->keys()->first()])
+            ->form([
+                Select::make('disk')->label(__('Disk'))->required()->rules(['required', 'in:'.$disks->keys()->implode(',')])
+                    ->options($disks->map(fn (array $d) => implode(' · ', [$d['mount'], '/dev/'.$d['device'], $d['type'], Number::fileSize($d['total'], 1)]))->all()),
+            ])
+            ->modalSubmitActionLabel(__('Odpojit'))
+            ->action(function (array $data) use ($disks) {
+                try {
+                    $what = ['disk' => $data['disk']];
+                    $this->startBackgroundJob('storage-detach', app(ManageStorage::class)->detach($disks[$data['disk']]), [
+                        'title' => __('Odpojení disku :disk', $what), 'done' => __('Disk :disk je odpojený', $what),
+                    ]);
+                } catch (AgentException $e) {
+                    Toast::error(__('Disk se nepodařilo odpojit'), $e->getMessage());
                 }
             });
     }
@@ -401,6 +537,7 @@ class StoragePage extends Page
             $this->growAction(),
             $this->attachAction(),
             $this->prepareAction(),
+            $this->detachAction(),
             $this->rescanAction(),
         ];
     }

@@ -189,11 +189,8 @@ func attachDisk(ctx context.Context, env *Env, name, uuid string, size int64, mo
 	if disk.Why != "" {
 		return nil, protocol.Conflict("disk " + name + " cannot be connected as it is (" + disk.Why + ")")
 	}
-	if fi, err := os.Lstat(hostPath(mount)); err == nil && !fi.IsDir() {
-		return nil, protocol.Invalid("folder " + mount + " must be a real folder that only root can change")
-	}
-	if inFstab(tab, mount) || isMountPoint(hostPath(mount)) || !emptyFolder(hostPath(mount)) {
-		return nil, protocol.Conflict("folder " + mount + " is not empty")
+	if err := folderForDisk(tab, mount); err != nil {
+		return nil, err
 	}
 	// Mounted elsewhere, in RAID, given to a virtual machine: not ours.
 	f, err := os.OpenFile(filepath.Join(devDir, name), os.O_RDONLY|syscall.O_EXCL, 0)

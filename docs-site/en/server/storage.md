@@ -1,5 +1,5 @@
 ---
-description: The server's disks and what is on them, moving backups, databases and mail to another disk, and the free space backups leave in reserve.
+description: The server's disks and what is on them, moving backups, databases and mail to another disk, formatting, dividing and disconnecting a disk, and the free space backups leave in reserve.
 ---
 
 # Disks and storage
@@ -42,7 +42,7 @@ When anything fails, the data stays where it was. That includes a database or ma
 
 The path of the data does not change: the new folder in `wspanel-data` on the chosen disk is mounted over the original place by a line in `/etc/fstab`. The same button returns the data to **The default place**.
 
-You can choose a disk with an ext4, ext3, xfs, btrfs or zfs filesystem that is mounted after a restart too. [Prepare](#a-new-disk) an empty disk first. Do not move databases from an SSD to a hard drive, they would slow down.
+You can choose a disk with an ext4, ext3, xfs, btrfs or zfs filesystem that is mounted after a restart too. [Format](#a-new-disk) a new disk first. Do not move databases from an SSD to a hard drive, they would slow down.
 
 ::: warning A move is not a copy
 Backups on another disk of the same server do not protect against losing the server. Set up copies outside it in [Backup storage](/en/server/offsite-backups).
@@ -50,17 +50,34 @@ Backups on another disk of the same server do not protect against losing the ser
 
 ## A new disk
 
-The panel prepares an empty disk you added to the server:
+The panel formats and mounts a new disk, or one you no longer need, for you:
 
-1. Choose **Prepare…** next to the disk.
-2. Check its size, model and serial number and set the folder, for example `/data`.
-3. Type the disk's name and confirm with **Format and mount**.
+1. Choose **Prepare…** at an empty disk, or **Format…** at one with partitions or data.
+2. Check the size, model, serial number and what will be deleted.
+3. Choose whether to [divide](#dividing-a-disk) the disk, and name a folder, for example `/data`.
+4. Type the name of the disk and confirm with **Format and mount**.
 
-The whole disk is formatted as ext4 and mounted by a line in `/etc/fstab`, so it stays mounted after a restart too. The original `/etc/fstab` is kept next to it. Then you can move data to the disk.
+The disk is formatted as ext4 and mounted by a line in `/etc/fstab`, so it stays connected after a restart. The panel keeps the original `/etc/fstab` beside it. You can then move data to the disk.
 
-Formatting cannot be undone. The panel therefore refuses a disk on which it finds partitions, a filesystem, RAID, LVM or unknown data, one that something uses, and one that SMART reports as failing. It does not read a large disk whole, which would take hours: it goes through the beginning, the end and thousands of samples all over it, so a small remainder of data can be missed. So prepare only a disk you know you need nothing from.
+::: danger Formatting cannot be undone
+The whole disk is deleted, with all its partitions. If you are not sure what is on it, [connect](#a-disk-that-already-holds-data) it first and look. Formatting does not overwrite the data, so wipe a disk you are giving away in another way.
+:::
 
-Allow an old disk you need nothing from with **Delete unknown data too**. The panel never formats a disk with partitions or a filesystem; clear it yourself first.
+The panel formats only a disk that nothing uses. It refuses one that is mounted, named in `/etc/fstab`, in a RAID, LVM or ZFS, and one that SMART reports as failing. [Disconnect](#disconnecting-a-disk) a mounted disk first.
+
+On a disk that seems empty the panel looks for unknown data. It does not read a large disk whole, which would take hours: it goes through the beginning, the end and thousands of samples all over it, so a small remainder of data can be missed. When it finds some, it refuses the disk until you turn on **Delete unknown data too**.
+
+### Dividing a disk
+
+Before formatting you can divide the disk into 2 to 4 parts. Each has its own folder and its own free space, so that backups, for example, cannot fill the room for databases. Set the sizes in GB, the last part takes the rest.
+
+The parts cannot be enlarged or shrunk later, only the whole disk formatted again. If you do not need to divide the disk, leave it whole. The parts are still one disk: when it fails, you lose them all.
+
+## Disconnecting a disk
+
+Before you take a disk out or format it, disconnect it with **Disconnect…**. The data stays on it, the panel only removes its line from `/etc/fstab`, so it is not mounted after a restart either. **Connect…** brings it back.
+
+The system disk cannot be disconnected, nor one that holds the server's data, a site's folder, copies of backups or swap. The page says what is on it. When a program is working with the disk, the panel leaves it connected and names the program.
 
 ## A disk that already holds data
 
@@ -85,7 +102,7 @@ When a VPS provider or the administrator of the hypervisor makes a disk larger, 
 
 Nothing stops and the data stays where it is. It cannot be undone, the panel does not shrink disks. The original partition table is kept in `/var/lib/panel-agent/partitions`, and the panel puts it back if it changes in any other way than it should.
 
-ext4, ext3 and XFS can be enlarged on a partition, on a whole disk or in LVM. The panel takes only the room right behind the partition. It does not delete or move partitions, so when another one is in the way, such as swap, it only says so. Enlarge software RAID, encrypted disks, btrfs and ZFS with their own tools.
+ext4, ext3 and XFS can be enlarged on a partition, on a whole disk or in LVM. The panel takes only the room right behind the partition. When enlarging, it does not delete or move partitions, so when another one is in the way, such as swap, it only says so. Enlarge software RAID, encrypted disks, btrfs and ZFS with their own tools.
 
 ## When space runs out
 

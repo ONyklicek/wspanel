@@ -265,4 +265,70 @@ class StoragePageTest extends TestCase
         $this->assertSame('Disk sdd takhle připojit nejde. Je zašifrovaný. Nejdřív ho odemkněte ve správě serveru.', AgentMessages::cs('disk sdd cannot be connected as it is (encrypted)'));
         $this->pageAction(Livewire::test(StoragePage::class), 'attach', ['disk' => 'sdd', 'mount' => '/data'])->assertHasErrors();
     }
+
+    private function diskToGiveUp(array $more = []): array
+    {
+        return $more + ['name' => 'sde', 'size' => 1000 << 30, 'model' => 'WD Blue', 'serial' => 'WD_5', 'content' => 'abc123', 'parts' => [
+            ['name' => 'sde1', 'type' => 'ext4', 'label' => 'OLD', 'size' => 900 << 30], ['name' => 'sde2', 'type' => 'swap', 'size' => 100 << 30],
+        ]];
+    }
+
+    private function disks(array $status): void
+    {
+        $this->agent->shouldReceive('call')->with('storage.status')->andReturn($status);
+    }
+
+    public function test_a_disk_with_partitions_is_formatted_once_given_up(): void
+    {
+        $this->disks(['used' => [$this->diskToGiveUp()]]);
+        $this->agent->shouldReceive('call')->once()->with('storage.prepare', ['name' => 'sde', 'size' => 1000 << 30, 'serial' => 'WD_5', 'old_data' => false,
+            'parts' => [['mount' => '/data', 'size' => 0]], 'erase' => true, 'content' => 'abc123'])->andReturn(['job_id' => 'aaaaaaaaaaaaaaaa', 'status' => 'running']);
+
+        Livewire::test(StoragePage::class)->assertSee('sde1 ext4 „OLD“')->assertSee('Naformátovat…')->call('prepareDisk', 'sde')
+            ->assertSee('Smaže se: sde1')->assertDontSee('Smazat i neznámá data')
+            ->call('callMountedAction')->assertHasErrors()
+            ->set('mountedActions.0.data.confirm', 'sde')->call('callMountedAction')->assertHasNoErrors();
+    }
+
+    public function test_a_disk_is_divided_before_it_is_formatted(): void
+    {
+        $this->disks(['disks' => [['mount' => '/data', 'type' => 'ext4', 'total' => 5, 'free' => 5]], 'blank' => [['name' => 'sdb', 'size' => 1000 << 30, 'serial' => 'B']]]);
+        $this->agent->shouldReceive('call')->once()->with('storage.prepare', ['name' => 'sdb', 'size' => 1000 << 30, 'serial' => 'B', 'old_data' => false,
+            'parts' => [['mount' => '/data2', 'size' => 600 << 30], ['mount' => '/films', 'size' => 0]], 'erase' => false, 'content' => ''])->andReturn(['job_id' => 'aaaaaaaaaaaaaaaa', 'status' => 'running']);
+
+        Livewire::test(StoragePage::class)->call('prepareDisk', 'sdb')->assertDontSee('1. část')
+            ->set('mountedActions.0.data.parts', 2)->assertSee('1. část: velikost (GB)')->assertSee('2. část: složka')->assertDontSee('2. část: velikost')
+            ->assertSet('mountedActions.0.data.gb1', 500)->assertSet('mountedActions.0.data.mount2', '/data3')
+            ->set('mountedActions.0.data.mount2', '/films')->set('mountedActions.0.data.confirm', 'sdb')
+            ->set('mountedActions.0.data.gb1', 1000)->call('callMountedAction')->assertHasErrors()
+            ->set('mountedActions.0.data.gb1', 600)->call('callMountedAction')->assertHasNoErrors();
+    }
+
+    public function test_a_disk_that_cannot_be_formatted_says_why(): void
+    {
+        $this->disks(['used' => [$this->diskToGiveUp(['why' => 'raid'])]]);
+        Livewire::test(StoragePage::class)->assertSee('Je součástí RAIDu')->assertDontSee('Naformátovat…')->call('prepareDisk', 'sde')->assertSet('mountedActions', []);
+    }
+
+    public function test_a_disk_nothing_needs_is_disconnected(): void
+    {
+        $disk = fn (string $mount, array $more) => $more + ['mount' => $mount, 'type' => 'ext4', 'total' => 400 << 30, 'free' => 300 << 30, 'usable' => true];
+        $this->disks(['disks' => [
+            $disk('/', ['device' => 'sda1', 'stays' => 'system']), $disk('/backup', ['device' => 'sdb1', 'stays' => 'place', 'stays_by' => 'backups']), $disk('/films', ['device' => 'sdc1']),
+        ]]);
+        $this->agent->shouldReceive('call')->once()->with('storage.detach', ['mount' => '/films', 'device' => 'sdc1', 'total' => 400 << 30])->andReturn(['job_id' => 'dddddddddddddddd', 'status' => 'running']);
+
+        $page = Livewire::test(StoragePage::class)->assertSee('leží na něm: Zálohy webů')->assertSee('Odpojit…');
+        $this->pageAction($page, 'detach', ['disk' => '/backup'])->assertHasErrors();
+        Livewire::test(StoragePage::class)->call('detachDisk', '/films')->assertSet('mountedActions.0.data.disk', '/films')->call('callMountedAction')->assertHasNoErrors()->assertSee('Odpojení disku /films');
+        $this->assertDatabaseHas('agent_tasks', ['key' => 'storage-detach', 'status' => 'running']);
+    }
+
+    public function test_what_uses_a_disk_is_said(): void
+    {
+        $this->assertStringContainsString('právě používá: smbd, bash', AgentMessages::cs('disk /films is being used by smbd, bash'));
+        $this->assertStringContainsString('používá ho web a.cz', AgentMessages::cs('disk /films is needed (site a.cz)'));
+        $this->assertStringContainsString('potřebuje systém', AgentMessages::cs('disk /srv is needed (system)'));
+        $this->assertStringContainsString('Je součástí RAIDu', AgentMessages::cs('disk sde cannot be formatted (raid)'));
+    }
 }

@@ -482,10 +482,10 @@ func binaries(cfg config.Config) map[string]string {
 		"swapoff":            "/usr/sbin/swapoff",
 		"du":                 "/usr/bin/du",         // disk usage by directory (-x, never follows links)
 		"smartctl":           "/usr/sbin/smartctl",  // disk health, read only (-i -H -A)
-		"mkfs.ext4":          "/usr/sbin/mkfs.ext4", // storage.prepare only: a whole disk found empty
+		"mkfs.ext4":          "/usr/sbin/mkfs.ext4", // storage.prepare only: a disk found empty, or given up
 		"wipefs":             "/usr/sbin/wipefs",    // -n; -a only for the filesystem storage.prepare has just made
-		"udevadm":            "/usr/bin/udevadm",    // settle
-		"sfdisk":             "/usr/sbin/sfdisk",    // --json, --dump; -N only to grow a partition (storage.grow)
+		"udevadm":            "/usr/bin/udevadm",    // settle, trigger of the disks just formatted
+		"sfdisk":             "/usr/sbin/sfdisk",    // --json, --dump; -N only to grow a partition (storage.grow); a new table (storage.prepare)
 		"partx":              "/usr/bin/partx",      // --update after that
 		"lvs":                "/usr/sbin/lvs",
 		"vgs":                "/usr/sbin/vgs",

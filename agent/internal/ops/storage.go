@@ -252,6 +252,11 @@ type storageDisk struct {
 	Spinning bool `json:"spinning"`
 	// Grow: unused room the filesystem can be grown into (storagegrow.go).
 	Grow *diskGrowth `json:"grow,omitempty"`
+	// Device: the kernel's name of what it is on, such as sda1.
+	Device string `json:"device,omitempty"`
+	// Stays: why it cannot be disconnected (storagedetach.go), and because of what.
+	Stays   string `json:"stays,omitempty"`
+	StaysBy string `json:"stays_by,omitempty"`
 }
 
 // linuxFS keep owners and modes, which the backups need.
@@ -264,6 +269,7 @@ func storageDisks(env *Env) []storageDisk {
 		return out
 	}
 	tab, _ := readFstab(env)
+	info := hostMountInfo()
 	for _, m := range mountedDisks() {
 		total, free, err := diskRoom(hostPath(m.Mount))
 		if err != nil {
@@ -271,6 +277,8 @@ func storageDisks(env *Env) []storageDisk {
 		}
 		d := storageDisk{Mount: m.Mount, Type: m.Type, Total: total, Free: free, Why: whyNotDisk(m.Mount, m.Type, permanentDisk(env, tab, m.Mount, m.Type)), Spinning: spinning(hostPath(m.Mount))}
 		d.Usable = d.Why == ""
+		d.Device = mountBlock(hostPath(m.Mount))
+		d.Stays, d.StaysBy = whyStays(env, tab, info, m.Mount, m.Type)
 		out = append(out, d)
 	}
 	return out
@@ -432,13 +440,13 @@ func storageStatus(ctx context.Context, env *Env, raw json.RawMessage) (any, err
 		mounts, _ := os.ReadFile("/proc/self/mounts")
 		blank = blankDisks("/sys/block", "/run/udev/data", string(mounts))
 	}
-	found := []foundDisk{}
+	found, used := []foundDisk{}, []usedDisk{}
 	if !env.Cfg.DryRun {
-		found = currentFound(tab)
+		found, used = currentFound(tab), currentUsed(tab)
 	}
 	disks := storageDisks(env)
 	addGrowth(ctx, env, disks)
-	return map[string]any{"disks": disks, "places": places, "others": others, "blank": blank, "found": found}, nil
+	return map[string]any{"disks": disks, "places": places, "others": others, "blank": blank, "found": found, "used": used}, nil
 }
 
 // ---------------------------------------------------------------- move
