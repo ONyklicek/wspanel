@@ -36,12 +36,17 @@ The panel checks the state every minute. It reports a problem once it lasts
 for two checks in a row, so a short one-off outage does not trigger a
 message. Messages arrive only when the state changes, not repeatedly.
 
-**During an update** of the panel or the system, and for five minutes after
-it, the panel keeps new problems back, because the update itself stops and
-starts services. In a mirror this also holds for messages about the other
-server while that one is being updated. What is still broken after the update
-arrives right then; what lasts over 15 minutes arrives even during it. A
+**During an update, a restart of the server and a switch of the mirror**, and
+for five minutes after, the panel keeps new problems back, because services
+stop and start by themselves then. In a mirror this also holds for messages
+about the other server while that one is being updated or restarts. What is
+still broken arrives right after; what lasts over 15 minutes arrives even
+meanwhile. A
 problem that went away meanwhile is only in the history.
+
+**Mirror:** when the other server takes over, it sends one message, and another
+follows once the service is back on the main server. A manual switch is
+reported too.
 
 **Failed backups** arrive in one message even when several fail, as when the
 storage is away. The panel waits until no other has failed for ten minutes,

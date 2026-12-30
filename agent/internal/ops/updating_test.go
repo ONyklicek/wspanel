@@ -15,6 +15,9 @@ func TestAnUpdateIsSeenWhileItRunsAndAMomentAfter(t *testing.T) {
 	old := dpkgLog
 	dpkgLog = filepath.Join(t.TempDir(), "dpkg.log")
 	t.Cleanup(func() { dpkgLog = old })
+	up, now := uptimeSeconds, 1e6
+	uptimeSeconds = func() float64 { return now }
+	t.Cleanup(func() { uptimeSeconds = up })
 	units := ""
 	dr.Responder = func(c executor.Call) (executor.Result, error) {
 		if c.Args[0] == "list-units" {
@@ -49,6 +52,34 @@ func TestAnUpdateIsSeenWhileItRunsAndAMomentAfter(t *testing.T) {
 	}
 	if readUpdating(t.Context(), env) {
 		t.Error("the last package is long installed")
+	}
+	if now = 60; !readUpdating(t.Context(), env) {
+		t.Error("the server has just started")
+	}
+	now = 1e6
+	for ago, want := range map[time.Duration]bool{time.Minute: true, time.Hour: false} {
+		if err := saveMirror(env, &mirrorState{Role: rolePrimary, Since: time.Now().Add(-ago)}); err != nil {
+			t.Fatal(err)
+		}
+		if readUpdating(t.Context(), env) != want {
+			t.Errorf("a role taken %s ago: want %v", ago, want)
+		}
+	}
+}
+
+func TestAPeerThatRestartsIsRemembered(t *testing.T) {
+	m := mirrorRuntime
+	old := m.Peer
+	t.Cleanup(func() { m.Peer = old })
+	m.Peer = &helloInfo{NodeID: "node-b"}
+	seen := m.Peer
+	peerSettles("node-c")
+	if m.Peer.Updating {
+		t.Error("another node's word")
+	}
+	peerSettles("node-b")
+	if !m.Peer.Updating || seen.Updating {
+		t.Error("the peer's word, without writing into what others read")
 	}
 }
 

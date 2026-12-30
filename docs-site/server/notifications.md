@@ -35,11 +35,15 @@ Panel kontroluje stav každou minutu. Problém oznámí, až trvá dvě kontroly
 po sobě, takže krátký jednorázový výpadek zprávu nespustí. Zprávy chodí
 jen při změně stavu, ne opakovaně.
 
-**Během aktualizace** panelu nebo systému a pět minut po ní panel nové
-problémy zadrží, protože služby se při ní samy zastavují a spouštějí. V zrcadle
-to platí i pro hlášení o druhém serveru, když se aktualizuje on. Co po
-aktualizaci dál nefunguje, přijde hned potom; co trvá přes 15 minut, i během ní.
+**Během aktualizace, restartu serveru a přepnutí zrcadla** a pět minut potom
+panel nové problémy zadrží, protože se při nich služby samy zastavují
+a spouštějí. V zrcadle to platí i pro hlášení o druhém serveru, když se
+aktualizuje nebo restartuje on. Co dál nefunguje, přijde hned potom; co trvá
+přes 15 minut, i mezitím.
 Problém, který mezitím zmizel, najdete jen v historii.
+
+**Zrcadlo:** když provoz převezme druhý server, přijde z něj jedna zpráva, a další
+po návratu na hlavní server. Ohlásí se i ruční přepnutí.
 
 **Selhané zálohy** přijdou v jedné zprávě, i když jich selže víc, třeba při
 výpadku úložiště. Panel proto počká, až deset minut žádná další neselže,

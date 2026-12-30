@@ -128,6 +128,10 @@ func adoptHome(env *Env, st *mirrorState, them *helloInfo) {
 // tookOver: in the promotion's change of state. outage: the old primary was
 // down, nobody planned this.
 func (s *mirrorState) tookOver(outage bool, now time.Time) {
+	s.TookOver = "planned"
+	if outage {
+		s.TookOver = "outage"
+	}
 	s.ReturnFailed = 0
 	s.ReturnDue = outage && s.Home != "" && s.Home != s.NodeID
 	if s.ReturnDue {

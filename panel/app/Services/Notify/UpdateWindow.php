@@ -10,8 +10,8 @@ use App\Services\Agent\AgentException;
 use Illuminate\Support\Carbon;
 
 /**
- * An update of the server stops and starts its services, and those of the
- * mirror's other server lose sight of it. What breaks meanwhile and is fine
+ * An update of the server, its restart and a change of roles in a mirror stop
+ * and start its services, and the mirror's other server loses sight of it. What breaks meanwhile and is fine
  * again afterwards is no news; what stays broken is told, only later.
  */
 class UpdateWindow
@@ -40,13 +40,13 @@ class UpdateWindow
         return $this->covers($key);
     }
 
-    /** Can the problem come from an update that runs now, here or on the other server? */
+    /** Can the problem come from an update, a restart or a switch that goes on now, here or on the other server? */
     public function covers(string $key): bool
     {
         return $this->own() || (str_starts_with($key, 'mirror:') && $this->peer());
     }
 
-    /** This server is being updated, or was a few minutes ago. */
+    /** This server is being updated, starts or changes its role, or did a few minutes ago. */
     public function own(): bool
     {
         return $this->own ??= $this->ask();

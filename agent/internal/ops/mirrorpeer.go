@@ -420,6 +420,9 @@ func peerHello(env *Env, raw json.RawMessage) (any, error) {
 		_ = json.Unmarshal(raw, &them)
 	}
 	settleEpoch(env, them)
+	if them.Updating {
+		peerSettles(them.NodeID)
+	}
 	return localHello(env), nil
 }
 

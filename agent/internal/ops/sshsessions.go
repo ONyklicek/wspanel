@@ -222,7 +222,8 @@ func sysSSHEnd(ctx context.Context, env *Env, raw json.RawMessage) (any, error) 
 	return map[string]any{"user": s.User, "address": s.Address}, nil
 }
 
-func uptimeSeconds() float64 {
+// uptimeSeconds: 0 when it cannot be told (tests set their own).
+var uptimeSeconds = func() float64 {
 	b, err := os.ReadFile("/proc/uptime")
 	if err != nil {
 		return 0
