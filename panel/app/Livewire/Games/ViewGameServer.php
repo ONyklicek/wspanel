@@ -180,11 +180,13 @@ class ViewGameServer extends ViewPage
         return PageActions::arrange([
             Action::make('settings')->label(__('Upravit'))->icon('outline:pencil-square')->color('gray')
                 ->modalDescription(__('Nová paměť a procesor platí po restartu serveru (běžící server se restartuje sám).'))
-                ->fillFormUsing(fn () => ['name' => $server()->name, 'memory_mb' => $server()->memory_mb, 'cpu_percent' => $server()->cpu_percent])
+                ->fillFormUsing(fn () => ['name' => $server()->name, 'memory_mb' => $server()->memory_mb, 'cpu_percent' => $server()->cpu_percent, 'backup_stopped' => $server()->backup_stopped])
                 ->form([
                     TextInput::make('name')->label(__('Název'))->required()->maxLength(64)->rules(['max:64', 'regex:/^[^"\\\\\x00-\x1f]+$/']),
                     TextInput::make('memory_mb')->label(__('Paměť (MB)'))->integer()->required()->rules(['required', 'integer', 'between:1024,262144']),
                     TextInput::make('cpu_percent')->label(__('Procesor (% jednoho jádra, 0 = bez omezení)'))->integer()->rules(['nullable', 'integer', 'between:0,6400']),
+                    Toggle::make('backup_stopped')->label(__('Při záloze server zastavit'))
+                        ->helperText(__('Také při noční záloze (mezi 4. a 5. hodinou). Hráči se odpojí, server se hned po zabalení dat zase spustí. Záloha je pak úplná; hodí se hlavně pro Folii, která neumí svět uložit na povel.')),
                 ])
                 ->action(function (array $data) use ($server) {
                     try {
