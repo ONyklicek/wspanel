@@ -52,7 +52,7 @@
         <x-slot:footer>{{ __('Při instalaci:') }} <span class="font-mono">install.sh --db=mariadb,postgres</span></x-slot:footer>
     </x-panel.card>
 
-    <x-panel.card :actions="[$this->moduleAction('installNode'), $this->moduleAction('removeNode')]" :heading="__('Node.js')" :description="__('Weby v režimu Node, server Inertia SSR u Laravelu a node/npm v shellu webů. Každá řada LTS má svou verzi; web si zvolí, na které běží.')">
+    <x-panel.card :actions="[$this->moduleAction('installNode'), $this->moduleAction('moveNodeSites'), $this->moduleAction('removeNode')]" :heading="__('Node.js')" :description="__('Weby v režimu Node, server Inertia SSR u Laravelu a node/npm v shellu webů. Každá řada LTS má svou verzi; web si zvolí, na které běží.')">
         <x-slot:status><x-wire::badge :color="($this->nodeVersions() !== []) ? 'success' : 'gray'">{{ ($this->nodeVersions() !== []) ? collect($this->nodeVersions())->map(fn ($v) => 'Node '.$v)->implode(', ') : __('nenainstalováno') }}</x-wire::badge></x-slot:status>
         <ul class="space-y-1 text-sm text-gray-600 dark:text-gray-300">
             @foreach (array_reverse($this->nodeVersions()) as $v)

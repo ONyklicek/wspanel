@@ -46,8 +46,9 @@ var uvSHA256 = map[string]string{
 	"aarch64": "229e194255c7958d86d56e8790d969a6f74736592133f0dfd0076f754c642c1d",
 }
 
-// InstallablePython: the CPython minor versions offered for sites.
-var InstallablePython = []string{"3.12", "3.13", "3.14"}
+// InstallablePython: the CPython minor versions offered for sites, all the
+// pinned uv has (the panel marks those out of support).
+var InstallablePython = []string{"3.8", "3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15"}
 
 var (
 	pythonDirRe  = regexp.MustCompile(`^cpython-3\.(\d+)\.(\d+)-linux-[a-z0-9_]+-gnu$`)

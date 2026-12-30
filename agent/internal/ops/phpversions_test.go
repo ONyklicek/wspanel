@@ -54,7 +54,7 @@ func TestPHPStatusListsExtensions(t *testing.T) {
 	if strings.Join(v84.Available, ",") != "imagick,intl,redis,swoole" {
 		t.Fatalf("available: %v", v84.Available)
 	}
-	if strings.Join(st.Install, ",") != "8.1,8.2,8.5" {
+	if strings.Join(st.Install, ",") != "7.4,8.0,8.1,8.2,8.5,8.6" {
 		t.Fatalf("installable: %v", st.Install)
 	}
 	if st.Franken.PHP != "8.5" || strings.Join(st.Franken.Extensions, ",") != "core,intl,redis" {
@@ -114,7 +114,7 @@ func TestPHPInstallAddsAVersion(t *testing.T) {
 	if err := os.WriteFile(dropIn, []byte("[Service]\nMemoryLow=256M\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := call(t, env, phpInstall, map[string]string{"version": "7.4"}); code(err) != protocol.CodeInvalidParams {
+	if _, err := call(t, env, phpInstall, map[string]string{"version": "7.3"}); code(err) != protocol.CodeInvalidParams {
 		t.Fatal("an unsupported version accepted")
 	}
 	if _, err := call(t, env, phpInstall, map[string]string{"version": "8.2"}); err != nil {

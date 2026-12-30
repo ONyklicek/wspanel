@@ -32,7 +32,7 @@ import (
 // php.install raises the ceiling to the version asked for before apt runs.
 
 var (
-	phpVersionRe = regexp.MustCompile(`^[89]\.[0-9]{1,2}$`)
+	phpVersionRe = regexp.MustCompile(`^(7\.4|[89]\.[0-9]{1,2})$`)
 	phpFPMPkgRe  = regexp.MustCompile(`^php([89]\.[0-9]{1,2})-fpm$`)
 )
 

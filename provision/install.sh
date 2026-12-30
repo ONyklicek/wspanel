@@ -93,6 +93,8 @@ STORAGE=auto        # where the data goes on a new server: auto (the disk with r
 MAIL_DEFAULT="send" # new sites: send (Postfix) | capture (Mailpit, nothing leaves the server)
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+. "$HERE/runtimes.sh"
+
 log() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 # gh_release_get <owner/repo> <tag> <asset> <out>: a release asset from
@@ -374,38 +376,54 @@ case "$DB" in
   *) die "--db must be none, mariadb, postgres or mariadb,postgres" ;;
 esac
 
+# What the panel has added since: a list of agent.json.
+existing_list() {
+  [[ -f /etc/panel-agent/agent.json ]] || return 0
+  tr -d '\n' < /etc/panel-agent/agent.json | grep -o "\"$1\": *\[[^]]*\]" | grep -o '"[^"]*"' | tail -n +2 | tr -d '"'
+}
+
+# A new server starts with versions that still get security fixes; older ones
+# are added from the panel, which says what they are. A server that has the
+# panel keeps what it has.
+refuse_eol() {
+  local kind=$1 v; shift
+  [[ -f /etc/panel-agent/agent.json ]] && return 0
+  for v in "$@"; do
+    ! runtime_eol "$kind" "$v" || die "--$kind=$v: this version no longer gets security fixes. Leave it out; it can be added from the panel after the installation (Server → PHP, Server → Moduly)"
+  done
+}
+
 IFS=',' read -r -a PHP_LIST <<< "$PHP_VERSIONS"
 for v in "${PHP_LIST[@]}"; do
-  [[ "$v" =~ ^8\.[2-5]$ ]] || die "unsupported PHP version: $v"
+  runtime_known php "$v" || [[ " $(existing_list php_versions | tr '\n' ' ')" == *" $v "* ]] || die "unsupported PHP version: $v"
 done
+refuse_eol php "${PHP_LIST[@]}"
 [[ " ${PHP_LIST[*]} " == *" $PANEL_PHP "* ]] || PHP_LIST+=("$PANEL_PHP")
 
 # An upgrade keeps what was added from the panel since (Databáze → Servery →
 # Doinstalovat engine, PHP versions): agent.json is rewritten below, and the
 # flags saved at install time do not know about those.
-existing_list() {
-  [[ -f /etc/panel-agent/agent.json ]] || return 0
-  tr -d '\n' < /etc/panel-agent/agent.json | grep -o "\"$1\": *\[[^]]*\]" | grep -o '"[^"]*"' | tail -n +2 | tr -d '"'
-}
 for e in $(existing_list db_engines); do
   [[ "$e" =~ ^(mariadb|postgresql|mongodb)$ && " ${DB_ENGINES[*]} " != *" $e "* ]] && DB_ENGINES+=("$e")
 done
 # Any minor: a newer PHP the administrator added from the panel (Server → PHP)
 # stays, and the apt pin below lets it through.
 for v in $(existing_list php_versions); do
-  [[ "$v" =~ ^[89]\.[0-9]{1,2}$ && " ${PHP_LIST[*]} " != *" $v "* ]] && PHP_LIST+=("$v")
+  [[ "$v" =~ ^(7\.4|[89]\.[0-9]{1,2})$ && " ${PHP_LIST[*]} " != *" $v "* ]] && PHP_LIST+=("$v")
 done
 
 NODE_LIST=()
 if [[ "$NODE_VERSIONS" != "none" ]]; then
   IFS=',' read -r -a NODE_LIST <<< "$NODE_VERSIONS"
   for v in "${NODE_LIST[@]}"; do [[ "$v" =~ ^[0-9]{2}$ ]] || die "invalid Node major: $v"; done
+  refuse_eol node "${NODE_LIST[@]}"
 fi
 
 PYTHON_LIST=()
 if [[ "$PYTHON_VERSIONS" != "none" ]]; then
   IFS=',' read -r -a PYTHON_LIST <<< "$PYTHON_VERSIONS"
-  for v in "${PYTHON_LIST[@]}"; do [[ "$v" =~ ^3\.[0-9]{2}$ ]] || die "invalid Python version: $v (e.g. 3.13)"; done
+  for v in "${PYTHON_LIST[@]}"; do [[ "$v" =~ ^3\.[0-9]{1,2}$ ]] || die "invalid Python version: $v (e.g. 3.13)"; done
+  refuse_eol python "${PYTHON_LIST[@]}"
 fi
 
 ARCH="$(uname -m)"
@@ -479,7 +497,7 @@ fi
 apt_update
 apt-get install -y -q --no-install-recommends \
   ca-certificates curl gnupg openssl acl sqlite3 unzip git rsync composer ufw nftables \
-  openssh-server fail2ban mc nano xz-utils iproute2 quota logrotate brotli
+  openssh-server fail2ban mc nano xz-utils iproute2 quota logrotate brotli libatomic1
 # Static files of the sites: nginx from Debian, run by its own unit as
 # panel-static (the package's nginx.service would take port 80 from the edge;
 # invoke-rc.d leaves a masked unit alone).

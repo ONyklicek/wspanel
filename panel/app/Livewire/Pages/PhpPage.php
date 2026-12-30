@@ -105,7 +105,8 @@ class PhpPage extends Page
                 ->modalDescription(__('Nainstaluje PHP-FPM a obvyklá rozšíření (intl, mbstring, xml, curl, zip, gd, redis…) včetně ovladačů databází. Weby pak verzi zvolí v Nastavení → Běh a PHP → Verze.')
                     .($new === [] ? '' : ' '.__('Verze označené jako nové vydal repozitář až po této verzi panelu: nastaví se stejně jako ostatní, jen s nimi panel zatím nebyl vyzkoušen.')))
                 ->form([Select::make('version')->rules([Options::rule()])->label(__('Verze'))->required()
-                    ->options(collect($installable)->mapWithKeys(fn ($v) => [$v => in_array($v, $new, true) ? "PHP {$v} (".__('nová').')' : "PHP {$v}"])->all())])
+                    ->options(collect($installable)->reverse()->mapWithKeys(fn ($v) => [$v => in_array($v, $new, true) ? "PHP {$v} (".__('nová').')' : RuntimeLifecycle::named('php', $v)])->all())
+                    ->live()->helperText(fn ($get = null) => $get === null ? null : RuntimeLifecycle::warning('php', $get('version')))])
                 ->action(function (array $data) {
                     try {
                         app(ManagePhp::class)->install($data['version']);
@@ -342,7 +343,7 @@ class PhpPage extends Page
             ->modalHeading(__('PHP :version: převést weby', ['version' => $version]))
             ->modalDescription(__('Každý web dostane nový PHP-FPM pool na zvolené verzi; starý zmizí, až nový odpovídá. Rozšíření, která web potřebuje, musí mít i cílová verze. Weby: :sites', ['sites' => implode(', ', $sites)]))
             ->form([Select::make('to')->label(__('Na verzi'))->required()->rules([Options::rule()])
-                ->options(collect($targets)->mapWithKeys(fn ($v) => [$v => "PHP {$v}"])->all())->default($targets[0] ?? null)])
+                ->options(collect($targets)->mapWithKeys(fn ($v) => [$v => RuntimeLifecycle::named('php', $v)])->all())->default($targets[0] ?? null)])
             ->modalSubmitActionLabel(__('Převést'))
             ->action(function (array $data) use ($version) {
                 $moved = app(ManagePhp::class)->moveSites($version, $data['to']);

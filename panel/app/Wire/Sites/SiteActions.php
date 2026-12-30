@@ -47,6 +47,7 @@ use App\Support\Domains;
 use App\Support\Lang;
 use App\Support\Limits;
 use App\Support\RunningTasks;
+use App\Support\RuntimeLifecycle;
 use App\Support\Toast;
 use App\Support\WebRules\RulesConverter;
 use App\Wire\Actions\Action;
@@ -215,7 +216,12 @@ final class SiteActions
                 default => __('Proces se restartuje s novou verzí (krátký výpadek).'),
             })
             ->form(fn (Site $record) => [
-                Select::make('version')->rules([Options::rule()])
+                Select::make('version')->rules([Options::rule()])->live()
+                    ->helperText(fn ($get = null) => $get === null ? null : RuntimeLifecycle::warning(match ($record->mode) {
+                        SiteMode::Classic => 'php',
+                        SiteMode::Python => 'python',
+                        default => 'node',
+                    }, $get('version')))
                     ->label(match ($record->mode) {
                         SiteMode::Classic => __('Verze PHP'),
                         SiteMode::Python => __('Verze Pythonu'),

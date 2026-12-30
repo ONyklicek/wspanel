@@ -72,6 +72,9 @@ func siteXhprof(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 		if st.Mode != "classic" {
 			return nil, protocol.Invalid("xhprof: only classic (PHP-FPM) sites")
 		}
+		if err := notBeforePHP8(l, "XHProf"); err != nil {
+			return nil, err
+		}
 		if !xhprofInstalled(env) {
 			return nil, protocol.Conflict("XHProf is not installed (Server → Moduly)")
 		}

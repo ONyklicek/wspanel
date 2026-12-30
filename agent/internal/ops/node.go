@@ -45,8 +45,8 @@ func nodeInstall(ctx context.Context, env *Env, raw json.RawMessage) (any, error
 	if !nodeMajorRe.MatchString(p.Version) {
 		return nil, protocol.Invalid("version: a Node major, e.g. 24")
 	}
-	if n, _ := strconv.Atoi(p.Version); n < 18 {
-		return nil, protocol.Invalid("version: Node 18 or newer")
+	if n, _ := strconv.Atoi(p.Version); n < 14 {
+		return nil, protocol.Invalid("version: Node 14 or newer")
 	}
 	if slices.Contains(nodeMajors(env.Cfg), p.Version) {
 		return map[string]any{"version": p.Version, "changed": false}, nil
@@ -55,6 +55,9 @@ func nodeInstall(ctx context.Context, env *Env, raw json.RawMessage) (any, error
 	if env.Cfg.DryRun {
 		out["dry_run"] = true
 		return out, nil
+	}
+	if err := ensureLibatomic(ctx, env); err != nil {
+		return nil, err
 	}
 	if _, err := env.Exec.RunIO(ctx, nil, nil, "fnm", "--fnm-dir", fnmDir(env), "install", p.Version); err != nil {
 		return nil, err
@@ -81,6 +84,18 @@ func nodeInstall(ctx context.Context, env *Env, raw json.RawMessage) (any, error
 	}
 	out["installed"] = nodeMajors(env.Cfg)
 	return out, nil
+}
+
+var libDir = "/usr/lib"
+
+// ensureLibatomic: newer Node (26 for one) does not start without it, and a
+// server without a compiler does not have it.
+func ensureLibatomic(ctx context.Context, env *Env) error {
+	if found, _ := filepath.Glob(filepath.Join(libDir, "*", "libatomic.so.1")); len(found) > 0 {
+		return nil
+	}
+	_, err := aptRun(ctx, env, "--no-install-recommends", "install", "libatomic1")
+	return err
 }
 
 // nodeRemove removes a Node major. Refused for a major sites chose, and for

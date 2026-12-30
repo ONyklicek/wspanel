@@ -89,9 +89,9 @@ select in a list) and Enter. It asks, in turn:
 | **Is the server behind NAT?** | the public IP address (detected and filled in by the wizard) and forwarded ports; the panel uses them to suggest DNS records and show the right addresses for connecting |
 | **SSH port and how administrators sign in** | with a password and a key (default), or with a key only; it offers to forbid root sign-in entirely only when another administrator with `sudo` has a key |
 | **Database servers** | MariaDB, PostgreSQL; add others (MongoDB too) later in the panel |
-| **PHP versions** | 8.2, 8.3, 8.4, 8.5 |
-| **Node.js** | 22, 24 (for Nuxt and Next.js sites) |
-| **Python** | 3.12, 3.13, 3.14 (for Django, Flask and FastAPI sites) |
+| **PHP versions** | the ones with security support: 8.3, 8.4, 8.5, 8.6. Add older ones later in the panel |
+| **Node.js** | 22, 24, 26 (for Nuxt and Next.js sites) |
+| **Python** | 3.11 to 3.15 (for Django, Flask and FastAPI sites) |
 | **Modules** | clients and packages, game servers, mail with mailboxes, DNS server, PHP profiling |
 | **Server for cache, queues and sessions** | Valkey, Redis 8, or both (each site chooses) |
 | **Mail from sites** | send it, or catch it in Mailpit (a development server) |
@@ -154,7 +154,7 @@ installation.
 | `--local-certs` | | the panel's certificate from the server's own certificate authority (a panel on an internal network); each site has its own setting, and sites on public domains get Let's Encrypt |
 | `--admin-name=`, `--admin-email=` | | the panel's first administrator |
 | `--db=` | `none` | `mariadb`, `postgres`, `mariadb,postgres` or `none` |
-| `--php=` | `8.4` | PHP-FPM versions, e.g. `8.3,8.4` |
+| `--php=` | `8.4` | PHP-FPM versions, e.g. `8.3,8.4`; a new server refuses a version without security support, add it from the panel (the same for `--node` and `--python`) |
 | `--node=` | `22,24` | Node.js versions; `none` = only for building the panel |
 | `--python=` | `none` | Python versions, e.g. `3.13` |
 | `--kv=` | `valkey` | `valkey`, `redis` or `both` |

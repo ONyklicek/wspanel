@@ -3798,7 +3798,6 @@
     "Odebrat verzi": "Remove version",
     "Odebrat PHP :version?": "Remove PHP :version?",
     ":name: konec podpory :date": ":name: end of support :date",
-    "K dispozici je PHP :version": "PHP :version is available",
     "konec podpory": "end of support",
     "bez podpory": "unsupported",
     "do": "until",
@@ -3810,7 +3809,6 @@
     "Odebrání Node.js :version": "Removing Node.js :version",
     "Node.js :version odebrán": "Node.js :version removed",
     "Weby v režimu Node, server Inertia SSR u Laravelu a node/npm v shellu webů. Každá řada LTS má svou verzi; web si zvolí, na které běží.": "Sites in Node mode, Laravel's Inertia SSR server and node/npm in the sites' shells. Each LTS line has its own version; a site chooses which one it runs on.",
-    "bez podpory od :date": "unsupported since :date",
     "Odebrat verzi Node.js": "Remove a Node.js version",
     "Instalace Node.js :version": "Installing Node.js :version",
     "Node.js": "Node.js",
@@ -5041,5 +5039,14 @@
     "Teď to na tomto serveru nejde.": "This server cannot do that now.",
     "Na tento disk to přesunout nejde.": "It cannot be moved to this disk.",
     "Tento disk zvětšit nejde.": "This disk cannot be enlarged.",
-    "Disky se mezitím změnily. Načtěte je znovu.": "The disks have changed meanwhile. Load them again."
+    "Disky se mezitím změnily. Načtěte je znovu.": "The disks have changed meanwhile. Load them again.",
+    "EOL, bez podpory od :date": "EOL, unsupported since :date",
+    "K dispozici je :name": ":name is available",
+    "Nainstalujete ho v Server → Moduly; weby si ho pak zvolí samy.": "Install it in Server → Modules; sites then choose it themselves.",
+    "Tahle verze už nedostává bezpečnostní opravy a nemusí být bezpečná. Použijte ji jen pro aplikaci, která na novější neběží.": "This version no longer gets security fixes and may not be safe. Use it only for an application that does not run on a newer one.",
+    "Stáhne nejnovější vydání zvolené řady LTS přes fnm do /opt/fnm. Řady označené EOL už nemají bezpečnostní podporu. Weby ji pak zvolí v Nastavení → Běh a PHP → Verze.": "Downloads the newest release of the chosen LTS line through fnm into /opt/fnm. Lines marked EOL no longer get security fixes. Sites then choose it in Settings → Runtime and PHP → Version.",
+    "Převést weby na jinou verzi Node.js": "Move sites to another Node.js version",
+    "Proces každého webu se restartuje na zvolené verzi (krátký výpadek).": "Each site's process restarts on the chosen version (a short outage).",
+    "Z verze": "From version",
+    ":count webů přechází na :to.": ":count sites are moving to :to."
 }

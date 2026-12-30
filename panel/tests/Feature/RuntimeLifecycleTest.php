@@ -61,7 +61,11 @@ class RuntimeLifecycleTest extends TestCase
         $this->assertSame('eol', RuntimeLifecycle::state('php', '8.1'));
         $this->assertSame('soon', RuntimeLifecycle::state('php', '8.4'));
         $this->assertSame('ok', RuntimeLifecycle::state('php', '8.6'));
-        $this->assertNull(RuntimeLifecycle::state('php', '8.2'), 'unknown, not "fine"');
+        $this->assertNull(RuntimeLifecycle::state('php', '9.1'), 'unknown, not "fine"');
+        $this->assertSame('eol', RuntimeLifecycle::state('php', '7.4'), 'known without the check too');
+        $this->assertSame('PHP 8.1 (EOL, bez podpory od 31. 12. 2025)', RuntimeLifecycle::named('php', '8.1'));
+        $this->assertNotNull(RuntimeLifecycle::warning('python', '3.8'));
+        $this->assertNull(RuntimeLifecycle::warning('php', '8.6'));
         $this->assertSame('24', RuntimeLifecycle::cycle('node', '24.3.1'));
         $this->assertSame('11.8', RuntimeLifecycle::cycle('mariadb', '11.8.3'));
         $this->assertSame('8.6', RuntimeLifecycle::newer('php', ['8.4']));
@@ -85,6 +89,7 @@ class RuntimeLifecycleTest extends TestCase
         $this->assertStringContainsString('Debian', $notices['eol:mariadb:11.8.3']['detail']);
         $this->assertSame('info', $notices['new:php:8.6']['level']);
         $this->assertArrayNotHasKey('eol:node:24', $notices->all());
+        $this->assertSame('K dispozici je Node.js 26', $notices['new:node:26']['title']);
     }
 
     public function test_each_notice_is_announced_once(): void
@@ -108,5 +113,16 @@ class RuntimeLifecycleTest extends TestCase
         $this->assertCount(2, $php, implode(' | ', $titles));
         $this->assertMatchesRegularExpression('/PHP 8\.1 nemá od/', $php[0]);
         $this->assertSame('K dispozici je PHP 8.6', $php[1]);
+    }
+
+    public function test_the_installer_chooses_by_the_same_dates(): void
+    {
+        preg_match_all('/^(php|node|python) ([0-9.]+) (\d{4}-\d{2}-\d{2})$/m', (string) file_get_contents(base_path('../provision/runtimes.sh')), $m, PREG_SET_ORDER);
+        $dates = [];
+        foreach ($m as [, $kind, $version, $eol]) {
+            $dates[$kind][$version] = $eol;
+        }
+
+        $this->assertSame(RuntimeLifecycle::KNOWN, $dates);
     }
 }

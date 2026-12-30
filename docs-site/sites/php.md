@@ -82,9 +82,14 @@ výpadku. Nabízejí se verze nainstalované na serveru.
 Stránka **Server → PHP** ukazuje nainstalované verze PHP-FPM, které weby je
 používají, jejich rozšíření a verzi označenou jako výchozí pro nové weby.
 
-- **Doinstalovat verzi PHP:** doinstaluje verzi 8.1–8.5 s obvyklou sadou
+- **Doinstalovat verzi PHP:** doinstaluje verzi 7.4 až 8.6 s obvyklou sadou
   rozšíření (intl, mbstring, xml, curl, zip, gd, redis…) včetně ovladačů
   databází. Weby ji pak zvolí v **Nastavení → Běh a PHP → Verze**.
+- **Verze označené EOL** už nedostávají bezpečnostní opravy a nemusí být
+  bezpečné. Použijte je jen pro aplikaci, která na novější verzi neběží, a web
+  převeďte, jakmile to půjde (**Převést weby**). Na PHP 7.4 nejdou zapnout
+  profilování, trasování ani XHProf; pro PHP 7.4 a 8.0 panel sám stáhne
+  oficiální Composer, protože ten z Debianu na nich neběží.
 - **Přidat rozšíření:** nainstaluje balíčky `php8.x-…` z repozitáře
   packages.sury.org (např. imagick, mongodb, amqp, xdebug) najednou pro
   všechny zaškrtnuté verze PHP a plynule znovu načte PHP-FPM. Výběr usnadní

@@ -14,6 +14,7 @@ use App\Services\Dns\DnsAdvisor;
 use App\Support\Domains;
 use App\Support\Lang;
 use App\Support\Limits;
+use App\Support\RuntimeLifecycle;
 use App\Wire\Forms\Options;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -191,6 +192,8 @@ final class SiteFields
                 ->options($phpOptions)
                 ->default(fn () => array_key_exists((string) $system->defaultPhpVersion(), $phpOptions()) ? $system->defaultPhpVersion() : array_key_first($phpOptions()))
                 ->visibleWhen('mode', SiteMode::Classic->value)
+                ->live()
+                ->helperText(fn ($get = null) => $get === null ? null : RuntimeLifecycle::warning('php', $get('php_version')))
                 ->requiredIf('mode', SiteMode::Classic->value)
                 ->rules([fn () => Rule::in(array_keys($phpOptions()))]),
             Callout::make()->info()->heading(fn () => __('PHP :version ve FrankenPHP', ['version' => $system->workerPhpVersion() ?? '?']))
@@ -201,6 +204,8 @@ final class SiteFields
                 ->options(fn () => $system->nodeVersionOptions())
                 ->default(fn () => array_key_first($system->nodeVersionOptions()))
                 ->visibleWhen('mode', SiteMode::Node->value)
+                ->live()
+                ->helperText(fn ($get = null) => $get === null ? null : RuntimeLifecycle::warning('node', $get('node_version')))
                 ->requiredIf('mode', SiteMode::Node->value)
                 ->rules([fn () => Rule::in(array_keys($system->nodeVersionOptions()))]),
             Select::make('python_version')
@@ -208,6 +213,8 @@ final class SiteFields
                 ->options(fn () => $system->pythonVersionOptions())
                 ->default(fn () => array_key_first($system->pythonVersionOptions()))
                 ->visibleWhen('mode', SiteMode::Python->value)
+                ->live()
+                ->helperText(fn ($get = null) => $get === null ? null : RuntimeLifecycle::warning('python', $get('python_version')))
                 ->requiredIf('mode', SiteMode::Python->value)
                 ->rules([fn () => Rule::in(array_keys($system->pythonVersionOptions()))]),
             self::pythonApp()

@@ -24,6 +24,12 @@ func writeToolLinks(env *Env, l siteLayout) error {
 	if err := env.FS.Mkdir(tmp, 0o755, fsx.Root); err != nil {
 		return err
 	}
+	if composer := composerFor(env, l); composer != debianComposer {
+		wrapper := "#!/bin/sh\n# Managed by WSPanel agent: Debian's Composer does not run on PHP " + l.PHPVersion + ".\nexec " + filepath.Join(dir, "php") + " " + composer + " \"$@\"\n"
+		if err := env.FS.WriteFile(filepath.Join(tmp, "composer"), []byte(wrapper), 0o755, fsx.Root); err != nil {
+			return err
+		}
+	}
 	switch l.Mode {
 	case "classic":
 		cli := config.ForVersion(env.Cfg.PHPCLIBinary, l.PHPVersion)
