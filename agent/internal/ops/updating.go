@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -75,9 +76,12 @@ func readUpdating(ctx context.Context, env *Env) bool {
 	return ended > 0 && up > 0 && up-float64(ended)/1e6 < updateSettles.Seconds()
 }
 
+// leaving: this server shuts down or restarts, by a command.
+var leaving atomic.Bool
+
 // MirrorGoodbye: an agent that ends because its server shuts down or restarts
 // says so to the other node, which then does not report it as gone at once.
-// (Whether it takes over is not changed by it.)
+// (Whether it takes over is not changed by it, only that it was no outage.)
 func MirrorGoodbye(env *Env) {
 	st := currentMirror(env)
 	if env.Cfg.DryRun || st.Peer == nil {
@@ -89,19 +93,26 @@ func MirrorGoodbye(env *Env) {
 	if res, _ := env.Exec.Run(ctx, "systemctl", "is-system-running"); strings.TrimSpace(res.Stdout) != "stopping" {
 		return
 	}
-	hello := localHello(env)
-	hello.Updating = true
-	_ = peerCall(ctx, env, "hello", hello, nil)
+	leaving.Store(true) // also in what the other node still asks
+	_ = peerCall(ctx, env, "hello", localHello(env), nil)
 }
 
 // peerSettles: the other node said it is being updated or restarts.
-func peerSettles(node string) {
+func peerSettles(said helloInfo) {
 	m := mirrorRuntime
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.Peer != nil && m.Peer.NodeID == node {
+	if m.Peer != nil && m.Peer.NodeID == said.NodeID {
 		them := *m.Peer
-		them.Updating = true
+		them.Updating, them.Leaving = true, said.Leaving
 		m.Peer = &them
 	}
+}
+
+// peerLeft: the other node went down by a command, it did not fail.
+func peerLeft() bool {
+	m := mirrorRuntime
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.Peer != nil && m.Peer.Leaving
 }

@@ -73,12 +73,12 @@ func TestAPeerThatRestartsIsRemembered(t *testing.T) {
 	t.Cleanup(func() { m.Peer = old })
 	m.Peer = &helloInfo{NodeID: "node-b"}
 	seen := m.Peer
-	peerSettles("node-c")
+	peerSettles(helloInfo{NodeID: "node-c", Updating: true, Leaving: true})
 	if m.Peer.Updating {
 		t.Error("another node's word")
 	}
-	peerSettles("node-b")
-	if !m.Peer.Updating || seen.Updating {
+	peerSettles(helloInfo{NodeID: "node-b", Updating: true, Leaving: true})
+	if !m.Peer.Updating || !peerLeft() || seen.Updating {
 		t.Error("the peer's word, without writing into what others read")
 	}
 }

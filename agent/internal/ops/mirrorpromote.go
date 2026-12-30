@@ -222,6 +222,7 @@ func promoteLocal(ctx context.Context, env *Env, reason string, auto, outage boo
 	if !fsx.Exists(snap) {
 		return nil, protocol.Conflict("no copy of the primary's state yet")
 	}
+	restart := peerLeft()
 	mirrorRuntime.event("danger", "povýšení tohoto serveru: %s", reason)
 	stopSyncCycle()
 	epoch := st.Epoch + 1
@@ -309,7 +310,7 @@ func promoteLocal(ctx context.Context, env *Env, reason string, auto, outage boo
 	defer takingOver.Store(false)
 	_, _ = updateMirror(env, func(s *mirrorState) error {
 		s.Role, s.Since, s.PromotedAt, s.Fenced, s.Rejoin = rolePrimary, time.Now().UTC(), time.Now().UTC(), "", false
-		s.tookOver(outage, s.Since)
+		s.tookOver(outage, restart, s.Since)
 		return nil
 	})
 	promotedEpoch.Store(epoch)

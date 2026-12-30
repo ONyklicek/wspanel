@@ -107,7 +107,7 @@ type mirrorState struct {
 	Rejoin     bool      `json:"rejoin,omitempty"`
 	Since      time.Time `json:"since"` // of the current role
 	PromotedAt time.Time `json:"promoted_at,omitzero"`
-	// TookOver: why this node was promoted the last time (outage | planned).
+	// TookOver: why this node was promoted the last time (outage | restart | planned).
 	TookOver string        `json:"took_over,omitempty"`
 	WinDNS   *winDNSConfig `json:"windns,omitempty"`
 	VIP      *mirrorVIP    `json:"vip,omitempty"` // the floating IP the serving node holds

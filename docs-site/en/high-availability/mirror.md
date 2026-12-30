@@ -341,11 +341,11 @@ The service does **not** return by itself:
 
 - after a manual planned switchover (for maintenance, for example),
 - after the main server's third outage in 24 hours; it does not rejoin by itself
-  then either,
+  then either (a restart or shutdown by a command does not count),
 - after three returns that failed.
 
 The panel reports the last two. Check the server, then switch over by hand or
-save the mirror's settings again. The choice applies from the next outage on.
+save the mirror's settings again, which also resets the count of outages. The choice applies from the next outage on.
 
 ### Coming back after an outage
 

@@ -124,6 +124,11 @@ class UpdateNotificationsTest extends TestCase
         $this->assertSame(['Provoz převzal server LDC2 (takeover)'], $this->told());
         $this->assertSame('Server LDC1 přestal odpovídat, weby teď běží na LDC2. Až bude LDC1 zase v pořádku, provoz se na něj sám vrátí.', NotificationLog::sole()->body);
 
+        $this->node = ['took_over' => 'restart', 'promoted_at' => now()->toIso8601String()] + $this->node;
+        $this->minutes();
+        $this->assertTrue(NotificationLog::where('body', 'like', 'Server LDC1 se restartuje nebo vypnul%')->exists());
+        NotificationLog::where('body', 'like', '%se restartuje%')->delete();
+
         // The same panel as the main server's after the return, and after a planned switch.
         $this->problems = [];
         $this->node = ['node_id' => 'a', 'took_over' => 'planned', 'promoted_at' => now()->toIso8601String()] + ['name' => 'LDC1', 'peer' => ['name' => 'LDC2']] + $this->node;

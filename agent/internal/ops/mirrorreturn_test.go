@@ -9,15 +9,21 @@ import (
 func TestTheMainServerIsReturnedToOnlyAfterAnOutage(t *testing.T) {
 	now := time.Now()
 	st := &mirrorState{NodeID: "n2", Home: "n1"}
-	st.tookOver(false, now)
+	st.tookOver(false, false, now)
 	if st.ReturnDue || len(st.Outages) != 0 {
 		t.Errorf("a planned switchover: %+v", st)
+	}
+	for range returnMaxOutages + 1 {
+		st.tookOver(true, true, now)
+	}
+	if !st.ReturnDue || len(st.Outages) != 0 || st.TookOver != "restart" {
+		t.Errorf("a restart is no outage, but it is returned from: %+v", st)
 	}
 	for i := range returnMaxOutages {
 		if b := returnBlocked(st, now); b != "" {
 			t.Fatalf("given up after %d outages", i)
 		}
-		st.tookOver(true, now)
+		st.tookOver(true, false, now)
 	}
 	if !st.ReturnDue || returnBlocked(st, now) != returnBlockedOutages {
 		t.Errorf("a server that keeps failing: %+v", st)
@@ -27,7 +33,7 @@ func TestTheMainServerIsReturnedToOnlyAfterAnOutage(t *testing.T) {
 	}
 	// The main server itself, and a mirror without one.
 	for _, st := range []*mirrorState{{NodeID: "n1", Home: "n1"}, {NodeID: "n2"}} {
-		if st.tookOver(true, now); st.ReturnDue {
+		if st.tookOver(true, false, now); st.ReturnDue {
 			t.Errorf("%+v", st)
 		}
 	}
