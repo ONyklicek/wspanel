@@ -128,3 +128,23 @@ pre.whitespace-pre-wrap { overflow-wrap: anywhere; }
 /* An action whose task runs in the background (ShowsRunningTask): its
    icon turns until the task ends. */
 [data-busy] svg { @apply animate-spin; }
+
+/* The sidebar's scrollbar: the browser's own is a wide grey bar wherever it
+   is not an overlay (Windows, Linux, a Mac with a mouse). A thin thumb in the
+   sidebar's own padding instead, darker under the pointer; the gutter is
+   always kept, so opening a group does not move the items. */
+@supports selector(::-webkit-scrollbar) {
+    #wire-admin-nav { scrollbar-gutter: stable; padding-inline-end: calc(var(--spacing) * 3 - 8px); }
+    #wire-admin-nav::-webkit-scrollbar { -webkit-appearance: none; width: 8px; }
+    #wire-admin-nav::-webkit-scrollbar-track { background: transparent; }
+    #wire-admin-nav::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 9999px; background: var(--color-gray-200) content-box; }
+    #wire-admin-nav:hover::-webkit-scrollbar-thumb { background-color: var(--color-gray-300); }
+    #wire-admin-nav::-webkit-scrollbar-thumb:hover { background-color: var(--color-gray-400); }
+    .dark #wire-admin-nav::-webkit-scrollbar-thumb { background-color: var(--color-gray-800); }
+    .dark #wire-admin-nav:hover::-webkit-scrollbar-thumb { background-color: var(--color-gray-700); }
+    .dark #wire-admin-nav::-webkit-scrollbar-thumb:hover { background-color: var(--color-gray-600); }
+}
+@supports not selector(::-webkit-scrollbar) {
+    #wire-admin-nav { scrollbar-width: thin; scrollbar-color: var(--color-gray-300) transparent; }
+    .dark #wire-admin-nav { scrollbar-color: var(--color-gray-700) transparent; }
+}
