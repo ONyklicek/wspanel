@@ -382,8 +382,10 @@ class GameServersTest extends TestCase
         Features::setGames(true);
         $server = $this->portServer(['flavor' => 'folia']);
         $file = 'game-1-20261230T040000Z.tar.gz';
-        $this->agent->shouldReceive('call')->once()->with('game.backup', ['id' => $server->id])->andReturn(['file' => $file, 'size' => 5, 'unsaved' => true]);
+        $this->agent->shouldReceive('call')->once()->with('game.backup', ['id' => $server->id])->andReturn(['file' => $file, 'size' => 5, 'unsaved' => true, 'after_restart' => true]);
         $games = app(ManageGameServers::class);
+        $this->assertStringContainsString('po příštím restartu', (string) $games->backup($server)->refresh()->body);
+        $this->agent->shouldReceive('call')->once()->with('game.backup', ['id' => $server->id])->andReturn(['file' => $file, 'size' => 5, 'unsaved' => true]);
         $this->assertStringContainsString('posledních několik minut', (string) $games->backup($server)->refresh()->body);
 
         $this->agent->shouldReceive('call')->once()->with('game.settings', Mockery::any())->andReturn([]);

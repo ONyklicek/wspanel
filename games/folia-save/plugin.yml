@@ -1,0 +1,9 @@
+name: WSPanelSave
+main: cz.wspanel.save.WSPanelSave
+version: '1.0.0'
+api-version: '1.20'
+folia-supported: true
+description: Saves the running world for WSPanel's backups, which Folia has no command for.
+commands:
+  wspanel-save:
+    description: Save the world now (console only)

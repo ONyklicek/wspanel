@@ -186,7 +186,7 @@ class ViewGameServer extends ViewPage
                     TextInput::make('memory_mb')->label(__('Paměť (MB)'))->integer()->required()->rules(['required', 'integer', 'between:1024,262144']),
                     TextInput::make('cpu_percent')->label(__('Procesor (% jednoho jádra, 0 = bez omezení)'))->integer()->rules(['nullable', 'integer', 'between:0,6400']),
                     Toggle::make('backup_stopped')->label(__('Při záloze server zastavit'))
-                        ->helperText(__('Také při noční záloze (mezi 4. a 5. hodinou). Hráči se odpojí, server se hned po zabalení dat zase spustí. Záloha je pak úplná; hodí se hlavně pro Folii, která neumí svět uložit na povel.')),
+                        ->helperText(__('Také při noční záloze (mezi 4. a 5. hodinou). Hráči se odpojí, server se hned po zabalení dat zase spustí. Obvykle to není potřeba, Minecraft včetně Folie se zálohuje za běhu.')),
                 ])
                 ->action(function (array $data) use ($server) {
                     try {

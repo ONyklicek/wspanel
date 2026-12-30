@@ -1015,7 +1015,10 @@ func configureGame(ctx context.Context, env *Env, g gameState, eula bool) error 
 		} else {
 			props["motd"] = escapeProperty(strings.NewReplacer("\n", " ").Replace(g.Name))
 		}
-		return writeAsUser(ctx, env, g, filepath.Join(data, "server.properties"), []byte(setProperties(cur, props)), "0640")
+		if err := writeAsUser(ctx, env, g, filepath.Join(data, "server.properties"), []byte(setProperties(cur, props)), "0640"); err != nil {
+			return err
+		}
+		return ensureFoliaSave(ctx, env, g)
 	case "factorio":
 		cfg := "; Managed by WSPanel: where Factorio keeps saves, mods and settings.\n[path]\nread-data=__PATH__executable__/../../data\nwrite-data=" + data + "\n"
 		if err := writeAsUser(ctx, env, g, filepath.Join(data, "config.ini"), []byte(cfg), "0640"); err != nil {
@@ -1752,8 +1755,9 @@ func gameBackupDir(env *Env, id int) string {
 
 // gameBackup (async): the game's data (worlds, saves, settings, mods), read
 // as the game's user; a running Minecraft is told to flush and hold saving.
-// Folia cannot flush (it has no save-all) and saves the world piece by piece,
-// so the copy of a running one lacks the last minutes: the answer says so.
+// Folia has no save-all, the panel's plugin does it there (gamesave.go). A
+// server that was not saved lacks its last minutes: the answer says so, and
+// whether that ends with its next start (Folia started before the plugin came).
 // With stop, a running server is stopped for the copy and started again.
 func gameBackup(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 	var p struct {
@@ -1773,7 +1777,7 @@ func gameBackup(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	if err != nil {
 		return nil, err
 	}
-	unsaved := false
+	unsaved, afterRestart := false, false
 	resume := func() error { return nil }
 	if p.Stop && gameRuns(ctx, env, g) {
 		release, err := claimGame(g.ID)
@@ -1798,21 +1802,21 @@ func gameBackup(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 			}
 			out, err := mcExec(ctx, env, g, "save-all flush")
 			unsaved = err == nil && mcUnknownRe.MatchString(out)
+			if unsaved && isFolia(env, g) {
+				saved, known := saveFolia(ctx, g)
+				unsaved = !saved
+				afterRestart = !known && ensureFoliaSave(ctx, env, g) == nil
+			}
 		}
 	}
-	args := append(userCreds(g.user()), "/usr/bin/tar", "-czf", "-", "-C", gameHome(env, g.ID))
 	// What the server makes again from its own jar on start (Paper's and
 	// Mojang's bundler), and logs: not the world, and most of the size.
 	excludes := gameBackupExcludes[gameEngine(env, g)]
 	if r, err := nativeRun(env, g); err == nil && r.Backup != nil {
 		excludes = r.Backup.Exclude
 	}
-	for _, ex := range excludes {
-		args = append(args, "--exclude=data/"+strings.TrimSuffix(ex, "/"))
-	}
-	args = append(args, "data")
 	_, err = inBackupRoom(ctx, env, dir, lastSize(listLocal(gameTarget(env, g.ID))), func(ctx context.Context) (executor.Result, error) {
-		return env.Exec.RunIO(ctx, nil, f, "setpriv", args...)
+		return packGame(ctx, env, g, excludes, f)
 	})
 	if cerr := f.Close(); err == nil {
 		err = cerr
@@ -1832,6 +1836,9 @@ func gameBackup(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	out := map[string]any{"file": name, "size": size}
 	if unsaved {
 		out["unsaved"] = true
+		if afterRestart {
+			out["after_restart"] = true
+		}
 	}
 	if startErr != nil {
 		out["not_started"] = startErr.Error()
@@ -1910,8 +1917,7 @@ func gameRestore(ctx context.Context, env *Env, raw json.RawMessage) (any, error
 	if err := asUser(ctx, env, g.user(), "/usr/bin/mv", "-T", "--", filepath.Join(home, "data"), aside); err != nil {
 		return nil, err
 	}
-	args := append(userCreds(g.user()), "/usr/bin/tar", "-xzf", "-", "-C", home, "--no-same-owner", "--no-same-permissions", "data")
-	if _, err := env.Exec.RunIO(ctx, f, nil, "setpriv", args...); err != nil {
+	if err := unpackGame(ctx, env, g, f); err != nil {
 		_ = asUser(context.WithoutCancel(ctx), env, g.user(), "/usr/bin/rm", "-rf", "--", filepath.Join(home, "data"))
 		_ = asUser(context.WithoutCancel(ctx), env, g.user(), "/usr/bin/mv", "-T", "--", aside, filepath.Join(home, "data"))
 		return nil, fmt.Errorf("restore failed, nothing changed: %w", err)

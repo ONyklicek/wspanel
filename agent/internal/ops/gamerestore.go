@@ -91,8 +91,7 @@ func rebuildGame(ctx context.Context, env *Env, g gameState, backup string, star
 		if err != nil {
 			return err
 		}
-		args := append(userCreds(g.user()), "/usr/bin/tar", "-xzf", "-", "-C", home, "--no-same-owner", "--no-same-permissions", "data")
-		_, err = env.Exec.RunIO(ctx, f, nil, "setpriv", args...)
+		err = unpackGame(ctx, env, g, f)
 		f.Close()
 		if err != nil {
 			return fmt.Errorf("its data from %s: %w", backup, err)

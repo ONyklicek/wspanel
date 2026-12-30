@@ -516,7 +516,7 @@ func TestARestoredServerBuildsItsGameServersAgain(t *testing.T) {
 		calls = append(calls, c.String())
 	}
 	all := strings.Join(calls, "\n")
-	for _, want := range []string{"/usr/bin/tar -xzf - -C " + gameHome(env, 7) + " --no-same-owner --no-same-permissions data", "systemctl enable --now wspanel-game-7.service"} {
+	for _, want := range []string{"/usr/bin/tar -xzf - -C " + gameHome(env, 7) + " --ignore-zeros --no-same-owner --no-same-permissions data", "systemctl enable --now wspanel-game-7.service"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("missing %q in:\n%s", want, all)
 		}
