@@ -168,7 +168,8 @@ overwritten**. Each server has its own, manages them in its own panel, and
 runs them even as the mirror or while fenced.
 
 - On takeover, a server keeps its own game servers; the other server's game
-  servers do not appear in its panel.
+  servers do not appear in its panel. It also keeps the **Game servers**
+  module on or off as it was: where you want no games, it is not turned on.
 - Players connect to the server's own address, not the floating IP, so a game
   does not move when the sites switch over.
 - Off-server backups of games are stored separately for each server in

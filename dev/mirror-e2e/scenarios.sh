@@ -1408,16 +1408,20 @@ scenario_game_servers() {
 	# itself is not needed for what the mirror does with it).
 	add_game "$P" 900 "game-of-primary" 25900
 	add_game "$S" 901 "game-of-standby" 25910
+	docker exec "$P" sqlite3 /srv/panel/shared/database.sqlite "INSERT OR REPLACE INTO settings (key, value) VALUES ('feature.games', 'true')"
+	docker exec "$S" sqlite3 /srv/panel/shared/database.sqlite "INSERT OR REPLACE INTO settings (key, value) VALUES ('feature.games', 'false')"
 	agent "$S" mirror.sync_now >/dev/null
 	wait_synced "$S"
 	check "the primary's game state is not copied" absent "$S" /var/lib/panel-agent/games/900.json
 	contains "switch over to the standby" "$(agent "$P" mirror.switchover)" '"switched":true'
 	expect "its panel keeps its own game server" "$(game_rows "$S")" "901:game-of-standby"
+	expect "and its module as it was: off" "$(games_module "$S")" false
 	check "its game state is intact" docker exec "$S" grep -q game-of-standby /var/lib/panel-agent/games/901.json
 	expect "the other node's game is still its own" "$(game_rows "$P")" "900:game-of-primary"
 	wait_synced "$P"
 	contains "switch back" "$(agent "$S" mirror.switchover)" '"switched":true'
 	expect "the first node keeps its game server" "$(game_rows "$P")" "900:game-of-primary"
+	expect "and the module on" "$(games_module "$P")" true
 	expect "and the second its own" "$(game_rows "$S")" "901:game-of-standby"
 }
 add_game() { # add_game NODE ID NAME PORT
@@ -1427,6 +1431,7 @@ EOF
 chmod 0600 /var/lib/panel-agent/games/$2.json"
 	docker exec "$1" sqlite3 /srv/panel/shared/database.sqlite "INSERT OR REPLACE INTO game_servers (id, name, game, flavor, version, port, memory_mb, cpu_percent, status, created_at, updated_at) VALUES ($2, '$3', 'minecraft', 'paper', '1.21.10', $4, 512, 0, 'active', datetime('now'), datetime('now'))"
 }
+games_module() { docker exec "$1" sqlite3 /srv/panel/shared/database.sqlite "SELECT value FROM settings WHERE key = 'feature.games'"; } # games_module NODE
 game_rows() { docker exec "$1" sqlite3 /srv/panel/shared/database.sqlite "SELECT id || ':' || name FROM game_servers ORDER BY id" | paste -sd, -; }
 
 scenario_site_local() {
