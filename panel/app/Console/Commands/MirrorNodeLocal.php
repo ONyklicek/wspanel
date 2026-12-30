@@ -32,6 +32,9 @@ use Illuminate\Support\Facades\DB;
  * The history of notifications is joined: the primary's stays, this node's is
  * added (each record says which server sent it).
  *
+ * Locks are nobody's: they came with the database from what ran on the primary
+ * when it was copied, and would hold the same tasks here (panel:alerts, a day).
+ *
  * And the phones paired with this node, with the key it proves itself to them
  * with: each node's panel has its own address, and a phone refuses an address
  * that answers with another server's key. A phone acts as its user, who is
@@ -231,6 +234,7 @@ class MirrorNodeLocal extends Command
         $columns = array_flip(DB::getSchemaBuilder()->getColumnListing('game_servers'));
         $unmatched = 0;
         DB::transaction(function () use ($data, $rows, $columns, &$unmatched) {
+            DB::table('cache_locks')->delete();
             $this->importWatching($data);
             $this->importMobile($data);
             $this->importNotifications($data);
