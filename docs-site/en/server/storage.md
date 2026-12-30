@@ -95,7 +95,7 @@ If you do not need to divide the disk, leave it whole. The parts are still one d
 
 Before you take a disk out or format it, disconnect it with **Disconnect…**. The data stays on it, the panel only removes its line from `/etc/fstab`, so it is not mounted after a restart either. **Connect…** brings it back.
 
-The system disk cannot be disconnected, nor one that holds the server's data, a site's folder, copies of backups or swap. The page says what is on it. When a program or a container is working with the disk, the panel leaves it connected and names the program.
+The system disk cannot be disconnected, nor one that holds the server's data, a site's folder, copies of backups or swap. The page says what is on it. **Switch copying off…** next to the disk stops copying backups to it, the finished copies stay there. Switching off only the backup schedule is not enough: a backup started by hand is copied too. When a program or a container is working with the disk, the panel leaves it connected and names the program.
 
 ## A disk that already holds data
 

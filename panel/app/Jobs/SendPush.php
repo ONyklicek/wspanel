@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\MobileDevice;
+use App\Models\NotificationLog;
 use App\Services\Mobile\PushRelay;
 use App\Support\Features;
 use DateTimeInterface;
@@ -22,9 +23,13 @@ class SendPush implements ShouldBeEncrypted, ShouldQueue
 
     public int $timeout = 30;
 
+    /** Its record in the history; a job queued by an older version has none. */
+    public ?string $logId = null;
+
     /** @param  array{id: string, event: string, title: string, body: string, at: string}  $message */
-    public function __construct(public string $deviceId, public array $message)
+    public function __construct(public string $deviceId, public array $message, ?string $logId = null)
     {
+        $this->logId = $logId;
         $this->until = now()->addHour()->getTimestamp();
     }
 
@@ -40,6 +45,8 @@ class SendPush implements ShouldBeEncrypted, ShouldQueue
         // As things are now, not when it was queued: a removed phone gets nothing more.
         $device = MobileDevice::acrossUsers()->active()->find($this->deviceId);
         if ($device === null || ! Features::mobile() || ! $device->hasPush() || $device->user === null || $device->user->client?->suspended_at !== null) {
+            NotificationLog::settle($this->logId, 'dropped', __('Telefon je mezitím odebraný nebo má notifikace vypnuté.'));
+
             return;
         }
         $used = $device->push_id;
@@ -47,13 +54,15 @@ class SendPush implements ShouldBeEncrypted, ShouldQueue
         try {
             $response = $relay->send($device, $this->message);
         } catch (Throwable $e) {
-            $this->remember($used, ['push_error' => mb_substr($e->getMessage(), 0, 300)]);
+            $this->remember($used, ['push_error' => $error = mb_substr($e->getMessage(), 0, 300)]);
+            NotificationLog::settle($this->logId, 'waiting', $error);
             $this->release($wait);
 
             return;
         }
         if ($response->successful()) {
             $this->remember($used, ['push_error' => null, 'push_sent_at' => now()]);
+            NotificationLog::settle($this->logId, 'sent');
 
             return;
         }
@@ -61,13 +70,22 @@ class SendPush implements ShouldBeEncrypted, ShouldQueue
         if (in_array($response->status(), [401, 403, 404, 410], true)) {
             // The app is gone from the phone, or the registration is: the app makes a new one when opened.
             $this->remember($used, MobileDevice::NO_PUSH + ['push_error' => $error]);
+            NotificationLog::settle($this->logId, 'failed', $error);
 
             return;
         }
         $this->remember($used, ['push_error' => $error]);
-        if ($response->status() === 429 || $response->serverError()) {
+        $again = $response->status() === 429 || $response->serverError();
+        NotificationLog::settle($this->logId, $again ? 'waiting' : 'failed', $error);
+        if ($again) {
             $this->release(max($wait, min(1800, (int) $response->header('Retry-After'))));
         }
+    }
+
+    /** The hour is over, or the job broke. */
+    public function failed(?Throwable $e): void
+    {
+        NotificationLog::settle($this->logId, 'failed', __('Předávací služba neodpověděla do hodiny.'));
     }
 
     /**

@@ -114,6 +114,20 @@ class ManageOffsite
     }
 
     /**
+     * Stops copying to a folder on a disk of this server. The folder stays in
+     * the settings and the copies on the disk.
+     *
+     * @throws AgentException
+     */
+    public function stopLocal(): void
+    {
+        $config = $this->status()['config'];
+        if (($config['type'] ?? '') === 'local') {
+            $this->save(['enabled' => false] + $config);
+        }
+    }
+
+    /**
      * The server backups on this server, newest first.
      *
      * @return list<array{file: string, size: int, created: string}>

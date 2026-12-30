@@ -8,6 +8,7 @@ use App\Http\Middleware\AuthenticateDevice;
 use App\Jobs\SendPush;
 use App\Models\MobileDevice;
 use App\Models\NotificationChannel;
+use App\Models\NotificationLog;
 use App\Services\Mobile\P256;
 use App\Services\Mobile\PushRelay;
 use App\Services\Mobile\RequestSignature;
@@ -144,8 +145,9 @@ class SessionController
         if (! $device->hasPush()) {
             return AuthenticateDevice::refuse(409, 'push_unavailable', 'The phone is not registered for notifications.');
         }
-        SendPush::dispatch($device->id, ['id' => (string) Str::uuid(), 'event' => 'test', 'title' => __('Zkušební notifikace'),
-            'body' => __('Notifikace z panelu fungují.'), 'at' => now()->toIso8601String()]);
+        $text = ['event' => 'test', 'title' => __('Zkušební notifikace'), 'body' => __('Notifikace z panelu fungují.')];
+        SendPush::dispatch($device->id, ['id' => (string) Str::uuid(), 'at' => now()->toIso8601String()] + $text,
+            NotificationLog::note($text + ['why' => 'test', 'status' => 'waiting', 'user_id' => $device->user_id, 'channel' => 'push', 'channel_name' => (string) $device->name]));
 
         return response()->json(['data' => ['queued' => true]], 202);
     }

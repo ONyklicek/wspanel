@@ -211,7 +211,7 @@ class SiteErrors
             .($i->location !== '' ? "\n  ".$i->location : ''), array_slice($errors, 0, self::ANNOUNCE_PER_RUN));
         $more = count($errors) - self::ANNOUNCE_PER_RUN;
         $this->notifier->broadcast('problems', $site->client_id, __('Chyby aplikace na :domain', ['domain' => $site->domain]),
-            implode("\n", $lines).($more > 0 ? "\n".__('a :n dalších', ['n' => $more]) : ''));
+            implode("\n", $lines).($more > 0 ? "\n".__('a :n dalších', ['n' => $more]) : ''), why: 'app_error');
     }
 
     /**

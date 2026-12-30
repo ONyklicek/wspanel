@@ -27,6 +27,9 @@ use Illuminate\Support\Facades\DB;
  * with the primary's address and key both nodes would speak as one, and the
  * silence of the one that went down would go unnoticed.
  *
+ * The history of notifications is joined: the primary's stays, this node's is
+ * added (each record says which server sent it).
+ *
  * And the phones paired with this node, with the key it proves itself to them
  * with: each node's panel has its own address, and a phone refuses an address
  * that answers with another server's key. A phone acts as its user, who is
@@ -42,6 +45,8 @@ class MirrorNodeLocal extends Command
 
     /** The mobile app; the identity's private key is encrypted, so it goes apart. */
     private const MOBILE_KEYS = ['feature.mobile', 'mobile.push_relay'];
+
+    private const NOTIFICATIONS = 2000;
 
     public function handle(): int
     {
@@ -66,7 +71,7 @@ class MirrorNodeLocal extends Command
         // Encrypted with this node's APP_KEY, which the primary's replaces.
         $monitorKey = Setting::get('monitor.key');
         $monitorKey = is_string($monitorKey) ? rescue(fn () => Crypt::decryptString($monitorKey), null, report: false) : null;
-        $json = json_encode(['format' => 1, 'game_servers' => $rows, 'settings' => $settings, 'monitor_key' => $monitorKey, 'alerts' => $alerts, 'mobile' => $this->mobile()], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        $json = json_encode(['format' => 1, 'game_servers' => $rows, 'settings' => $settings, 'monitor_key' => $monitorKey, 'alerts' => $alerts, 'mobile' => $this->mobile(), 'notifications' => $this->notifications()], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         $tmp = $path.'.tmp';
         @unlink($tmp);
         // It holds a key: nobody else's from the first byte.
@@ -82,6 +87,28 @@ class MirrorNodeLocal extends Command
         $this->info(count($rows).' game servers of this node kept');
 
         return self::SUCCESS;
+    }
+
+    /** @return list<array<string, mixed>> the newest, so that the file stays small */
+    private function notifications(): array
+    {
+        $clients = array_flip($this->clients());
+        $users = array_flip($this->users());
+
+        return array_values(DB::table('notification_log')->orderByDesc('created_at')->limit(self::NOTIFICATIONS)->get()
+            ->map(fn ($r) => ['client' => $clients[$r->client_id ?? 0] ?? null, 'user' => $users[$r->user_id ?? 0] ?? null] + (array) $r)->all());
+    }
+
+    /** @param  array<string, mixed>  $data */
+    private function importNotifications(array $data): void
+    {
+        $clients = $this->clients();
+        $users = $this->users();
+        $columns = array_flip(DB::getSchemaBuilder()->getColumnListing('notification_log'));
+        $rows = array_map(fn (array $r) => array_intersect_key(['client_id' => $clients[$r['client'] ?? ''] ?? null, 'user_id' => $users[$r['user'] ?? ''] ?? null] + $r, $columns), (array) ($data['notifications'] ?? []));
+        foreach (array_chunk($rows, 50) as $chunk) {
+            DB::table('notification_log')->insertOrIgnore($chunk); // a record both have stays the primary's
+        }
     }
 
     /** @return array<string, int> the clients by what names the same one on both nodes */
@@ -203,6 +230,7 @@ class MirrorNodeLocal extends Command
         DB::transaction(function () use ($data, $rows, $columns, &$unmatched) {
             $this->importWatching($data);
             $this->importMobile($data);
+            $this->importNotifications($data);
             // The other node's game servers run there, not here.
             DB::table('game_servers')->delete();
             $clients = $this->clients();

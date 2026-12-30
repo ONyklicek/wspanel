@@ -95,7 +95,7 @@ Když rozdělení nepotřebujete, nechte disk v celku. Části jsou pořád jede
 
 Než disk vyjmete nebo naformátujete, odpojte ho tlačítkem **Odpojit…**. Data na něm zůstanou, panel jen odebere jeho řádek z `/etc/fstab`, takže se nepřipojí ani po restartu. Zpátky ho vrátíte tlačítkem **Připojit…**.
 
-Odpojit nejde systémový disk ani disk, na kterém leží data serveru, složka některého webu, kopie záloh nebo swap. Stránka u něj napíše, co na něm je. Když s diskem zrovna pracuje nějaký program nebo kontejner, panel ho nechá připojený a program vypíše.
+Odpojit nejde systémový disk ani disk, na kterém leží data serveru, složka některého webu, kopie záloh nebo swap. Stránka u něj napíše, co na něm je. Kopírování záloh vypnete rovnou u disku tlačítkem **Vypnout kopírování…**, hotové kopie na disku zůstanou. Vypnout jen plán záloh nestačí, kopíruje se i ručně spuštěná záloha. Když s diskem zrovna pracuje nějaký program nebo kontejner, panel ho nechá připojený a program vypíše.
 
 ## Disk, na kterém už jsou data
 

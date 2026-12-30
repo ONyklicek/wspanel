@@ -67,6 +67,24 @@ You can have several channels, for example e-mail for everything and
 Telegram for new problems only. Each channel shows when it last sent a
 message, and the **Last error** if delivery failed.
 
+## History {#history}
+
+**Account → Notifications → History of notifications** shows what the panel
+sent in the last 90 days: when, what, where to, **why** (which rule sent it)
+and the result. An administrator sees the messages of all users, a client
+only their own.
+
+| Result | What it means |
+|---|---|
+| **sent** | the service took the message over (for e-mail, the mail server) |
+| **waiting** | a notification for a phone the panel is still sending, an hour at most |
+| **failed** | the detail says why |
+| **not sent** | the phone was removed or has its notifications off meanwhile |
+| **nobody** | it happened, but no channel sends such an event |
+
+In a mirror each server sends its own messages. A takeover joins the history
+of both, and the detail says which server sent a message.
+
 ::: info
 Webhooks may point only to the addresses of these services: the panel never
 sends a request to an arbitrary address. The Telegram bot token is stored

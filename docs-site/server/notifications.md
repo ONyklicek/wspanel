@@ -64,6 +64,23 @@ Kanálů můžete mít několik, třeba e-mail pro vše a Telegram jen pro nové
 problémy. U každého kanálu je vidět, kdy naposledy poslal zprávu, a
 **Poslední chyba**, pokud doručení selhalo.
 
+## Historie {#history}
+
+**Účet → Notifikace → Historie notifikací** ukazuje, co panel poslal za
+posledních 90 dní: kdy, co, kam, **proč** (které pravidlo zprávu poslalo)
+a výsledek. Správce vidí zprávy všech uživatelů, klient jen svoje.
+
+| Výsledek | Co znamená |
+|---|---|
+| **odesláno** | služba zprávu převzala (u e-mailu poštovní server) |
+| **čeká** | notifikace pro telefon, kterou panel ještě posílá, nejdéle hodinu |
+| **selhalo** | v detailu je důvod |
+| **neodesláno** | telefon byl mezitím odebraný nebo má notifikace vypnuté |
+| **nikomu** | událost nastala, ale žádný kanál ji neposílá |
+
+V zrcadle posílá každý server svoje zprávy. Při převzetí provozu se historie
+obou spojí a detail říká, který server zprávu odeslal.
+
 ::: info Poznámka
 Webhooky smí mířit jen na adresy uvedených služeb: panel nepošle požadavek
 na libovolnou adresu. Token bota Telegramu se ukládá šifrovaně.

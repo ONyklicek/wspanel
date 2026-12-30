@@ -59,7 +59,7 @@ class SiteErrorsTest extends TestCase
         $site = $this->site();
         $this->agent->shouldReceive('call')->with('site.errors', ['domain' => 'shop.example.com'])->twice()
             ->andReturn(['issues' => [$this->issue()]], ['issues' => [$this->issue(count: 3)]]);
-        $this->notifier->shouldReceive('broadcast')->once()->with('problems', null, 'Chyby aplikace na shop.example.com', Mockery::on(fn ($b) => str_contains($b, 'Nová chyba: RuntimeException: Order 98 not found')));
+        $this->notifier->shouldReceive('broadcast')->once()->with('problems', null, 'Chyby aplikace na shop.example.com', Mockery::on(fn ($b) => str_contains($b, 'Nová chyba: RuntimeException: Order 98 not found')), true, 'app_error');
 
         app(SiteErrors::class)->collect($site);
         app(SiteErrors::class)->collect($site);
@@ -76,7 +76,7 @@ class SiteErrorsTest extends TestCase
         SiteErrorIssue::create(['site_id' => $site->id, 'fingerprint' => 'abc', 'level' => 'error', 'type' => 'RuntimeException', 'message' => 'x', 'location' => '', 'source' => 'php',
             'trace' => [], 'count' => 4, 'first_seen' => now()->subDay(), 'last_seen' => now()->subDay(), 'status' => 'resolved', 'resolved_at' => now()->subHour()]);
         $this->agent->shouldReceive('call')->with('site.errors', Mockery::any())->andReturn(['issues' => [$this->issue()]]);
-        $this->notifier->shouldReceive('broadcast')->once()->with('problems', null, Mockery::any(), Mockery::on(fn ($b) => str_contains($b, 'Chyba se vrátila')));
+        $this->notifier->shouldReceive('broadcast')->once()->with('problems', null, Mockery::any(), Mockery::on(fn ($b) => str_contains($b, 'Chyba se vrátila')), true, 'app_error');
 
         app(SiteErrors::class)->collect($site);
 
@@ -164,7 +164,7 @@ class SiteErrorsTest extends TestCase
         $this->assertSame('', SiteErrorIssue::withoutGlobalScopes()->find($issue->id)->message, 'its content is gone');
 
         $this->agent->shouldReceive('call')->with('site.errors', Mockery::any())->andReturn(['issues' => [$this->issue()]]);
-        $this->notifier->shouldReceive('broadcast')->once()->with('problems', null, Mockery::any(), Mockery::on(fn ($b) => str_contains($b, 'Nová chyba')));
+        $this->notifier->shouldReceive('broadcast')->once()->with('problems', null, Mockery::any(), Mockery::on(fn ($b) => str_contains($b, 'Nová chyba')), true, 'app_error');
         app(SiteErrors::class)->collect($site);
 
         $again = SiteErrorIssue::findOrFail($issue->id);

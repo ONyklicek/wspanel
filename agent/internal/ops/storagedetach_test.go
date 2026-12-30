@@ -39,6 +39,39 @@ func TestADiskThatIsNeededStays(t *testing.T) {
 	}
 }
 
+func TestADiskStaysOnlyWhileBackupsAreCopiedToIt(t *testing.T) {
+	env, _ := testEnv(t)
+	save := func(c offsiteConfig) {
+		b, _ := json.Marshal(c)
+		if err := os.MkdirAll(env.Cfg.StateDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(offsitePath(env), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const line = "36 25 8:17 / /mnt/copies rw - ext4 /dev/sdb1 rw\n"
+	for enabled, want := range map[bool]string{true: "offsite /mnt/copies/web", false: " "} {
+		save(offsiteConfig{Enabled: enabled, Type: "local", Path: "/mnt/copies/web"})
+		if why, by := whyStays(env, nil, line, "/mnt/copies", "ext4"); why+" "+by != want {
+			t.Errorf("enabled %v: %q", enabled, why+" "+by)
+		}
+	}
+	// The disk is gone: copying to it can still be switched off, not on.
+	env.Cfg.DryRun = false
+	gone := filepath.Join(t.TempDir(), "gone", "web")
+	save(offsiteConfig{Enabled: true, Type: "local", Path: gone, Root: filepath.Dir(gone), KeepDays: 7})
+	for _, enabled := range []bool{true, false} {
+		raw, _ := json.Marshal(map[string]any{"enabled": enabled, "type": "local", "path": gone, "keep_days": 7})
+		if _, err := offsiteSet(context.Background(), env, raw); (err != nil) != enabled {
+			t.Errorf("enabled %v: %v", enabled, err)
+		}
+	}
+	if c := loadOffsite(env); c.Enabled || c.Path != gone || c.Root != filepath.Dir(gone) {
+		t.Errorf("%+v", c)
+	}
+}
+
 func TestADiskIsDisconnectedForGood(t *testing.T) {
 	setup := func(t *testing.T) (*Env, string, *executor.DryRun, map[string]string, *bool) {
 		env, _, _, dr, _ := prepareEnv(t)

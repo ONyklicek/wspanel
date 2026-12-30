@@ -81,7 +81,7 @@ class DeployWatch
         if ($verdict['level'] !== 'ok') {
             $title = ($verdict['level'] === 'bad' ? __('Deploy zhoršil web: ') : __('Po deployi pomalejší nebo s chybami: ')).$site->domain;
             $body = implode("\n", $verdict['reasons']).($watch['rolled_back'] ? "\n".__('Web se vrátil na předchozí release.') : '');
-            $this->notifier->broadcast('problems', $site->client_id, $title, $body);
+            $this->notifier->broadcast('problems', $site->client_id, $title, $body, why: 'deploy_watch');
         }
 
         return $watch;

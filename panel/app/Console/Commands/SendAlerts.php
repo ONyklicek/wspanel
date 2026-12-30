@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\AlertState;
 use App\Models\Deployment;
+use App\Models\NotificationLog;
 use App\Models\Setting;
 use App\Services\Notify\Alerts;
 use App\Services\Notify\Notifier;
@@ -63,7 +64,7 @@ class SendAlerts extends Command
                 }
                 // A crash the server came back from is told once; a day without another is not a resolution.
                 if ($state->notified_at !== null && ! str_starts_with($state->key, Alerts::GAME_CRASH)) {
-                    $notifier->broadcast('resolved', $state->client_id, __('Vyřešeno: ').$state->title);
+                    $notifier->broadcast('resolved', $state->client_id, __('Vyřešeno: ').$state->title, why: 'gone');
                 }
                 $state->delete();
             }
@@ -73,7 +74,7 @@ class SendAlerts extends Command
             $state->fill(['client_id' => $a['client_id'], 'level' => $a['level'], 'title' => $a['title'], 'detail' => $a['detail']]);
             $state->seen = $state->exists ? $state->seen + 1 : 1;
             if ($state->notified_at === null && $state->seen >= self::CONFIRMATIONS && ! str_starts_with($key, Alerts::BACKUP)) {
-                $notifier->broadcast('problems', $a['client_id'], ($a['level'] === 'danger' ? __('Problém: ') : __('Upozornění: ')).$a['title'], $a['detail']);
+                $notifier->broadcast('problems', $a['client_id'], ($a['level'] === 'danger' ? __('Problém: ') : __('Upozornění: ')).$a['title'], $a['detail'], why: 'confirmed');
                 $state->notified_at = now();
             }
             $state->save();
@@ -85,6 +86,7 @@ class SendAlerts extends Command
         $this->deploys($notifier);
         $this->release($notifier);
         $this->runtimes($notifier);
+        NotificationLog::prune();
 
         return self::SUCCESS;
     }
@@ -138,10 +140,11 @@ class SendAlerts extends Command
      */
     private function announceBackups(Notifier $notifier, string $event, string $prefix, Collection $states, callable $count): void
     {
-        $tell = function (Collection $states, ?int $client) use ($notifier, $event, $prefix, $count): void {
+        $why = $event === 'problems' ? 'backup_failed' : 'backup_ok';
+        $tell = function (Collection $states, ?int $client) use ($notifier, $event, $prefix, $count, $why): void {
             $reason = fn (AlertState $s) => $client === null && $event === 'problems' ? (string) $s->detail : '';
             if ($states->count() === 1) {
-                $notifier->broadcast($event, $client, $prefix.$states->first()->title, $reason($states->first()), admins: $client === null);
+                $notifier->broadcast($event, $client, $prefix.$states->first()->title, $reason($states->first()), admins: $client === null, why: $why);
 
                 return;
             }
@@ -149,7 +152,7 @@ class SendAlerts extends Command
             if ($states->count() > self::BACKUPS_NAMED) {
                 $lines->push(__('a další: :count', ['count' => $states->count() - self::BACKUPS_NAMED]));
             }
-            $notifier->broadcast($event, $client, $prefix.$count($states->count()), $lines->join("\n"), admins: $client === null);
+            $notifier->broadcast($event, $client, $prefix.$count($states->count()), $lines->join("\n"), admins: $client === null, why: $why);
         };
         $tell($states, null);
         $states->whereNotNull('client_id')->groupBy('client_id')->each(fn (Collection $own, int $client) => $tell($own, $client));
@@ -166,7 +169,7 @@ class SendAlerts extends Command
         $announced = (array) Setting::get('alerts.runtimes_announced', []);
         foreach ($notices as $key => $n) {
             if (! in_array($key, $announced, true)) {
-                $notifier->broadcast('problems', null, ($n['level'] === 'info' ? '' : __('Upozornění: ')).$n['title'], $n['detail']);
+                $notifier->broadcast('problems', null, ($n['level'] === 'info' ? '' : __('Upozornění: ')).$n['title'], $n['detail'], why: 'runtime');
             }
         }
         // Only what is still true: a version back near its date after a
@@ -182,7 +185,7 @@ class SendAlerts extends Command
             return;
         }
         $notifier->broadcast('problems', null, __('Nová verze WSPanel :version', ['version' => $release['version']]),
-            __("Tento server má :current. Co je nového: :url\nAktualizace na serveru: :command", ['current' => PanelRelease::current(), 'url' => $release['url'], 'command' => PanelRelease::upgradeCommand()]));
+            __("Tento server má :current. Co je nového: :url\nAktualizace na serveru: :command", ['current' => PanelRelease::current(), 'url' => $release['url'], 'command' => PanelRelease::upgradeCommand()]), why: 'release');
         Setting::put('alerts.release_announced', $release['version']);
     }
 
@@ -196,7 +199,7 @@ class SendAlerts extends Command
                 $site = $d->site;
                 $ok = $d->status === 'success';
                 $notifier->broadcast('deploys', $site?->client_id, ($ok ? __('Nasazeno: ') : __('Deploy selhal: ')).($site?->domain ?? '?'),
-                    trim(($d->ref ? $d->ref.' ' : '').($d->commit ? substr($d->commit, 0, 8) : '').($ok ? '' : "\n".$d->statusLabel().($d->error ? ': '.$d->error : ''))));
+                    trim(($d->ref ? $d->ref.' ' : '').($d->commit ? substr($d->commit, 0, 8) : '').($ok ? '' : "\n".$d->statusLabel().($d->error ? ': '.$d->error : ''))), why: 'deploy');
             }
         }
         Setting::put('alerts.deploys_since', ($finished->last()?->finished_at ?? now())->toIso8601String());

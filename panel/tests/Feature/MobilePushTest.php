@@ -7,6 +7,7 @@ use App\Jobs\SendPush;
 use App\Livewire\Pages\ModulesPage;
 use App\Models\Client;
 use App\Models\MobileDevice;
+use App\Models\NotificationLog;
 use App\Models\User;
 use App\Services\Mobile\P256;
 use App\Services\Mobile\PushRelay;
@@ -147,14 +148,18 @@ class MobilePushTest extends TestCase
         Http::fakeSequence()->push('', 503)->push('', 429, ['Retry-After' => '120'])->push('', 422)->push('', 410);
 
         foreach ([30, 120] as $delay) {
-            $job = (new SendPush($device->id, $message))->withFakeQueueInteractions();
+            $log = NotificationLog::note(['event' => 'problems', 'title' => 't', 'body' => '', 'status' => 'waiting']);
+            $job = (new SendPush($device->id, $message, $log))->withFakeQueueInteractions();
             $job->handle(app(PushRelay::class));
             $job->assertReleased($delay);
+            $this->assertSame('waiting', NotificationLog::find($log)->status);
+            $this->assertNotNull(NotificationLog::find($log)->error);
             $this->assertNotNull($device->fresh()->push_id);
         }
-        $job = (new SendPush($device->id, $message))->withFakeQueueInteractions();
+        $job = (new SendPush($device->id, $message, $log))->withFakeQueueInteractions();
         $job->handle(app(PushRelay::class));
         $job->assertNotReleased();
+        $this->assertSame('failed', NotificationLog::find($log)->status);
         $this->assertSame('HTTP 422', $device->fresh()->push_error);
 
         $job->handle(app(PushRelay::class));

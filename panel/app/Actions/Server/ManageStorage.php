@@ -185,7 +185,7 @@ class ManageStorage
                 ? __('Odpojit nejde, leží na něm: :what.', ['what' => __(self::KINDS[$by])])
                 : __('Odpojit nejde, leží na něm: :what. Nejdřív je přesuňte jinam.', ['what' => __(self::KINDS[$by] ?? $by)]),
             'site' => __('Odpojit nejde, používá ho web :site. Nejdřív ho odeberte v jeho síťových discích.', ['site' => $by]),
-            'offsite' => __('Odpojit nejde, kopírují se na něj zálohy (:path). Nejdřív změňte úložiště záloh.', ['path' => $by]),
+            'offsite' => __('Odpojit nejde, kopírují se na něj zálohy (:path). Nejdřív kopírování vypněte, nebo zvolte jiné úložiště záloh. Vypnout jen plán záloh nestačí.', ['path' => $by]),
             'swap' => __('Odpojit nejde, je na něm swap (:path).', ['path' => $by]),
             'bound' => __('Odpojit nejde, jeho složka je připojená i jako :path.', ['path' => $by]),
             'nested' => __('Odpojit nejde, uvnitř je připojený další disk (:path).', ['path' => $by]),

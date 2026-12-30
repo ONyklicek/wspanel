@@ -34,4 +34,8 @@
         @endif
     @endif
     @livewire(\App\Livewire\NotificationChannelTable::class)
+    <div>
+        <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Co panel poslal, komu, proč a jak to dopadlo, za posledních 90 dní. „Nikomu“ znamená, že událost neposílá žádný kanál.') }}</p>
+    </div>
+    @livewire(\App\Livewire\NotificationHistoryTable::class)
 </div>
