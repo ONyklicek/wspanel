@@ -63,7 +63,11 @@ Disk se připojí řádkem v `/etc/fstab`, takže zůstane připojený i po rest
 Smaže se celý vybraný disk se všemi oddíly, nebo celá vybraná část. Pokud si nejste jistí, co na něm je, nejdřív ho [připojte](#disk-na-kterem-uz-jsou-data) a podívejte se. Formátování data nepřepisuje, takže disk, který dáváte z ruky, smažte jinak.
 :::
 
-Panel naformátuje jen disk, který nic nepoužívá. Odmítne disk připojený, uvedený v `/etc/fstab`, v RAIDu, LVM nebo ZFS a disk, který podle SMART selhává. Připojený disk nejdřív [odpojte](#odpojeni-disku).
+Panel naformátuje jen disk, který nic nepoužívá. Odmítne disk připojený, uvedený v `/etc/fstab`, `/etc/crypttab` nebo v systemd, disk v RAIDu, LVM nebo ZFS, disk otevřený jiným programem a disk, který podle SMART selhává. Připojený disk nejdřív [odpojte](#odpojeni-disku).
+
+::: warning Vypnuté virtuální stroje
+Disk předaný přímo virtuálnímu stroji panel pozná, jen dokud stroj běží. Disk vypnutého stroje vypadá jako nepoužívaný, proto před formátováním zkontrolujte, komu patří.
+:::
 
 Na zdánlivě prázdném disku panel hledá neznámá data. Velký disk nečte celý, trvalo by to hodiny: projde začátek, konec a tisíce vzorků po celé ploše, takže malý zbytek dat může minout. Když nějaká najde, disk odmítne, dokud nezapnete **Smazat i neznámá data**.
 
@@ -91,7 +95,7 @@ Když rozdělení nepotřebujete, nechte disk v celku. Části jsou pořád jede
 
 Než disk vyjmete nebo naformátujete, odpojte ho tlačítkem **Odpojit…**. Data na něm zůstanou, panel jen odebere jeho řádek z `/etc/fstab`, takže se nepřipojí ani po restartu. Zpátky ho vrátíte tlačítkem **Připojit…**.
 
-Odpojit nejde systémový disk ani disk, na kterém leží data serveru, složka některého webu, kopie záloh nebo swap. Stránka u něj napíše, co na něm je. Když s diskem zrovna pracuje nějaký program, panel ho nechá připojený a program vypíše.
+Odpojit nejde systémový disk ani disk, na kterém leží data serveru, složka některého webu, kopie záloh nebo swap. Stránka u něj napíše, co na něm je. Když s diskem zrovna pracuje nějaký program nebo kontejner, panel ho nechá připojený a program vypíše.
 
 ## Disk, na kterém už jsou data
 

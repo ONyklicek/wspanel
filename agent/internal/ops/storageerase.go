@@ -24,7 +24,7 @@ type usedDisk struct {
 	Parts []diskContent `json:"parts"` // what is on it, for the administrator to see
 	// Content: a sum of the above: what was seen is what is erased.
 	Content string `json:"content"`
-	// Why it cannot be erased: fstab, raid, twice.
+	// Why it cannot be erased: fstab, raid, twice, open.
 	Why string `json:"why,omitempty"`
 }
 
@@ -61,11 +61,11 @@ const mostParts = 8
 
 var currentUsed = func(tab []byte) []usedDisk {
 	swaps, _ := os.ReadFile("/proc/swaps")
-	return usedDisks("/sys/block", "/run/udev/data", hostMountInfo(), string(swaps), tab)
+	return usedDisks("/sys/block", "/run/udev/data", hostMountInfo(), string(swaps), tab, openDevices())
 }
 
 // usedDisks: whole disks with something on them that nothing uses now.
-func usedDisks(sys, udev, info, swaps string, tab []byte) []usedDisk {
+func usedDisks(sys, udev, info, swaps string, tab []byte, open map[string]string) []usedDisk {
 	out := []usedDisk{}
 	if info == "" {
 		return out // not known what is mounted
@@ -112,7 +112,9 @@ func usedDisks(sys, udev, info, swaps string, tab []byte) []usedDisk {
 			// A member of a pool may be needed by one that runs without showing it here.
 			case inPool(known):
 				d.Why = "raid"
-			case d.Why == "" && namedInFstab(tab, foundDisk{Name: name, UUID: c.uuid, Label: c.Label}, udevValue(known, "ID_PART_ENTRY_UUID"), udevValue(known, "ID_PART_ENTRY_NAME")):
+			case d.Why == "" && open[dev] != "":
+				d.Why = "open" // a virtual machine's: the kernel would let it be written over
+			case d.Why == "" && namedInFstab(tab, foundDisk{Name: name, UUID: c.uuid, Label: c.Label, label: plainUdev(udevValue(known, "ID_FS_LABEL_ENC"))}, udevValue(known, "ID_PART_ENTRY_UUID"), udevValue(known, "ID_PART_ENTRY_NAME")):
 				d.Why = "fstab"
 			}
 		}
@@ -203,11 +205,10 @@ func divideDisk(ctx context.Context, env *Env, disk blankDisk, parts []diskPart,
 	if !zero && !erase && !oldData {
 		return nil, protocol.Conflict("disk " + disk.Name + " holds data the panel does not know")
 	}
-	if err := again(); err != nil {
+	if err := ensureFS(ctx, env, typ); err != nil { // may take a while
 		return nil, err
 	}
-
-	if err := ensureFS(ctx, env, typ); err != nil {
+	if err := again(); err != nil {
 		return nil, err
 	}
 	kind := ""
@@ -235,6 +236,9 @@ func divideDisk(ctx context.Context, env *Env, disk blankDisk, parts []diskPart,
 	}
 	if now.Label != "gpt" || len(now.Parts) != len(parts) {
 		return nil, errors.New("the partition table did not change as it should have")
+	}
+	if err := makeKernelSee(ctx, env, disk.Name, now); err != nil {
+		return nil, err
 	}
 	uuids, nodes := []string{}, []string{}
 	for i, p := range now.Parts {

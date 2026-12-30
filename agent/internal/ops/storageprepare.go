@@ -105,10 +105,13 @@ func storagePrepare(ctx context.Context, env *Env, raw json.RawMessage) (any, er
 		}
 	}
 	find := func() (blankDisk, error) {
+		if err := notOpen(p.Name); err != nil {
+			return blankDisk{}, err
+		}
 		if !p.Erase {
 			return theBlankDisk(p.Name, p.Size, p.Serial)
 		}
-		tab, err := readFstab(env)
+		tab, err := setUpDisks(env)
 		if err != nil {
 			return blankDisk{}, err
 		}

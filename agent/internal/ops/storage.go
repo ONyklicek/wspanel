@@ -302,7 +302,7 @@ func whyNotDisk(mount, typ string, permanent bool) string {
 	if mount == "/" || !localPathRe.MatchString(mount) {
 		return "system"
 	}
-	for _, p := range []string{"/etc", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/boot", "/dev", "/proc", "/sys", "/run", "/tmp", "/root", "/var", "/opt", "/srv/panel", "/srv/sites"} {
+	for _, p := range []string{"/etc", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/boot", "/efi", "/dev", "/proc", "/sys", "/run", "/tmp", "/root", "/var", "/opt", "/srv/panel", "/srv/sites"} {
 		if mount == p || strings.HasPrefix(mount, p+"/") {
 			return "system"
 		}
@@ -442,7 +442,12 @@ func storageStatus(ctx context.Context, env *Env, raw json.RawMessage) (any, err
 	}
 	found, used, free := []foundDisk{}, []usedDisk{}, []freePart{}
 	if !env.Cfg.DryRun {
-		found, used, free = currentFound(tab), currentUsed(tab), currentFree(tab)
+		found = currentFound(tab)
+		setUp, err := setUpDisks(env)
+		if err != nil {
+			return nil, err
+		}
+		used, free = currentUsed(setUp), currentFree(setUp)
 	}
 	disks := storageDisks(env)
 	addGrowth(ctx, env, disks)

@@ -63,7 +63,11 @@ The disk is mounted by a line in `/etc/fstab`, so it stays connected after a res
 The whole disk you chose is deleted with all its partitions, or the whole part you chose. If you are not sure what is on it, [connect](#a-disk-that-already-holds-data) it first and look. Formatting does not overwrite the data, so wipe a disk you are giving away in another way.
 :::
 
-The panel formats only a disk that nothing uses. It refuses one that is mounted, named in `/etc/fstab`, in a RAID, LVM or ZFS, and one that SMART reports as failing. [Disconnect](#disconnecting-a-disk) a mounted disk first.
+The panel formats only a disk that nothing uses. It refuses one that is mounted, named in `/etc/fstab`, `/etc/crypttab` or systemd, in a RAID, LVM or ZFS, opened by another program, and one that SMART reports as failing. [Disconnect](#disconnecting-a-disk) a mounted disk first.
+
+::: warning Virtual machines that are off
+The panel recognises a disk handed directly to a virtual machine only while the machine is running. The disk of a stopped machine looks unused, so check whose it is before formatting.
+:::
 
 On a disk that seems empty the panel looks for unknown data. It does not read a large disk whole, which would take hours: it goes through the beginning, the end and thousands of samples all over it, so a small remainder of data can be missed. When it finds some, it refuses the disk until you turn on **Delete unknown data too**.
 
@@ -91,7 +95,7 @@ If you do not need to divide the disk, leave it whole. The parts are still one d
 
 Before you take a disk out or format it, disconnect it with **Disconnect…**. The data stays on it, the panel only removes its line from `/etc/fstab`, so it is not mounted after a restart either. **Connect…** brings it back.
 
-The system disk cannot be disconnected, nor one that holds the server's data, a site's folder, copies of backups or swap. The page says what is on it. When a program is working with the disk, the panel leaves it connected and names the program.
+The system disk cannot be disconnected, nor one that holds the server's data, a site's folder, copies of backups or swap. The page says what is on it. When a program or a container is working with the disk, the panel leaves it connected and names the program.
 
 ## A disk that already holds data
 

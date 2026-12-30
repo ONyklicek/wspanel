@@ -43,12 +43,13 @@ func TestPartitionsNothingUsesAreFound(t *testing.T) {
 	unit("sda/sda6", "8:6", "45000000", "2048", "") // BIOS boot
 	unit("sda/sda7", "8:7", "54000000", g4, "E:ID_FS_USAGE=raid\nE:ID_FS_TYPE=LVM2_member\n")
 	unit("sda/sda8", "8:8", "63000000", g4, "E:ID_FS_TYPE=ext4\nE:ID_FS_UUID=in-fstab\n")
+	unit("sda/sda9", "8:9", "72000000", g4, fs("ntfs")) // open
 	unit("sdb", "8:16", "", g4, "E:ID_PART_TABLE_TYPE=dos\nE:ID_SERIAL=b\n")
 	unit("sdb/sdb1", "8:17", "2048", g4, fs("ext4"))
 	unit("sdb/sdb5", "8:21", "9000000", g4, fs("ext3"))
 	list := func() map[string]freePart {
 		out := map[string]freePart{}
-		for _, p := range freeParts(filepath.Join(root, "block"), filepath.Join(root, "udev"), "25 1 8:1 / / rw - ext4 /dev/root rw\n", "", []byte("UUID=in-fstab /x ext4 defaults 0 2\n")) {
+		for _, p := range freeParts(filepath.Join(root, "block"), filepath.Join(root, "udev"), "25 1 8:1 / / rw - ext4 /dev/root rw\n", "", []byte("UUID=in-fstab /x ext4 defaults 0 2\n"), map[string]string{"8:9": "qemu"}) {
 			out[p.Name] = p
 		}
 		return out
@@ -73,6 +74,9 @@ func partEnv(t *testing.T) (*Env, *executor.DryRun, freePart, string, map[string
 	if err := os.WriteFile(filepath.Join(devDir, "sdb2"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	old := kernelSees
+	t.Cleanup(func() { kernelSees = old })
+	kernelSees = func(string, partTable, string) bool { return !fail["kernel"] }
 	respond := dr.Responder
 	const one, two, three = `{"node":"/dev/sdb1","start":1,"size":5,"uuid":"a"}`, `{"node":"/dev/sdb2","start":6,"size":5,"uuid":"b"}`, `{"node":"/dev/sdb3","start":11,"size":5,"uuid":"c"}`
 	parts := one + "," + two + "," + three
@@ -111,12 +115,17 @@ func TestOnePartitionIsFormatted(t *testing.T) {
 			t.Errorf("%s: %q %v", typ, tab, dr.Calls())
 		}
 		for _, c := range dr.Calls() {
-			if strings.Contains(c.String(), "--force") || strings.Contains(c.String(), " -f ") || c.Name == "sfdisk" && !strings.Contains(c.String(), "--no-reread") {
+			if strings.Contains(c.String(), "--force") || strings.Contains(c.String(), " -f ") || c.Name == "sfdisk" && c.Args[0] != "--json" && !strings.Contains(c.String(), "--no-reread") {
 				t.Errorf("%s", c)
 			}
 		}
 	}
-	env, dr, part, mount, _, _ := partEnv(t)
+	env, dr, part, mount, fail, _ := partEnv(t)
+	fail["kernel"] = true // deleted from the table, still in the kernel
+	if _, err := formatPart(context.Background(), env, part, "ext4", mount, ok); err == nil || calledWith(dr, "wipefs") {
+		t.Errorf("not in the table: %v", err)
+	}
+	fail["kernel"] = false
 	if _, err := formatPart(context.Background(), env, part, "ext4", mount, func() error { return protocol.Conflict("another") }); err == nil || calledWith(dr, "wipefs") || calledWith(dr, "mkfs") {
 		t.Errorf("another by now: %v %v", err, dr.Calls())
 	}

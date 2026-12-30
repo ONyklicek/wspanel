@@ -36,8 +36,9 @@ class ManageStorage
 
     /** Why a disk with something on it cannot be formatted. */
     public const USED_WHY = [
-        'fstab' => 'Je nastavený v /etc/fstab, jen teď není připojený. Nejdřív jeho řádek odeberte.',
+        'fstab' => 'Je v nastavení serveru (/etc/fstab, /etc/crypttab nebo systemd), jen teď není připojený. Nejdřív ho z nastavení odeberte.',
         'raid' => 'Je součástí RAIDu, LVM nebo ZFS. Nejdřív ho vyřaďte ve správě serveru.',
+        'open' => 'Má ho otevřený jiný program, třeba virtuální stroj.',
         'twice' => 'Vede k němu víc cest, je vidět vícekrát.',
     ];
 

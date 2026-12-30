@@ -328,6 +328,8 @@ class StoragePageTest extends TestCase
     {
         $this->assertStringContainsString('právě používá: smbd, bash', AgentMessages::cs('disk /films is being used by smbd, bash'));
         $this->assertStringContainsString('používá ho web a.cz', AgentMessages::cs('disk /films is needed (site a.cz)'));
+        $this->assertStringContainsString('Má ho otevřený jiný program', AgentMessages::cs('disk sde cannot be formatted (open)'));
+        $this->assertStringContainsString('Restartujte server', AgentMessages::cs('the system still sees the old partitions of sdb: restart the server and format the disk again'));
         $this->assertStringContainsString('potřebuje systém', AgentMessages::cs('disk /srv is needed (system)'));
         $this->assertStringContainsString('Je součástí RAIDu', AgentMessages::cs('disk sde cannot be formatted (raid)'));
     }

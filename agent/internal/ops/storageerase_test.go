@@ -59,10 +59,15 @@ func TestOnlyDisksNothingUsesCanBeErased(t *testing.T) {
 	unit("sdk/sdk1", "8:161", "E:ID_FS_TYPE=swap\n") // in use
 	unit("sdl", "8:176", fs("zfs_member", "z")+"E:ID_SERIAL=l\n")
 
+	unit("sdm", "8:192", gpt("m"))
+	unit("sdm/sdm1", "8:193", fs("ntfs", "vm")) // a virtual machine has it open
+	unit("sdn", "8:208", gpt("n"))
+	unit("sdn/sdn1", "8:209", fs("ext4", "sp")+"E:ID_FS_LABEL=my_disk\nE:ID_FS_LABEL_ENC=my\\x20disk\n")
+
 	info := "25 1 8:1 / / rw - ext4 /dev/root rw\n"
 	list := func() map[string]usedDisk {
 		out := map[string]usedDisk{}
-		for _, d := range usedDisks(filepath.Join(root, "block"), filepath.Join(root, "udev"), info, "Filename Type\n/dev/sdk1 partition 1 0 -2\n", []byte("UUID=in-fstab /x ext4 defaults 0 2\n")) {
+		for _, d := range usedDisks(filepath.Join(root, "block"), filepath.Join(root, "udev"), info, "Filename Type\n/dev/sdk1 partition 1 0 -2\n", []byte("UUID=in-fstab /x ext4 defaults 0 2\nLABEL=my\\040disk /y ext4 noauto 0 2\n"), map[string]string{"8:193": "qemu-system-x86"}) {
 			out[d.Name] = d
 		}
 		return out
@@ -71,7 +76,7 @@ func TestOnlyDisksNothingUsesCanBeErased(t *testing.T) {
 	for n, d := range was {
 		got[n] = d.Why
 	}
-	want := map[string]string{"sdb": "", "sdc": "fstab", "sdd": "raid", "sdg": "", "sdh": "twice", "sdi": "twice", "sdl": "raid"}
+	want := map[string]string{"sdb": "", "sdc": "fstab", "sdd": "raid", "sdg": "", "sdh": "twice", "sdi": "twice", "sdl": "raid", "sdm": "open", "sdn": "fstab"}
 	if a, b := string(mustJSON(got)), string(mustJSON(want)); a != b {
 		t.Errorf("\ngot  %s\nwant %s", a, b)
 	}
@@ -116,6 +121,9 @@ func TestThePartsOfADisk(t *testing.T) {
 // divideEnv: sfdisk makes the partitions it is told to.
 func divideEnv(t *testing.T) (env *Env, disk blankDisk, parts []diskPart, dr *executor.DryRun, fail map[string]bool, script *string) {
 	env, disk, mount, dr, fail := prepareEnv(t)
+	old := kernelSees
+	t.Cleanup(func() { kernelSees = old })
+	kernelSees = func(string, partTable, string) bool { return !fail["kernel"] }
 	respond, wrote := dr.Responder, ""
 	dr.Responder = func(c executor.Call) (executor.Result, error) {
 		if c.Name == "sfdisk" && !fail["sfdisk"] {
@@ -193,11 +201,14 @@ func TestADiskIsNotDividedOverSomebodysData(t *testing.T) {
 }
 
 func TestAFailedDivisionLeavesNothingBehind(t *testing.T) {
-	for _, what := range []string{"sfdisk", "mkfs.ext4", "start"} {
-		env, disk, parts, _, fail, _ := divideEnv(t)
+	for _, what := range []string{"sfdisk", "kernel", "mkfs.ext4", "start"} {
+		env, disk, parts, dr, fail, _ := divideEnv(t)
 		fail[what] = true
 		if _, err := divideDisk(context.Background(), env, disk, parts, "ext4", true, false, func() error { return nil }); err == nil {
 			t.Fatal("no error")
+		}
+		if what == "kernel" && calledWith(dr, "mkfs") {
+			t.Error("a filesystem on the old layout")
 		}
 		if read2(t, env.Cfg.Fstab) != "UUID=abc / ext4 defaults 0 1\n" || fsx.Exists(parts[0].Mount) || fsx.Exists(parts[1].Mount) {
 			t.Errorf("%s: %q", what, read2(t, env.Cfg.Fstab))

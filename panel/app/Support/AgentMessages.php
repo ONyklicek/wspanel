@@ -381,6 +381,7 @@ final class AgentMessages
             '/^the kernel of this server does not know (\S+)$/' => 'Jádro tohoto serveru neumí souborový systém $1. Vyberte jiný. Nic se nezměnilo.',
             '/^partition (\S+) cannot be deleted: .*$/' => 'Část $1 smazat nejde, žádná část před ní by se o její místo nezvětšila.',
             '/^partition (\S+) is deleted, but .*$/' => 'Část $1 je smazaná, ale systém to pozná až po restartu serveru.',
+            '/^the system still sees the old partitions of (\S+): .*$/' => 'Systém ještě vidí staré oddíly disku $1. Restartujte server a naformátujte ho znovu.',
             '/^the parts do not fit the disk$/' => 'Části se na disk nevejdou. Na poslední musí zbýt aspoň 1 GB.',
             '/^parts: each needs a folder of its own$/' => 'Každá část potřebuje vlastní složku, která neleží v jiné z nich.',
             '/^parts: .*$/' => 'Každá část musí mít aspoň 1 GB.',

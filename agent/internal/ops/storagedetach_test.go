@@ -89,8 +89,15 @@ func TestADiskIsDisconnectedForGood(t *testing.T) {
 		}
 	})
 	for name, set := range map[string]func(say map[string]string){
-		"an open file":        func(map[string]string) { program(t, "smbd", "/data/films/a.mkv") },
-		"a service needs it":  func(say map[string]string) { say["requiredBy"], say["active"] = "local-fs.target films.service", "1" },
+		"an open file":       func(map[string]string) { program(t, "smbd", "/data/films/a.mkv") },
+		"a service needs it": func(say map[string]string) { say["requiredBy"], say["active"] = "local-fs.target films.service", "1" },
+		"a container's mount": func(map[string]string) {
+			program(t, "redis-server", "/app/a")
+			dir := filepath.Join(procDir, "123")
+			_ = os.Mkdir(filepath.Join(dir, "ns"), 0o755)
+			_ = os.Symlink("mnt:[9]", filepath.Join(dir, "ns", "mnt"))
+			_ = os.WriteFile(filepath.Join(dir, "mountinfo"), []byte("90 80 8:17 /app /app rw - ext4 /dev/sdb1 rw\n"), 0o644)
+		},
 		"the kernel holds it": func(say map[string]string) { say["busy"] = "1" },
 	} {
 		t.Run(name, func(t *testing.T) {

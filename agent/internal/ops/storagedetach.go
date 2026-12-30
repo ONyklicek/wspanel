@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -164,9 +163,14 @@ func detachDisk(ctx context.Context, env *Env, mount, typ string) (_ any, err er
 	if who := workingIn(mount); len(who) > 0 {
 		return nil, protocol.Conflict("disk " + mount + " is being used by " + strings.Join(who, ", "))
 	}
-	unit := mountUnitName(mount)
+	unit, dev := mountUnitName(mount), ""
+	for _, m := range mountTable(hostMountInfo()) {
+		if m.mount == mount {
+			dev = m.dev
+		}
+	}
 	// Asked before the line goes: without it systemd forgets who needs the mount.
-	res, err := env.Exec.Run(ctx, "systemctl", "show", "--property=RequiredBy", "--value", "--", unit)
+	res, err := env.Exec.Run(ctx, "systemctl", "show", "--property=RequiredBy", "--property=BoundBy", "--value", "--", unit)
 	if err != nil {
 		return nil, err
 	}
@@ -174,7 +178,8 @@ func detachDisk(ctx context.Context, env *Env, mount, typ string) (_ any, err er
 		if strings.HasSuffix(u, ".target") {
 			continue
 		}
-		if _, off := env.Exec.Run(ctx, "systemctl", "is-active", u); off == nil {
+		// Starting or stopping counts too.
+		if is, off := env.Exec.Run(ctx, "systemctl", "is-active", u); off == nil || !slices.Contains([]string{"", "inactive", "failed", "unknown"}, strings.TrimSpace(is.Stdout)) {
 			return nil, protocol.Conflict("disk " + mount + " is being used by " + u)
 		}
 	}
@@ -206,6 +211,11 @@ func detachDisk(ctx context.Context, env *Env, mount, typ string) (_ any, err er
 		}
 		return nil, errors.New("disk " + mount + " could not be disconnected: something still uses it")
 	}
+	// A container has a mount of its own, which stays: the disk is given back
+	// to it, and nothing says that it can be pulled out.
+	if who := stillMounted(dev); dev != "" && len(who) > 0 {
+		return nil, protocol.Conflict("disk " + mount + " is being used by " + strings.Join(who, ", "))
+	}
 	return map[string]any{"mount": mount}, nil
 }
 
@@ -219,12 +229,7 @@ func withoutMount(tab []byte, mount string) []byte {
 // Links only: what they cannot tell is told by the unmounting itself.
 func workingIn(mount string) []string {
 	out := []string{}
-	procs, _ := os.ReadDir(procDir)
-	for _, p := range procs {
-		if _, err := strconv.Atoi(p.Name()); err != nil {
-			continue
-		}
-		dir := filepath.Join(procDir, p.Name())
+	for _, dir := range processes() {
 		links := []string{filepath.Join(dir, "cwd"), filepath.Join(dir, "root"), filepath.Join(dir, "exe")}
 		fds, _ := os.ReadDir(filepath.Join(dir, "fd"))
 		for _, f := range fds {

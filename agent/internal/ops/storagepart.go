@@ -47,11 +47,11 @@ type freePart struct {
 
 var currentFree = func(tab []byte) []freePart {
 	swaps, _ := os.ReadFile("/proc/swaps")
-	return freeParts("/sys/block", "/run/udev/data", hostMountInfo(), string(swaps), tab)
+	return freeParts("/sys/block", "/run/udev/data", hostMountInfo(), string(swaps), tab, openDevices())
 }
 
 // freeParts: the partitions nothing uses, whatever is in them.
-func freeParts(sys, udev, info, swaps string, tab []byte) []freePart {
+func freeParts(sys, udev, info, swaps string, tab []byte, open map[string]string) []freePart {
 	out := []freePart{}
 	if info == "" {
 		return out
@@ -70,7 +70,7 @@ func freeParts(sys, udev, info, swaps string, tab []byte) []freePart {
 		serial := udevValue(whole, "ID_SERIAL")
 		serials[serial]++
 		// A filesystem, LVM or the like on the whole disk: its table is not one to go by.
-		if sysText(sys, n, "removable") == "1" || sysText(sys, n, "ro") == "1" || udevValue(whole, "ID_FS_USAGE") != "" || unitBusy(filepath.Join(sys, n), n, sysText(sys, n, "dev"), table, swaps) {
+		if sysText(sys, n, "removable") == "1" || sysText(sys, n, "ro") == "1" || udevValue(whole, "ID_FS_USAGE") != "" || unitBusy(filepath.Join(sys, n), n, sysText(sys, n, "dev"), table, swaps) || open[sysText(sys, n, "dev")] != "" {
 			continue
 		}
 		type at struct {
@@ -88,8 +88,9 @@ func freeParts(sys, udev, info, swaps string, tab []byte) []freePart {
 			known, err := os.ReadFile(filepath.Join(udev, "b"+dev))
 			c := diskContent{Name: name, Type: udevValue(known, "ID_FS_TYPE"), Label: udevValue(known, "ID_FS_LABEL"), Size: sectors * 512, uuid: udevValue(known, "ID_FS_UUID")}
 			all = append(all, at{name, c.Type, start, start + sectors})
-			if err != nil || sectors*512 < gib || unitBusy(dir, name, dev, table, swaps) || inPool(known) || strings.EqualFold(udevValue(known, "ID_PART_ENTRY_TYPE"), efiPart) ||
-				namedInFstab(tab, foundDisk{Name: name, UUID: c.uuid, Label: c.Label}, udevValue(known, "ID_PART_ENTRY_UUID"), udevValue(known, "ID_PART_ENTRY_NAME")) {
+			if err != nil || sectors*512 < gib || unitBusy(dir, name, dev, table, swaps) || open[dev] != "" || inPool(known) ||
+				slices.Contains([]string{efiPart, "0xef"}, strings.ToLower(udevValue(known, "ID_PART_ENTRY_TYPE"))) ||
+				namedInFstab(tab, foundDisk{Name: name, UUID: c.uuid, Label: c.Label, label: plainUdev(udevValue(known, "ID_FS_LABEL_ENC"))}, udevValue(known, "ID_PART_ENTRY_UUID"), udevValue(known, "ID_PART_ENTRY_NAME")) {
 				continue
 			}
 			mine = append(mine, freePart{Name: name, Disk: n, Size: c.Size, Type: c.Type, Label: c.Label, Model: sysText(sys, n, "device", "model"), Serial: serial, Bus: diskBus(sys, n),
@@ -231,7 +232,7 @@ type partParams struct {
 }
 
 func (p partParams) find(env *Env) (freePart, error) {
-	tab, err := readFstab(env)
+	tab, err := setUpDisks(env)
 	if err != nil {
 		return freePart{}, err
 	}
@@ -246,8 +247,8 @@ func (p partParams) find(env *Env) (freePart, error) {
 	return all[i], nil
 }
 
-// heldByNobody: not mounted, in RAID or given to a virtual machine, as far as
-// the kernel knows.
+// heldByNobody: not mounted, in RAID or LVM, whoever has done so. A virtual
+// machine claims nothing: that is openDevices.
 func heldByNobody(name string) error {
 	f, err := os.OpenFile(filepath.Join(devDir, name), os.O_RDONLY|syscall.O_EXCL, 0)
 	if errors.Is(err, syscall.EBUSY) {
@@ -307,10 +308,23 @@ func formatPart(ctx context.Context, env *Env, part freePart, typ, mount string,
 	if err := ensureFS(ctx, env, typ); err != nil {
 		return nil, err
 	}
+	dev, disk := filepath.Join(devDir, part.Name), filepath.Join(devDir, part.Disk)
+	hold, err := os.Open(dev) // see prepareDisk
+	if err != nil {
+		return nil, err
+	}
+	defer hold.Close()
+	// One deleted from the table stays in the kernel while it could not let it go.
+	t, err := readTable(ctx, env, part.Disk)
+	if err != nil {
+		return nil, err
+	}
+	if !kernelSees(part.Disk, t, part.Name) {
+		return nil, protocol.Conflict("the system still sees the old partitions of " + part.Disk + ": restart the server and format the disk again")
+	}
 	if err := errors.Join(heldByNobody(part.Name), again()); err != nil {
 		return nil, err
 	}
-	dev, disk := filepath.Join(devDir, part.Name), filepath.Join(devDir, part.Disk)
 	if _, err := env.Exec.Run(ctx, "wipefs", "--all", "--", dev); err != nil {
 		return nil, err
 	}
@@ -385,7 +399,17 @@ func dropPart(ctx context.Context, env *Env, part freePart) (any, error) {
 		}
 		return nil, fmt.Errorf("%w; the partition table is as it was", err)
 	}
-	if _, err := env.Exec.Run(ctx, "partx", "--delete", "--nr", strconv.Itoa(number), "--", disk); err != nil {
+	// udev looks at what was just written, and the kernel keeps what is open.
+	for try := range 5 {
+		_, _ = env.Exec.Run(ctx, "udevadm", "settle", "--timeout=30")
+		if _, err = env.Exec.Run(ctx, "partx", "--delete", "--nr", strconv.Itoa(number), "--", disk); err == nil {
+			break
+		}
+		if try < 4 {
+			time.Sleep(500 * time.Millisecond)
+		}
+	}
+	if err != nil {
 		return nil, protocol.Conflict("partition " + part.Name + " is deleted, but the system sees it only after a restart")
 	}
 	_, _ = env.Exec.Run(ctx, "udevadm", "settle", "--timeout=30")
