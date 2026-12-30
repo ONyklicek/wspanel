@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Actions\Security\SshLogins;
 use App\Models\Setting;
 use App\Services\Mobile\ServerIdentity;
 use Illuminate\Console\Attributes\Description;
@@ -41,7 +42,8 @@ use Illuminate\Support\Facades\DB;
 class MirrorNodeLocal extends Command
 {
     /** Not monitor.error_sites: sites, whose ids are the primary's. */
-    private const KEYS = ['heartbeat.url', 'heartbeat.last', 'monitor.url', 'monitor.key', 'monitor.state', 'monitor.pending', 'monitor.last'];
+    private const KEYS = ['heartbeat.url', 'heartbeat.last', 'monitor.url', 'monitor.key', 'monitor.state', 'monitor.pending', 'monitor.last',
+        SshLogins::SINCE, SshLogins::SEEN];
 
     /** The mobile app; the identity's private key is encrypted, so it goes apart. */
     private const MOBILE_KEYS = ['feature.mobile', 'mobile.push_relay'];

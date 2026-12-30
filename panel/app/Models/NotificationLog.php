@@ -28,6 +28,7 @@ class NotificationLog extends Model
         'deploy' => 'Deploy skončil.',
         'deploy_watch' => 'Web je po deployi horší než před ním.',
         'app_error' => 'V logu webu je nová chyba, nebo se vyřešená vrátila.',
+        'ssh_login' => 'Někdo se přihlásil na server přes SSH.',
         'test' => 'Zkoušku spustil uživatel.',
     ];
 

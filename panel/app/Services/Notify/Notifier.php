@@ -24,7 +24,7 @@ use Throwable;
 class Notifier
 {
     /**
-     * @param  string  $event  problems | resolved | deploys
+     * @param  string  $event  problems | resolved | deploys | logins
      * @param  int|null  $clientId  the owner (null = the server: administrators only)
      * @param  bool  $admins  false: only the owner's users, the administrators are told in their own words
      * @param  string  $why  the rule that sent it, for the history (NotificationLog::WHY)

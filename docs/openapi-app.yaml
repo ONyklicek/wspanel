@@ -80,7 +80,7 @@ components:
                 name: { type: [string, "null"] }
                 peer: { type: [object, "null"], properties: { node_id: { type: string }, name: { type: string }, panel_url: { type: [string, "null"] }, up: { type: boolean } } }
         push: { $ref: "#/components/schemas/Push" }
-        features: { type: array, items: { type: string, enum: [clients, games, attention_targets, error_cleanup, mirror, storage] } }
+        features: { type: array, items: { type: string, enum: [clients, games, attention_targets, error_cleanup, mirror, storage, ssh_sessions] } }
     Push:
       type: object
       properties:
@@ -88,7 +88,7 @@ components:
         registered: { type: boolean }
         registration: { type: [string, "null"], description: "register anew when it is not the app's own" }
         events: { type: array, items: { type: string } }
-        available_events: { type: array, items: { type: string, enum: [problems, resolved, deploys] } }
+        available_events: { type: array, description: "what this user can choose; logins (a sign-in to the server over SSH) only the administrator, since the feature ssh_sessions", items: { type: string, enum: [problems, resolved, deploys, logins] } }
         last_sent_at: { type: [string, "null"], format: date-time }
         error: { type: [string, "null"], description: why the last one was not delivered }
     Task:
@@ -330,7 +330,7 @@ paths:
                 registration: { type: string, pattern: "^[A-Za-z0-9_-]{16,64}$" }
                 send_key: { type: string, pattern: "^[A-Za-z0-9_-]{32,128}$" }
                 secret: { type: string, description: "32 random bytes, base64" }
-                events: { type: array, minItems: 1, items: { type: string, enum: [problems, resolved, deploys] } }
+                events: { type: array, minItems: 1, description: "only from available_events", items: { type: string, enum: [problems, resolved, deploys, logins] } }
       responses:
         "200":
           description: OK
@@ -2009,6 +2009,51 @@ paths:
           description: OK
           headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
           content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, properties: { pid: { type: integer }, start: { type: integer, description: "send it back to kill" }, user: { type: string }, name: { type: string }, cpu_percent: { type: number }, memory: { type: integer, description: "bytes" }, site: { type: [string, "null"] } } } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /server/ssh:
+    parameters:
+      - { $ref: "#/components/parameters/Device" }
+      - { $ref: "#/components/parameters/Time" }
+      - { $ref: "#/components/parameters/Nonce" }
+    get:
+      summary: "Who is connected over SSH, and the last day's sign-ins"
+      description: "ability read; the administrator only; since the feature ssh_sessions"
+      responses:
+        "200":
+          description: OK
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      sessions: { type: array, items: { type: object, properties: { id: { type: string }, leader: { type: integer, description: "send it back to end it" }, user: { type: string }, address: { type: string }, terminal: { type: boolean, description: "false = SFTP, a command or a tunnel" }, since: { type: [string, "null"], format: date-time }, site: { type: [string, "null"], description: "the site whose own account it is" } } } }
+                      logins: { type: array, description: "the newest first; at most 50 of the server's accounts and 50 of the sites'", items: { type: object, properties: { at: { type: string, format: date-time }, user: { type: string }, address: { type: string }, method: { type: string, description: "publickey, password, ..." }, key: { type: [string, "null"], description: "the key's fingerprint" }, site: { type: [string, "null"] } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /server/ssh/{session}/end:
+    parameters:
+      - { $ref: "#/components/parameters/Device" }
+      - { $ref: "#/components/parameters/Time" }
+      - { $ref: "#/components/parameters/Nonce" }
+      - { name: session, in: path, required: true, schema: { type: string } }
+    post:
+      summary: "End an SSH connection with all that runs in it"
+      description: "ability manage; confirmed on the phone; the administrator only; since the feature ssh_sessions. 409 conflict when it has already ended. Signing in again stays possible"
+      parameters:
+        - { $ref: "#/components/parameters/Confirmation" }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [leader], properties: { leader: { type: integer, minimum: 2 } } } } }
+      responses:
+        "204":
+          description: "Ended"
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
         "429": { $ref: "#/components/responses/TooMany" }
         default: { $ref: "#/components/responses/Refused" }
   /server/processes/{pid}/kill:

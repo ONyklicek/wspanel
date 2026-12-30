@@ -39,6 +39,7 @@ class AuditTable extends Component
         'mail.certs', 'site.traffic', 'sys.settings', 'sys.disk_usage', 'sys.disks', 'sys.network', 'sys.processes',
         'pkg.list', 'pkg.search', 'pkg.preview', 'games.catalog', 'game.list', 'game.status', 'game.logs', 'game.backups',
         'storage.status', 'kv.info', 'kv.scan', 'kv.key', 'kv.slowlog',
+        'sys.ssh_logins', 'sys.ssh_sessions',
     ];
 
     /** @param  array<string, mixed>  $params */

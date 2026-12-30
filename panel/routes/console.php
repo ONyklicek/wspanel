@@ -1,8 +1,10 @@
 <?php
 
 use App\Actions\Firewall\ManageGeoblock;
+use App\Actions\Security\SshLogins;
 use App\Actions\Sites\ManageXhprof;
 use App\Actions\Sites\SiteDiagnostics;
+use App\Services\Agent\AgentException;
 use App\Services\Notify\Heartbeat;
 use App\Services\Notify\MonitoringExport;
 use App\Support\AgentTasks;
@@ -19,6 +21,9 @@ Schedule::command('panel:metrics')->everyMinute()->withoutOverlapping();
 Schedule::call(fn () => AgentTasks::settleAll())->name('agent-tasks')->everyMinute()->withoutOverlapping();
 // Notifications: new and resolved problems, finished deploys (only changes).
 Schedule::command('panel:alerts')->everyMinute()->withoutOverlapping();
+// Who signed in to the server over SSH; an agent that is away is told by panel:alerts.
+Schedule::call(fn () => rescue(fn () => app(SshLogins::class)->announce(), report: fn (Throwable $e) => ! $e instanceof AgentException))
+    ->name('ssh-logins')->everyMinute()->withoutOverlapping(10);
 Schedule::command('panel:mirror-dns')->everyMinute()->withoutOverlapping();
 // Watching from outside (Healthchecks.io), when set: Notifikace → Hlídání zvenku.
 Schedule::command('panel:heartbeat')->everyFiveMinutes()->withoutOverlapping()

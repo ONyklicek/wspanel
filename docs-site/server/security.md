@@ -158,6 +158,21 @@ k SSH, poště nebo databázím.
 i to, co fail2ban hlídá. Omylem zablokovanou adresu (třeba vlastní, po
 několika chybných heslech) uvolníte tlačítkem **Odblokovat**.
 
+## Přihlášení přes SSH {#ssh}
+
+**Zabezpečení → SSH** ukazuje, kdo je teď k serveru připojený, a přihlášení za
+posledních 24 hodin: účet, adresu a zda přišel s klíčem (jeho otisk), nebo
+s heslem. Jsou tu i účty webů (SFTP a SSH), ty mají u sebe název webu.
+
+**Ukončit** spojení odpojí a zastaví i to, co v něm běží. Přihlásit se ale jde
+znovu. Chcete-li tomu zabránit, odeberte klíč, změňte heslo nebo adresu
+zakažte ve [firewallu](#firewall).
+
+**Upozornění** na nové přihlášení zapnete v **Účet → Notifikace**, u kanálu
+zaškrtněte **Přihlášení na server (SSH)**. Přijde do minuty. Hlásí se jen účty
+serveru, ne účty webů, a stejný účet ze stejné adresy se stejným klíčem znovu
+až po hodině bez přihlášení. V zrcadle hlídá každý server sám sebe.
+
 ## Dvoufázové přihlášení
 
 Dvoufázové přihlášení chrání účet i při uniklém hesle: kromě hesla chce

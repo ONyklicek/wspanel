@@ -87,6 +87,7 @@ Route::middleware([SignAppResponse::class, DescribeAppErrors::class, 'throttle:a
             Route::get('/server/certificates/{certificate}/check', [ServerController::class, 'checkCertificate'])->whereNumber('certificate')->name('server.certificates.check');
             Route::get('/server/updates', [ServerController::class, 'updates'])->name('server.updates');
             Route::get('/server/processes', [ServerController::class, 'processes'])->name('server.processes');
+            Route::get('/server/ssh', [ServerController::class, 'ssh'])->name('server.ssh');
             Route::get('/server/mirror', [MirrorController::class, 'show'])->name('server.mirror');
             Route::get('/server/storage', [StorageController::class, 'show'])->name('server.storage');
         });
@@ -221,6 +222,7 @@ Route::middleware([SignAppResponse::class, DescribeAppErrors::class, 'throttle:a
             Route::post('/server/reboot', [ServerController::class, 'reboot'])->name('server.reboot');
             Route::delete('/server/reboot', [ServerController::class, 'cancelReboot'])->name('server.reboot.cancel');
             Route::post('/server/processes/{pid}/kill', [ServerController::class, 'killProcess'])->whereNumber('pid')->name('server.processes.kill');
+            Route::post('/server/ssh/{session}/end', [ServerController::class, 'endSsh'])->where('session', '[0-9a-z]{1,20}')->name('server.ssh.end');
             Route::post('/server/mirror/switchover', [MirrorController::class, 'switchover'])->name('server.mirror.switchover');
             Route::post('/server/mirror/promote', [MirrorController::class, 'promote'])->name('server.mirror.promote');
             Route::post('/server/mirror/rejoin', [MirrorController::class, 'rejoin'])->name('server.mirror.rejoin');

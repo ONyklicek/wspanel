@@ -18,6 +18,7 @@ Klient tak dostává zprávy o svých webech, správce o celém serveru.
 | **Nový problém** | web neodpovídá, web je v chybovém stavu, certifikát vypršel, chybí nebo brzy vyprší, spadla služba, poslední běh naplánované úlohy selhal, selhala záloha nebo její kopie do úložiště, herní server padá nebo spadl a sám se znovu spustil |
 | **Problém vyřešen** | oznámený problém pominul |
 | **Deploye** | deploy doběhl nebo selhal (volitelné) |
+| **Přihlášení na server (SSH)** | někdo se přihlásil na server přes SSH (volitelné, jen správce), viz [Přihlášení přes SSH](/server/security#ssh) |
 
 Správce navíc dostává zprávy o celém serveru:
 
