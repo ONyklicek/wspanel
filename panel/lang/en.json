@@ -5123,5 +5123,6 @@
     "Nikdo se nepřihlásil.": "Nobody has signed in.",
     "a další: :count": "and more: :count",
     "Neobvykle mnoho přihlášení přes SSH": "Unusually many SSH sign-ins",
-    "Za krátkou dobu jich bylo tolik, že :count nejstarších tu není vypsaných. Projděte je v Server → Logy.": "There were so many in a short time that the :count oldest are not listed. Go through them in Server → Logs."
+    "Za krátkou dobu jich bylo tolik, že :count nejstarších tu není vypsaných. Projděte je v Server → Logy.": "There were so many in a short time that the :count oldest are not listed. Go through them in Server → Logs.",
+    "Problém trval jen během aktualizace serveru, nic se neposlalo.": "The problem lasted only during an update of the server, nothing was sent."
 }

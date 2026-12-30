@@ -8,6 +8,7 @@ use App\Models\NotificationLog;
 use App\Models\Setting;
 use App\Services\Notify\Alerts;
 use App\Services\Notify\Notifier;
+use App\Services\Notify\UpdateWindow;
 use App\Support\BackupFailures;
 use App\Support\CurrentClient;
 use App\Support\Lang;
@@ -43,12 +44,17 @@ class SendAlerts extends Command
     /** How many are named in one message. */
     private const BACKUPS_NAMED = 15;
 
-    public function handle(Alerts $alerts, Notifier $notifier): int
+    public function handle(Alerts $alerts, Notifier $notifier, UpdateWindow $update): int
     {
         $current = collect($alerts->current())->keyBy('key');
 
         foreach (AlertState::query()->get() as $state) {
             if (! $current->has($state->key)) {
+                // Without the agent most of them cannot be checked: not seen is not solved.
+                // And an update may hide a problem for a moment only.
+                if ($current->has('agent') || ($state->notified_at !== null && $update->covers($state->key))) {
+                    continue;
+                }
                 if (str_starts_with($state->key, Alerts::BACKUP)) {
                     $this->backupGone($state);
 
@@ -65,6 +71,8 @@ class SendAlerts extends Command
                 // A crash the server came back from is told once; a day without another is not a resolution.
                 if ($state->notified_at !== null && ! str_starts_with($state->key, Alerts::GAME_CRASH)) {
                     $notifier->broadcast('resolved', $state->client_id, __('Vyřešeno: ').$state->title, why: 'gone');
+                } elseif ($state->notified_at === null && $state->seen >= self::CONFIRMATIONS) {
+                    NotificationLog::note(['status' => 'dropped', 'event' => 'problems', 'why' => 'updating', 'client_id' => $state->client_id, 'title' => $state->title, 'body' => (string) $state->detail]);
                 }
                 $state->delete();
             }
@@ -73,7 +81,7 @@ class SendAlerts extends Command
             $state = AlertState::query()->firstOrNew(['key' => $key]);
             $state->fill(['client_id' => $a['client_id'], 'level' => $a['level'], 'title' => $a['title'], 'detail' => $a['detail']]);
             $state->seen = $state->exists ? $state->seen + 1 : 1;
-            if ($state->notified_at === null && $state->seen >= self::CONFIRMATIONS && ! str_starts_with($key, Alerts::BACKUP)) {
+            if ($state->notified_at === null && $state->seen >= self::CONFIRMATIONS && ! str_starts_with($key, Alerts::BACKUP) && ! $update->holds($key, $state)) {
                 $notifier->broadcast('problems', $a['client_id'], ($a['level'] === 'danger' ? __('Problém: ') : __('Upozornění: ')).$a['title'], $a['detail'], why: 'confirmed');
                 $state->notified_at = now();
             }
@@ -84,7 +92,9 @@ class SendAlerts extends Command
         Setting::put('alerts.checked_at', now()->toIso8601String());
 
         $this->deploys($notifier);
-        $this->release($notifier);
+        if (! $update->own()) { // most likely to that very version
+            $this->release($notifier);
+        }
         $this->runtimes($notifier);
         NotificationLog::prune();
 

@@ -65,6 +65,7 @@ class MonitorChecks
             }
             $add('other', __('Ostatní problémy'));
 
+            $update = app(UpdateWindow::class);
             $units = [];
             $services = Service::query()->with('site')->orderBy('id')->get();
             // The server's own before those of the sites.
@@ -87,7 +88,7 @@ class MonitorChecks
             foreach (AlertState::query()->where('seen', '>', 0)->orderBy('key')->get() as $alert) {
                 $key = self::key($units[$alert->key] ?? self::checkOf($alert->key));
                 $key = isset($checks[$key]) ? $key : 'other';
-                if ($alert->seen < SendAlerts::CONFIRMATIONS) {
+                if ($alert->seen < SendAlerts::CONFIRMATIONS || $update->holds($alert->key, $alert)) {
                     $checks[$key]['unconfirmed'] = true;
 
                     continue;

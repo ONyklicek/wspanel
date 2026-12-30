@@ -36,6 +36,13 @@ The panel checks the state every minute. It reports a problem once it lasts
 for two checks in a row, so a short one-off outage does not trigger a
 message. Messages arrive only when the state changes, not repeatedly.
 
+**During an update** of the panel or the system, and for five minutes after
+it, the panel keeps new problems back, because the update itself stops and
+starts services. In a mirror this also holds for messages about the other
+server while that one is being updated. What is still broken after the update
+arrives right then; what lasts over 15 minutes arrives even during it. A
+problem that went away meanwhile is only in the history.
+
 **Failed backups** arrive in one message even when several fail, as when the
 storage is away. The panel waits until no other has failed for ten minutes,
 an hour at most. It reports the problem as resolved after the next backup

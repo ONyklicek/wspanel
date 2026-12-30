@@ -320,6 +320,7 @@ func Registry() map[string]Op {
 		{"sys.confirm_address", true, sysConfirmAddress},
 		{"sys.processes", false, sysProcesses},
 		{"sys.kill", true, sysKill},
+		{"sys.updating", false, sysUpdating},
 		{"sys.ssh_logins", false, sysSSHLogins},
 		{"sys.ssh_sessions", false, sysSSHSessions},
 		{"sys.ssh_end", true, sysSSHEnd},
