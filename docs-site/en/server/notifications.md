@@ -143,6 +143,8 @@ not answer, the unsent report is repeated.
 - **In a mirror each server has a key of its own.** So it is with the Ping
   URL of Healthchecks.io. A server keeps them when it takes over; with the
   same key both would speak as one, and nobody would notice that one went down.
+  The standby and a fenced server report too; a fenced one has a problem in the
+  check **Mirror**.
 - One server has 200 checks at most. Problems of what does not fit are
   reported in the check **Other problems**, as are failed backups and
   crashed game servers.

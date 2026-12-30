@@ -2,7 +2,6 @@
 
 namespace App\Services\Notify;
 
-use App\Actions\Server\ManageMirror;
 use App\Models\Setting;
 use App\Models\SiteErrorIssue;
 use App\Support\CurrentClient;
@@ -172,10 +171,6 @@ class MonitoringExport
             $key = self::key();
             if ($key === null) {
                 return $this->remember(__('Uložený klíč nejde přečíst, vložte ho znovu.'));
-            }
-            // A server taken out of the mirror: the other one has the same key and reports.
-            if (app(ManageMirror::class)->role() === 'fenced') {
-                return $this->remember(__('Server je odstavený ze zrcadla, hlásí se ten druhý.'));
             }
             // What waits from the last time goes first, as it was.
             if (is_array($waiting = Setting::get('monitor.pending')) && ! $this->send($url, $key, $waiting)) {
