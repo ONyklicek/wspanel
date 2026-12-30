@@ -218,6 +218,25 @@ class PanelReleaseTest extends TestCase
         $this->getJson('/updates/upgrade-status')->assertOk()->assertJson(['state' => 'running', 'version' => '1.3.0', 'current' => '1.2.0']);
     }
 
+    public function test_the_primary_waits_for_its_standby_unless_forced(): void
+    {
+        $this->github('v1.3.0');
+        PanelRelease::check();
+        $this->actingAs(User::factory()->create());
+        $peer = '1.2.0';
+        $this->agent->shouldReceive('call')->with('mirror.status')->andReturnUsing(function () use (&$peer) {
+            return ['role' => 'primary', 'peer' => ['name' => 'LDC2'], 'status' => ['peer' => ['version' => $peer]]];
+        });
+        $this->agent->shouldReceive('call')->once()->with('panel.upgrade', ['version' => '1.3.0', 'force' => true])->andReturn(['started' => true]);
+
+        Livewire::test(UpdatesPage::class)->assertSee('Zrcadlo LDC2 má ještě WSPanel 1.2.0')->assertSee('Přesto aktualizovat na 1.3.0')
+            ->call('upgradePanel')->call('upgradePanel', true);
+
+        $peer = '1.3.0'; // the page's cached state is old, the click asks again
+        $this->agent->shouldReceive('call')->once()->with('panel.upgrade', ['version' => '1.3.0'])->andReturn(['started' => true]);
+        Livewire::test(UpdatesPage::class)->call('upgradePanel')->assertDontSee('Přesto aktualizovat');
+    }
+
     public function test_a_failed_upgrade_is_shown_until_the_server_has_that_version(): void
     {
         $this->actingAs(User::factory()->create());

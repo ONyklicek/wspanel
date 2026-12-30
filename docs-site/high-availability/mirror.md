@@ -395,7 +395,9 @@ dál na aktivním serveru.
 
 - Oba servery musí mít **stejnou verzi WSPanelu**. Panel na rozdíl upozorní
   a automatické přepnutí do té doby neproběhne. Aktualizujte nejdřív
-  zrcadlo, pak primár.
+  zrcadlo, pak primár. Panel i aplikace v telefonu to na primáru hlídají:
+  dokud má zrcadlo starší verzi, aktualizaci nespustí. V panelu ji lze vynutit
+  (**Přesto aktualizovat**). Aktualizace z příkazové řádky se nehlídá.
 - **Automatické přepnutí**, jeho doba a plovoucí IP musí být na obou
   serverech stejné. Rozdíl ukáže sekce **Nastavení obou serverů**.
 - PostgreSQL musí mít na obou serverech stejnou hlavní verzi (na Debianu 13

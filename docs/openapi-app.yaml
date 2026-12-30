@@ -1910,7 +1910,7 @@ paths:
         "200":
           description: OK
           headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
-          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { packages: { type: array, items: { type: object, properties: { name: { type: string }, from: { type: string }, to: { type: string }, security: { type: boolean } } } }, auto_security: { type: boolean }, running: { type: boolean }, reboot: { type: object, properties: { required: { type: boolean }, scheduled_at: { type: [string, "null"] }, auto: { type: boolean }, auto_time: { type: [string, "null"] } } }, panel: { type: object, properties: { version: { type: [string, "null"] }, available: { type: [string, "null"] }, state: { type: [string, "null"], enum: ["none", "running", "done", "failed", null] }, upgrading_to: { type: [string, "null"] }, checkable: { type: boolean, description: "false: a build from source, no new version is ever offered" }, pre_releases: { type: boolean, description: "release candidates are offered too" }, checked_at: { type: [string, "null"], format: date-time, description: "when the panel last looked for a new version of itself; null = never" }, error: { type: [string, "null"], description: "why the last look failed" } } } } } } } } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { packages: { type: array, items: { type: object, properties: { name: { type: string }, from: { type: string }, to: { type: string }, security: { type: boolean } } } }, auto_security: { type: boolean }, running: { type: boolean }, reboot: { type: object, properties: { required: { type: boolean }, scheduled_at: { type: [string, "null"] }, auto: { type: boolean }, auto_time: { type: [string, "null"] } } }, panel: { type: object, properties: { version: { type: [string, "null"] }, available: { type: [string, "null"] }, state: { type: [string, "null"], enum: ["none", "running", "done", "failed", null] }, upgrading_to: { type: [string, "null"] }, checkable: { type: boolean, description: "false: a build from source, no new version is ever offered" }, pre_releases: { type: boolean, description: "release candidates are offered too" }, checked_at: { type: [string, "null"], format: date-time, description: "when the panel last looked for a new version of itself; null = never" }, error: { type: [string, "null"], description: "why the last look failed" }, standby_behind: { type: [object, "null"], description: "the mirror's standby still has an older version than the available one: upgrade it first, or send force", properties: { name: { type: string }, version: { type: string } } } } } } } } } } }
         "429": { $ref: "#/components/responses/TooMany" }
         default: { $ref: "#/components/responses/Refused" }
     post:
@@ -1954,9 +1954,10 @@ paths:
       - $ref: "#/components/parameters/Nonce"
     post:
       summary: "Upgrade the panel; it is away for a few minutes, then ask GET /server/updates"
-      description: "ability manage; confirmed on the phone; the administrator only"
+      description: "ability manage; confirmed on the phone; the administrator only. 409 conflict on the primary of a mirror while its standby has an older version (standby_behind), unless force"
       parameters:
         - $ref: "#/components/parameters/Confirmation"
+      requestBody: { required: false, content: { application/json: { schema: { type: object, properties: { force: { type: boolean, description: "upgrade although the standby has an older version" } } } } } }
       responses:
         "202":
           description: Accepted

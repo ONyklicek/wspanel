@@ -238,7 +238,7 @@ class UpdatesPage extends Page
     public ?array $upgrade = null;
 
     /** Upgrades WSPanel to the newer release (the agent runs it as its own unit). */
-    public function upgradePanel(): void
+    public function upgradePanel(bool $force = false): void
     {
         $release = PanelRelease::available();
         if ($release === null) {
@@ -246,8 +246,13 @@ class UpdatesPage extends Page
 
             return;
         }
+        if (! $force && $behind = app(ManageUpdates::class)->standbyBehind($release['version'], fresh: true)) {
+            Toast::warning(__('Nejdřív aktualizujte zrcadlo'), ManageUpdates::behindText($behind));
+
+            return;
+        }
         try {
-            app(ManageUpdates::class)->upgradePanel($release['version']);
+            app(ManageUpdates::class)->upgradePanel($release['version'], $force);
             Toast::success(__('Aktualizace na :version začala', ['version' => $release['version']]), __('Panel bude pár minut nedostupný, stránka se po aktualizaci obnoví sama.'));
         } catch (AgentException $e) {
             Toast::error(__('Aktualizaci se nepodařilo spustit'), $e->getMessage());

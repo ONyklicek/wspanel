@@ -47,3 +47,37 @@ func TestPanelUpgradeRunsInAUnitOfItsOwn(t *testing.T) {
 		t.Errorf("failed: %v", out)
 	}
 }
+
+func TestThePrimaryWaitsForItsStandbysUpgrade(t *testing.T) {
+	env, _ := testEnv(t)
+	m := mirrorRuntime
+	old := m.Peer
+	t.Cleanup(func() { m.Peer = old })
+	for _, c := range []struct {
+		role, peer, target string
+		force, refused     bool
+	}{
+		{rolePrimary, "1.33.0-rc9", "1.33.0-rc10", false, true},
+		{rolePrimary, "1.33.0-rc9", "1.33.0-rc10", true, false},
+		{rolePrimary, "v1.33.0-rc10", "1.33.0", false, true},
+		{rolePrimary, "1.33.0-rc10", "1.33.0-rc10", false, false},
+		{rolePrimary, "1.33.1", "1.33.0", false, false},
+		{rolePrimary, "dev", "1.33.0", false, false},
+		{rolePrimary, "", "1.33.0", false, false},
+		{roleStandby, "1.32.0", "1.33.0", false, false},
+		{roleNone, "1.32.0", "1.33.0", false, false},
+	} {
+		m.Peer = &helloInfo{NodeID: "node-b", Version: c.peer}
+		if err := saveMirror(env, &mirrorState{Role: c.role}); err != nil {
+			t.Fatal(err)
+		}
+		_, err := call(t, env, panelUpgrade, map[string]any{"version": c.target, "force": c.force})
+		if (code(err) == "conflict") != c.refused || !c.refused && err != nil {
+			t.Errorf("%+v: %v", c, err)
+		}
+	}
+	m.Peer = nil
+	if standbyBehind(env, "1.33.0") != "" {
+		t.Error("a standby nobody heard of")
+	}
+}
