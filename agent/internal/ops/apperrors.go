@@ -33,6 +33,10 @@ type appErrorFile struct {
 type appErrorCursor struct {
 	Inode  uint64 `json:"inode"`
 	Offset int64  `json:"offset"`
+	// The file's first bytes: a copy (the mirror's, a restored site) has
+	// another inode and the same beginning, a rotated log another one.
+	Head    string `json:"head,omitempty"`
+	HeadLen int64  `json:"head_len,omitempty"`
 }
 
 type appErrorEvent struct {
@@ -64,6 +68,7 @@ type appErrorIssue struct {
 const (
 	appErrorChunk    = 4 << 20 // read at most this much of a file per call
 	appErrorFirstEnd = 1 << 20 // a file seen the first time: only its last MiB
+	appErrorHead     = 512     // bytes that tell a copied log from a new one
 )
 
 func appErrorCursorPath(env *Env, domain string) string {
@@ -96,6 +101,10 @@ func siteErrors(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 		}
 		seen[f.Path] = true
 		c, known := cursors[f.Path]
+		if known && c.Inode != inode && c.HeadLen > 0 && c.Offset <= size &&
+			appErrorHeadSum(siteFileRange(ctx, env, l.User, f.Path, 0, c.HeadLen), c.HeadLen) == c.Head {
+			c.Inode = inode // the same log in another file: read on, not again
+		}
 		if !known || c.Inode != inode || c.Offset > size {
 			c = appErrorCursor{Inode: inode}
 			if !known && size > appErrorFirstEnd {
@@ -103,7 +112,7 @@ func siteErrors(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 			}
 		}
 		if c.Offset >= size {
-			cursors[f.Path] = c
+			cursors[f.Path] = withAppErrorHead(ctx, env, l.User, f.Path, c)
 			continue
 		}
 		chunk := siteFileRange(ctx, env, l.User, f.Path, c.Offset, appErrorChunk)
@@ -119,7 +128,7 @@ func siteErrors(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 		if c.Offset < size && int64(len(chunk)) >= appErrorChunk {
 			more = true
 		}
-		cursors[f.Path] = c
+		cursors[f.Path] = withAppErrorHead(ctx, env, l.User, f.Path, c)
 	}
 	for path := range cursors { // rotated away
 		if !seen[path] {
@@ -134,6 +143,29 @@ func siteErrors(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 		return nil, err
 	}
 	return map[string]any{"domain": p.Domain, "issues": groupAppErrors(events), "more": more}, nil
+}
+
+// withAppErrorHead: the cursor with the beginning of what it has read (until
+// that is long enough, again each time it grows).
+func withAppErrorHead(ctx context.Context, env *Env, user, path string, c appErrorCursor) appErrorCursor {
+	n := min(c.Offset, appErrorHead)
+	if n == c.HeadLen {
+		return c
+	}
+	c.HeadLen, c.Head = 0, ""
+	if sum := appErrorHeadSum(siteFileRange(ctx, env, user, path, 0, n), n); sum != "" {
+		c.HeadLen, c.Head = n, sum
+	}
+	return c
+}
+
+// appErrorHeadSum: empty when fewer than n bytes were read.
+func appErrorHeadSum(b []byte, n int64) string {
+	if int64(len(b)) < n {
+		return ""
+	}
+	sum := sha1.Sum(b[:n])
+	return hex.EncodeToString(sum[:])
 }
 
 func sourceOf(f appErrorFile, framework string) string {

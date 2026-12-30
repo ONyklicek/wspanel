@@ -98,6 +98,7 @@ Route::middleware([SignAppResponse::class, DescribeAppErrors::class, 'throttle:a
         Route::post('/sites/{site}/restart', [SitesController::class, 'restart'])->whereNumber('site')->name('sites.restart');
         Route::post('/sites/{site}/enable', [SitesController::class, 'enable'])->whereNumber('site')->name('sites.enable');
         Route::post('/sites/{site}/deploys', [SitesController::class, 'deploy'])->whereNumber('site')->name('sites.deploy');
+        Route::post('/sites/{site}/errors/resolve', [SitesController::class, 'resolveErrors'])->whereNumber('site')->name('sites.errors.resolve');
         Route::post('/sites/{site}/errors/{issue}', [SitesController::class, 'updateError'])->whereNumber(['site', 'issue'])->name('sites.errors.update');
         Route::post('/sites/{site}/backups', [SitesController::class, 'backup'])->whereNumber('site')->name('sites.backup');
         Route::post('/databases/{database}/backups', [DatabasesController::class, 'backup'])->whereNumber('database')->name('databases.backup');
@@ -153,6 +154,7 @@ Route::middleware([SignAppResponse::class, DescribeAppErrors::class, 'throttle:a
         $file = '[A-Za-z0-9._-]{1,300}\\.tar\\.gz';
         Route::post('/sites/{site}/backups/{file}/restore', [SitesController::class, 'restoreBackup'])->whereNumber('site')->where('file', $file)->name('sites.backups.restore');
         Route::delete('/sites/{site}/backups/{file}', [SitesController::class, 'deleteBackup'])->whereNumber('site')->where('file', $file)->name('sites.backups.delete');
+        Route::delete('/sites/{site}/errors', [SitesController::class, 'deleteErrors'])->whereNumber('site')->name('sites.errors.delete');
         Route::post('/databases/{database}/backups/{backup}/restore', [DatabasesController::class, 'restore'])->whereNumber(['database', 'backup'])->name('databases.backups.restore');
         Route::delete('/databases/{database}/backups/{backup}', [DatabasesController::class, 'deleteBackup'])->whereNumber(['database', 'backup'])->name('databases.backups.delete');
         Route::post('/services/{service}/stop', [ServicesController::class, 'control'])->defaults('action', 'stop')->whereNumber('service')->name('services.stop');

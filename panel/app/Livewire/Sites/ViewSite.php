@@ -194,7 +194,7 @@ class ViewSite extends ViewPage
         $debug = $classic ? rescue(fn () => app(SiteDiagnostics::class)->status($site), [], report: false) : [];
         $slowAfter = (int) ($debug['slow_after'] ?? 0);
         $xdebugOn = $site->xdebug_until !== null && $site->xdebug_until->isFuture();
-        $errors = SiteErrorIssue::query()->where('site_id', $site->id)->where('status', 'open')->count();
+        $errors = $site->errorsElsewhere() ? null : SiteErrorIssue::query()->where('site_id', $site->id)->where('status', 'open')->count();
         $services = collect([
             $site->meilisearch_mb !== null ? 'Meilisearch '.$site->meilisearch_mb.' MB' : null,
             $site->typesense_mb !== null ? 'Typesense '.$site->typesense_mb.' MB' : null,
@@ -218,8 +218,16 @@ class ViewSite extends ViewPage
                 TextEntry::make('perf_extensions')->label(__('Rozšíření PHP'))->visible($classic)
                     ->state(fn () => ($site->php_extensions ?? []) === [] ? __('jen základní sada') : implode(', ', $site->php_extensions)),
                 TextEntry::make('perf_errors')->label(__('Chyby aplikace'))
-                    ->state(fn () => $errors === 0 ? __('sledují se, žádná otevřená') : __('otevřené: :n', ['n' => $errors]))
-                    ->badge()->color($errors === 0 ? 'success' : 'danger'),
+                    ->state(fn () => match ($errors) {
+                        null => __('sledují se na druhém serveru'),
+                        0 => __('sledují se, žádná otevřená'),
+                        default => __('otevřené: :n', ['n' => $errors]),
+                    })
+                    ->badge()->color(match ($errors) {
+                        null => 'gray',
+                        0 => 'success',
+                        default => 'danger',
+                    }),
                 TextEntry::make('perf_profiling')->label(__('Průběžné profilování'))->visible($classic)
                     ->state(fn () => $site->profile_period > 0 ? __('zapnuto, vzorek každých :ms ms', ['ms' => $site->profile_period]) : __('vypnuto'))
                     ->badge()->color($on($site->profile_period > 0)),

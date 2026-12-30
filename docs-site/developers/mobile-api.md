@@ -144,7 +144,7 @@ sha256(message)    fa12caa684a552849538a5635043092843375a7fc16570e46d5a77c365766
 | Oblast | Čtení (`read`) | Provoz (`operate`) | Plná správa (`manage`) |
 |---|---|---|---|
 | Přehled | stav, grafy, úlohy | – | – |
-| Weby | seznam, detail, logy, chyby, nastavení | restart, zapnutí, **vypnutí**, stav chyby | založení, **smazání**, **režim a verze**, **HTTPS**, **SSH**, **domény a ochrana**, **PHP**, **předání klientovi** |
+| Weby | seznam, detail, logy, chyby, nastavení | restart, zapnutí, **vypnutí**, stav chyby, vyřešení všech chyb | založení, **smazání**, **smazání chyb**, **režim a verze**, **HTTPS**, **SSH**, **domény a ochrana**, **PHP**, **předání klientovi** |
 | Obsah webu | procesy, plánované úlohy | start, restart a reset procesu | čtení souborů a prostředí, **jejich změny**, **workery**, **plánované úlohy**, **zastavení procesu** |
 | Deploye | historie, průběh, nastavení | spuštění, **rollback** | klíč pro repozitář, **nastavení** |
 | Zálohy webů a databází | seznam | záloha teď | **obnova**, **smazání**, **plán** |
@@ -176,6 +176,12 @@ i novou verzi panelu, `POST /server/upgrade` ji nainstaluje. Když
 `panel.available` je `null`, řeknou proč `panel.checked_at`, `panel.error`
 a `panel.pre_releases`: testovací verze se nabízejí, až když je správce zapne
 (`PATCH /server/updates`, `pre_releases`).
+
+**Chyby aplikace.** `POST /sites/{id}/errors/resolve` vyřeší všechny otevřené,
+`DELETE /sites/{id}/errors` smaže vybrané (`ids`) nebo všechny (`all`). Umí to
+panel s `error_cleanup` ve `features`. V zrcadle chyby drží jen server, na kterém
+web běží: na druhém je `errors_elsewhere` v detailu webu `true`, seznam je
+prázdný a změna skončí `409`.
 
 **Vyžaduje pozornost.** Položky `attention` z `GET /overview` mají `key`, stálý
 druh, který se nepřekládá ani nemění, a `target`, obrazovku, která problém řeší

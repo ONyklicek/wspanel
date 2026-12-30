@@ -146,7 +146,7 @@ sha256(message)    fa12caa684a552849538a5635043092843375a7fc16570e46d5a77c365766
 | Area | Read (`read`) | Operate (`operate`) | Full management (`manage`) |
 |---|---|---|---|
 | Overview | state, charts, tasks | – | – |
-| Sites | list, detail, logs, errors, settings | restart, switch on, **switch off**, state of an error | create, **delete**, **mode and version**, **HTTPS**, **SSH**, **domains and protection**, **PHP**, **hand over to a client** |
+| Sites | list, detail, logs, errors, settings | restart, switch on, **switch off**, state of an error, resolve all errors | create, **delete**, **delete errors**, **mode and version**, **HTTPS**, **SSH**, **domains and protection**, **PHP**, **hand over to a client** |
 | Inside a site | processes, scheduled jobs | start, restart and reset a process | read files and the environment, **change them**, **workers**, **scheduled jobs**, **stop a process** |
 | Deploys | history, progress, settings | start, **rollback** | the repository key, **settings** |
 | Backups of sites and databases | list | back up now | **restore**, **delete**, **schedule** |
@@ -179,6 +179,12 @@ packages and for a new version of the panel, `POST /server/upgrade` installs it.
 When `panel.available` is `null`, `panel.checked_at`, `panel.error` and
 `panel.pre_releases` say why: release candidates are offered only after the
 administrator switches them on (`PATCH /server/updates`, `pre_releases`).
+
+**Application errors.** `POST /sites/{id}/errors/resolve` resolves every open
+one, `DELETE /sites/{id}/errors` deletes the chosen ones (`ids`) or all (`all`).
+A panel with `error_cleanup` in `features` can do it. In a mirror only the server
+the site runs on keeps the errors: on the other one `errors_elsewhere` in the
+site's detail is `true`, the list is empty and a change ends with a `409`.
 
 **Needs attention.** The `attention` items of `GET /overview` have a `key`, the
 kind, which is never translated nor renamed, and a `target`, the screen that

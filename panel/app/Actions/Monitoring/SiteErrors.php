@@ -10,6 +10,7 @@ use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
 use App\Services\Notify\Notifier;
 use App\Support\CurrentClient;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -24,16 +25,81 @@ class SiteErrors
     /** Days the hourly counts and untouched issues are kept. */
     public const KEEP_DAYS = 30;
 
+    /** Days without an occurrence after which an open issue counts as resolved. */
+    public const QUIET_DAYS = 14;
+
     /** At most this many issues of one site are announced per run (a flood is one message). */
     public const ANNOUNCE_PER_RUN = 3;
 
     public function __construct(private readonly AgentClient $agent, private readonly Notifier $notifier) {}
 
-    /** What a person decided about an issue: open, resolved (told again when it returns) or ignored. */
+    /**
+     * What a person decided about an issue: open, resolved (told again when it returns) or ignored.
+     *
+     * @throws AgentException
+     */
     public function setStatus(SiteErrorIssue $issue, string $status): void
     {
         abort_unless(in_array($status, ['open', 'resolved', 'ignored'], true), 422);
+        $this->assertKeptHere($issue->site);
         $issue->update(['status' => $status, 'resolved_at' => $status === 'resolved' ? now() : null]);
+    }
+
+    /**
+     * @return int how many open issues were resolved
+     *
+     * @throws AgentException
+     */
+    public function resolveAll(Site $site): int
+    {
+        $this->assertKeptHere($site);
+
+        return SiteErrorIssue::query()->where('site_id', $site->id)->where('status', 'open')->update(['status' => 'resolved', 'resolved_at' => now()]);
+    }
+
+    /**
+     * The issues' content goes; one that happens again is announced as new.
+     *
+     * @param  list<int>  $ids  issues of the site
+     *
+     * @throws AgentException
+     */
+    public function delete(Site $site, array $ids): int
+    {
+        $this->assertKeptHere($site);
+
+        return $this->clear(SiteErrorIssue::query()->where('site_id', $site->id)->whereIn('id', $ids));
+    }
+
+    /**
+     * All of the site's issues and its chart. The ignored ones only when
+     * asked for: deleted, they would be announced again.
+     *
+     * @throws AgentException
+     */
+    public function deleteAll(Site $site, bool $ignored): int
+    {
+        $this->assertKeptHere($site);
+
+        return DB::transaction(function () use ($site, $ignored) {
+            SiteErrorHour::query()->where('site_id', $site->id)->delete();
+
+            return $this->clear(SiteErrorIssue::query()->where('site_id', $site->id)->when(! $ignored, fn (Builder $q) => $q->where('status', '!=', 'ignored')));
+        });
+    }
+
+    /** @param  Builder<SiteErrorIssue>  $issues */
+    private function clear(Builder $issues): int
+    {
+        return $issues->update(['status' => SiteErrorIssue::DELETED, 'resolved_at' => null, 'message' => '', 'trace' => '[]', 'count' => 0, 'monitored_count' => 0]);
+    }
+
+    /** @throws AgentException */
+    private function assertKeptHere(Site $site): void
+    {
+        if ($site->errorsElsewhere()) {
+            throw new AgentException('conflict', __('Chyby tohoto webu se spravují na serveru, na kterém web běží.'), 'panel');
+        }
     }
 
     public function collectAll(): int
@@ -49,7 +115,11 @@ class SiteErrors
         }
         CurrentClient::unrestricted(function () {
             SiteErrorHour::query()->where('hour', '<', now()->subDays(self::KEEP_DAYS))->delete();
-            SiteErrorIssue::query()->whereIn('status', ['resolved', 'ignored'])->where('last_seen', '<', now()->subDays(self::KEEP_DAYS))->delete();
+            SiteErrorIssue::query()->withoutGlobalScope('kept')->whereIn('status', ['resolved', 'ignored', SiteErrorIssue::DELETED])->where('last_seen', '<', now()->subDays(self::KEEP_DAYS))->delete();
+            // Quiet for long: most likely fixed. updated_at: one reopened by hand stays open as long again.
+            $quiet = now()->subDays(self::QUIET_DAYS);
+            SiteErrorIssue::query()->where('status', 'open')->where('last_seen', '<', $quiet)->where('updated_at', '<', $quiet)
+                ->update(['status' => 'resolved', 'resolved_at' => now()]);
         });
 
         return $n;
@@ -86,13 +156,18 @@ class SiteErrors
     private function add(Site $site, array $i): ?SiteErrorIssue
     {
         return DB::transaction(function () use ($site, $i) {
-            $issue = SiteErrorIssue::query()->firstOrNew(['site_id' => $site->id, 'fingerprint' => (string) $i['fingerprint']]);
+            $issue = SiteErrorIssue::query()->withoutGlobalScope('kept')->firstOrNew(['site_id' => $site->id, 'fingerprint' => (string) $i['fingerprint']]);
             $first = Carbon::createFromTimestampUTC((int) $i['first']);
             $last = Carbon::createFromTimestampUTC((int) $i['last']);
-            $news = ! $issue->exists || $issue->status === 'resolved';
+            $deleted = $issue->status === SiteErrorIssue::DELETED;
+            $returned = $issue->status === 'resolved' && $this->happenedAfter($issue, $last, (string) $i['source']);
+            $news = ! $issue->exists || $deleted || $returned;
             if (! $issue->exists) {
                 $issue->fill(['first_seen' => $first, 'first_release' => $i['release'] ?? null, 'count' => 0, 'status' => 'open']);
-            } elseif ($issue->status === 'resolved') {
+            } elseif ($deleted) {
+                $issue->fill(['first_seen' => $first, 'status' => 'open']); // first_release stays: not this deploy's
+                $issue->wasRecentlyCreated = true; // announced as a new one
+            } elseif ($returned) {
                 $issue->fill(['status' => 'open', 'resolved_at' => null]); // back again: a regression
             }
             if ($issue->last_seen === null || $last->greaterThanOrEqualTo($issue->last_seen)) {
@@ -111,6 +186,18 @@ class SiteErrors
 
             return $news && $issue->status !== 'ignored' ? $issue : null;
         });
+    }
+
+    /**
+     * Whether a resolved issue is back: an occurrence not known when it was
+     * resolved. An old one read again (a log copied to another server) is not.
+     * PHP's log says its time zone, so there the time of resolving decides
+     * too; Laravel's and Symfony's may not, and are compared only with their own.
+     */
+    private function happenedAfter(SiteErrorIssue $issue, Carbon $last, string $source): bool
+    {
+        return $last->greaterThan($issue->last_seen)
+            && ($source !== 'php' || $issue->resolved_at === null || $last->greaterThan($issue->resolved_at));
     }
 
     /** @param  list<SiteErrorIssue>  $issues */

@@ -88,7 +88,7 @@ class SessionController
                 // The servers behind the panel are the administrator's business.
                 'mirror' => $user->can('admin') ? app(ManageMirror::class)->summary() : null],
             'push' => $this->pushState($device),
-            'features' => array_keys(array_filter(['clients' => $user->can('clients'), 'games' => Features::games(), 'attention_targets' => true,
+            'features' => array_keys(array_filter(['clients' => $user->can('clients'), 'games' => Features::games(), 'attention_targets' => true, 'error_cleanup' => true,
                 'mirror' => $user->can('admin'), 'storage' => $user->can('admin')])),
         ]]);
     }

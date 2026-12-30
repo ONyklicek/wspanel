@@ -5049,5 +5049,20 @@
     "Převést weby na jinou verzi Node.js": "Move sites to another Node.js version",
     "Proces každého webu se restartuje na zvolené verzi (krátký výpadek).": "Each site's process restarts on the chosen version (a short outage).",
     "Z verze": "From version",
-    ":count webů přechází na :to.": ":count sites are moving to :to."
+    ":count webů přechází na :to.": ":count sites are moving to :to.",
+    "Chyby tohoto webu se spravují na serveru, na kterém web běží.": "This site's errors are managed on the server the site runs on.",
+    "Smazat chybu?": "Delete the error?",
+    "Když se chyba objeví znovu, panel ji ohlásí jako novou.": "If the error happens again, the panel reports it as new.",
+    "Smazat vybrané chyby?": "Delete the selected errors?",
+    "Vyřešit vše": "Resolve all",
+    "Označit všechny otevřené chyby jako vyřešené?": "Mark all open errors as resolved?",
+    "I ty, které filtr právě neukazuje. Když se některá vrátí, panel dá vědět.": "Including those the filter does not show now. If one comes back, the panel tells you.",
+    "Smazat všechny chyby webu?": "Delete all errors of the site?",
+    "Smaže otevřené i vyřešené chyby a graf, i ty, které filtr právě neukazuje. Když se některá objeví znovu, panel ji ohlásí jako novou.": "Deletes open and resolved errors and the chart, including those the filter does not show now. If one happens again, the panel reports it as new.",
+    "Smazat i ignorované (při dalším výskytu se zase ohlásí)": "Delete the ignored ones too (they are reported again when they happen)",
+    "Vyřešeno chyb: :n": "Errors resolved: :n",
+    "Smazáno chyb: :n": "Errors deleted: :n",
+    "Chyby jsou na druhém serveru": "The errors are on the other server",
+    "Web běží na druhém serveru zrcadla. Tam se jeho chyby sbírají a řeší, tady by byly zastaralé. Při převzetí provozu se sem přenesou i s tím, co je vyřešené.": "The site runs on the mirror's other server. Its errors are collected and resolved there; here they would be out of date. At a takeover they come here, with what has been resolved.",
+    "sledují se na druhém serveru": "watched on the other server"
 }

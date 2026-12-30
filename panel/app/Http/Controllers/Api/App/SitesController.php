@@ -45,7 +45,8 @@ class SitesController
             'databases' => $s->databases()->orderBy('name')->get()->map(fn ($d) => ['id' => $d->id, 'name' => $d->name, 'engine' => $d->engine->value])->all(),
             'services' => $s->services()->orderBy('unit')->get()->map(fn (Service $x) => ['label' => $x->label(), 'state' => $x->active_state, 'state_label' => $x->stateLabel()])->all(),
             'log_sources' => collect($control->logSources($s))->map(fn (string $label, string $id) => ['id' => $id, 'label' => $label])->values()->all(),
-            'open_errors' => SiteErrorIssue::query()->where('site_id', $s->id)->where('status', 'open')->count(),
+            'open_errors' => $s->errorsElsewhere() ? 0 : SiteErrorIssue::query()->where('site_id', $s->id)->where('status', 'open')->count(),
+            'errors_elsewhere' => $s->errorsElsewhere(),
             'last_deploy' => $last === null ? null : ['release' => $last->release, 'status' => $last->status, 'version' => $last->versionLabel(), 'started_at' => $last->started_at?->toIso8601String()],
         ]]);
     }
@@ -82,7 +83,12 @@ class SitesController
     {
         $data = $request->validate(['status' => ['nullable', 'in:open,resolved,ignored']]);
 
-        return response()->json(['data' => SiteErrorIssue::query()->where('site_id', $this->find($site)->id)->where('status', $data['status'] ?? 'open')
+        $s = $this->find($site);
+        if ($s->errorsElsewhere()) {
+            return response()->json(['data' => []]); // kept by the server the site runs on
+        }
+
+        return response()->json(['data' => SiteErrorIssue::query()->where('site_id', $s->id)->where('status', $data['status'] ?? 'open')
             ->latest('last_seen')->limit(100)->get()->map(fn (SiteErrorIssue $i) => $this->issue($i))->all()]);
     }
 
@@ -167,6 +173,28 @@ class SitesController
     private function find(int $id): Site
     {
         return Site::query()->findOrFail($id);
+    }
+
+    /** Every open error resolved, those the phone has not listed too. */
+    public function resolveErrors(int $site, SiteErrors $errors): JsonResponse
+    {
+        return response()->json(['data' => ['changed' => $errors->resolveAll($this->find($site))]]);
+    }
+
+    /** The listed errors (ids), or all of them; never all by leaving something out. */
+    public function deleteErrors(Request $request, int $site, SiteErrors $errors): JsonResponse
+    {
+        $data = $request->validate([
+            'ids' => ['required_without:all', 'prohibits:all,ignored', 'string', 'regex:/^\d{1,18}(,\d{1,18}){0,99}$/D'],
+            'all' => ['required_without:ids', 'in:1'],
+            'ignored' => ['nullable', 'boolean'],
+        ]);
+        $s = $this->find($site);
+        $changed = isset($data['ids'])
+            ? $errors->delete($s, array_map(intval(...), explode(',', $data['ids'])))
+            : $errors->deleteAll($s, (bool) ($data['ignored'] ?? false));
+
+        return response()->json(['data' => ['changed' => $changed]]);
     }
 
     /** @return array<string, mixed> */

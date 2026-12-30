@@ -171,6 +171,16 @@ class Site extends Model
         return $this->mirror_node === null && app(ManageMirror::class)->standsBy();
     }
 
+    /**
+     * Its application errors are the other node's: collected and resolved
+     * there. What this node's database has of them is old (from when it
+     * served) and is replaced at a takeover.
+     */
+    public function errorsElsewhere(): bool
+    {
+        return $this->standsBy() || $this->runsElsewhere();
+    }
+
     /** Left out of the mirror (on whichever node). */
     public function leftOutOfMirror(): bool
     {

@@ -101,6 +101,7 @@ func TestSiteErrorsReadsOnlyWhatWasAdded(t *testing.T) {
 	}
 	_, l, _ := loadSite(env, "shop.example.com")
 	files := map[string]string{l.Home + "/logs/php-error.log": phpLog, l.Home + "/shared/storage/logs/laravel.log": ""}
+	inode := 42
 	dr.Responder = func(c executor.Call) (executor.Result, error) {
 		if c.Name != "setpriv" {
 			return executor.Result{}, nil
@@ -115,10 +116,10 @@ func TestSiteErrorsReadsOnlyWhatWasAdded(t *testing.T) {
 			if !ok {
 				return executor.Result{}, errors.New("no such file")
 			}
-			return executor.Result{Stdout: fmt.Sprintf("42 %d regular file\n", len(body))}, nil
+			return executor.Result{Stdout: fmt.Sprintf("%d %d regular file\n", inode, len(body))}, nil
 		case strings.Contains(args, "/usr/bin/dd"):
 			var path string
-			var skip int
+			skip, count := 0, 0
 			for _, a := range c.Args {
 				if p, ok := strings.CutPrefix(a, "if="); ok {
 					path = p
@@ -126,8 +127,11 @@ func TestSiteErrorsReadsOnlyWhatWasAdded(t *testing.T) {
 				if s, ok := strings.CutPrefix(a, "skip="); ok {
 					skip, _ = strconv.Atoi(s)
 				}
+				if s, ok := strings.CutPrefix(a, "count="); ok {
+					count, _ = strconv.Atoi(s)
+				}
 			}
-			return executor.Result{Stdout: files[path][skip:]}, nil
+			return executor.Result{Stdout: files[path][skip:min(len(files[path]), skip+count)]}, nil
 		}
 		return executor.Result{}, nil
 	}
@@ -146,5 +150,18 @@ func TestSiteErrorsReadsOnlyWhatWasAdded(t *testing.T) {
 	out, _ = call(t, env, siteErrors, map[string]string{"domain": "shop.example.com"})
 	if is := out.(map[string]any)["issues"].([]appErrorIssue); len(is) != 1 || is[0].Source != "laravel" {
 		t.Fatalf("the new Laravel error: %+v", is)
+	}
+	// The mirror's copy after a takeover: other files, the same logs.
+	inode = 43
+	out, _ = call(t, env, siteErrors, map[string]string{"domain": "shop.example.com"})
+	if is := out.(map[string]any)["issues"].([]appErrorIssue); len(is) != 0 {
+		t.Fatalf("a copied log was read again: %+v", is)
+	}
+	// A rotated log is another one, even when it is longer than what was read.
+	inode = 44
+	files[l.Home+"/logs/php-error.log"] = "[02-Dec-2026 10:00:00 UTC] PHP Warning:  Undefined variable $x in /srv/x.php on line 3\n" + phpLog
+	out, _ = call(t, env, siteErrors, map[string]string{"domain": "shop.example.com"})
+	if is := out.(map[string]any)["issues"].([]appErrorIssue); len(is) != 3 {
+		t.Fatalf("a rotated log is read whole: %+v", is)
 	}
 }
