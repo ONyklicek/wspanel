@@ -416,7 +416,10 @@ server.
 
 - Both servers must run **the same WSPanel version**. The panel warns about
   a difference and automatic failover does not happen until it is resolved.
-  Update the mirror first, then the primary.
+  Update the mirror first, then the primary. On the primary the panel and the
+  phone app watch this: they do not start the update while the mirror has an
+  older version. In the panel you can do it anyway (**Update to … anyway**). An
+  update from the command line is not checked.
 - **Automatic failover**, its time and the floating IP must be the same on
   both servers. Differences show in **Both servers' settings**.
 - PostgreSQL must have the same major version on both servers (17 on

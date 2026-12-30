@@ -19,6 +19,7 @@ use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
 use App\Services\Mobile\P256;
 use App\Support\Features;
+use App\Support\PanelRelease;
 use App\Support\RunningTasks;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -424,6 +425,22 @@ class MobileManagementTest extends TestCase
         $this->send('POST', '/server/ssh/12/end')->assertStatus(422);
         $this->expects('sys.ssh_end', ['id' => '12', 'leader' => 400]);
         $this->send('POST', '/server/ssh/12/end', ['leader' => 400])->assertNoContent();
+    }
+
+    public function test_the_primary_is_upgraded_before_its_standby_only_when_forced(): void
+    {
+        config(['panel.version' => '1.2.0', 'panel.release_repo' => 'acme/wspanel']);
+        Http::fake(['api.github.com/*' => Http::response(['tag_name' => 'v1.3.0', 'html_url' => 'https://github.com/acme/wspanel/releases/tag/v1.3.0', 'published_at' => '2026-12-28T10:00:00Z'])]);
+        PanelRelease::check();
+        $this->as(User::factory()->create());
+        $this->agent->shouldReceive('call')->with('mirror.status')->andReturn(['role' => 'primary', 'peer' => ['name' => 'LDC2'], 'status' => ['peer' => ['version' => '1.2.0']]]);
+        $this->agent->shouldReceive('call')->with('sys.updates', Mockery::any())->andReturn([]);
+        $this->agent->shouldReceive('call')->with('panel.upgrade_status')->andReturn(['state' => 'none']);
+        $this->agent->shouldReceive('call')->once()->with('panel.upgrade', ['version' => '1.3.0', 'force' => true])->andReturn(['started' => true]);
+
+        $this->send('GET', '/server/updates')->assertOk()->assertJsonPath('data.panel.standby_behind', ['name' => 'LDC2', 'version' => '1.2.0']);
+        $this->send('POST', '/server/upgrade')->assertConflict();
+        $this->send('POST', '/server/upgrade', ['force' => true])->assertStatus(202);
     }
 
     public function test_a_new_version_of_the_panel_is_found_from_the_phone(): void

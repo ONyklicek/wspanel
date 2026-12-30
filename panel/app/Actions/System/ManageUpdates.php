@@ -2,6 +2,7 @@
 
 namespace App\Actions\System;
 
+use App\Actions\Server\ManageMirror;
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
 use App\Support\PanelRelease;
@@ -80,13 +81,38 @@ class ManageUpdates
 
     /**
      * Upgrades WSPanel itself to $version: the agent starts it as a unit of
-     * its own, which the panel's restart does not stop.
+     * its own, which the panel's restart does not stop. The primary of a
+     * mirror waits for its standby's upgrade first, unless $force.
      *
      * @throws AgentException
      */
-    public function upgradePanel(string $version): void
+    public function upgradePanel(string $version, bool $force = false): void
     {
-        $this->agent->call('panel.upgrade', ['version' => $version]);
+        $this->agent->call('panel.upgrade', ['version' => $version] + ($force ? ['force' => true] : []));
+    }
+
+    /**
+     * The standby that would be left with an older version than $version (the
+     * agent checks the same); null = nothing to wait for.
+     *
+     * @return array{name: string, version: string}|null
+     */
+    public function standbyBehind(string $version, bool $fresh = false): ?array
+    {
+        $mirror = app(ManageMirror::class);
+        $st = $fresh ? rescue(fn () => $mirror->status(), [], report: false) : $mirror->cached();
+        $has = ltrim((string) ($st['status']['peer']['version'] ?? ''), 'v');
+        if (($st['role'] ?? '') !== 'primary' || ! preg_match('/^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/', $has) || version_compare($has, $version, '>=')) {
+            return null;
+        }
+
+        return ['name' => (string) ($st['peer']['name'] ?? ''), 'version' => $has];
+    }
+
+    /** @param  array{name: string, version: string}  $behind */
+    public static function behindText(array $behind): string
+    {
+        return __('Zrcadlo :name má ještě WSPanel :version. Aktualizujte nejdřív ho, potom tento server. Jinak by při výpadku nemuselo převzít novější data.', $behind);
     }
 
     /**

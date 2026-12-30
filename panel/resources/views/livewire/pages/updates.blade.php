@@ -21,6 +21,7 @@
     @php($release = \App\Support\PanelRelease::available())
     @php($lastCheck = \App\Support\PanelRelease::last())
     @php($upState = $upgrade['state'] ?? 'none')
+    @php($behind = $release ? app(\App\Actions\System\ManageUpdates::class)->standbyBehind($release['version']) : null)
     <x-wire::section heading="WSPanel" :description="__('Panel, agent a jejich služby. Aktualizace ponechá nastavení, účty, weby i data; panel je při ní pár minut nedostupný, weby jen na několik sekund.')">
         @if ($upState === 'running')
             {{-- During the upgrade the panel restarts: plain requests, not Livewire. --}}
@@ -55,6 +56,10 @@
             <x-wire::callout color="success" :heading="__('Aktualizováno na :version', ['version' => $upgrade['version']])" />
         @endif
 
+        @if ($behind && $upState !== 'running')
+            <x-wire::callout color="warning" :heading="__('Nejdřív aktualizujte zrcadlo')">{{ \App\Actions\System\ManageUpdates::behindText($behind) }}</x-wire::callout>
+        @endif
+
         <div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
             <span>{{ __('Tento server:') }} <strong class="font-mono">{{ \App\Support\PanelRelease::current() ?? __('sestaveno ze zdrojáků') }}</strong></span>
             @if (\App\Support\PanelRelease::checkable())
@@ -62,7 +67,10 @@
                     <span>{{ __('Nové vydání:') }}
                         <a href="{{ $release['url'] }}" target="_blank" rel="noopener" class="font-mono font-semibold text-primary-600 hover:underline dark:text-primary-400">{{ $release['version'] }}</a>
                     </span>
-                    @if ($upState !== 'running')
+                    @if ($upState !== 'running' && $behind)
+                        <x-wire::button size="sm" color="warning" outlined wire:click="upgradePanel(true)" wire:loading.attr="disabled" wire:target="upgradePanel"
+                            wire:confirm="{{ \App\Actions\System\ManageUpdates::behindText($behind) }} {{ __('Dokud se verze liší, automatické přepnutí nefunguje. Opravdu aktualizovat tento server hned?') }}"><x-panel.spinner target="upgradePanel" icon="outline:arrow-down-tray" />{{ __('Přesto aktualizovat na :version', ['version' => $release['version']]) }}</x-wire::button>
+                    @elseif ($upState !== 'running')
                         <x-wire::button size="sm" wire:click="upgradePanel" wire:loading.attr="disabled" wire:target="upgradePanel"
                             wire:confirm="{{ __('Aktualizovat WSPanel na :version? Panel bude pár minut nedostupný, weby jen několik sekund. Nastavení, účty i data zůstanou; před aktualizací se uloží stav pro návrat (wspanel-rollback).', ['version' => $release['version']]) }}"><x-panel.spinner target="upgradePanel" icon="outline:arrow-down-tray" />{{ __('Aktualizovat na :version', ['version' => $release['version']]) }}</x-wire::button>
                     @endif

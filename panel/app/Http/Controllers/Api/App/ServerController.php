@@ -133,15 +133,17 @@ class ServerController
         $u = $this->updates->status();
         $panel = rescue(fn () => $this->updates->panelUpgradeStatus(), [], report: false);
         $release = PanelRelease::last();
+        $available = PanelRelease::available()['version'] ?? null;
 
         return response()->json(['data' => [
             'packages' => array_map(fn (array $p) => ['name' => $p['name'], 'from' => $p['from'], 'to' => $p['to'], 'security' => (bool) ($p['security'] ?? false)], array_values($u['packages'] ?? [])),
             'auto_security' => (bool) ($u['auto_security'] ?? false), 'running' => RunningTasks::has('sys-upgrade'),
             'reboot' => ['required' => (bool) ($u['reboot_required'] ?? false), 'scheduled_at' => ($u['reboot_scheduled'] ?? '') ?: null,
                 'auto' => (bool) ($u['auto_reboot'] ?? false), 'auto_time' => ($u['auto_reboot_time'] ?? '') ?: null],
-            'panel' => ['version' => PanelRelease::current(), 'available' => PanelRelease::available()['version'] ?? null, 'state' => $panel['state'] ?? null, 'upgrading_to' => ($panel['version'] ?? '') ?: null,
+            'panel' => ['version' => PanelRelease::current(), 'available' => $available, 'state' => $panel['state'] ?? null, 'upgrading_to' => ($panel['version'] ?? '') ?: null,
                 // Why nothing is offered: never looked, the last look failed, or only releases are wanted.
-                'checkable' => PanelRelease::checkable(), 'pre_releases' => PanelRelease::preReleases(), 'checked_at' => $release['checked_at'] ?? null, 'error' => $release['error'] ?? null],
+                'checkable' => PanelRelease::checkable(), 'pre_releases' => PanelRelease::preReleases(), 'checked_at' => $release['checked_at'] ?? null, 'error' => $release['error'] ?? null,
+                'standby_behind' => $available === null ? null : $this->updates->standbyBehind($available)],
         ]]);
     }
 
@@ -191,13 +193,17 @@ class ServerController
     }
 
     /** The panel goes away for a few minutes; the app asks /server/updates again. */
-    public function upgradePanel(): JsonResponse
+    public function upgradePanel(Request $request): JsonResponse
     {
         $release = PanelRelease::available();
         if ($release === null) {
             throw new AgentException('conflict', __('Tento server má nejnovější verzi.'), 'panel');
         }
-        $this->updates->upgradePanel($release['version']);
+        $force = (bool) ($request->validate(['force' => ['sometimes', 'boolean']])['force'] ?? false);
+        if (! $force && $behind = $this->updates->standbyBehind($release['version'], fresh: true)) {
+            throw new AgentException('conflict', ManageUpdates::behindText($behind), 'panel');
+        }
+        $this->updates->upgradePanel($release['version'], $force);
 
         return response()->json(['data' => ['version' => $release['version']]], 202);
     }

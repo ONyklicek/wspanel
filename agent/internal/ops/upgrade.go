@@ -36,10 +36,42 @@ func upgradeState(ctx context.Context, env *Env) map[string]string {
 	return out
 }
 
+// standbyBehind: the standby's version when this node is the primary and the
+// standby would be left with an older one than target ("" otherwise, or when
+// it is not known). A takeover then could not read this node's newer state.
+func standbyBehind(env *Env, target string) string {
+	if currentMirror(env).Role != rolePrimary {
+		return ""
+	}
+	m := mirrorRuntime
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.Peer == nil || !olderRelease(m.Peer.Version, target) {
+		return ""
+	}
+	return strings.TrimPrefix(m.Peer.Version, "v")
+}
+
+// olderRelease: false also for what is no release (a build from source).
+func olderRelease(a, b string) bool {
+	a, b = strings.TrimPrefix(a, "v"), strings.TrimPrefix(b, "v")
+	if !releaseVersionRe.MatchString(a) || !releaseVersionRe.MatchString(b) {
+		return false
+	}
+	coreA, preA, _ := strings.Cut(a, "-")
+	coreB, preB, _ := strings.Cut(b, "-")
+	if coreA == coreB && preA != "" && preB != "" && len(preA) != len(preB) {
+		return len(preA) < len(preB) // rc9 < rc10
+	}
+	return versionLess(a, b)
+}
+
 // panelUpgrade starts the upgrade to version (one at a time).
 func panelUpgrade(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 	var p struct {
 		Version string `json:"version"`
+		// Force: although the standby has an older version.
+		Force bool `json:"force"`
 	}
 	if err := decode(raw, &p); err != nil {
 		return nil, err
@@ -50,6 +82,9 @@ func panelUpgrade(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 	}
 	if st := upgradeState(ctx, env)["ActiveState"]; st == "activating" || st == "deactivating" {
 		return nil, protocol.Conflict("an upgrade is already running")
+	}
+	if v := standbyBehind(env, p.Version); v != "" && !p.Force {
+		return nil, protocol.Conflict("the standby still has WSPanel " + v + ": upgrade it first, or confirm the upgrade despite it (force)")
 	}
 	if !env.Cfg.DryRun {
 		// Root's file, writable by root only: what runs as root here.
