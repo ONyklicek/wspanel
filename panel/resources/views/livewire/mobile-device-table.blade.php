@@ -11,7 +11,7 @@
     @endforeach
 
     @if ($pairing)
-        <x-wire::section :heading="__('Naskenujte QR kód aplikací WSPanel')" :description="__('Platí do :time a jen pro jeden telefon. Nikomu ho neposílejte.', ['time' => $pairing->expires_at->format('H:i:s')])">
+        <x-wire::section :heading="__('Naskenujte QR kód aplikací WSPanel')" :description="__('Platí do :time a jen pro jeden telefon. Nikomu ho neposílejte.', ['time' => \App\Support\ServerTime::at($pairing->expires_at)->format('H:i:s')])">
             <div class="inline-block rounded-lg bg-white p-2" role="img" aria-label="{{ __('QR kód pro připojení telefonu') }}">{!! $this->qr() !!}</div>
             <div class="mt-4 flex flex-wrap gap-2">
                 <x-wire::button size="sm" color="gray" outlined :href="$uri">{{ __('Jsem na telefonu: otevřít aplikaci') }}</x-wire::button>

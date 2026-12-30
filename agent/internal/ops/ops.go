@@ -321,6 +321,7 @@ func Registry() map[string]Op {
 		{"sys.processes", false, sysProcesses},
 		{"sys.kill", true, sysKill},
 		{"sys.updating", false, sysUpdating},
+		{"sys.boot", false, sysBoot},
 		{"sys.ssh_logins", false, sysSSHLogins},
 		{"sys.ssh_sessions", false, sysSSHSessions},
 		{"sys.ssh_end", true, sysSSHEnd},

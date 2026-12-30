@@ -12,6 +12,7 @@ use App\Services\Dns\DnsAdvisor;
 use App\Services\Dns\DnsException;
 use App\Support\AgentTasks;
 use App\Support\Domains;
+use App\Support\ServerTime;
 use App\Support\Toast;
 use App\Wire\Actions\Action;
 use App\Wire\Forms\Options;
@@ -114,7 +115,7 @@ class SiteDns extends ViewPage
     public function recheck(): void
     {
         $records = app(ManageSiteDns::class)->status($this->site())['records'];
-        $this->checkedAt = now()->format('H:i:s');
+        $this->checkedAt = ServerTime::at(now())->format('H:i:s');
         $pending = collect($records)->whereIn('public', ['missing', 'differs']);
         $pending->isEmpty()
             ? Toast::success(__('DNS je nastavené'), __('Všechny záznamy webu už jsou v DNS domény.'))

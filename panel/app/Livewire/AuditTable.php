@@ -5,6 +5,7 @@ namespace App\Livewire;
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
 use App\Support\Lang;
+use App\Support\ServerTime;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Carbon;
 use Livewire\Component;
@@ -39,7 +40,7 @@ class AuditTable extends Component
         'mail.certs', 'site.traffic', 'sys.settings', 'sys.disk_usage', 'sys.disks', 'sys.network', 'sys.processes',
         'pkg.list', 'pkg.search', 'pkg.preview', 'games.catalog', 'game.list', 'game.status', 'game.logs', 'game.backups',
         'storage.status', 'kv.info', 'kv.scan', 'kv.key', 'kv.slowlog',
-        'sys.updating', 'sys.ssh_logins', 'sys.ssh_sessions',
+        'sys.updating', 'sys.boot', 'sys.ssh_logins', 'sys.ssh_sessions',
     ];
 
     /** @param  array<string, mixed>  $params */
@@ -59,7 +60,7 @@ class AuditTable extends Component
 
         return collect($entries)->values()->map(fn (array $e, int $i) => [
             'id' => $i,
-            'time' => Carbon::parse($e['ts'])->format('j. n. Y H:i:s'),
+            'time' => ServerTime::at($e['ts'])->format('j. n. Y H:i:s'),
             'ago' => Carbon::parse($e['ts'])->diffForHumans(),
             'op' => $e['op'],
             'area' => collect(array_keys(self::AREAS))->first(fn ($p) => str_starts_with($e['op'], $p)) ?? 'other',

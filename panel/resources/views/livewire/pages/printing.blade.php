@@ -126,7 +126,7 @@
                                 <td class="px-4 py-2 text-xs sm:px-6"><span class="font-mono">{{ $j['id'] }}</span>@if ($j['title'] ?? '')<br><span class="text-gray-500">{{ $j['title'] }}</span>@endif</td>
                                 <td class="py-2 pe-3 text-xs">{{ $j['site'] ?? null ?: $j['user'] }}@if ($j['site'] ?? null)<br><span class="text-gray-500">{{ $j['user'] }}</span>@endif</td>
                                 <td class="py-2 pe-3 text-xs tabular-nums">{{ $size($j['size']) }}</td>
-                                <td class="py-2 pe-3 text-xs">{{ ($j['submitted'] ?? 0) > 0 ? \Illuminate\Support\Carbon::createFromTimestamp($j['submitted'])->timezone(config('app.timezone'))->format('j. n. H:i') : $j['when'] }}</td>
+                                <td class="py-2 pe-3 text-xs">{{ ($j['submitted'] ?? 0) > 0 ? \Illuminate\Support\Carbon::createFromTimestamp($j['submitted'])->timezone(\App\Support\ServerTime::zone())->format('j. n. H:i') : $j['when'] }}</td>
                                 <td class="py-2 pe-3"><x-wire::badge :color="$jobColor[$j['state']] ?? 'gray'">{{ $jobLabel[$j['state']] ?? $j['state'] }}</x-wire::badge></td>
                                 <td class="whitespace-nowrap py-2 pe-4 text-right sm:pe-6">
                                     @if (in_array($j['state'], ['pending', 'printing'], true))

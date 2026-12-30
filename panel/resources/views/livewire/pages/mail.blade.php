@@ -89,7 +89,7 @@
                             <tbody class="divide-y divide-gray-100 dark:divide-white/5">
                                 @foreach ($queue as $m)
                                     <tr class="align-top" wire:key="q-{{ $m['id'] }}">
-                                        <td class="py-1.5 pe-3 whitespace-nowrap">{{ \Illuminate\Support\Carbon::createFromTimestamp($m['arrival'])->format('j. n. H:i') }}<span class="block font-mono text-gray-400">{{ $m['id'] }} · {{ $m['queue'] }}</span></td>
+                                        <td class="py-1.5 pe-3 whitespace-nowrap">{{ \App\Support\ServerTime::at((int) $m['arrival'])->format('j. n. H:i') }}<span class="block font-mono text-gray-400">{{ $m['id'] }} · {{ $m['queue'] }}</span></td>
                                         <td class="py-1.5 pe-3 font-mono break-all">{{ $m['sender'] ?: '<>' }}</td>
                                         <td class="py-1.5 pe-3 font-mono break-all">{{ implode(', ', $m['recipients'] ?? []) }}</td>
                                         <td class="max-w-md py-1.5 pe-3 break-words text-gray-500">{{ $m['reason'] ?? '' }}</td>

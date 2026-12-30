@@ -10,6 +10,7 @@ use App\Models\SiteTrafficHour;
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
 use App\Support\CurrentClient;
+use App\Support\ServerTime;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -107,14 +108,14 @@ class SiteTraffic
         $byDay = $hours > 72;
         $series = [];
         $blank = ['requests' => 0, 'errors' => 0, 'pages' => 0, 'pages_ms' => 0, 'latency' => []];
-        for ($t = $since->copy(); $t <= now(); $byDay ? $t->addDay() : $t->addHour()) {
+        for ($t = ServerTime::at($since); $t <= now(); $byDay ? $t->addDay() : $t->addHour()) {
             $series[$byDay ? $t->format('j. n.') : $t->format('j. n. H:00')] = $blank;
         }
         $latency = [];
         $slow = [];
         $tops = ['paths' => [], 'ips' => [], 'referers' => []];
         foreach ($rows as $r) {
-            $label = $byDay ? $r->hour->copy()->setTimezone(config('app.timezone'))->format('j. n.') : $r->hour->copy()->setTimezone(config('app.timezone'))->format('j. n. H:00');
+            $label = $byDay ? $r->hour->copy()->setTimezone(ServerTime::zone())->format('j. n.') : $r->hour->copy()->setTimezone(ServerTime::zone())->format('j. n. H:00');
             $series[$label] ??= $blank;
             $series[$label]['requests'] += $r->requests;
             $series[$label]['errors'] += $r->s5xx;
@@ -148,8 +149,8 @@ class SiteTraffic
         // Deploys as markers on the charts: label => what each did.
         $deploys = [];
         foreach (Deployment::query()->where('site_id', $site->id)->where('status', 'success')->where('finished_at', '>=', $since)->orderBy('finished_at')->get() as $d) {
-            $label = $d->finished_at->copy()->setTimezone(config('app.timezone'))->format($byDay ? 'j. n.' : 'j. n. H:00');
-            $deploys[$label][] = ['time' => $d->finished_at->copy()->setTimezone(config('app.timezone'))->format('j. n. H:i'), 'release' => $d->release, 'level' => $d->watch['level'] ?? null];
+            $label = $d->finished_at->copy()->setTimezone(ServerTime::zone())->format($byDay ? 'j. n.' : 'j. n. H:00');
+            $deploys[$label][] = ['time' => $d->finished_at->copy()->setTimezone(ServerTime::zone())->format('j. n. H:i'), 'release' => $d->release, 'level' => $d->watch['level'] ?? null];
         }
         $pages = (int) $rows->sum('pages');
         $requests = (int) $rows->sum('requests');

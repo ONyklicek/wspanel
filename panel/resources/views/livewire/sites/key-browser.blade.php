@@ -245,7 +245,7 @@
                                                     <td class="break-all px-3 py-1.5">{{ \Illuminate\Support\Str::limit(KV::text($row['member']), 2000) }}</td>
                                                     @break
                                                 @case('stream')
-                                                    <td class="px-3 py-1.5 text-gray-500">{{ $row['id'] }}<div class="font-sans text-[11px] text-gray-400">{{ \Illuminate\Support\Carbon::createFromTimestampMs((int) explode('-', $row['id'])[0])->setTimezone(config('app.timezone'))->isoFormat('D. M. YYYY HH:mm:ss') }}</div></td>
+                                                    <td class="px-3 py-1.5 text-gray-500">{{ $row['id'] }}<div class="font-sans text-[11px] text-gray-400">{{ \Illuminate\Support\Carbon::createFromTimestampMs((int) explode('-', $row['id'])[0])->setTimezone(\App\Support\ServerTime::zone())->isoFormat('D. M. YYYY HH:mm:ss') }}</div></td>
                                                     <td class="px-3 py-1.5">
                                                         @foreach ($row['fields'] ?? [] as $f)
                                                             <div class="break-all"><span class="font-semibold">{{ KV::text($f['field']) }}</span> = {{ \Illuminate\Support\Str::limit(KV::text($f['value']), 500) }}</div>

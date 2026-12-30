@@ -58,18 +58,23 @@ class ManageSystem
     public function setTimezone(string $timezone): void
     {
         $this->agent->call('sys.timezone', ['timezone' => $timezone]);
-        Cache::forget(self::TIMEZONE);
+        Cache::memo()->forget(self::TIMEZONE);
     }
 
     private const TIMEZONE = 'system.timezone';
 
     /**
-     * The server's time zone (the clock in the top bar), asked once an hour;
-     * the panel's when the agent does not answer.
+     * The server's time zone, in which the panel shows every time
+     * (ServerTime): asked once an hour, and again in a minute when the agent
+     * does not answer; until then the panel's own.
      */
     public function timezone(): string
     {
-        $zone = Cache::remember(self::TIMEZONE, 3600, fn () => rescue(fn () => (string) ($this->settings()['timezone'] ?? ''), '', report: false));
+        $zone = config('panel.timezone') ?? Cache::memo()->get(self::TIMEZONE);
+        if (! is_string($zone)) {
+            $zone = rescue(fn () => (string) ($this->settings()['timezone'] ?? ''), '', report: false);
+            Cache::memo()->put(self::TIMEZONE, $zone, $zone !== '' ? 3600 : 60);
+        }
 
         return in_array($zone, timezone_identifiers_list(), true) ? $zone : (string) config('app.timezone');
     }

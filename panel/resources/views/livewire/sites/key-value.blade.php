@@ -253,7 +253,7 @@
                             <tbody class="divide-y divide-gray-100 dark:divide-white/5">
                                 @forelse ($slow['entries'] as $e)
                                     <tr class="align-top">
-                                        <td class="whitespace-nowrap py-1 pe-3 text-xs">{{ \Illuminate\Support\Carbon::createFromTimestamp((int) $e['time'])->setTimezone(config('app.timezone'))->isoFormat('D. M. HH:mm:ss') }}</td>
+                                        <td class="whitespace-nowrap py-1 pe-3 text-xs">{{ \Illuminate\Support\Carbon::createFromTimestamp((int) $e['time'])->setTimezone(\App\Support\ServerTime::zone())->isoFormat('D. M. HH:mm:ss') }}</td>
                                         <td @class(['whitespace-nowrap py-1 pe-3 text-right tabular-nums', 'text-danger-600 font-semibold' => $e['duration_us'] > 100000])>{{ $e['duration_us'] >= 1000 ? number_format($e['duration_us'] / 1000, 1, ',', ' ').' ms' : $e['duration_us'].' µs' }}</td>
                                         <td class="break-all py-1 pe-3 font-mono text-xs">{{ $e['command'] }}</td>
                                         <td class="whitespace-nowrap py-1 text-xs text-gray-500">{{ $e['client'] ?? '' }}{{ ($e['client_name'] ?? '') !== '' ? ' ('.$e['client_name'].')' : '' }}</td>
@@ -331,7 +331,7 @@
                                 <tr wire:key="exp-{{ $f['name'] }}">
                                     <td class="py-1.5 pe-3 font-mono text-xs">{{ $f['name'] }}</td>
                                     <td class="py-1.5 pe-3 text-xs text-gray-500">{{ KV::bytes($f['size']) }}</td>
-                                    <td class="py-1.5 pe-3 text-xs text-gray-500">{{ $f['mtime'] ? \Illuminate\Support\Carbon::createFromTimestamp($f['mtime'])->setTimezone(config('app.timezone'))->isoFormat('D. M. YYYY HH:mm') : '' }}</td>
+                                    <td class="py-1.5 pe-3 text-xs text-gray-500">{{ $f['mtime'] ? \Illuminate\Support\Carbon::createFromTimestamp($f['mtime'])->setTimezone(\App\Support\ServerTime::zone())->isoFormat('D. M. YYYY HH:mm') : '' }}</td>
                                     <td class="py-1.5 text-right">
                                         <x-wire::button size="xs" color="gray" outlined icon="outline:arrow-down-tray" :href="route('site-files.download', [$site, 'path' => $f['path']])" target="_blank">{{ __('Stáhnout') }}</x-wire::button>
                                         <x-wire::button size="xs" color="danger" outlined icon="outline:trash" wire:click="deleteExport({{ \Illuminate\Support\Js::from($f['name']) }})" wire:confirm="{{ __('Smazat export :name?', ['name' => $f['name']]) }}">{{ __('Smazat') }}</x-wire::button>

@@ -8,6 +8,7 @@ use App\Models\Site;
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
 use App\Support\AgentTasks;
+use App\Support\ServerTime;
 use Illuminate\Support\Carbon;
 
 /**
@@ -34,7 +35,7 @@ class ManageSiteBackups
         $backups = array_map(fn (array $b) => [
             'file' => (string) $b['file'],
             'size' => (int) $b['size'],
-            'created' => Carbon::parse($b['created'])->timezone(config('app.timezone')),
+            'created' => Carbon::parse($b['created'])->timezone(ServerTime::zone()),
             'pre_restore' => str_contains((string) $b['file'], '-pre-restore'),
         ], $out['backups'] ?? []);
         $schedule = $out['schedule'] ?? [];

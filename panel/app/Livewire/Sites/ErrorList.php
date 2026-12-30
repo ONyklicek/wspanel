@@ -6,6 +6,7 @@ use App\Actions\Monitoring\SiteErrors;
 use App\Models\Site;
 use App\Models\SiteErrorIssue;
 use App\Services\Agent\AgentException;
+use App\Support\ServerTime;
 use App\Support\Toast;
 use App\Wire\Actions\Action;
 use App\Wire\Actions\HeaderAction;
@@ -69,8 +70,8 @@ class ErrorList extends Component
                         TextEntry::make('message')->label(__('Zpráva')),
                         TextEntry::make('location')->label(__('Místo'))->placeholder('—')->copyable(),
                         TextEntry::make('seen')->label(__('Výskyty'))->state(fn (SiteErrorIssue $record) => __(':n× · poprvé :first · naposledy :last', [
-                            'n' => $record->count, 'first' => $record->first_seen->setTimezone(config('app.timezone'))->format('j. n. Y H:i'),
-                            'last' => $record->last_seen->setTimezone(config('app.timezone'))->format('j. n. Y H:i')])),
+                            'n' => $record->count, 'first' => $record->first_seen->setTimezone(ServerTime::zone())->format('j. n. Y H:i'),
+                            'last' => $record->last_seen->setTimezone(ServerTime::zone())->format('j. n. Y H:i')])),
                         TextEntry::make('releases')->label(__('Release'))->state(fn (SiteErrorIssue $record) => $record->first_release === $record->last_release
                             ? ($record->last_release ?? '—') : __(':first → :last', ['first' => $record->first_release ?? '?', 'last' => $record->last_release ?? '?'])),
                         TextEntry::make('trace')->label(__('Zásobník volání'))->state(fn (SiteErrorIssue $record) => $record->trace === [] ? [__('bez zásobníku')] : $record->trace)

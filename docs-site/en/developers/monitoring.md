@@ -45,7 +45,7 @@ in it.
 | `sent_at` | Time of sending by the server's clock; its difference from yours corrects the other times. |
 | `checks` | New checks and those reporting now. A check not heard of within `period_seconds` + `grace_seconds` is silent. |
 | `retired` | Checks no longer on the server. Stop watching them. |
-| `signals` | A check's state: `success`, `fail`, or `skip` (the agent does not answer and the state is unknown: the deadline is met, a problem so far goes on). |
+| `signals` | The first line of `message` says what happened and makes a good title; the rest are details. A check's state: `success`, `fail`, or `skip` (the agent does not answer and the state is unknown: the deadline is met, a problem so far goes on). |
 | `exceptions` | Application errors of the chosen sites; `count` is the occurrences since the last batch, `level` is `error` or `warning`. |
 
 At most 200 checks and 40 errors come in a batch. Ignore unknown fields,

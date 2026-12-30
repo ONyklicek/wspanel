@@ -6,6 +6,7 @@ use App\Enums\NotificationChannelType;
 use App\Models\NotificationChannel;
 use App\Models\NotificationLog;
 use App\Support\Lang;
+use App\Support\ServerTime;
 use App\Support\Toast;
 use App\Wire\Actions\HeaderAction;
 use Illuminate\Contracts\View\View;
@@ -84,7 +85,7 @@ class NotificationHistoryTable extends Component
                         TextEntry::make('channel')->label(__('Kam'))->state(fn (NotificationLog $record) => self::where($record)),
                         TextEntry::make('status')->label(__('Výsledek'))->state(fn (NotificationLog $record) => __(NotificationLog::STATUSES[$record->status] ?? $record->status)
                             .($record->error !== null ? ': '.Str::limit($record->error, 500) : '')),
-                        TextEntry::make('at')->label(__('Kdy'))->state(fn (NotificationLog $record) => $record->created_at->copy()->setTimezone(config('app.timezone'))->format('j. n. Y H:i:s')),
+                        TextEntry::make('at')->label(__('Kdy'))->state(fn (NotificationLog $record) => $record->created_at->copy()->setTimezone(ServerTime::zone())->format('j. n. Y H:i:s')),
                         TextEntry::make('server')->label(__('Odeslal server'))->placeholder('—'),
                     ]),
             ])

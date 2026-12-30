@@ -43,7 +43,7 @@ Vždy přijde jen `batch_id` a `sent_at`, ostatní jen když v nich něco je.
 | `sent_at` | Čas odeslání podle hodin serveru; rozdíl proti vašim hodinám opravuje ostatní časy. |
 | `checks` | Nové kontroly a ty, které se právě hlásí. Kontrola, která se neozve do `period_seconds` + `grace_seconds`, mlčí. |
 | `retired` | Kontroly, které na serveru už nejsou. Dál je nehlídejte. |
-| `signals` | Stav kontroly: `success`, `fail`, nebo `skip` (agent neodpovídá, stav není známý: termín je splněný, dosavadní problém trvá). |
+| `signals` | První řádek `message` říká, co se stalo, a hodí se jako titulek; další jsou podrobnosti. `kind` je stav kontroly: `success`, `fail`, nebo `skip` (agent neodpovídá, stav není známý: termín je splněný, dosavadní problém trvá). |
 | `exceptions` | Chyby aplikací z vybraných webů; `count` je počet výskytů od minulé dávky, `level` je `error` nebo `warning`. |
 
 Nejvýš přijde 200 kontrol a 40 chyb v dávce. Neznámá pole ignorujte,

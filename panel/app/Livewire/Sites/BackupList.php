@@ -8,6 +8,7 @@ use App\Models\Site;
 use App\Services\Agent\AgentException;
 use App\Support\Lang;
 use App\Support\RunningTasks;
+use App\Support\ServerTime;
 use App\Support\Toast;
 use App\Wire\Actions\Action;
 use App\Wire\Actions\HeaderAction;
@@ -89,7 +90,7 @@ class BackupList extends Component
                 continue;
             }
             $created = preg_match('/-(\d{8}T\d{6}Z)\.tar\.gz$/', $file, $m)
-                ? Carbon::createFromFormat('Ymd\THis\Z', $m[1], 'UTC')->timezone(config('app.timezone'))
+                ? Carbon::createFromFormat('Ymd\THis\Z', $m[1], 'UTC')->timezone(ServerTime::zone())
                 : $copy['modified'];
             $rows[] = [
                 'id' => $file,

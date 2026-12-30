@@ -5,6 +5,7 @@ namespace App\Livewire\Games;
 use App\Actions\Games\ManageGameServers;
 use App\Models\GameServer;
 use App\Services\Agent\AgentException;
+use App\Support\ServerTime;
 use App\Support\Toast;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Carbon;
@@ -124,7 +125,7 @@ class GameConsole extends Component
      */
     public function entries(): array
     {
-        $tz = (string) config('app.timezone');
+        $tz = ServerTime::zone();
         $items = [];
         $add = function (string $kind, string $at, int $order, array $item) use (&$items, $tz) {
             $when = $at === '' ? null : rescue(fn () => Carbon::parse($at), null, report: false);

@@ -9,6 +9,7 @@ use App\Livewire\Pages\UpdatesPage;
 use App\Models\Client;
 use App\Models\User;
 use App\Services\Agent\AgentClient;
+use App\Support\ServerTime;
 use App\Wire\Actions\Action;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -46,6 +47,15 @@ class SystemManagementTest extends TestCase
         foreach (['/system', '/processes', '/system-packages'] as $url) {
             $this->get($url)->assertForbidden();
         }
+    }
+
+    public function test_times_are_shown_in_the_servers_zone(): void
+    {
+        config(['panel.timezone' => null]);
+        $this->agent->shouldReceive('call')->once()->with('sys.settings', [])->andReturn($this->settings());
+
+        $this->assertSame('30. 12. 21:08', UpdatesPage::at('2026-12-30T20:08:08Z'));
+        $this->assertSame('30. 12. 21:08', ServerTime::at(1_798_661_288)->format('j. n. H:i'));
     }
 
     public function test_a_restart_is_scheduled_for_the_night_and_cancelled(): void

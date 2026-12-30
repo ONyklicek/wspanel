@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Models\ApiToken;
+use App\Support\ServerTime;
 use App\Support\Toast;
 use App\Wire\Actions\Action;
 use Illuminate\Contracts\View\View;
@@ -30,7 +31,7 @@ class ApiTokenTable extends Component
                 BadgeColumn::make('can_write')->label(__('Smí'))->state(fn (ApiToken $t) => $t->can_write ? __('číst i měnit') : __('jen číst'))
                     ->colorUsing(fn ($state) => $state === __('jen číst') ? 'gray' : 'warning'),
                 TextColumn::make('last_used_at')->label(__('Naposledy'))->formatStateUsing(fn ($state) => $state?->diffForHumans() ?? __('nepoužit')),
-                TextColumn::make('expires_at')->label(__('Platí do'))->formatStateUsing(fn ($state) => $state?->format('j. n. Y') ?? __('bez omezení')),
+                TextColumn::make('expires_at')->label(__('Platí do'))->formatStateUsing(fn ($state) => $state === null ? __('bez omezení') : ServerTime::at($state)->format('j. n. Y')),
             ])
             ->headerActions([
                 Action::make('create')->label(__('Nový token'))->icon('outline:plus')

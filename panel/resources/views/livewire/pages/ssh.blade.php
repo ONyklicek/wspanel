@@ -33,7 +33,7 @@
                 @foreach ($logins as $l)
                     <li wire:key="login-{{ $l['at'] }}-{{ $loop->index }}" class="flex flex-wrap items-baseline justify-between gap-x-3 py-2">
                         <span class="min-w-0"><span class="font-medium text-gray-900 dark:text-white">{{ $l['user'] }}</span> <span class="font-mono text-xs text-gray-500">{{ $l['address'] }}</span>@if (($l['site'] ?? '') !== '') <span class="text-xs text-gray-500">{{ __('web :site', ['site' => $l['site']]) }}</span>@endif</span>
-                        <span class="text-xs text-gray-500">{{ \Illuminate\Support\Carbon::createFromTimestamp(intdiv($l['at'], 1000000), config('app.timezone'))->format('j. n. H:i:s') }}</span>
+                        <span class="text-xs text-gray-500">{{ \Illuminate\Support\Carbon::createFromTimestamp(intdiv($l['at'], 1000000), \App\Support\ServerTime::zone())->format('j. n. H:i:s') }}</span>
                         <span class="w-full break-all text-xs text-gray-500">{{ \App\Actions\Security\SshLogins::how($l) }}</span>
                     </li>
                 @endforeach

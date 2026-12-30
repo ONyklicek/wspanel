@@ -29,6 +29,7 @@ class NotificationLog extends Model
         'deploy_watch' => 'Web je po deployi horší než před ním.',
         'app_error' => 'V logu webu je nová chyba, nebo se vyřešená vrátila.',
         'updating' => 'Problém trval jen během aktualizace, restartu nebo přepnutí serveru, nic se neposlalo.',
+        'restart' => 'Server se restartuje nebo se restartoval.',
         'takeover' => 'V zrcadle se změnil server, na kterém běží provoz.',
         'ssh_login' => 'Někdo se přihlásil na server přes SSH.',
         'test' => 'Zkoušku spustil uživatel.',

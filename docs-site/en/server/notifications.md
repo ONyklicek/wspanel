@@ -44,6 +44,13 @@ still broken arrives right after; what lasts over 15 minutes arrives even
 meanwhile. A
 problem that went away meanwhile is only in the history.
 
+**Restart of the server:** before a planned restart you get a message that the
+server is restarting, and another once it runs again, with how long it was down.
+This covers a restart from the panel, the automatic one after updates and
+`shutdown -r`. An immediate `reboot` from the command line is reported only by
+the second message. When the server restarts without a command (a crash, a power
+cut), the message says so.
+
 **Mirror:** when the other server takes over, it sends one message, and another
 follows once the service is back on the main server. A manual switch is
 reported too.

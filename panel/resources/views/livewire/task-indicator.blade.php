@@ -37,7 +37,7 @@
                             <p class="truncate font-medium text-gray-900 dark:text-gray-100">{{ $task->title }}</p>
                             <p class="text-xs text-gray-500 dark:text-gray-400">
                                 @if ($task->isRunning())
-                                    {{ __('běží') }} <x-panel.elapsed :since="$task->started_at" /> <span class="opacity-70">({{ __('od :time', ['time' => $task->started_at->setTimezone(config('app.timezone'))->format('H:i')]) }})</span>
+                                    {{ __('běží') }} <x-panel.elapsed :since="$task->started_at" /> <span class="opacity-70">({{ __('od :time', ['time' => $task->started_at->setTimezone(\App\Support\ServerTime::zone())->format('H:i')]) }})</span>
                                 @elseif ($task->status === 'done')
                                     {{ __('hotovo :when', ['when' => $task->finished_at?->diffForHumans()]) }}
                                 @else

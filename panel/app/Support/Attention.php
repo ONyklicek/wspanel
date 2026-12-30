@@ -91,7 +91,7 @@ final class Attention
         $crashes = Features::games() ? app(ManageGameServers::class)->crashes() : [];
         foreach ($crashes === [] ? [] : GameServer::query()->where('status', 'active')->findMany(array_keys($crashes)) as $game) {
             $c = $crashes[$game->id];
-            $last = Carbon::createFromTimestamp($c['last'], config('app.timezone'));
+            $last = Carbon::createFromTimestamp($c['last'], ServerTime::zone());
             $add('game_crashed', $c['down'] ? 'danger' : 'warning',
                 ManageGameServers::crashTitle($game->name, $c['down']),
                 ucfirst(ManageGameServers::crashReason($c['result'])).' · '.$last->diffForHumans().($c['count'] > 1 ? ' · '.__('za posledních 24 hodin :n×', ['n' => $c['count']]) : ''),

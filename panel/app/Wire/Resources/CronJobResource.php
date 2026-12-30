@@ -10,6 +10,7 @@ use App\Models\CronJob;
 use App\Models\Site;
 use App\Services\Agent\AgentException;
 use App\Support\CronDescription;
+use App\Support\ServerTime;
 use App\Support\Toast;
 use App\Wire\Actions\Action;
 use App\Wire\Forms\Options;
@@ -144,7 +145,7 @@ final class CronJobResource implements DescribesResource, ProvidesNavigation, Pr
             return null;
         }
         try {
-            return Carbon::parse((string) preg_replace('/^\w{3} /', '', $systemd))->timezone(config('app.timezone'));
+            return Carbon::parse((string) preg_replace('/^\w{3} /', '', $systemd))->timezone(ServerTime::zone());
         } catch (\Throwable) {
             return null;
         }

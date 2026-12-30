@@ -15,6 +15,7 @@ use App\Services\Mobile\RequestSignature;
 use App\Services\Mobile\ServerIdentity;
 use App\Support\Features;
 use App\Support\PanelRelease;
+use App\Support\ServerTime;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -85,7 +86,7 @@ class SessionController
             'device' => ['id' => $device->id, 'name' => $device->name, 'ability' => $device->ability->value, 'paired_at' => $device->approved_at->toIso8601String()],
             'user' => ['name' => $user->name, 'email' => $user->email, 'role' => $user->isAdmin() ? 'admin' : 'client', 'locale' => $user->locale],
             'server' => ['id' => $this->identity->id(), 'url' => rtrim((string) config('app.url'), '/'), 'version' => PanelRelease::current(),
-                'time' => now()->toIso8601String(), 'timezone' => (string) config('app.timezone'),
+                'time' => now()->toIso8601String(), 'timezone' => ServerTime::zone(),
                 // The servers behind the panel are the administrator's business.
                 'mirror' => $user->can('admin') ? app(ManageMirror::class)->summary() : null],
             'push' => $this->pushState($device),

@@ -22,6 +22,7 @@ use App\Models\Deployment;
 use App\Models\MailDomain;
 use App\Models\Site;
 use App\Models\SiteErrorIssue;
+use App\Support\ServerTime;
 use App\Wire\Actions\Action;
 use App\Wire\Resources\DatabaseResource;
 use App\Wire\Resources\SiteResource;
@@ -243,7 +244,7 @@ class ViewSite extends ViewPage
                     ->state(fn () => isset($debug['slow_after']) ? ($slowAfter > 0 ? __('zaznamenávají se nad :s s', ['s' => $slowAfter]) : __('vypnuto')) : __('stav nezjištěn'))
                     ->badge()->color($on($slowAfter > 0)),
                 TextEntry::make('perf_xdebug')->label('Xdebug')->visible($classic)
-                    ->state(fn () => $xdebugOn ? __('zapnutý do :time', ['time' => $site->xdebug_until->timezone(config('app.timezone'))->format('H:i')]) : __('vypnutý'))
+                    ->state(fn () => $xdebugOn ? __('zapnutý do :time', ['time' => $site->xdebug_until->timezone(ServerTime::zone())->format('H:i')]) : __('vypnutý'))
                     ->badge()->color($xdebugOn ? 'warning' : 'gray'),
                 TextEntry::make('perf_xhprof')->label('XHProf')->visible($classic && $site->xhprof !== null)
                     ->state(fn () => ManageXhprof::describe($site))->badge()->color('success')
