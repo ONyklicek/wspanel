@@ -23,6 +23,7 @@ use App\Services\Mobile\ServerIdentity;
 use App\Services\Notify\Alerts;
 use App\Services\Notify\Heartbeat;
 use App\Services\Notify\MonitoringExport;
+use App\Support\Features;
 use Illuminate\Encryption\Encrypter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -423,6 +424,20 @@ class MirrorTest extends TestCase
         $this->assertSame(['Local'], GameServer::query()->pluck('name')->all());
         $this->assertSame(7, GameServer::query()->value('id'));
         $this->assertSame($primaryClient->id, GameServer::query()->value('client_id'));
+        @unlink($file);
+    }
+
+    public function test_a_promotion_keeps_whether_this_node_has_game_servers(): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'node-local');
+        foreach ([[null, true, false], [false, true, false], [true, false, true]] as [$ours, $theirs, $after]) {
+            Setting::query()->where('key', 'feature.games')->delete();
+            $ours === null || Features::setGames($ours);
+            $this->artisan('panel:mirror-node-local', ['action' => 'export', 'path' => $file])->assertSuccessful();
+            Features::setGames($theirs); // the primary's database arrives
+            $this->artisan('panel:mirror-node-local', ['action' => 'import', 'path' => $file])->assertSuccessful();
+            $this->assertSame($after, Features::games());
+        }
         @unlink($file);
     }
 

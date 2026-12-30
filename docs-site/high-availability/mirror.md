@@ -159,7 +159,8 @@ nepřepisují**. Každý server má své, spravuje je ve svém panelu a běží
 i na zrcadle nebo na odstaveném serveru.
 
 - Při převzetí si server ponechá své herní servery; herní servery druhého
-  serveru se v jeho panelu neobjeví.
+  serveru se v jeho panelu neobjeví. Stejně tak si nechá modul **Herní
+  servery** zapnutý, nebo vypnutý: kde hry nechcete, tam se nezapne.
 - Hráči se připojují vlastní adresou serveru, ne plovoucí IP, takže hra
   s přepnutím webů nikam nejde.
 - Zálohy her mimo server se v zrcadle ukládají odděleně pro každý server,

@@ -28,7 +28,8 @@ use Illuminate\Support\Facades\DB;
  *
  * So is who watches this node from outside (KEYS) and what it has reported:
  * with the primary's address and key both nodes would speak as one, and the
- * silence of the one that went down would go unnoticed.
+ * silence of the one that went down would go unnoticed. And whether it has
+ * the game servers module at all.
  *
  * The history of notifications is joined: the primary's stays, this node's is
  * added (each record says which server sent it).
@@ -48,7 +49,8 @@ class MirrorNodeLocal extends Command
 {
     /** Not monitor.error_sites: sites, whose ids are the primary's. */
     private const KEYS = ['heartbeat.url', 'heartbeat.last', 'monitor.url', 'monitor.key', 'monitor.state', 'monitor.pending', 'monitor.last',
-        SshLogins::SINCE, SshLogins::SEEN, UpdateWindow::SEEN, SendAlerts::TAKEOVER, Restarts::BOOT, Restarts::STATE];
+        SshLogins::SINCE, SshLogins::SEEN, UpdateWindow::SEEN, SendAlerts::TAKEOVER, Restarts::BOOT, Restarts::STATE,
+        'feature.games'];
 
     /** The mobile app; the identity's private key is encrypted, so it goes apart. */
     private const MOBILE_KEYS = ['feature.mobile', 'mobile.push_relay'];
