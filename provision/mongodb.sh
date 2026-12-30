@@ -93,8 +93,10 @@ security:
 CONF
 }
 wait_mongod() { # $1: connection string
-  for _ in $(seq 60); do
-    mongosh --quiet --norc "$1" --eval 'db.runCommand({ping: 1}).ok' >/dev/null 2>&1 && return 0
+  local end=$((SECONDS + 120))
+  while ((SECONDS < end)); do
+    # (mongosh alone tries for half a minute.)
+    timeout 15 mongosh --quiet --norc "$1" --eval 'db.runCommand({ping: 1}).ok' >/dev/null 2>&1 && return 0
     sleep 1
   done
   echo "mongod does not answer" >&2
@@ -126,6 +128,7 @@ ROT
 # the administrator provably exists: the password file is only a hint (an
 # interrupted run, a wiped data directory). On any error mongod stays stopped.
 BOOT=/run/wspanel-mongodb-setup
+OVERRIDE=/run/systemd/system/mongod.service.d/zz-wspanel-setup.conf
 SOCK_URI="mongodb://$(printf '%s' "$BOOT/mongod.sock" | sed 's|/|%2F|g')"
 done_ok=0
 cleanup() {
@@ -135,14 +138,24 @@ cleanup() {
     echo "MongoDB left stopped: the setup did not finish" >&2
   fi
   rm -rf "$BOOT"
+  if [[ -e $OVERRIDE ]]; then
+    rm -f "$OVERRIDE"
+    systemctl daemon-reload
+  fi
 }
 trap cleanup EXIT
 install -d -o mongodb -g mongodb -m 0700 "$BOOT"
-# The mirror's settings name addresses to listen on (the agent puts them back).
-if [[ -e /etc/systemd/system/mongod.service.d/wspanel-mirror.conf ]]; then
-  rm -f /etc/systemd/system/mongod.service.d/wspanel-mirror.conf
-  systemctl daemon-reload
-fi
+# The mirror's settings (wspanel-mirror.conf) name addresses to listen on. They
+# stay, but do not count until the setup is done: removed, the running agent
+# could put them back before mongod starts.
+install -d -m 0755 "${OVERRIDE%/*}"
+cat >"$OVERRIDE" <<'UNIT'
+# Managed by WSPanel (mongodb.sh), during the setup only.
+[Service]
+ExecStart=
+ExecStart=/usr/bin/mongod --config /etc/mongod.conf
+UNIT
+systemctl daemon-reload
 write_conf "$BOOT/mongod.sock" "$BOOT"
 systemctl restart mongod
 wait_mongod "$SOCK_URI/admin"
@@ -177,6 +190,8 @@ chmod 0600 "$PW_FILE"
 
 # Only now on 127.0.0.1: the administrator exists, the exception is gone.
 write_conf 127.0.0.1 /tmp
+rm -f "$OVERRIDE"
+systemctl daemon-reload
 systemctl restart mongod
 wait_mongod "mongodb://127.0.0.1:27017/admin"
 done_ok=1
