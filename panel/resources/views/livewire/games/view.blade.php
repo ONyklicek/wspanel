@@ -24,7 +24,7 @@
 
     <x-wire::section wire:init="loadBackups" :heading="__('Zálohy')" :description="__('Data serveru (svět, nastavení, pluginy či módy), každou noc a kdykoli tlačítkem; s nastaveným úložištěm záloh se kopírují i tam. Na serveru se uchovává posledních 10 záloh. Obnova vrátí data do stavu zálohy, server se na chvíli zastaví.')">
         <div class="flex flex-wrap gap-2">
-            <x-wire::button size="sm" wire:click="backupNow" wire:loading.attr="disabled" wire:target="backupNow" :disabled="(\App\Support\RunningTasks::has('game.backup', $this->server()))"><x-panel.spinner target="backupNow" icon="outline:archive-box" :busy="\App\Support\RunningTasks::has('game.backup', $this->server())" />{{ __('Zálohovat teď') }}</x-wire::button>
+            <x-wire::button size="sm" wire:click="backupNow" wire:loading.attr="disabled" wire:target="backupNow" :wire:confirm="$this->server()->backup_stopped ? __('Zálohovat teď? Běžící server se na dobu zálohy zastaví a hráči se odpojí.') : null" :disabled="(\App\Support\RunningTasks::has('game.backup', $this->server()))"><x-panel.spinner target="backupNow" icon="outline:archive-box" :busy="\App\Support\RunningTasks::has('game.backup', $this->server())" />{{ __('Zálohovat teď') }}</x-wire::button>
             @if ($backups === null)
                 <span class="text-sm text-gray-500">{!! icon('outline:arrow-path', 'inline size-4 animate-spin') !!} {{ __('Načítám zálohy…') }}</span>
             @endif

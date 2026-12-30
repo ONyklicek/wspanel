@@ -28,6 +28,11 @@ class BackupGameServers extends Command
                 }
                 $out = $task->isRunning() ? null : (array) $task->output;
                 $this->info($server->name.': '.($out['file'] ?? 'running').(isset($out['offsite_error']) ? ' (off-site: '.$out['offsite_error'].')' : ''));
+                if (isset($out['not_started'])) {
+                    $failed++;
+                    $this->error($server->name.': '.$out['not_started']);
+                    Log::error('game server did not start after its backup', ['server' => $server->id, 'error' => $out['not_started']]);
+                }
                 if (isset($out['offsite_error'])) {
                     Log::warning('game server backup not copied off-site', ['server' => $server->id, 'error' => $out['offsite_error']]);
                 }

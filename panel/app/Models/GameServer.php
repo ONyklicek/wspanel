@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $cpu_percent
  * @property string $status installing | active | failed
  * @property ?string $error
+ * @property bool $backup_stopped stopped while it is backed up
  * @property bool $sftp
  * @property ?string $sftp_keys
  * @property bool $sftp_password
@@ -31,11 +32,11 @@ class GameServer extends Model
 {
     use OwnedByClient;
 
-    protected $fillable = ['name', 'game', 'flavor', 'version', 'build', 'port', 'extra_ports', 'memory_mb', 'cpu_percent', 'status', 'error', 'sftp', 'sftp_keys', 'sftp_password'];
+    protected $fillable = ['name', 'game', 'flavor', 'version', 'build', 'port', 'extra_ports', 'memory_mb', 'cpu_percent', 'backup_stopped', 'status', 'error', 'sftp', 'sftp_keys', 'sftp_password'];
 
     protected function casts(): array
     {
-        return ['game' => Game::class, 'port' => 'integer', 'extra_ports' => 'array', 'memory_mb' => 'integer', 'cpu_percent' => 'integer', 'sftp' => 'boolean', 'sftp_password' => 'boolean'];
+        return ['game' => Game::class, 'port' => 'integer', 'extra_ports' => 'array', 'memory_mb' => 'integer', 'cpu_percent' => 'integer', 'backup_stopped' => 'boolean', 'sftp' => 'boolean', 'sftp_password' => 'boolean'];
     }
 
     public function flavorLabel(): string

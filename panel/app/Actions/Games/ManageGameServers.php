@@ -321,7 +321,7 @@ class ManageGameServers
     }
 
     /**
-     * @param  array{name: string, memory_mb: int, cpu_percent?: ?int}  $data
+     * @param  array{name: string, memory_mb: int, cpu_percent?: ?int, backup_stopped?: bool}  $data
      *
      * @throws AgentException
      * @throws LimitReachedException
@@ -334,7 +334,8 @@ class ManageGameServers
         }
         $this->limits->assertGameCpu($server->client, (int) ($data['cpu_percent'] ?? 0));
         $this->agent->call('game.settings', ['id' => $server->id, 'name' => $data['name'], 'memory_mb' => $memory, 'cpu_percent' => (int) ($data['cpu_percent'] ?? 0)]);
-        $server->update(['name' => $data['name'], 'memory_mb' => $memory, 'cpu_percent' => (int) ($data['cpu_percent'] ?? 0)]);
+        $server->update(['name' => $data['name'], 'memory_mb' => $memory, 'cpu_percent' => (int) ($data['cpu_percent'] ?? 0),
+            'backup_stopped' => (bool) ($data['backup_stopped'] ?? $server->backup_stopped)]);
     }
 
     /**
@@ -415,12 +416,18 @@ class ManageGameServers
      */
     public function backup(GameServer $server): AgentTask
     {
-        $job = $this->agent->call('game.backup', ['id' => $server->id]);
+        $job = $this->agent->call('game.backup', ['id' => $server->id] + ($server->backup_stopped ? ['stop' => true] : []));
 
         return AgentTasks::start($job, 'game.backup', [
             'title' => __('Záloha serveru :name', ['name' => $server->name]),
             'done' => __('Záloha serveru :name vytvořena', ['name' => $server->name]),
         ], self::class.'@backedUp', $server);
+    }
+
+    /** Folia: it has no command to save the world, only saves it piece by piece as it runs. */
+    public static function unsavedText(): string
+    {
+        return __('Tato varianta neumí svět uložit na povel, v záloze běžícího serveru proto může chybět posledních několik minut hry. Úplnou zálohu zajistí volba Při záloze server zastavit (tlačítko Upravit).');
     }
 
     public function backedUp(AgentTask $task): void
@@ -429,10 +436,12 @@ class ManageGameServers
             return;
         }
         $out = (array) $task->output;
+        $body = trim(($out['file'] ?? '').(($out['unsaved'] ?? false) ? "\n".self::unsavedText() : ''));
         $task->update(match (true) {
+            isset($out['not_started']) => ['done_title' => __('Záloha vytvořena, ale server se po ní nespustil'), 'body' => (string) $out['not_started']],
             isset($out['offsite_error']) => ['done_title' => __('Záloha vytvořena, ale kopie do úložiště selhala'), 'body' => (string) $out['offsite_error']],
-            isset($out['offsite']) => ['done_title' => __('Záloha vytvořena a zkopírována do úložiště'), 'body' => (string) ($out['file'] ?? '')],
-            default => ['body' => (string) ($out['file'] ?? '')],
+            isset($out['offsite']) => ['done_title' => __('Záloha vytvořena a zkopírována do úložiště'), 'body' => $body],
+            default => ['body' => $body],
         });
     }
 

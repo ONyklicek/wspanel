@@ -1738,14 +1738,28 @@ func gameTarget(env *Env, id int) offsiteTarget {
 	}}
 }
 
+// mcUnknownRe: Minecraft's answer to a command it does not have.
+var mcUnknownRe = regexp.MustCompile(`(?i)unknown (or incomplete )?command`)
+
+func gameRuns(ctx context.Context, env *Env, g gameState) bool {
+	st, err := unitStates(ctx, env, []string{g.unit()})
+	return err == nil && len(st) == 1 && st[0].Active == "active"
+}
+
 func gameBackupDir(env *Env, id int) string {
 	return filepath.Join(env.Cfg.GameBackupDir, strconv.Itoa(id))
 }
 
 // gameBackup (async): the game's data (worlds, saves, settings, mods), read
 // as the game's user; a running Minecraft is told to flush and hold saving.
+// Folia cannot flush (it has no save-all) and saves the world piece by piece,
+// so the copy of a running one lacks the last minutes: the answer says so.
+// With stop, a running server is stopped for the copy and started again.
 func gameBackup(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
-	var p gameIDParams
+	var p struct {
+		ID   int  `json:"id"`
+		Stop bool `json:"stop,omitempty"`
+	}
 	g, err := decodeGame(env, raw, &p, &p.ID)
 	if err != nil {
 		return nil, err
@@ -1755,15 +1769,36 @@ func gameBackup(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 		return nil, err
 	}
 	name := fmt.Sprintf("game-%d-%s.tar.gz", g.ID, time.Now().UTC().Format("20060102T150405Z"))
-	if gameEngine(env, g) == "minecraft" {
-		if _, err := mcExec(ctx, env, g, "save-off"); err == nil {
-			defer func() { _, _ = mcExec(context.WithoutCancel(ctx), env, g, "save-on") }()
-			_, _ = mcExec(ctx, env, g, "save-all flush")
-		}
-	}
 	f, err := os.OpenFile(filepath.Join(dir, name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return nil, err
+	}
+	unsaved := false
+	resume := func() error { return nil }
+	if p.Stop && gameRuns(ctx, env, g) {
+		release, err := claimGame(g.ID)
+		if err == nil {
+			defer release()
+			_, err = env.Exec.Run(ctx, "systemctl", "stop", g.unit())
+			resume = func() error {
+				_, err := env.Exec.Run(context.WithoutCancel(ctx), "systemctl", "start", g.unit())
+				return err
+			}
+		}
+		if err != nil {
+			f.Close()
+			os.Remove(filepath.Join(dir, name))
+			return nil, errors.Join(err, resume())
+		}
+	} else if gameEngine(env, g) == "minecraft" {
+		if _, err := mcExec(ctx, env, g, "save-off"); err == nil {
+			resume = func() error {
+				_, _ = mcExec(context.WithoutCancel(ctx), env, g, "save-on")
+				return nil
+			}
+			out, err := mcExec(ctx, env, g, "save-all flush")
+			unsaved = err == nil && mcUnknownRe.MatchString(out)
+		}
 	}
 	args := append(userCreds(g.user()), "/usr/bin/tar", "-czf", "-", "-C", gameHome(env, g.ID))
 	// What the server makes again from its own jar on start (Paper's and
@@ -1782,9 +1817,11 @@ func gameBackup(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
+	// Before the copy off-site, which may take long.
+	startErr := resume()
 	if err != nil {
 		os.Remove(filepath.Join(dir, name))
-		return nil, fmt.Errorf("backup of game server %d failed: %w", g.ID, err)
+		return nil, fmt.Errorf("backup of game server %d failed: %w", g.ID, errors.Join(err, startErr))
 	}
 	fi, _ := os.Stat(filepath.Join(dir, name))
 	var size int64
@@ -1793,6 +1830,12 @@ func gameBackup(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	}
 	pruneGameBackups(dir, 10)
 	out := map[string]any{"file": name, "size": size}
+	if unsaved {
+		out["unsaved"] = true
+	}
+	if startErr != nil {
+		out["not_started"] = startErr.Error()
+	}
 	// A copy off-site too, when the storage is set up (Server → Zálohy mimo server).
 	if key, err := copyOffsite(ctx, env, gameTarget(env, g.ID), name); err != nil {
 		out["offsite_error"] = err.Error()

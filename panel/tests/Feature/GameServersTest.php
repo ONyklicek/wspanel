@@ -377,6 +377,30 @@ class GameServersTest extends TestCase
         $this->artisan('panel:game-backups')->assertSuccessful();
     }
 
+    public function test_a_server_is_stopped_for_its_backup_only_when_set_so(): void
+    {
+        Features::setGames(true);
+        $server = $this->portServer(['flavor' => 'folia']);
+        $file = 'game-1-20261230T040000Z.tar.gz';
+        $this->agent->shouldReceive('call')->once()->with('game.backup', ['id' => $server->id])->andReturn(['file' => $file, 'size' => 5, 'unsaved' => true]);
+        $games = app(ManageGameServers::class);
+        $this->assertStringContainsString('posledních několik minut', (string) $games->backup($server)->refresh()->body);
+
+        $this->agent->shouldReceive('call')->once()->with('game.settings', Mockery::any())->andReturn([]);
+        $page = Livewire::test(ViewGameServer::class, ['record' => $server->id])->assertDontSee('Běžící server se na dobu zálohy zastaví');
+        $this->pageAction($page, 'settings', ['name' => 'Survival', 'memory_mb' => 2048, 'cpu_percent' => 0, 'backup_stopped' => true]);
+        $this->assertTrue($server->refresh()->backup_stopped);
+        Livewire::test(ViewGameServer::class, ['record' => $server->id])->assertSee('Běžící server se na dobu zálohy zastaví');
+
+        // Settings changed elsewhere (the phone) leave it as it is.
+        $this->agent->shouldReceive('call')->once()->with('game.settings', Mockery::any())->andReturn([]);
+        $games->updateSettings($server, ['name' => 'Survival', 'memory_mb' => 2048]);
+        $this->agent->shouldReceive('call')->twice()->with('game.backup', ['id' => $server->id, 'stop' => true])
+            ->andReturn(['file' => $file, 'size' => 5], ['file' => $file, 'size' => 5, 'not_started' => 'nejde to']);
+        $this->artisan('panel:game-backups')->assertSuccessful();
+        $this->artisan('panel:game-backups')->expectsOutputToContain('nejde to')->assertFailed();
+    }
+
     public function test_a_copy_only_off_site_is_fetched_back(): void
     {
         Features::setGames(true);

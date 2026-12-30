@@ -3,6 +3,7 @@ package ops
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -362,6 +363,78 @@ func TestThePanelTalksToTheGameNotToItsPlugins(t *testing.T) {
 		if !slices.Equal(asked, []string{c.list, c.kick}) {
 			t.Errorf("%s: asked %q", flavor, asked)
 		}
+	}
+}
+
+// Folia has no save-all: its backup either says what may be missing, or the
+// server is stopped for it, and always started again.
+func TestAGameBackupOfARunningServer(t *testing.T) {
+	var mu sync.Mutex
+	var asked []string
+	flush := "Saved the game"
+	port := fakeRcon(t, "secret", func(cmd string) string {
+		mu.Lock()
+		defer mu.Unlock()
+		asked = append(asked, cmd)
+		if strings.HasSuffix(cmd, "save-all flush") {
+			return flush
+		}
+		return "Automatic saving is now disabled"
+	})
+	env, dr := gameTestEnv(t)
+	state, broken := "active", ""
+	var steps []string
+	dr.Responder = func(c executor.Call) (executor.Result, error) {
+		line := c.String()
+		switch {
+		case strings.Contains(line, "/usr/bin/tar"):
+			steps = append(steps, "tar")
+		case strings.HasPrefix(line, "systemctl stop"), strings.HasPrefix(line, "systemctl start"):
+			steps = append(steps, strings.Fields(line)[1])
+		}
+		if broken != "" && strings.Contains(line, broken) {
+			return executor.Result{}, errors.New("it broke")
+		}
+		return executor.Result{Stdout: "LoadState=loaded\nActiveState=" + state + "\nSubState=running\n"}, nil
+	}
+	saveGame(env, gameState{ID: 5, Name: "x", Game: "minecraft", Flavor: "paper", Version: "1.21.10", RconPort: port, RconPassword: "secret"})
+	run := func(stop bool) (map[string]any, error) {
+		t.Helper()
+		asked, steps = nil, nil
+		for _, f := range listLocal(gameTarget(env, 5)) {
+			os.Remove(filepath.Join(gameBackupDir(env, 5), f.File))
+		}
+		out, err := call(t, env, gameBackup, map[string]any{"id": 5, "stop": stop})
+		m, _ := out.(map[string]any)
+		return m, err
+	}
+
+	saves := []string{"minecraft:save-off", "minecraft:save-all flush", "minecraft:save-on"}
+	if out, err := run(false); err != nil || out["unsaved"] != nil || !slices.Equal(asked, saves) || !slices.Equal(steps, []string{"tar"}) {
+		t.Errorf("saved on request: %v %v, asked %q, %q", out, err, asked, steps)
+	}
+	flush = "Unknown command or insufficient permissions"
+	if out, err := run(false); err != nil || out["unsaved"] != true || !slices.Equal(asked, saves) {
+		t.Errorf("it cannot save on request: %v %v, asked %q", out, err, asked)
+	}
+	if out, err := run(true); err != nil || out["unsaved"] != nil || len(asked) != 0 || !slices.Equal(steps, []string{"stop", "tar", "start"}) {
+		t.Errorf("stopped for the backup: %v %v, asked %q, %q", out, err, asked, steps)
+	}
+	for _, broken = range []string{"/usr/bin/tar", "systemctl stop"} {
+		if _, err := run(true); err == nil || steps[len(steps)-1] != "start" {
+			t.Errorf("%s fails: the server must run again: %v %q", broken, err, steps)
+		}
+	}
+	broken = "systemctl start"
+	if out, err := run(true); err != nil || out["not_started"] == nil {
+		t.Errorf("a server that did not start is reported: %v %v", out, err)
+	}
+	broken, state, flush = "", "inactive", "Saved the game"
+	if out, err := run(true); err != nil || out["unsaved"] != nil || !slices.Equal(steps, []string{"tar"}) {
+		t.Errorf("a stopped server stays stopped: %v %v %q", out, err, steps)
+	}
+	if err := gameBusy(5); err != nil {
+		t.Errorf("the server stays claimed: %v", err)
 	}
 }
 
