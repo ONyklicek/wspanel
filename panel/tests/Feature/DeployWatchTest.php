@@ -72,7 +72,7 @@ class DeployWatchTest extends TestCase
         $d = $this->deploy(rollback: true);
         $this->windows($this->window(1000, 2, 400), $this->window(300, 60, 100));
         $this->agent->shouldReceive('call')->once()->with('deploy.rollback', ['domain' => 'shop.example.com'])->andReturn(['current' => 'previous']);
-        $this->notifier->shouldReceive('broadcast')->once()->with('problems', null, 'Deploy zhoršil web: shop.example.com', Mockery::on(fn ($b) => str_contains($b, 'Chyby 5xx: 20 %') && str_contains($b, 'vrátil')));
+        $this->notifier->shouldReceive('broadcast')->once()->with('problems', null, 'Deploy zhoršil web: shop.example.com', Mockery::on(fn ($b) => str_contains($b, 'Chyby 5xx: 20 %') && str_contains($b, 'vrátil')), true, 'deploy_watch');
 
         app(DeployWatch::class)->checkAll();
 
@@ -87,7 +87,7 @@ class DeployWatchTest extends TestCase
             'trace' => [], 'count' => 2, 'first_seen' => now(), 'last_seen' => now(), 'first_release' => '20261201T080000Z', 'status' => 'open']);
         $this->windows($this->window(1000, 0, 400), $this->window(300, 0, 50, 50));
         $this->agent->shouldNotReceive('call')->with('deploy.rollback', Mockery::any());
-        $this->notifier->shouldReceive('broadcast')->once()->with('problems', null, Mockery::pattern('/^Po deployi/'), Mockery::on(fn ($b) => str_contains($b, 'Nové chyby v tomto releasu: 1') && str_contains($b, 'p95')));
+        $this->notifier->shouldReceive('broadcast')->once()->with('problems', null, Mockery::pattern('/^Po deployi/'), Mockery::on(fn ($b) => str_contains($b, 'Nové chyby v tomto releasu: 1') && str_contains($b, 'p95')), true, 'deploy_watch');
 
         app(DeployWatch::class)->checkAll();
 

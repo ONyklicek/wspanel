@@ -7,6 +7,11 @@
     @include('wire-panels::pages.partials.header')
     @include('livewire.sites.partials.performance-nav', ['current' => 'errors'])
 
+    @if ($elsewhere)
+        <x-wire::section :heading="__('Chyby jsou na druhém serveru')">
+            <p class="text-sm text-gray-600 dark:text-gray-300" data-testid="errors-elsewhere">{{ __('Web běží na druhém serveru zrcadla. Tam se jeho chyby sbírají a řeší, tady by byly zastaralé. Při převzetí provozu se sem přenesou i s tím, co je vyřešené.') }}</p>
+        </x-wire::section>
+    @else
     <div class="flex flex-wrap items-center justify-between gap-3">
         <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Z logu chyb PHP a z logů Laravelu a Symfony, každou minutu. Stejná chyba je jeden řádek, ať nastala kolikrát chce; o nové nebo vrácené chybě dá panel vědět v notifikacích.') }}</p>
         <div class="inline-flex rounded-lg border border-gray-200 p-0.5 dark:border-white/10" role="group" aria-label="{{ __('Období') }}">
@@ -45,6 +50,7 @@
     </x-wire::section>
 
     @livewire(\App\Livewire\Sites\ErrorList::class, ['site' => $site->getKey()], key('errors-'.$site->getKey()))
+    @endif
 
     @include('wire-panels::pages.partials.action-modals')
 </div>

@@ -3,13 +3,16 @@
 namespace Tests\Feature;
 
 use App\Livewire\NotificationChannelTable;
+use App\Livewire\NotificationHistoryTable;
 use App\Models\Client;
 use App\Models\NotificationChannel;
+use App\Models\NotificationLog;
 use App\Models\User;
 use App\Services\Notify\Alerts;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class NotificationsTest extends TestCase
@@ -49,6 +52,43 @@ class NotificationsTest extends TestCase
     private function postedFor(User $user): array
     {
         return Http::recorded()->filter(fn ($r) => str_ends_with($r[0]->url(), '/'.$user->id.'xxxxxxxxxx'))->map(fn ($r) => $r[0]['text'])->values()->all();
+    }
+
+    public function test_the_history_says_what_was_sent_where_why_and_how_it_ended(): void
+    {
+        $admin = User::factory()->create();
+        $client = Client::factory()->create();
+        $user = User::factory()->forClient($client)->create();
+        $problem = fn (string $key) => [['key' => $key, 'client_id' => $client->id, 'level' => 'danger', 'title' => "{$key} neodpovídá", 'detail' => 'HTTP 502']];
+
+        $this->problems = $problem('a.cz');
+        $this->artisan('panel:alerts');
+        $this->assertSame(0, NotificationLog::count());
+        $this->artisan('panel:alerts');
+        $this->assertSame(['nobody', 'confirmed', null], [NotificationLog::sole()->status, NotificationLog::sole()->why, NotificationLog::sole()->user_id]);
+
+        $this->slack($admin);
+        $broken = $this->slack($user);
+        $broken->update(['config' => ['url' => 'https://hooks.slack.com.invalid/secret-hook']]);
+        Http::fake(['hooks.slack.com.invalid/*' => fn () => throw new \RuntimeException('no route to https://hooks.slack.com.invalid/secret-hook')]);
+        $this->problems = [];
+        $this->artisan('panel:alerts');
+
+        $this->assertSame('sent', NotificationLog::where('user_id', $admin->id)->sole()->status);
+        $failed = NotificationLog::where('user_id', $user->id)->sole();
+        $this->assertSame(['failed', 'gone', 'resolved', 'slack', 'no route to ***'], [$failed->status, $failed->why, $failed->event, $failed->channel, $failed->error]);
+
+        $this->actingAs($user);
+        Livewire::test(NotificationHistoryTable::class)->assertSee('Vyřešeno: a.cz neodpovídá')->assertSee('Oznámený problém pominul.')
+            ->assertDontSee('Problém: a.cz')->assertDontSee('Smazat historii')
+            ->call('openActionModal', $failed->id, 'view')->assertSee('no route to ***');
+        $this->actingAs($admin);
+        Livewire::test(NotificationHistoryTable::class)->assertSee('Problém: a.cz neodpovídá')->assertSee('nikomu')->assertSee('Smazat historii');
+        $this->get('/notification-channels')->assertOk()->assertSee('Historie notifikací');
+
+        $this->travel(NotificationLog::KEEP_DAYS + 1)->days();
+        $this->artisan('panel:alerts');
+        $this->assertSame(0, NotificationLog::count());
     }
 
     public function test_a_problem_is_announced_once_confirmed_and_again_when_resolved(): void

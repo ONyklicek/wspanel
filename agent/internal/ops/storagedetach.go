@@ -75,7 +75,8 @@ func whyStays(env *Env, tab []byte, info, mount, typ string) (why, by string) {
 			}
 		}
 	}
-	if c := loadOffsite(env); c.Type == "local" && c.Path != "" && within(c.Path, mount) {
+	// Switched off, the settings keep the folder, but nothing writes there.
+	if c := loadOffsite(env); c.Enabled && c.Type == "local" && c.Path != "" && within(c.Path, mount) {
 		return "offsite", c.Path
 	}
 	for _, s := range activeSwaps(env) {

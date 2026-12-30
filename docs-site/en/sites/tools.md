@@ -229,8 +229,15 @@ The same error is listed once, however often it happened. The panel recognises i
 
 - **Resolved:** hides the error. If it comes back, the panel reopens it and tells you.
 - **Ignore:** the error is still counted, but the panel does not write about it.
+- **Delete:** the error leaves the list. If it happens again, the panel reports it as new.
+
+Select several errors in the list to change them at once. **Resolve all** and **Delete all** apply to the whole site, whatever the filter shows. Delete all clears the chart too and keeps the ignored errors unless you choose otherwise.
+
+A deploy neither deletes nor resolves errors: the panel could not tell then that a fixed error came back. An open error that does not happen for 14 days is marked as resolved by itself.
 
 The panel announces a new error in [notifications](/en/server/notifications) (Problems), at most three errors of a site at once. Errors are read every minute. Resolved and ignored errors are deleted after 30 days without an occurrence.
+
+With a [mirror](/en/high-availability/mirror), errors are collected and resolved only on the server the site runs on. The other server says so on the tab. At a takeover the errors move with what has been resolved.
 
 ## Continuous profiling {#continuous-profiling}
 

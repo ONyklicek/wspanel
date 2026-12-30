@@ -13,6 +13,7 @@ use App\Models\Client;
 use App\Models\DnsZone;
 use App\Models\GameServer;
 use App\Models\MobileDevice;
+use App\Models\NotificationLog;
 use App\Models\Setting;
 use App\Models\Site;
 use App\Models\User;
@@ -422,6 +423,29 @@ class MirrorTest extends TestCase
         $this->assertSame(['Local'], GameServer::query()->pluck('name')->all());
         $this->assertSame(7, GameServer::query()->value('id'));
         $this->assertSame($primaryClient->id, GameServer::query()->value('client_id'));
+        @unlink($file);
+    }
+
+    public function test_a_promotion_joins_the_history_of_notifications(): void
+    {
+        $user = User::factory()->create(['email' => 'boss@example.com']);
+        $note = fn (string $title, ?int $user) => NotificationLog::note(['event' => 'problems', 'title' => $title, 'body' => '', 'status' => 'sent', 'user_id' => $user]);
+        $both = $note('Both', null);
+        $note('Ours', $user->id);
+        $file = tempnam(sys_get_temp_dir(), 'node-local');
+        $this->artisan('panel:mirror-node-local', ['action' => 'export', 'path' => $file])->assertSuccessful();
+
+        NotificationLog::query()->whereKeyNot($both)->delete();
+        $note('Theirs', null);
+        $this->artisan('panel:mirror-node-local', ['action' => 'import', 'path' => $file])->assertSuccessful();
+
+        $this->assertEqualsCanonicalizing(['Both', 'Ours', 'Theirs'], NotificationLog::query()->pluck('title')->all());
+        $this->assertSame($user->id, NotificationLog::query()->where('title', 'Ours')->value('user_id'));
+
+        // A file written by a version without the history.
+        file_put_contents($file, json_encode(array_diff_key(json_decode(file_get_contents($file), true), ['notifications' => 1])));
+        $this->artisan('panel:mirror-node-local', ['action' => 'import', 'path' => $file])->assertSuccessful();
+        $this->assertSame(3, NotificationLog::query()->count());
         @unlink($file);
     }
 

@@ -402,6 +402,11 @@ func offsiteSet(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 			return nil, err
 		}
 	case "local":
+		// Switching off the folder in use must work without its disk: it may be gone.
+		if old := loadOffsite(env); !c.Enabled && old.Type == "local" && old.Path == c.Path {
+			c.Root = old.Root
+			break
+		}
 		if err := c.validateLocal(env); err != nil {
 			return nil, err
 		}

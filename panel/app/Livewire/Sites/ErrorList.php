@@ -5,13 +5,17 @@ namespace App\Livewire\Sites;
 use App\Actions\Monitoring\SiteErrors;
 use App\Models\Site;
 use App\Models\SiteErrorIssue;
+use App\Services\Agent\AgentException;
 use App\Support\Toast;
 use App\Wire\Actions\Action;
+use App\Wire\Actions\HeaderAction;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Str;
 use Livewire\Component;
+use NyonCode\WireCore\Actions\BulkAction;
 use NyonCode\WireCore\Actions\ViewAction;
 use NyonCode\WireCore\Infolists\Components\TextEntry;
+use NyonCode\WireForms\Components\Toggle;
 use NyonCode\WireTable\Columns\BadgeColumn;
 use NyonCode\WireTable\Columns\TextColumn;
 use NyonCode\WireTable\Concerns\WithTable;
@@ -81,6 +85,33 @@ class ErrorList extends Component
                 Action::make('reopen')->label(__('Znovu otevřít'))->icon('outline:arrow-uturn-left')->color('gray')
                     ->visible(fn (SiteErrorIssue $record) => $record->status !== 'open')
                     ->action(fn (SiteErrorIssue $record) => $this->setStatus($record, 'open')),
+                Action::make('delete')->label(__('Smazat'))->icon('outline:trash')->color('danger')->requiresConfirmation()
+                    ->modalHeading(__('Smazat chybu?'))
+                    ->modalDescription(__('Když se chyba objeví znovu, panel ji ohlásí jako novou.'))
+                    ->action(fn (SiteErrorIssue $record) => $this->attempt(fn (SiteErrors $errors) => $this->deleted($errors->delete($this->getSite(), [$record->id])))),
+            ])
+            ->bulkActions([
+                BulkAction::make('resolveSelected')->label(__('Vyřešeno'))->icon('outline:check')->color('success')
+                    ->action(fn ($records) => $this->attempt(function (SiteErrors $errors) use ($records) {
+                        $own = $records->where('site_id', $this->getSite()->id)->where('status', '!=', 'resolved');
+                        $own->each(fn (SiteErrorIssue $i) => $errors->setStatus($i, 'resolved'));
+                        $this->resolved($own->count());
+                    })),
+                BulkAction::make('deleteSelected')->label(__('Smazat'))->icon('outline:trash')->color('danger')->requiresConfirmation()
+                    ->modalHeading(__('Smazat vybrané chyby?'))
+                    ->modalDescription(__('Když se chyba objeví znovu, panel ji ohlásí jako novou.'))
+                    ->action(fn ($records) => $this->attempt(fn (SiteErrors $errors) => $this->deleted($errors->delete($this->getSite(), $records->pluck('id')->all())))),
+            ])
+            ->headerActions([
+                HeaderAction::make('resolveAll')->label(__('Vyřešit vše'))->icon('outline:check')->color('gray')->requiresConfirmation()
+                    ->modalHeading(__('Označit všechny otevřené chyby jako vyřešené?'))
+                    ->modalDescription(__('I ty, které filtr právě neukazuje. Když se některá vrátí, panel dá vědět.'))
+                    ->action(fn () => $this->attempt(fn (SiteErrors $errors) => $this->resolved($errors->resolveAll($this->getSite())))),
+                HeaderAction::make('deleteAll')->label(__('Smazat vše'))->icon('outline:trash')->color('danger')
+                    ->modalHeading(__('Smazat všechny chyby webu?'))
+                    ->modalDescription(__('Smaže otevřené i vyřešené chyby a graf, i ty, které filtr právě neukazuje. Když se některá objeví znovu, panel ji ohlásí jako novou.'))
+                    ->form([Toggle::make('ignored')->label(__('Smazat i ignorované (při dalším výskytu se zase ohlásí)'))->default(false)])
+                    ->action(fn (array $data) => $this->attempt(fn (SiteErrors $errors) => $this->deleted($errors->deleteAll($this->getSite(), (bool) ($data['ignored'] ?? false))))),
             ])
             ->emptyState(__('Žádné chyby'), __('Panel čte log chyb PHP a logy Laravelu a Symfony každou minutu.'), 'outline:check-circle');
     }
@@ -88,12 +119,35 @@ class ErrorList extends Component
     private function setStatus(SiteErrorIssue $record, string $status): void
     {
         abort_unless($record->site_id === $this->getSite()->id, 404);
-        app(SiteErrors::class)->setStatus($record, $status);
-        Toast::success(match ($status) {
-            'resolved' => __('Označeno jako vyřešené: když se chyba vrátí, panel dá vědět'),
-            'ignored' => __('Chyba se ignoruje'),
-            default => __('Chyba znovu otevřena'),
+        $this->attempt(function (SiteErrors $errors) use ($record, $status) {
+            $errors->setStatus($record, $status);
+            Toast::success(match ($status) {
+                'resolved' => __('Označeno jako vyřešené: když se chyba vrátí, panel dá vědět'),
+                'ignored' => __('Chyba se ignoruje'),
+                default => __('Chyba znovu otevřena'),
+            });
         });
+    }
+
+    /** @param  callable(SiteErrors): mixed  $do */
+    private function attempt(callable $do): void
+    {
+        try {
+            $do(app(SiteErrors::class));
+            $this->dispatch('site-errors-changed'); // the page's numbers and chart
+        } catch (AgentException $e) {
+            Toast::error(__('Změna selhala'), $e->getMessage());
+        }
+    }
+
+    private function resolved(int $n): void
+    {
+        Toast::success(__('Vyřešeno chyb: :n', ['n' => $n]));
+    }
+
+    private function deleted(int $n): void
+    {
+        Toast::success(__('Smazáno chyb: :n', ['n' => $n]));
     }
 
     public function render(): View

@@ -80,7 +80,7 @@ components:
                 name: { type: [string, "null"] }
                 peer: { type: [object, "null"], properties: { node_id: { type: string }, name: { type: string }, panel_url: { type: [string, "null"] }, up: { type: boolean } } }
         push: { $ref: "#/components/schemas/Push" }
-        features: { type: array, items: { type: string, enum: [clients, games, attention_targets, mirror, storage] } }
+        features: { type: array, items: { type: string, enum: [clients, games, attention_targets, error_cleanup, mirror, storage] } }
     Push:
       type: object
       properties:
@@ -126,7 +126,8 @@ components:
             databases: { type: array, items: { type: object, properties: { id: { type: integer }, name: { type: string }, engine: { type: string } } } }
             services: { type: array, items: { type: object, properties: { label: { type: string }, state: { type: string }, state_label: { type: string } } } }
             log_sources: { type: array, description: what /logs can be asked for, items: { type: object, properties: { id: { type: string }, label: { type: string } } } }
-            open_errors: { type: integer }
+            open_errors: { type: integer, description: "0 on a mirror server the site does not run on: ask the other one" }
+            errors_elsewhere: { type: boolean, description: "since the feature error_cleanup; true = the errors are kept by the mirror's other server (session: server.mirror.peer), here the list is empty and a change is a 409" }
             last_deploy: { type: [object, "null"], properties: { release: { type: string }, status: { type: string, enum: [running, success, failed, rolled_back] }, version: { type: string }, started_at: { type: [string, "null"], format: date-time } } }
     Issue:
       type: object
@@ -550,7 +551,7 @@ paths:
       - { name: site, in: path, required: true, schema: { type: integer } }
     get:
       summary: The newest 100 application errors
-      description: "ability read"
+      description: "ability read. Empty on a mirror server the site does not run on: ask the other one"
       parameters:
         - { name: status, in: query, required: false, schema: { type: string, enum: [open, resolved, ignored], default: open } }
       responses:
@@ -558,6 +559,38 @@ paths:
           description: OK
           headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
           content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Issue" } } } } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+    delete:
+      summary: Delete errors; one that happens again is reported as new
+      description: "ability manage; confirmed on the phone; since the feature error_cleanup. Exactly one of ids and all. 409 conflict on a mirror server the site does not run on"
+      parameters:
+        - $ref: "#/components/parameters/Confirmation"
+        - { name: ids, in: query, required: false, description: "at most 100 ids separated by commas", schema: { type: string } }
+        - { name: all, in: query, required: false, description: "1 = every open and resolved one, and the chart", schema: { type: string, enum: ["1"] } }
+        - { name: ignored, in: query, required: false, description: "with all: 1 = the ignored ones too", schema: { type: string, enum: ["0", "1"], default: "0" } }
+      responses:
+        "200":
+          description: "How many were changed"
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { changed: { type: integer } } } } } } }
+        "428": { $ref: "#/components/responses/ConfirmationRequired" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        default: { $ref: "#/components/responses/Refused" }
+  /sites/{site}/errors/resolve:
+    parameters:
+      - $ref: "#/components/parameters/Device"
+      - $ref: "#/components/parameters/Time"
+      - $ref: "#/components/parameters/Nonce"
+      - { name: site, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: Resolve every open error of the site
+      description: "ability operate; since the feature error_cleanup. 409 conflict on a mirror server the site does not run on"
+      responses:
+        "200":
+          description: "How many were changed"
+          headers: { X-WSPanel-Signature: { $ref: "#/components/headers/Signature" } }
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { changed: { type: integer } } } } } } }
         "429": { $ref: "#/components/responses/TooMany" }
         default: { $ref: "#/components/responses/Refused" }
   /sites/{site}/errors/{issue}:
@@ -569,7 +602,7 @@ paths:
       - { name: issue, in: path, required: true, schema: { type: integer } }
     post:
       summary: Resolve, ignore or reopen
-      description: "ability operate"
+      description: "ability operate. 409 conflict on a mirror server the site does not run on"
       requestBody: { content: { application/json: { schema: { type: object, required: [status], properties: { status: { type: string, enum: [open, resolved, ignored] } } } } } }
       responses:
         "200":

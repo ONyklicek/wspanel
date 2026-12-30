@@ -11,6 +11,7 @@ use App\Models\Database;
 use App\Models\Deployment;
 use App\Models\DnsZone;
 use App\Models\GameServer;
+use App\Models\MobileDevice;
 use App\Models\Service;
 use App\Models\Setting;
 use App\Models\Site;
@@ -351,6 +352,45 @@ class MobileOperationsTest extends TestCase
         $this->send('POST', "/sites/{$site->id}/errors/{$issue->id}", ['status' => 'nonsense'])->assertUnprocessable();
         $this->send('POST', "/sites/{$site->id}/errors/{$issue->id}", ['status' => 'resolved'])->assertOk();
         $this->assertNotNull($issue->fresh()->resolved_at);
+    }
+
+    public function test_a_mirrors_other_server_keeps_no_application_errors(): void
+    {
+        $site = $this->site();
+        $issue = SiteErrorIssue::create(['site_id' => $site->id, 'fingerprint' => 'x', 'level' => 'error', 'type' => 'TypeError', 'message' => 'm', 'location' => 'a.php:1', 'source' => 'php', 'trace' => ['#0'], 'count' => 3, 'first_seen' => now(), 'last_seen' => now(), 'status' => 'open']);
+        $this->as(User::factory()->create(), DeviceAbility::Operate);
+        Cache::forget('mirror.status');
+        $this->agent->shouldReceive('call')->with('mirror.status')->andReturn(['role' => 'standby', 'node_id' => 'node-aaaaaaaaaaaa', 'status' => []]);
+
+        $this->send('GET', "/sites/{$site->id}/errors")->assertOk()->assertJsonPath('data', []);
+        $this->send('POST', "/sites/{$site->id}/errors/{$issue->id}", ['status' => 'resolved'])->assertConflict()->assertJsonPath('error', 'conflict');
+        $this->send('POST', "/sites/{$site->id}/errors/resolve")->assertConflict();
+        $this->send('GET', "/sites/{$site->id}")->assertJsonPath('data.errors_elsewhere', true)->assertJsonPath('data.open_errors', 0);
+        $this->assertSame('open', $issue->fresh()->status);
+    }
+
+    public function test_application_errors_are_resolved_and_deleted_at_once(): void
+    {
+        $site = $this->site();
+        $make = fn (string $fp, string $status = 'open') => SiteErrorIssue::create(['site_id' => $site->id, 'fingerprint' => $fp, 'level' => 'error', 'type' => 'E', 'message' => 'm', 'location' => '', 'source' => 'php', 'trace' => [], 'count' => 3, 'first_seen' => now(), 'last_seen' => now(), 'status' => $status]);
+        [$a, $b, $c] = [$make('a'), $make('b'), $make('c', 'ignored')];
+        $path = "/sites/{$site->id}/errors";
+
+        $this->as(User::factory()->create(), DeviceAbility::Operate);
+        $this->assertContains('error_cleanup', $this->send('GET', '/session')->json('data.features'));
+        $this->send('POST', $path.'/resolve')->assertOk()->assertJsonPath('data.changed', 2);
+        $this->send('DELETE', $path.'?all=1', confirm: true)->assertForbidden();
+
+        MobileDevice::acrossUsers()->whereKey($this->phoneId)->update(['ability' => DeviceAbility::Manage]);
+        $this->send('DELETE', $path.'?all=1')->assertStatus(428);
+        foreach (['', '?ids=', '?ids=1;2', '?all=0', "?ids={$a->id}&all=1", '?ignored=1'] as $query) {
+            $this->send('DELETE', $path.$query, confirm: true)->assertUnprocessable();
+        }
+        $this->send('DELETE', $path."?ids={$a->id}", confirm: true)->assertOk()->assertJsonPath('data.changed', 1);
+        $this->assertSame([$b->id, $c->id], SiteErrorIssue::orderBy('id')->pluck('id')->all());
+        $this->send('DELETE', $path.'?all=1', confirm: true)->assertOk()->assertJsonPath('data.changed', 1);
+        $this->assertSame([$c->id], SiteErrorIssue::pluck('id')->all());
+        $this->send('DELETE', $path.'?all=1&ignored=1', confirm: true)->assertOk()->assertJsonPath('data.changed', 1);
     }
 
     public function test_restoring_and_deleting_backups_needs_full_management_and_a_confirmation(): void

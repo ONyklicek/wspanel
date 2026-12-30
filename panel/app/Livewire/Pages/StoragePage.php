@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Pages;
 
+use App\Actions\Server\ManageOffsite;
 use App\Actions\Server\ManageStorage;
 use App\Livewire\Concerns\TranslatesPageText;
 use App\Livewire\Concerns\WatchesBackgroundJobs;
@@ -429,6 +430,29 @@ class StoragePage extends Page
             });
     }
 
+    /** The copies of the backups keep one of the disks connected. */
+    private function stopCopiesAction(): Action
+    {
+        return Action::make('stopCopies')
+            ->label(__('Vypnout kopírování'))
+            ->icon('outline:pause')
+            ->color('gray')
+            ->visible(fn () => collect($this->status['disks'])->contains('stays', 'offsite'))
+            ->requiresConfirmation()
+            ->modalHeading(__('Vypnout kopírování záloh na tento disk?'))
+            ->modalDescription(__('Nové zálohy zůstanou jen na serveru a hotové kopie na disku. Panel z nich nepůjde obnovovat, dokud kopírování zase nezapnete v Úložišti záloh. Potom půjde disk odpojit.'))
+            ->modalSubmitActionLabel(__('Vypnout kopírování'))
+            ->action(function () {
+                try {
+                    app(ManageOffsite::class)->stopLocal();
+                    Toast::success(__('Kopírování záloh je vypnuté'));
+                } catch (AgentException $e) {
+                    Toast::error(__('Kopírování se nepodařilo vypnout'), $e->getMessage());
+                }
+                $this->refreshStatus();
+            });
+    }
+
     private function attachAction(): Action
     {
         $found = $this->attachable();
@@ -509,6 +533,7 @@ class StoragePage extends Page
             $this->attachAction(),
             $this->prepareAction(),
             $this->detachAction(),
+            $this->stopCopiesAction(),
             $this->dropAction(),
             $this->rescanAction(),
         ];

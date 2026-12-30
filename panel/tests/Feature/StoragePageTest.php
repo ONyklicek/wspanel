@@ -324,6 +324,23 @@ class StoragePageTest extends TestCase
         $this->assertDatabaseHas('agent_tasks', ['key' => 'storage-detach', 'status' => 'running']);
     }
 
+    public function test_copying_backups_to_a_disk_is_switched_off_there(): void
+    {
+        $this->disks(['disks' => [['mount' => '/mnt/copies', 'type' => 'ext4', 'total' => 5, 'free' => 5, 'device' => 'sdb1', 'stays' => 'offsite', 'stays_by' => '/mnt/copies/web']]]);
+        $this->agent->shouldReceive('call')->with('offsite.get')->andReturn(['configured' => true, 'has_secret' => false,
+            'config' => ['enabled' => true, 'type' => 'local', 'prefix' => '', 'path' => '/mnt/copies/web', 'root' => '/mnt/copies', 'keep_days' => 7]]);
+        $this->agent->shouldReceive('call')->once()->with('offsite.set', ['enabled' => false, 'type' => 'local', 'prefix' => '', 'keep_days' => 7, 'path' => '/mnt/copies/web'])->andReturn([]);
+
+        $page = Livewire::test(StoragePage::class)->assertSee('kopírují se na něj zálohy (/mnt/copies/web)')->assertSee('Vypnout kopírování…');
+        $this->pageAction($page, 'stopCopies')->assertHasNoErrors();
+    }
+
+    public function test_a_disk_without_copies_offers_no_switching_off(): void
+    {
+        $this->disks(['disks' => [['mount' => '/films', 'type' => 'ext4', 'total' => 5, 'free' => 5, 'device' => 'sdb1']]]);
+        Livewire::test(StoragePage::class)->assertDontSee('Vypnout kopírování');
+    }
+
     public function test_what_uses_a_disk_is_said(): void
     {
         $this->assertStringContainsString('právě používá: smbd, bash', AgentMessages::cs('disk /films is being used by smbd, bash'));

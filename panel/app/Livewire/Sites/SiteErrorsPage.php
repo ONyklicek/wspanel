@@ -8,6 +8,7 @@ use App\Models\Site;
 use App\Models\SiteErrorIssue;
 use App\Wire\Resources\SiteResource;
 use Illuminate\Contracts\View\View;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
 use NyonCode\WireCore\Infolists\Infolist;
 use NyonCode\WirePanels\Resources\Pages\ViewPage;
@@ -23,6 +24,9 @@ class SiteErrorsPage extends ViewPage
 
     #[Url]
     public string $range = '24h';
+
+    #[On('site-errors-changed')]
+    public function refreshNumbers(): void {}
 
     protected function tabLabel(): string
     {
@@ -52,6 +56,7 @@ class SiteErrorsPage extends ViewPage
             'headerActions' => $this->renderedHeaderActions(),
             'subNavigation' => $this->subNavigation($site),
             'site' => $site,
+            'elsewhere' => $site->errorsElsewhere(),
             'range' => $range,
             'series' => app(SiteErrors::class)->series($site, self::RANGES[$range]),
             'openErrors' => (clone $open)->where('level', 'error')->count(),

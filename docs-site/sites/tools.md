@@ -229,8 +229,15 @@ Stejná chyba je v seznamu jednou, ať nastala kolikrát chce. Panel ji pozná p
 
 - **Vyřešeno:** chybu skryje. Když se vrátí, panel ji znovu otevře a dá vědět.
 - **Ignorovat:** chyba se dál počítá, ale panel o ní nepíše.
+- **Smazat:** chyba zmizí ze seznamu. Když se objeví znovu, panel ji ohlásí jako novou.
+
+Víc chyb najednou označíte v seznamu. **Vyřešit vše** a **Smazat vše** platí pro celý web bez ohledu na filtr. Smazat vše vyčistí i graf, ignorované chyby nechá, pokud nezvolíte jinak.
+
+Deploy chyby nemaže ani neřeší: panel by jinak nepoznal, že se opravená chyba vrátila. Otevřená chyba, která se 14 dní neobjeví, se označí jako vyřešená sama.
 
 O nové chybě dá panel vědět v [notifikacích](/server/notifications) (Problémy), nejvýš tři chyby webu najednou. Chyby se čtou každou minutu. Vyřešené a ignorované chyby se mažou po 30 dnech bez výskytu.
+
+Se [zrcadlem](/high-availability/mirror) se chyby sbírají a řeší jen na serveru, na kterém web běží. Druhý server na to v záložce upozorní. Při převzetí provozu se chyby přenesou i s tím, co je vyřešené.
 
 ## Průběžné profilování {#prubezne-profilovani}
 

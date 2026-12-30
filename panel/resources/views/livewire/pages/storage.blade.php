@@ -63,7 +63,12 @@
                                 <x-wire::button size="xs" color="gray" outlined wire:click="detachDisk({{ \Illuminate\Support\Js::from($d['mount']) }})">{{ __('Odpojit…') }}</x-wire::button>
                             </div>
                         @elseif (($stays = $this->staysText($d)) !== null)
-                            <p class="text-xs text-gray-500">{{ $stays }}</p>
+                            <div class="flex flex-wrap items-center justify-between gap-3">
+                                <p class="min-w-0 flex-1 text-xs text-gray-500">{{ $stays }}</p>
+                                @if (($d['stays'] ?? '') === 'offsite')
+                                    <x-wire::button size="xs" color="gray" outlined wire:click="mountAction('stopCopies')">{{ __('Vypnout kopírování…') }}</x-wire::button>
+                                @endif
+                            </div>
                         @endif
                     </li>
                 @endforeach
