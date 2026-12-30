@@ -58,7 +58,7 @@
                     @foreach ($runs as $r)
                         <tr wire:key="r-{{ $r['id'] }}">
                             <td class="max-w-md truncate py-1 pe-3 font-mono text-xs">{{ $r['command'] }}</td>
-                            <td class="py-1 pe-3 text-xs text-gray-500">{{ \Illuminate\Support\Carbon::parse($r['started'])->setTimezone(config('app.timezone'))->isoFormat('D. M. HH:mm') }}</td>
+                            <td class="py-1 pe-3 text-xs text-gray-500">{{ \Illuminate\Support\Carbon::parse($r['started'])->setTimezone(\App\Support\ServerTime::zone())->isoFormat('D. M. HH:mm') }}</td>
                             <td class="py-1 pe-3 text-xs">@if (! isset($r['exit']))<x-wire::badge color="warning">{{ __('běží') }}</x-wire::badge>@elseif ($r['exit'] === 0)<x-wire::badge color="success">OK</x-wire::badge>@else<x-wire::badge color="danger">{{ $r['exit'] }}</x-wire::badge>@endif</td>
                             <td class="py-1 text-right"><x-wire::button size="xs" color="gray" outlined wire:click="show({{ \Illuminate\Support\Js::from($r['id']) }})">{{ __('Výstup') }}</x-wire::button></td>
                         </tr>

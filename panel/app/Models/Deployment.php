@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\FollowsParentOwner;
 use App\Support\AgentMessages;
+use App\Support\ServerTime;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -45,7 +46,7 @@ class Deployment extends Model
     /** When it started, as people read it (the release name is a timestamp too). */
     public function startedLabel(): string
     {
-        return $this->started_at?->timezone(config('app.timezone'))->format('j. n. Y H:i') ?? $this->release;
+        return $this->started_at?->timezone(ServerTime::zone())->format('j. n. Y H:i') ?? $this->release;
     }
 
     /** "1 min 12 s"; null while it runs. */

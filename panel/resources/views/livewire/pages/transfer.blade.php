@@ -38,7 +38,7 @@
 
             <x-wire::section :heading="__('Weby odsud (tento server je zdrojem)')">
                 @if (! empty($state['offer']))
-                    <p class="text-sm text-gray-600 dark:text-gray-300">{{ __('Nabídnuto pro :allow, kód platí do :t.', ['allow' => $state['offer']['allow'], 't' => \Illuminate\Support\Carbon::parse($state['offer']['expires'])->format('j. n. H:i')]) }}</p>
+                    <p class="text-sm text-gray-600 dark:text-gray-300">{{ __('Nabídnuto pro :allow, kód platí do :t.', ['allow' => $state['offer']['allow'], 't' => \App\Support\ServerTime::at($state['offer']['expires'])->format('j. n. H:i')]) }}</p>
                 @endif
                 @forelse ($state['targets'] ?? [] as $target)
                     <div class="flex items-center justify-between gap-3 border-t border-gray-100 py-2 text-sm first:border-0 dark:border-gray-800">

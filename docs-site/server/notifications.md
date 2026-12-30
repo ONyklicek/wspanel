@@ -42,6 +42,12 @@ aktualizuje nebo restartuje on. Co dál nefunguje, přijde hned potom; co trvá
 přes 15 minut, i mezitím.
 Problém, který mezitím zmizel, najdete jen v historii.
 
+**Restart serveru:** před plánovaným restartem přijde zpráva, že se server
+restartuje, a druhá, až znovu poběží, i s tím, jak dlouho byl vypnutý. Platí to
+pro restart z panelu, automatický po aktualizacích i `shutdown -r`. Okamžitý
+`reboot` z příkazové řádky ohlásí až ta druhá. Když se server restartuje bez
+příkazu (pád, výpadek proudu), zpráva to řekne.
+
 **Zrcadlo:** když provoz převezme druhý server, přijde z něj jedna zpráva, a další
 po návratu na hlavní server. Ohlásí se i ruční přepnutí.
 

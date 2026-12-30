@@ -6,6 +6,7 @@ use App\Actions\Databases\ManageDatabases;
 use App\Models\Backup;
 use App\Services\Agent\AgentException;
 use App\Support\RunningTasks;
+use App\Support\ServerTime;
 use App\Support\Toast;
 use App\Wire\Actions\Action;
 use Illuminate\Support\Number;
@@ -30,7 +31,7 @@ class DatabaseBackups extends RelationManager
         return $table
             ->stackedOnMobile()
             ->columns([
-                TextColumn::make('taken_at')->label(__('Pořízeno'))->dateTime('j. n. Y H:i')->sortable()
+                TextColumn::make('taken_at')->label(__('Pořízeno'))->formatStateUsing(fn ($state) => $state === null ? null : ServerTime::at($state)->format('j. n. Y H:i'))->sortable()
                     ->description(fn (Backup $record) => $record->taken_at?->diffForHumans()),
                 TextColumn::make('file')->label(__('Soubor'))->fontFamily('mono')
                     ->description(fn (Backup $record) => $record->isPreRestoreSnapshot() ? __('automatický snímek před obnovou') : null),
@@ -44,7 +45,7 @@ class DatabaseBackups extends RelationManager
                     ->icon('outline:arrow-uturn-left')
                     ->color('warning')
                     ->modalHeading(fn (Backup $record) => __('Obnovit :name ze zálohy?', ['name' => $record->database->name]))
-                    ->modalDescription(fn (Backup $record) => __('Současná data přepíše záloha z :i. Předtím se pořídí snímek současného stavu, takže obnovu lze vrátit.', ['i' => $record->taken_at->format('j. n. Y H:i')]))
+                    ->modalDescription(fn (Backup $record) => __('Současná data přepíše záloha z :i. Předtím se pořídí snímek současného stavu, takže obnovu lze vrátit.', ['i' => ServerTime::at($record->taken_at)->format('j. n. Y H:i')]))
                     ->form(fn (Backup $record) => [
                         TextInput::make('confirm')->label(__('Pro potvrzení napište název databáze'))->placeholder($record->database->name)->required()
                             ->rules(['in:'.$record->database->name])->validationMessages(['in' => __('Název nesouhlasí.')]),

@@ -78,7 +78,7 @@
                     @endif
                 @elseif ($this->role() === 'primary')
                     <p class="text-sm text-gray-600 dark:text-gray-300">{{ __('Čeká na zrcadlo: na druhém serveru zvolte Připojit jako zrcadlo a zadejte párovací kód.') }}
-                        @if (! empty($state['pairing']['expires'])) {{ __('Kód platí do :t.', ['t' => \Illuminate\Support\Carbon::parse($state['pairing']['expires'])->format('H:i')]) }} @endif
+                        @if (! empty($state['pairing']['expires'])) {{ __('Kód platí do :t.', ['t' => \App\Support\ServerTime::at($state['pairing']['expires'])->format('H:i')]) }} @endif
                     </p>
                 @else
                     <p class="text-sm text-gray-500">{{ __('Žádný.') }}</p>
@@ -243,7 +243,7 @@
                 <ul class="space-y-1 text-sm">
                     @foreach ($this->events() as $e)
                         <li class="flex gap-3">
-                            <span class="shrink-0 text-xs text-gray-500">{{ \Illuminate\Support\Carbon::parse($e['at'])->format('j. n. H:i:s') }}</span>
+                            <span class="shrink-0 text-xs text-gray-500">{{ \App\Support\ServerTime::at($e['at'])->format('j. n. H:i:s') }}</span>
                             <span @class(['text-red-600' => $e['level'] === 'danger', 'text-amber-600' => $e['level'] === 'warning'])>{{ $e['message'] }}</span>
                         </li>
                     @endforeach

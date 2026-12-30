@@ -25,6 +25,7 @@
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
         <env name="CACHE_STORE" value="array"/>
+        <env name="PANEL_TIMEZONE" value="UTC"/>
         <!-- The same in every checkout: a developer's .env (the database driver
              shows a notification bell) must not change what a page contains. -->
         <env name="WIRE_NOTIFICATIONS_DRIVER" value="session" force="true"/>

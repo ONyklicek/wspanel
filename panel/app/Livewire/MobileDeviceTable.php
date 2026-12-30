@@ -7,6 +7,7 @@ use App\Enums\DeviceAbility;
 use App\Models\MobileDevice;
 use App\Models\MobilePairing;
 use App\Services\Mobile\PushRelay;
+use App\Support\ServerTime;
 use App\Support\Toast;
 use App\Wire\Actions\Action;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
@@ -100,7 +101,7 @@ class MobileDeviceTable extends Component
                     ->state(fn (MobileDevice $d) => $d->hasPush() ? ($d->push_error === null ? __('zapnuto') : __('nedoručeno')) : __('vypnuto'))
                     ->colors([__('zapnuto') => 'success', __('nedoručeno') => 'warning', __('vypnuto') => 'gray'])
                     ->tooltip(fn (MobileDevice $d) => $d->push_error),
-                TextColumn::make('approved_at')->label(__('Připojen'))->formatStateUsing(fn ($state) => $state?->format('j. n. Y')),
+                TextColumn::make('approved_at')->label(__('Připojen'))->formatStateUsing(fn ($state) => $state === null ? null : ServerTime::at($state)->format('j. n. Y')),
             ])
             ->headerActions([
                 Action::make('pair')->label(__('Připojit telefon'))->icon('outline:qr-code')

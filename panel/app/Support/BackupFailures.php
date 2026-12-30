@@ -28,7 +28,7 @@ final class BackupFailures
      */
     public static function current(): array
     {
-        return array_map(fn (array $a) => ['at' => Carbon::createFromTimestamp($a['at'], config('app.timezone'))] + $a,
+        return array_map(fn (array $a) => ['at' => Carbon::createFromTimestamp($a['at'], ServerTime::zone())] + $a,
             array_filter(self::latest(), fn (array $a) => ! $a['ok']));
     }
 

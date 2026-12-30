@@ -10,6 +10,7 @@ use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
 use App\Services\Notify\Notifier;
 use App\Support\CurrentClient;
+use App\Support\ServerTime;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -225,11 +226,11 @@ class SiteErrors
         $byDay = $hours > 72;
         $fmt = $byDay ? 'j. n.' : 'j. n. H:00';
         $series = [];
-        for ($t = $since->copy(); $t <= now(); $byDay ? $t->addDay() : $t->addHour()) {
+        for ($t = ServerTime::at($since); $t <= now(); $byDay ? $t->addDay() : $t->addHour()) {
             $series[$t->format($fmt)] = ['errors' => 0, 'warnings' => 0];
         }
         foreach (SiteErrorHour::query()->where('site_id', $site->id)->where('hour', '>=', $since)->get() as $r) {
-            $label = $r->hour->copy()->setTimezone(config('app.timezone'))->format($fmt);
+            $label = $r->hour->copy()->setTimezone(ServerTime::zone())->format($fmt);
             $series[$label] ??= ['errors' => 0, 'warnings' => 0];
             $series[$label]['errors'] += $r->errors;
             $series[$label]['warnings'] += $r->warnings;

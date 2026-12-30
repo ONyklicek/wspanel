@@ -9,6 +9,7 @@ use App\Livewire\Concerns\WatchesBackgroundJobs;
 use App\Services\Agent\AgentException;
 use App\Support\Lang;
 use App\Support\PanelRelease;
+use App\Support\ServerTime;
 use App\Support\Toast;
 use App\Wire\Actions\Action;
 use Illuminate\Support\Carbon;
@@ -344,7 +345,7 @@ class UpdatesPage extends Page
     /** "04:00" style time of a restart, in the panel's time zone. */
     public static function at(?string $iso): string
     {
-        return $iso ? Carbon::parse($iso)->setTimezone(config('app.timezone'))->isoFormat('D. M. HH:mm') : '';
+        return $iso ? Carbon::parse($iso)->setTimezone(ServerTime::zone())->isoFormat('D. M. HH:mm') : '';
     }
 
     protected function headerActions(): array

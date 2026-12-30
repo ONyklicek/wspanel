@@ -6,6 +6,7 @@ use App\Models\Setting;
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
 use App\Services\Notify\Notifier;
+use App\Support\ServerTime;
 use Illuminate\Support\Carbon;
 
 /** Who signs in to the server over SSH: the notification, who is connected, ending it. */
@@ -131,7 +132,7 @@ class SshLogins
     private function describe(array $login): string
     {
         return __('z adresy :address, :how, :time', ['address' => $login['address'], 'how' => self::how($login),
-            'time' => Carbon::createFromTimestamp(intdiv($login['at'], 1_000_000), config('app.timezone'))->format('j. n. H:i:s')]);
+            'time' => Carbon::createFromTimestamp(intdiv($login['at'], 1_000_000), ServerTime::zone())->format('j. n. H:i:s')]);
     }
 
     private function tell(string $title, string $body): void

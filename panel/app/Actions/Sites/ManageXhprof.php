@@ -7,7 +7,7 @@ use App\Models\Site;
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
 use App\Support\AgentTasks;
-use Illuminate\Support\Carbon;
+use App\Support\ServerTime;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -117,7 +117,7 @@ class ManageXhprof
     {
         $text = __('měří :ratio % požadavků', ['ratio' => $site->xhprof['ratio'] ?? 100]);
         if (isset($site->xhprof['until'])) {
-            $text .= ' '.__('do :time', ['time' => Carbon::parse($site->xhprof['until'])->local()->format('j. n. H:i')]);
+            $text .= ' '.__('do :time', ['time' => ServerTime::at($site->xhprof['until'])->format('j. n. H:i')]);
         }
 
         return $text;

@@ -13,6 +13,7 @@ use App\Models\Service;
 use App\Models\Setting;
 use App\Models\Site;
 use App\Support\CurrentClient;
+use App\Support\ServerTime;
 use Closure;
 use Illuminate\Support\Carbon;
 
@@ -55,6 +56,7 @@ class MonitorChecks
 
             $add('panel', 'WSPanel');
             $add('agent', __('Agent WSPanelu'));
+            $add('restart', __('Server'));
             $add('disk', __('Místo na discích'));
             $add('memory', __('Paměť serveru'));
             $add('load', __('Zátěž serveru'));
@@ -97,9 +99,13 @@ class MonitorChecks
                 $detail = str_starts_with($alert->key, 'cron:') ? '' : (string) $alert->detail;
                 $checks[$key]['problems'][$alert->key] = trim($alert->title."\n".$detail);
             }
+            if (($restart = Restarts::current()) !== null) {
+                $checks['restart']['problems']['restart'] = trim($restart['title']."\n".$restart['body']);
+            }
             $checked = Setting::get('alerts.checked_at');
             if (is_string($checked) && Carbon::parse($checked)->lt(now()->subSeconds(self::STALE_ALERTS))) {
-                $checks['panel']['problems']['alerts-stale'] = __('Kontrola problémů (panel:alerts) nedoběhla od :at.', ['at' => Carbon::parse($checked)->toIso8601String()]);
+                $checks['panel']['problems']['alerts-stale'] = __('WSPanel neposílá upozornění od :at.', ['at' => ServerTime::at($checked)->format('j. n. H:i')])."\n"
+                    .__('Kontrola problémů (panel:alerts) se od té doby nespustila nebo nedoběhla. Weby to neovlivňuje, ale o jejich potížích se nedozvíte.');
             }
 
             return $checks;

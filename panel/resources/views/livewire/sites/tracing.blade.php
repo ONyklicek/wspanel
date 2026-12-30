@@ -94,7 +94,7 @@
                         <li wire:key="tr-{{ $t->id }}">
                             <button type="button" wire:click="showTrace({{ $t->id }})" @class(['flex w-full items-center justify-between gap-3 px-2 py-1.5 text-left', 'bg-primary-50 dark:bg-primary-500/10' => $selected?->id === $t->id, 'hover:bg-gray-50 dark:hover:bg-white/5' => $selected?->id !== $t->id])>
                                 <span class="truncate font-mono text-xs">{{ $t->endpoint }}</span>
-                                <span class="shrink-0 text-xs text-gray-500">{{ $t->at->setTimezone(config('app.timezone'))->format('j. n. H:i') }} · {{ $t->status ?: '—' }} · <span class="font-semibold text-gray-900 dark:text-white">{{ $ms($t->ms) }}</span></span>
+                                <span class="shrink-0 text-xs text-gray-500">{{ $t->at->setTimezone(\App\Support\ServerTime::zone())->format('j. n. H:i') }} · {{ $t->status ?: '—' }} · <span class="font-semibold text-gray-900 dark:text-white">{{ $ms($t->ms) }}</span></span>
                             </button>
                         </li>
                     @endforeach

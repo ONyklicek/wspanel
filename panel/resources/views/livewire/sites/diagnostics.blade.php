@@ -36,7 +36,7 @@
                     </div>
                     <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
                         {{ __('Od spuštění :since; limit workerů dosažen :n×; pomalých požadavků :slow; nejvíc paměti na požadavek :mem.', [
-                            'since' => \Illuminate\Support\Carbon::createFromTimestamp($pool['since'])->setTimezone(config('app.timezone'))->format('j. n. H:i'),
+                            'since' => \Illuminate\Support\Carbon::createFromTimestamp($pool['since'])->setTimezone(\App\Support\ServerTime::zone())->format('j. n. H:i'),
                             'n' => $pool['max_children_reached'], 'slow' => $pool['slow_requests'], 'mem' => Number::fileSize($pool['peak_memory'], 1)]) }}
                     </p>
                     @if ($pool['running'] !== [])
@@ -115,7 +115,7 @@
             @elseif (! ($xd['on'] ?? false))
                 <p class="text-sm text-gray-500">{{ __('Vypnuto. Zapnete tlačítkem Zapnout Xdebug nahoře, na dobu, kterou zvolíte.') }}</p>
             @else
-                <p class="text-sm">{{ __('Zapnuto do :time. Ladění spustí jen požadavek s klíčem níže.', ['time' => \Illuminate\Support\Carbon::createFromTimestamp($xd['until'])->setTimezone(config('app.timezone'))->format('j. n. H:i')]) }}</p>
+                <p class="text-sm">{{ __('Zapnuto do :time. Ladění spustí jen požadavek s klíčem níže.', ['time' => \Illuminate\Support\Carbon::createFromTimestamp($xd['until'])->setTimezone(\App\Support\ServerTime::zone())->format('j. n. H:i')]) }}</p>
                 <ol class="mt-3 list-decimal space-y-2 ps-5 text-sm">
                     <li>{{ __('V IDE (PhpStorm, VS Code) zapněte naslouchání Xdebugu na portu 9003.') }}</li>
                     <li>{{ __('Otevřete tunel z počítače, kde IDE běží (SSH přístup webu):') }}

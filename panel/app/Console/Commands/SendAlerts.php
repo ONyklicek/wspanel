@@ -9,6 +9,7 @@ use App\Models\NotificationLog;
 use App\Models\Setting;
 use App\Services\Notify\Alerts;
 use App\Services\Notify\Notifier;
+use App\Services\Notify\Restarts;
 use App\Services\Notify\UpdateWindow;
 use App\Support\BackupFailures;
 use App\Support\CurrentClient;
@@ -49,9 +50,10 @@ class SendAlerts extends Command
     /** How many are named in one message. */
     private const BACKUPS_NAMED = 15;
 
-    public function handle(Alerts $alerts, Notifier $notifier, UpdateWindow $update): int
+    public function handle(Alerts $alerts, Notifier $notifier, UpdateWindow $update, Restarts $restarts): int
     {
         $current = collect($alerts->current())->keyBy('key');
+        $restarts->announce($notifier);
         $this->takeover($notifier);
 
         foreach (AlertState::query()->get() as $state) {

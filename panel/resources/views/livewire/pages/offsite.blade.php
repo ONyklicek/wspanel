@@ -42,7 +42,7 @@
                     @foreach ($backups as $b)
                         <li class="flex justify-between gap-3 py-1.5">
                             <span class="font-mono text-xs">{{ $b['file'] }}</span>
-                            <span class="text-gray-500">{{ \Illuminate\Support\Carbon::parse($b['created'])->format('j. n. Y H:i') }} · {{ \Illuminate\Support\Number::fileSize($b['size'], 1) }}</span>
+                            <span class="text-gray-500">{{ \App\Support\ServerTime::at($b['created'])->format('j. n. Y H:i') }} · {{ \Illuminate\Support\Number::fileSize($b['size'], 1) }}</span>
                         </li>
                     @endforeach
                 </ul>

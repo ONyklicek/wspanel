@@ -7,6 +7,7 @@ use App\Models\Site;
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
 use App\Support\AgentTasks;
+use App\Support\ServerTime;
 use Illuminate\Support\Carbon;
 
 /**
@@ -164,7 +165,7 @@ class ManageOffsite
         $out = $this->agent->call('offsite.list', ['domain' => $site->domain]);
         $copies = [];
         foreach ($out['objects'] ?? [] as $o) {
-            $copies[(string) $o['file']] = ['size' => (int) $o['size'], 'modified' => Carbon::parse($o['modified'])->timezone(config('app.timezone'))];
+            $copies[(string) $o['file']] = ['size' => (int) $o['size'], 'modified' => Carbon::parse($o['modified'])->timezone(ServerTime::zone())];
         }
 
         return $copies;

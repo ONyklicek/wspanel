@@ -79,18 +79,11 @@ func readUpdating(ctx context.Context, env *Env) bool {
 // leaving: this server shuts down or restarts, by a command.
 var leaving atomic.Bool
 
-// MirrorGoodbye: an agent that ends because its server shuts down or restarts
-// says so to the other node, which then does not report it as gone at once.
-// (Whether it takes over is not changed by it, only that it was no outage.)
-func MirrorGoodbye(env *Env) {
-	st := currentMirror(env)
-	if env.Cfg.DryRun || st.Peer == nil {
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	// Its exit status is not zero then: the word is what counts.
-	if res, _ := env.Exec.Run(ctx, "systemctl", "is-system-running"); strings.TrimSpace(res.Stdout) != "stopping" {
+// mirrorGoodbye: a server that shuts down or restarts says so to the other
+// node, which then does not report it as gone at once. (Whether it takes over
+// is not changed by it, only that it was no outage.)
+func mirrorGoodbye(ctx context.Context, env *Env) {
+	if currentMirror(env).Peer == nil {
 		return
 	}
 	leaving.Store(true) // also in what the other node still asks

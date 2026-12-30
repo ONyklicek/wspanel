@@ -5,6 +5,7 @@ namespace App\Actions\Monitoring;
 use App\Models\ServerMetric;
 use App\Services\Agent\AgentClient;
 use App\Services\Storage\DiskForecast;
+use App\Support\ServerTime;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -112,7 +113,7 @@ class ServerMetrics
             ->orderBy('t')
             ->get()
             ->map(function ($row) use ($range) {
-                $row->label = Carbon::createFromTimestamp($row->t, config('app.timezone'))
+                $row->label = Carbon::createFromTimestamp($row->t, ServerTime::zone())
                     ->format(in_array($range, ['1h', '24h'], true) ? 'H:i' : 'j. n. H:i');
 
                 return $row;
