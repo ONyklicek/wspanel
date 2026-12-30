@@ -253,6 +253,7 @@ func valkeySet(ctx context.Context, env *Env, raw json.RawMessage) (_ any, err e
 		Home:        l.Home,
 		ExecStart:   kvServerBin(env, p.Server) + " " + v.Config,
 		StopTimeout: 30,
+		Before:      finishUnit,
 		Extra: append([]string{
 			"RuntimeDirectory=" + strings.TrimPrefix(v.RunDir, "/run/"),
 			"RuntimeDirectoryMode=0700",

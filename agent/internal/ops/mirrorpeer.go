@@ -373,6 +373,8 @@ type helloInfo struct {
 	// Action: a change of role running here (promoting, switchover): such a
 	// node is about to serve, never "just a standby".
 	Action string `json:"action,omitempty"`
+	// Updating: the node is being updated, or was a moment ago.
+	Updating bool `json:"updating,omitempty"`
 	// The settings both nodes must agree on.
 	Auto          bool   `json:"auto_failover"`
 	FailoverAfter int    `json:"failover_after,omitempty"`
@@ -402,7 +404,7 @@ func localHello(env *Env) helloInfo {
 		LANAddress: st.LANAddress, PublicIPv4: st.PublicIPv4, Fenced: st.Fenced, Sites: len(allSiteStates(env.Cfg)),
 		DBEngines: env.Cfg.DBEngines, PHP: env.Cfg.PHPVersions, PHPExtensions: installedPHPExtensions(env), Python: pythonMinors(env.Cfg),
 		Redis: !env.Cfg.DryRun && redisInstalled(env), Valkey: boolPtr(valkeyInstalled(env)), Mail: mailHostingOn(env), DNS: pdnsEnabled(env) == nil,
-		PanelURL: panelURL(env), VIP: heldVIP(st), Action: mirrorRuntime.currentAction(),
+		PanelURL: panelURL(env), VIP: heldVIP(st), Action: mirrorRuntime.currentAction(), Updating: updating(context.Background(), env),
 		Auto: st.Auto, FailoverAfter: st.FailoverAfter, VIPConfig: vipConfigured(st), MailHost: mailHostName(env),
 		Continuous: true, Instances: len(allDBInstances(env)), Readiness: standbyReadiness(env),
 		Copy: standbyCopy(env),

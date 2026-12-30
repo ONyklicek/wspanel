@@ -35,6 +35,12 @@ Panel kontroluje stav každou minutu. Problém oznámí, až trvá dvě kontroly
 po sobě, takže krátký jednorázový výpadek zprávu nespustí. Zprávy chodí
 jen při změně stavu, ne opakovaně.
 
+**Během aktualizace** panelu nebo systému a pět minut po ní panel nové
+problémy zadrží, protože služby se při ní samy zastavují a spouštějí. V zrcadle
+to platí i pro hlášení o druhém serveru, když se aktualizuje on. Co po
+aktualizaci dál nefunguje, přijde hned potom; co trvá přes 15 minut, i během ní.
+Problém, který mezitím zmizel, najdete jen v historii.
+
 **Selhané zálohy** přijdou v jedné zprávě, i když jich selže víc, třeba při
 výpadku úložiště. Panel proto počká, až deset minut žádná další neselže,
 nejdéle však hodinu. Že je problém vyřešen, oznámí po další povedené záloze.

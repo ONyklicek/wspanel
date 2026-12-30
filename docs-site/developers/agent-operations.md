@@ -27,7 +27,7 @@ i panel. Veřejné rozhraní pro integrace je [REST API](/reference/api).
 | `dns.*` | 9 | zóny a záznamy PowerDNS, sekundární servery, DNSSEC | `dns.go`, `dnsextra.go` |
 | `game.*`, `games.*` | 41 | herní servery a katalog balíčků | `games.go`, `gamenative.go`, `gamepkgs.go`, `gamecatalog.go`… |
 | `mirror.*` | 18 | zrcadlo a vysoká dostupnost | `mirror*.go`, `windns.go` |
-| `sys.*` | 30 | prostředky, metriky, aktualizace, restart, hostname, čas, swap, disky, síť, procesy, spojení SSH, logy | `system.go`, `sys.go`, `updates.go`, `syslog.go`, `procs*.go`, `sshsessions.go` |
+| `sys.*` | 31 | prostředky, metriky, aktualizace, restart, hostname, čas, swap, disky, síť, procesy, spojení SSH, logy | `system.go`, `sys.go`, `updates.go`, `syslog.go`, `procs*.go`, `sshsessions.go`, `updating.go` |
 | `php.*`, `node.*`, `python.*` | – | instalace a odebrání verzí runtimů, nastavení PHP | `phpversions.go`, `phpsettings.go`, `node.go`, `python.go` |
 | `worker.*`, `cron.*`, `service.*` | – | workery, naplánované úlohy, systémové služby | `worker*.go`, `cron.go`, `service.go` |
 | `fw.*`, `fail2ban.*`, `ssl.*`, `ssh.set` | – | firewall, geoblokace, fail2ban, certifikáty, SSH | `firewall.go`, `geoblock.go`, `ssl.go`, `tls.go`, `ssh.go` |

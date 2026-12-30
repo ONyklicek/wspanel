@@ -275,6 +275,7 @@ type unitData struct {
 	RunDir      string
 	ExecStart   string
 	Environment []string
+	Before      string   // a unit that starts after this one and stops before it
 	Extra       []string // extra [Service] lines (capabilities, socket bind rules)
 	StopTimeout int
 	// Oneshot: a run to completion (a scheduled task), never restarted.

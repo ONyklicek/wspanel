@@ -2,6 +2,7 @@
 
 namespace App\Services\Notify;
 
+use App\Models\AlertState;
 use App\Models\Setting;
 use Illuminate\Support\Facades\Http;
 use Throwable;
@@ -20,7 +21,7 @@ class Heartbeat
     /** A check's ping URL: by UUID, or by project ping key and slug. */
     public const URL_PATTERN = '#^https://hc-ping\.com/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[A-Za-z0-9_-]{22}/[a-z0-9-]{1,100})$#';
 
-    public function __construct(private readonly Alerts $alerts) {}
+    public function __construct(private readonly Alerts $alerts, private readonly UpdateWindow $update) {}
 
     public static function url(): ?string
     {
@@ -46,8 +47,9 @@ class Heartbeat
         if ($url === null) {
             return ['ok' => false, 'failing' => []];
         }
+        $states = AlertState::query()->get()->keyBy('key');
         $failing = array_values(array_map(fn (array $a) => trim($a['title'].' '.$a['detail']),
-            array_filter($this->alerts->current(), fn (array $a) => $a['level'] === 'danger')));
+            array_filter($this->alerts->current(), fn (array $a) => $a['level'] === 'danger' && ! $this->update->holds($a['key'], $states->get($a['key'])))));
         try {
             $request = Http::timeout(10)->retry(2, 2000, throw: false);
             $response = $failing === []
