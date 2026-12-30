@@ -261,12 +261,17 @@ game server, the site or the database removes their logins too.
   night between 4 and 5 a.m. and any time with **Back up now**.
 - A running Minecraft saves the world before the backup and does not save
   during it.
-- **Folia** cannot save the world on request, it only saves it as it runs. The
-  backup of a running server may therefore lack the last few minutes of play;
-  the panel says so with the backup. For a complete one turn on **Stop the
-  server for a backup** (the **Edit** button): the server stops before every
-  backup, the nightly one too, and starts again as soon as the data is packed.
-  Every game has the option and it is off by default.
+- **Folia** is backed up while it runs too, and the players stay connected. It
+  has no command to save the world, so the panel gives it a small plugin,
+  `WSPanelSave.jar`, which saves the world and the players before the backup.
+  It loads when the server starts: restart a Folia server made before this
+  version of the panel once. It needs Minecraft 1.21 or newer. When the world
+  cannot be saved, the panel says with the backup that it may lack the last
+  few minutes of play.
+- **Stop the server for a backup** (the **Edit** button) stops the server
+  before every backup, the nightly one too, and starts it again as soon as the
+  data is packed. Every game has the option; it is off by default and usually
+  not needed.
 - The last 10 backups are kept on the server. With
   [off-server backups](/en/server/offsite-backups) turned on, every backup is
   copied there too; **Fetch back** brings back a copy that is only stored

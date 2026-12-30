@@ -248,12 +248,15 @@ serveru, webu nebo databáze zmizí i jejich přihlášení.
 - Data serveru (svět, nastavení, pluginy či módy) se zálohují každou noc
   mezi 4. a 5. hodinou a kdykoli tlačítkem **Zálohovat teď**.
 - Běžící Minecraft před zálohou uloží svět a po dobu zálohy neukládá.
-- **Folia** neumí svět uložit na povel, ukládá ho jen průběžně. V záloze
-  běžícího serveru proto může chybět posledních několik minut hry, panel to
-  u zálohy napíše. Úplnou zálohu zajistí volba **Při záloze server zastavit**
-  (tlačítko **Upravit**): server se před zálohou, i tou noční, zastaví a hned
-  po zabalení dat zase spustí. Volba je u všech her a ve výchozím stavu je
-  vypnutá.
+- **Folia** se také zálohuje za běhu a hráči zůstanou připojení. Sama příkaz
+  k uložení světa nemá, panel jí proto přidá malý plugin `WSPanelSave.jar`,
+  který před zálohou uloží svět i hráče. Načte se při startu serveru: Folii
+  založenou před touto verzí panelu jednou restartujte. Potřebuje Minecraft
+  1.21 nebo novější. Když svět uložit nejde, panel u zálohy napíše, že v ní
+  může chybět posledních několik minut hry.
+- Volba **Při záloze server zastavit** (tlačítko **Upravit**) server před
+  každou zálohou, i tou noční, zastaví a hned po zabalení dat zase spustí. Je
+  u všech her, ve výchozím stavu je vypnutá a obvykle není potřeba.
 - Na serveru se uchovává posledních 10 záloh. Se zapnutými
   [zálohami mimo server](/server/offsite-backups) se každá záloha zkopíruje
   i tam; kopii, která zůstala jen mimo server, vrátí tlačítko **Stáhnout

@@ -231,8 +231,9 @@ func TestSiteBackupScheduleAndPrune(t *testing.T) {
 		if _, err := RunScheduledSiteBackup(t.Context(), env, "app.example.com"); err != nil {
 			t.Fatal(err)
 		}
-		// Names are per second: move the ones made so far a day back.
-		for _, b := range listSiteBackups(env, "app.example.com") {
+		// Names are per second: move the ones made so far a day back, the
+		// oldest first, or a newer one may land on it.
+		for _, b := range slices.Backward(listSiteBackups(env, "app.example.com")) {
 			_ = os.Rename(b.Path, strings.Replace(b.Path, b.Created.Format("20060102T150405Z"), b.Created.Add(-24*time.Hour).Format("20060102T150405Z"), 1))
 		}
 	}

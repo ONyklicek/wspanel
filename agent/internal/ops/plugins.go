@@ -423,6 +423,9 @@ func gamePlugins(ctx context.Context, env *Env, raw json.RawMessage) (any, error
 	entries, _ := os.ReadDir(addonDir(env, g))
 	present := map[string]bool{}
 	for _, e := range entries {
+		if e.Name() == foliaSavePlugin && isFolia(env, g) {
+			continue // the panel's own, for backups
+		}
 		if e.Type().IsRegular() && strings.HasSuffix(strings.ToLower(e.Name()), ".jar") {
 			present[e.Name()] = true
 			row := map[string]any{"file": e.Name()}

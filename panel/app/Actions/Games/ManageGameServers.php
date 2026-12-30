@@ -424,10 +424,12 @@ class ManageGameServers
         ], self::class.'@backedUp', $server);
     }
 
-    /** Folia: it has no command to save the world, only saves it piece by piece as it runs. */
-    public static function unsavedText(): string
+    /** @param  bool  $afterRestart  Folia started before it had the panel's plugin that saves the world */
+    public static function unsavedText(bool $afterRestart = false): string
     {
-        return __('Tato varianta neumí svět uložit na povel, v záloze běžícího serveru proto může chybět posledních několik minut hry. Úplnou zálohu zajistí volba Při záloze server zastavit (tlačítko Upravit).');
+        return $afterRestart
+            ? __('V této záloze může chybět posledních několik minut hry. Panel serveru přidal doplněk, který svět uloží za běhu: po příštím restartu serveru budou zálohy úplné.')
+            : __('Server neuložil svět na povel, v záloze proto může chybět posledních několik minut hry. Úplnou zálohu zajistí volba Při záloze server zastavit (tlačítko Upravit).');
     }
 
     public function backedUp(AgentTask $task): void
@@ -436,7 +438,7 @@ class ManageGameServers
             return;
         }
         $out = (array) $task->output;
-        $body = trim(($out['file'] ?? '').(($out['unsaved'] ?? false) ? "\n".self::unsavedText() : ''));
+        $body = trim(($out['file'] ?? '').(($out['unsaved'] ?? false) ? "\n".self::unsavedText((bool) ($out['after_restart'] ?? false)) : ''));
         $task->update(match (true) {
             isset($out['not_started']) => ['done_title' => __('Záloha vytvořena, ale server se po ní nespustil'), 'body' => (string) $out['not_started']],
             isset($out['offsite_error']) => ['done_title' => __('Záloha vytvořena, ale kopie do úložiště selhala'), 'body' => (string) $out['offsite_error']],
