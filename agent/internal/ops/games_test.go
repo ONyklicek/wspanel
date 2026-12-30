@@ -10,7 +10,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"wspanel/agent/internal/executor"
@@ -298,6 +300,68 @@ func TestRconAndPlayers(t *testing.T) {
 	p, err := gamePlayers(context.Background(), env, gameState{Game: "minecraft", RconPort: port, RconPassword: "secret"})
 	if err != nil || p["online"] != 2 || p["max"] != 20 || strings.Join(p["names"].([]string), ",") != "Alice,Bob" {
 		t.Errorf("players: %v %v", p, err)
+	}
+}
+
+// A plugin's own /list made a running server look as if it never started: the
+// panel talks to the game itself, and any answer means the server is ready.
+func TestThePanelTalksToTheGameNotToItsPlugins(t *testing.T) {
+	var mu sync.Mutex
+	var asked []string
+	port := fakeRcon(t, "secret", func(cmd string) string {
+		mu.Lock()
+		defer mu.Unlock()
+		asked = append(asked, cmd)
+		switch cmd {
+		case "minecraft:list":
+			return "There are 1 of a max of 20 players online: Alice"
+		case "list":
+			return "EssC »  There are 1 / 20 players online:\n » Alice\nEssC »  Page 1 of 1\n"
+		}
+		return "done"
+	})
+	env, dr := gameTestEnv(t)
+	dr.Responder = func(executor.Call) (executor.Result, error) {
+		return executor.Result{Stdout: "LoadState=loaded\nActiveState=active\nSubState=running\n"}, nil
+	}
+	folia, err := os.ReadFile("../../../games/catalog/minecraft-folia.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(env.Cfg.GamePackagesDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(env.Cfg.GamePackagesDir, "minecraft-folia.json"), folia, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for flavor, c := range map[string]struct {
+		list, kick string
+		players    bool
+	}{
+		"paper":   {"minecraft:list", "minecraft:kick Alice", true},
+		"folia":   {"minecraft:list", "minecraft:kick Alice", true},
+		"vanilla": {"list", "kick Alice", false}, // it knows no full names; an answer not understood
+		"fabric":  {"list", "kick Alice", false},
+	} {
+		asked = nil
+		g := gameState{ID: 5, Name: "x", Game: "minecraft", Flavor: flavor, Version: "1.21.10", RconPort: port, RconPassword: "secret"}
+		saveGame(env, g)
+		v := gameView(context.Background(), env, g, true)
+		if v["ready"] != true {
+			t.Errorf("%s: its console answers, so it is ready: %v", flavor, v)
+		}
+		if p, _ := v["players"].(map[string]any); (p != nil) != c.players || (c.players && (p["online"] != 1 || p["max"] != 20)) {
+			t.Errorf("%s: players: %v", flavor, p)
+		}
+		env.Cfg.DryRun = false
+		out, err := call(t, env, gamePlayerAction, map[string]any{"id": 5, "action": "kick", "name": "Alice"})
+		env.Cfg.DryRun = true
+		if err != nil || out.(map[string]any)["command"] != "kick Alice" {
+			t.Errorf("%s: kick: %v %v", flavor, out, err)
+		}
+		if !slices.Equal(asked, []string{c.list, c.kick}) {
+			t.Errorf("%s: asked %q", flavor, asked)
+		}
 	}
 }
 
