@@ -266,7 +266,7 @@ class ServerController
             'sessions' => array_map(fn (array $s) => ['id' => $s['id'], 'leader' => $s['leader'], 'user' => $s['user'], 'address' => $s['address'],
                 'terminal' => ($s['tty'] ?? '') !== '', 'since' => ($s['since'] ?? '') ?: null, 'site' => ($s['site'] ?? '') ?: null], $ssh->sessions()),
             'logins' => array_map(fn (array $l) => ['at' => Carbon::createFromTimestamp(intdiv($l['at'], 1_000_000))->toIso8601String(), 'user' => $l['user'], 'address' => $l['address'],
-                'method' => $l['method'], 'key' => ($l['key'] ?? '') ?: null, 'site' => ($l['site'] ?? '') ?: null], array_slice($ssh->recent(), 0, 100)),
+                'method' => $l['method'], 'key' => ($l['key'] ?? '') ?: null, 'site' => ($l['site'] ?? '') ?: null], $ssh->recent()),
         ]]);
     }
 

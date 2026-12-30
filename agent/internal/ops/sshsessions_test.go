@@ -41,9 +41,34 @@ func TestSSHLoginsAreReadFromWhatSshdItselfWrote(t *testing.T) {
 		got[1].User != "root" || got[1].Address != "2001:db8::1" || got[1].Key != sshTestKeyFP || got[1].At != since+5 {
 		t.Fatalf("%+v", got)
 	}
-	args := strings.Join(dr.Calls()[0].Args, " ")
+	args := strings.Join(dr.Calls()[0].Args, " ") + " "
 	if !strings.HasPrefix(args, "_UID=0 _COMM=sshd _COMM=sshd-session --since @") {
 		t.Errorf("anyone can log under sshd's name: %s", args)
+	}
+
+	// A site that signs in all the time does not push the server's out.
+	dr.Responder = nil
+	if _, err := call(t, env, siteCreate, map[string]string{"domain": "s.example.com", "framework": "laravel", "php_version": "8.4"}); err != nil {
+		t.Fatal(err)
+	}
+	siteUser := ""
+	for u := range siteAccounts(env) {
+		siteUser = u
+	}
+	dr.Responder = func(executor.Call) (executor.Result, error) {
+		many := []string{line(1, "Accepted password for root from 192.0.2.9 port 1 ssh2")}
+		for i := range sshLoginsMost + 3 {
+			many = append(many, line(int64(i+2), "Accepted password for "+siteUser+" from 192.0.2.1 port 1 ssh2"))
+		}
+		return executor.Result{Stdout: strings.Join(many, "\n") + "\n"}, nil
+	}
+	out, err = call(t, env, sysSSHLogins, map[string]any{"since": since})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = out.(map[string]any)["logins"].([]sshLogin)
+	if len(got) != sshLoginsMost+1 || got[0].User != "root" || got[1].Site == "" || out.(map[string]any)["dropped"] != 0 {
+		t.Errorf("%d logins, the first %+v", len(got), got[0])
 	}
 
 	// journalctl ends with 1 when nothing matched; a real failure says why.

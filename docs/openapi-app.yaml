@@ -2032,7 +2032,7 @@ paths:
                     type: object
                     properties:
                       sessions: { type: array, items: { type: object, properties: { id: { type: string }, leader: { type: integer, description: "send it back to end it" }, user: { type: string }, address: { type: string }, terminal: { type: boolean, description: "false = SFTP, a command or a tunnel" }, since: { type: [string, "null"], format: date-time }, site: { type: [string, "null"], description: "the site whose own account it is" } } } }
-                      logins: { type: array, description: "at most 100, the newest first", items: { type: object, properties: { at: { type: string, format: date-time }, user: { type: string }, address: { type: string }, method: { type: string, description: "publickey, password, ..." }, key: { type: [string, "null"], description: "the key's fingerprint" }, site: { type: [string, "null"] } } } }
+                      logins: { type: array, description: "the newest first; at most 50 of the server's accounts and 50 of the sites'", items: { type: object, properties: { at: { type: string, format: date-time }, user: { type: string }, address: { type: string }, method: { type: string, description: "publickey, password, ..." }, key: { type: [string, "null"], description: "the key's fingerprint" }, site: { type: [string, "null"] } } } }
         "429": { $ref: "#/components/responses/TooMany" }
         default: { $ref: "#/components/responses/Refused" }
   /server/ssh/{session}/end:

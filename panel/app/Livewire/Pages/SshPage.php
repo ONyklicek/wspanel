@@ -29,9 +29,6 @@ class SshPage extends Page
 
     protected static int $navigationSort = 25;
 
-    /** How many sign-ins the page shows. */
-    private const SHOWN = 100;
-
     /** @var list<array<string, mixed>> */
     public array $sessions = [];
 
@@ -50,7 +47,7 @@ class SshPage extends Page
         try {
             $ssh = app(SshLogins::class);
             $this->sessions = $ssh->sessions();
-            $this->logins = array_slice($ssh->recent(), 0, self::SHOWN);
+            $this->logins = $ssh->recent();
             $this->error = null;
         } catch (AgentException $e) {
             $this->error = $e->getMessage();

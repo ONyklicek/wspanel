@@ -77,6 +77,21 @@ class SshLoginsTest extends TestCase
         $this->assertSame('Přihlášení přes SSH: 6', NotificationLog::sole()->title);
     }
 
+    public function test_what_did_not_fit_is_told_and_a_site_does_not_hide_the_server(): void
+    {
+        Setting::put(SshLogins::SINCE, self::START);
+        $this->agent->shouldReceive('call')->once()->with('sys.ssh_logins', ['since' => self::START])->andReturn(['now' => self::START + self::MINUTE, 'dropped' => 7,
+            'logins' => array_map(fn (int $i) => $this->login(1, address: "192.0.2.{$i}"), range(1, 20))]);
+        app(SshLogins::class)->announce();
+        $this->assertStringContainsString('a další: 5', NotificationLog::where('title', 'Přihlášení přes SSH: 20')->sole()->body);
+        $this->assertTrue(NotificationLog::where('title', 'Neobvykle mnoho přihlášení přes SSH')->exists());
+
+        $this->agent->shouldReceive('call')->with('sys.ssh_logins', Mockery::any())->andReturn(['now' => self::START, 'logins' => [$this->login(1), ...array_map(fn (int $i) => $this->login($i, 'web_shop', more: ['site' => 'shop.example.com']), range(2, 200))]]);
+        $recent = app(SshLogins::class)->recent();
+        $this->assertCount(51, $recent);
+        $this->assertSame('root', end($recent)['user']);
+    }
+
     public function test_only_an_administrator_is_offered_and_told(): void
     {
         $client = User::factory()->forClient(Client::factory()->create())->create();

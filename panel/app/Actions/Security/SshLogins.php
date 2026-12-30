@@ -17,6 +17,12 @@ class SshLogins
     /** More at once go in one message. */
     private const APART = 5;
 
+    /** Of those, this many by name. */
+    private const LISTED = 15;
+
+    /** How many of the last day's the page and the phone show, of the server's accounts and of the sites'. */
+    private const SHOWN = 50;
+
     /** This node's own, kept at a mirror's promotion (panel:mirror-node-local). */
     public const SINCE = 'ssh.logins_since';
 
@@ -35,7 +41,7 @@ class SshLogins
     }
 
     /**
-     * The last day's, the newest first.
+     * The last day's, the newest first; a site's many do not push the server's out.
      *
      * @return list<array{at: int, user: string, address: string, method: string, key?: string, site?: string}>
      *
@@ -43,7 +49,9 @@ class SshLogins
      */
     public function recent(): array
     {
-        return array_reverse($this->after((int) now()->subDay()->getTimestamp() * 1_000_000)['logins']);
+        [$sites, $server] = collect($this->after((int) now()->subDay()->getTimestamp() * 1_000_000)['logins'])->partition(fn (array $l) => ($l['site'] ?? '') !== '');
+
+        return $server->take(-self::SHOWN)->merge($sites->take(-self::SHOWN))->sortByDesc('at')->values()->all();
     }
 
     /**
@@ -90,11 +98,18 @@ class SshLogins
             $seen[$who] = $l['at'];
         }
         if (count($news) > self::APART) {
-            $this->tell(__('Přihlášení přes SSH: :count', ['count' => count($news)]), implode("\n", array_map(fn (array $l) => $l['user'].', '.$this->describe($l), array_slice($news, 0, 15))));
+            $lines = array_map(fn (array $l) => $l['user'].', '.$this->describe($l), array_slice($news, -self::LISTED));
+            if (($more = count($news) - count($lines)) > 0) {
+                $lines[] = __('a další: :count', ['count' => $more]);
+            }
+            $this->tell(__('Přihlášení přes SSH: :count', ['count' => count($news)]), implode("\n", $lines));
         } else {
             foreach ($news as $l) {
                 $this->tell(__('Přihlášení přes SSH: :user', ['user' => $l['user']]), $this->describe($l)."\n".__('Nejste to vy? Spojení ukončíte v Zabezpečení → SSH.'));
             }
+        }
+        if ($answer['dropped'] > 0) {
+            $this->tell(__('Neobvykle mnoho přihlášení přes SSH'), __('Za krátkou dobu jich bylo tolik, že :count nejstarších tu není vypsaných. Projděte je v Server → Logy.', ['count' => $answer['dropped']]));
         }
         Setting::put(self::SEEN, $seen);
         Setting::put(self::SINCE, $since);
@@ -125,7 +140,7 @@ class SshLogins
     }
 
     /**
-     * @return array{now: int, logins: list<array<string, mixed>>}
+     * @return array{now: int, logins: list<array<string, mixed>>, dropped: int}
      *
      * @throws AgentException
      */
@@ -133,6 +148,6 @@ class SshLogins
     {
         $r = $this->agent->call('sys.ssh_logins', ['since' => $since]);
 
-        return ['now' => (int) ($r['now'] ?? 0), 'logins' => array_values($r['logins'] ?? [])];
+        return ['now' => (int) ($r['now'] ?? 0), 'logins' => array_values($r['logins'] ?? []), 'dropped' => (int) ($r['dropped'] ?? 0)];
     }
 }

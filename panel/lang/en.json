@@ -5120,5 +5120,8 @@
     "Ukončit spojení :user z adresy :address? Rozdělaná práce v něm skončí.": "End the connection of :user from :address? Unfinished work in it is lost.",
     "Přihlášení za posledních 24 hodin": "Sign-ins in the last 24 hours",
     "Upozornění na nové přihlášení zapnete v Účet → Notifikace volbou Přihlášení na server.": "Switch on notifications of new sign-ins in Account → Notifications with the option Sign-in to the server.",
-    "Nikdo se nepřihlásil.": "Nobody has signed in."
+    "Nikdo se nepřihlásil.": "Nobody has signed in.",
+    "a další: :count": "and more: :count",
+    "Neobvykle mnoho přihlášení přes SSH": "Unusually many SSH sign-ins",
+    "Za krátkou dobu jich bylo tolik, že :count nejstarších tu není vypsaných. Projděte je v Server → Logy.": "There were so many in a short time that the :count oldest are not listed. Go through them in Server → Logs."
 }
