@@ -75,6 +75,9 @@ func legacyMountUnit(user, name string) string {
 	return "wspanel-mount-" + user + "-" + name + ".service"
 }
 func mountDir(l siteLayout) string { return filepath.Join(l.Home, "mounts") }
+
+// mountRel is the same below the site's home.
+func mountRel(name string) string { return filepath.Join("mounts", name) }
 func mountPoint(l siteLayout, name string) string {
 	return filepath.Join(mountDir(l), name)
 }
@@ -451,7 +454,6 @@ func startMount(ctx context.Context, env *Env, st siteState, l siteLayout, m sit
 	unit := mountUnit(l.User, m.Name)
 	unitFile := filepath.Join(env.Cfg.SystemdDir, unit)
 	secretFile := mountSecretFile(env, l.User, m.Name)
-	where := mountPoint(l, m.Name)
 	var rollback undo
 	defer func() {
 		if err != nil {
@@ -475,10 +477,10 @@ func startMount(ctx context.Context, env *Env, st siteState, l siteLayout, m sit
 	// a process that does not see the disk (down, or a namespace from before
 	// it was mounted) gets "permission denied" instead of quietly writing to
 	// the local folder underneath.
-	if err := env.FS.MkdirAll(mountDir(l), 0o750, owner); err != nil {
+	if err := env.FS.MkdirBeneath(l.Home, mountRel(""), 0o750, owner); err != nil {
 		return err
 	}
-	if err := env.FS.MkdirAll(where, 0o555, fsx.Root); err != nil {
+	if err := env.FS.MkdirBeneath(l.Home, mountRel(m.Name), 0o555, fsx.Root); err != nil {
 		return err
 	}
 	stage := mountStage(env.Cfg, l.Domain, m.Name)
@@ -492,7 +494,7 @@ func startMount(ctx context.Context, env *Env, st siteState, l siteLayout, m sit
 		}
 		rollback.add(func() { _ = os.Remove(mountKnownHosts(env, l.User, m.Name)) })
 	}
-	rollback.add(func() { _ = os.Remove(where) })
+	rollback.add(func() { _ = fsx.RemoveBeneath(l.Home, mountRel(m.Name)) })
 	if m.Type != "smb" && m.Type != "local" && !env.Cfg.DryRun {
 		if err := os.MkdirAll(mountCacheDir(l.User, m.Name), 0o700); err != nil {
 			return err
@@ -592,7 +594,7 @@ func stopMount(ctx context.Context, env *Env, l siteLayout, name string) error {
 	// Only an empty folder, never what was on the disk; a lazy unmount
 	// (FUSE) may take a moment to let go of it.
 	for i := 0; i < 15; i++ {
-		if err := os.Remove(mountPoint(l, name)); err == nil || os.IsNotExist(err) || env.Cfg.DryRun {
+		if err := fsx.RemoveBeneath(l.Home, mountRel(name)); err == nil || os.IsNotExist(err) || env.Cfg.DryRun {
 			break
 		}
 		time.Sleep(200 * time.Millisecond)

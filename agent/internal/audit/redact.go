@@ -22,7 +22,56 @@ var sensitive = map[string]map[string]bool{
 	"offsite.set":                {"secret_key": true, "signing_key": true},                   // storage credentials, backup signing key
 	"mail.mailbox.password":      {"current_password": true},                                  // the mailbox's own, proving the change
 	"kv.edit":                    {"value": true, "old": true, "fields": true, "field": true}, // the app's data (sessions, tokens, members)
-	"*":                          {"password": true, "secret": true, "token": true, "key": true, "private_key": true},
+	"*":                          {"key": true, "code": true},                                 // and what secretName says
+}
+
+// secretName tells a parameter that holds a secret by its name, at any depth.
+func secretName(k string) bool {
+	k = strings.ToLower(k)
+	if strings.HasSuffix(k, "_mode") {
+		return false
+	}
+	for _, part := range []string{"password", "passwd", "secret", "token", "bcrypt", "private_key", "recovery", "passphrase", "credential"} {
+		if strings.Contains(k, part) {
+			return true
+		}
+	}
+	return false
+}
+
+func mark(v any) string {
+	s := fmt.Sprint(v)
+	sum := sha256.Sum256([]byte(s))
+	return fmt.Sprintf("<redacted %d bytes sha256:%s>", len(s), hex.EncodeToString(sum[:])[:12])
+}
+
+// redactIn replaces the secrets in v, however deep they are.
+func redactIn(op string, v any, top bool) (changed bool) {
+	switch t := v.(type) {
+	case map[string]any:
+		for k, child := range t {
+			named := sensitive["*"][k] || top && sensitive[op][k]
+			switch child.(type) {
+			case bool, nil, float64: // a switch or a number named like a secret is none
+				named = named && top && sensitive[op][k]
+			default:
+				named = named || secretName(k)
+			}
+			if named {
+				t[k] = mark(child)
+				changed = true
+			} else if redactIn(op, child, false) {
+				changed = true
+			}
+		}
+	case []any:
+		for _, child := range t {
+			if redactIn(op, child, false) {
+				changed = true
+			}
+		}
+	}
+	return changed
 }
 
 // Redact replaces sensitive values with their length and a short hash, so
@@ -53,13 +102,8 @@ func Redact(op string, params json.RawMessage) json.RawMessage {
 			changed = true
 		}
 	}
-	for k, v := range m {
-		if sensitive[op][k] || sensitive["*"][k] {
-			s := fmt.Sprint(v)
-			sum := sha256.Sum256([]byte(s))
-			m[k] = fmt.Sprintf("<redacted %d bytes sha256:%s>", len(s), hex.EncodeToString(sum[:])[:12])
-			changed = true
-		}
+	if redactIn(op, m, true) {
+		changed = true
 	}
 	if !changed {
 		return params

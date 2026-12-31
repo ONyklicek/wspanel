@@ -321,7 +321,15 @@ func deployLog(ctx context.Context, env *Env, raw json.RawMessage) (any, error) 
 
 // listReleases: "initial" (the placeholder) first, then timestamps in order.
 func listReleases(l siteLayout) []string {
-	entries, _ := os.ReadDir(filepath.Join(l.Home, "releases"))
+	var entries []os.DirEntry
+	// Beneath the home only: the folder is the site's, and could be a link.
+	if r, err := os.OpenRoot(l.Home); err == nil {
+		defer r.Close()
+		if d, err := r.Open("releases"); err == nil {
+			defer d.Close()
+			entries, _ = d.ReadDir(-1)
+		}
+	}
 	var out []string
 	for _, e := range entries {
 		if e.IsDir() && releaseNameRe.MatchString(e.Name()) {

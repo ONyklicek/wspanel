@@ -452,26 +452,44 @@ func testFetchLogin(ctx context.Context, f extFetch, allowPrivate bool) error {
 	return nil
 }
 
+// cappedConn reads at most so many bytes, then fails.
+type cappedConn struct {
+	net.Conn
+	left int
+}
+
+func (c *cappedConn) Read(b []byte) (int, error) {
+	if c.left <= 0 {
+		return 0, errors.New("the server sends too much")
+	}
+	n, err := c.Conn.Read(b[:min(len(b), c.left)])
+	c.left -= n
+	return n, err
+}
+
 // testRelayLogin signs in to the provider's SMTP (TLS on 465, STARTTLS on 587).
 func testRelayLogin(ctx context.Context, env *Env, r extRelay, allowPrivate bool) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	addr := net.JoinHostPort(r.Host, strconv.Itoa(r.Port))
 	tc := &tls.Config{ServerName: r.Host, MinVersion: tls.VersionTLS12}
-	var conn net.Conn
-	var err error
-	if r.Port == 465 {
-		d := tls.Dialer{NetDialer: publicDialer(allowPrivate), Config: tc}
-		conn, err = d.DialContext(ctx, "tcp", addr)
-	} else {
-		conn, err = publicDialer(allowPrivate).DialContext(ctx, "tcp", addr)
-	}
+	conn, err := publicDialer(allowPrivate).DialContext(ctx, "tcp", addr)
 	if err != nil {
 		return fmt.Errorf("the SMTP server does not answer: %w", err)
 	}
 	defer conn.Close()
 	if dl, ok := ctx.Deadline(); ok {
 		_ = conn.SetDeadline(dl)
+	}
+	// The server is the client's choice: a login takes a few kilobytes, and
+	// an endless answer must not fill the agent's memory.
+	conn = &cappedConn{Conn: conn, left: 1 << 20}
+	if r.Port == 465 {
+		tconn := tls.Client(conn, tc)
+		if err := tconn.HandshakeContext(ctx); err != nil {
+			return fmt.Errorf("the SMTP server does not answer: %w", err)
+		}
+		conn = tconn
 	}
 	c, err := smtp.NewClient(conn, r.Host)
 	if err != nil {

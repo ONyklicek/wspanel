@@ -2,8 +2,10 @@ package ops
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -55,19 +57,20 @@ func siteImportScan(ctx context.Context, env *Env, raw json.RawMessage) (any, er
 	if err != nil {
 		return nil, err
 	}
-	var list strings.Builder
-	if _, err := env.Exec.RunIO(ctx, nil, &list, "setpriv", append(userCreds(l.User), "/usr/bin/tar", "-tzf", archive)...); err != nil {
-		return nil, err
-	}
 	cpanel, dumps := false, []string{}
-	for _, e := range strings.Split(list.String(), "\n") {
+	// Line by line: a small archive can list gigabytes of names.
+	list := &boundedLines{max: 8 << 10, line: func(e string) {
 		if strings.Contains(e, "homedir/public_html/") {
 			cpanel = true
 		}
-		if m := cpDumpRe.FindStringSubmatch(e); m != nil {
+		if m := cpDumpRe.FindStringSubmatch(e); m != nil && len(dumps) < 1000 {
 			dumps = append(dumps, m[1])
 		}
+	}}
+	if _, err := env.Exec.RunIO(ctx, nil, list, "setpriv", append(userCreds(l.User), "/usr/bin/tar", "-tzf", archive)...); err != nil {
+		return nil, err
 	}
+	list.flush()
 	sort.Strings(dumps)
 	return map[string]any{"cpanel": cpanel, "dumps": dumps}, nil
 }
@@ -214,21 +217,90 @@ func importDefiner(db string) string { return db + "-def" } // "-": never a data
 
 var definerRe = regexp.MustCompile("(?i)DEFINER\\s*=\\s*(`[^`]*`|'[^']*'|[A-Za-z0-9_]+)@(`[^`]*`|'[^']*'|[A-Za-z0-9_.%-]+)")
 
-// withoutDefiners removes DEFINER=user@host from the SQL as it streams.
+// definerSpan: longer than any DEFINER clause; so much of a line cut into
+// pieces is kept back, for a clause on the cut.
+const definerSpan = 1 << 10
+
+// stripDefiners removes the clauses from b and keeps back its tail, unless
+// the line ends there.
+func stripDefiners(b []byte, last bool) (out, rest []byte) {
+	cut := len(b)
+	if !last {
+		cut = max(len(b)-definerSpan, 0)
+	}
+	if !bytes.Contains(bytes.ToUpper(b), []byte("DEFINER")) {
+		return b[:cut], b[cut:]
+	}
+	at := 0
+	for _, m := range definerRe.FindAllIndex(b, -1) {
+		if m[0] >= cut {
+			break
+		}
+		if !last && m[1] == len(b) { // may go on in the next piece
+			cut = m[0]
+			break
+		}
+		out = append(out, b[at:m[0]]...)
+		at = m[1]
+	}
+	cut = max(cut, at)
+	return append(out, b[at:cut]...), b[cut:]
+}
+
+// boundedLines hands on what is written to it by lines; of a line longer than
+// max only its beginning.
+type boundedLines struct {
+	max  int
+	line func(string)
+	buf  []byte
+}
+
+func (w *boundedLines) Write(p []byte) (int, error) {
+	n := len(p)
+	for len(p) > 0 {
+		i := bytes.IndexByte(p, '\n')
+		part := p
+		if i >= 0 {
+			part = p[:i]
+		}
+		w.buf = append(w.buf, part[:min(len(part), w.max-len(w.buf))]...)
+		if i < 0 {
+			break
+		}
+		w.flush()
+		p = p[i+1:]
+	}
+	return n, nil
+}
+
+func (w *boundedLines) flush() {
+	if len(w.buf) > 0 {
+		w.line(string(w.buf))
+		w.buf = w.buf[:0]
+	}
+}
+
+// withoutDefiners removes DEFINER=user@host from the SQL as it streams. A
+// line of any length (a dump may be one) is worked through in pieces.
 func withoutDefiners(r io.Reader) io.Reader {
 	pr, pw := io.Pipe()
 	go func() {
 		br := bufio.NewReaderSize(r, 1<<20)
+		var rest []byte
 		for {
-			line, err := br.ReadString('\n')
-			if line != "" {
-				if strings.Contains(strings.ToUpper(line), "DEFINER") {
-					line = definerRe.ReplaceAllString(line, "")
-				}
-				if _, werr := io.WriteString(pw, line); werr != nil {
+			piece, err := br.ReadSlice('\n')
+			whole := !errors.Is(err, bufio.ErrBufferFull)
+			var out []byte
+			// A copy: the pieces are the reader's own buffer.
+			out, rest = stripDefiners(append(append([]byte{}, rest...), piece...), whole)
+			if len(out) > 0 {
+				if _, werr := pw.Write(out); werr != nil {
 					pw.CloseWithError(werr)
 					return
 				}
+			}
+			if !whole {
+				continue
 			}
 			if err != nil {
 				if err == io.EOF {

@@ -264,6 +264,16 @@ func checkAdapted(v any) error {
 			if !slices.Contains(allowedHandlers, h) {
 				return fmt.Errorf("handler %q is not allowed", h)
 			}
+			if h == "vars" {
+				for k := range t {
+					if k == "handler" {
+						continue
+					}
+					if err := checkVarName(k); err != nil {
+						return err
+					}
+				}
+			}
 			if h == "headers" {
 				if req, ok := t["request"].(map[string]any); ok {
 					if err := checkRequestFields(req); err != nil {
@@ -323,6 +333,34 @@ func checkAdaptedMatchers(m any) error {
 	return nil
 }
 
+var (
+	requestHeaderRe = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+	varNameRe       = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]*$`)
+	// Caddy's own variables, which decide more than the site's response.
+	caddyVars = []string{"trusted_proxy", "client_ip", "root", "start_time", "uuid", "error", "matchers", "access_logger_names", "log_skip", "skip_log"}
+)
+
+// checkRequestHeaderName: a request header a site may change. Its name is
+// written out: a placeholder or a wildcard could stand for any other.
+func checkRequestHeaderName(f string) error {
+	if !requestHeaderRe.MatchString(f) {
+		return fmt.Errorf("request header %q: a plain name (no placeholder, no *)", f)
+	}
+	f = strings.ReplaceAll(strings.ToLower(f), "_", "-")
+	if f == "host" || strings.HasPrefix(f, "x-forwarded-") || f == "x-real-ip" || f == "forwarded" {
+		return fmt.Errorf("request header %s is set by the edge", f)
+	}
+	return nil
+}
+
+func checkVarName(name string) error {
+	low := strings.ToLower(name)
+	if !varNameRe.MatchString(name) || strings.HasPrefix(low, "wsp_") || slices.Contains(caddyVars, low) {
+		return fmt.Errorf("variable %q: letters, digits, _ and -, not a name of the web server's own", name)
+	}
+	return nil
+}
+
 func checkRequestFields(req map[string]any) error {
 	for _, op := range []string{"set", "add", "delete", "replace"} {
 		var fields []string
@@ -339,9 +377,8 @@ func checkRequestFields(req map[string]any) error {
 			}
 		}
 		for _, f := range fields {
-			f = strings.ToLower(f)
-			if f == "host" || strings.HasPrefix(f, "x-forwarded-") || f == "x-real-ip" || f == "forwarded" {
-				return fmt.Errorf("request header %s is set by the edge", f)
+			if err := checkRequestHeaderName(f); err != nil {
+				return err
 			}
 		}
 	}
@@ -370,8 +407,9 @@ func checkDirectiveLines(lines []cfLine) error {
 				}
 			}
 		case slices.Contains(directiveLeaves, name):
-			if name == "request_header" {
-				if err := checkRequestHeader(l); err != nil {
+			check := map[string]func(cfLine) error{"request_header": checkRequestHeader, "vars": checkVars}[name]
+			if check != nil {
+				if err := check(l); err != nil {
 					return err
 				}
 			}
@@ -401,26 +439,38 @@ func checkMatcherLines(lines []cfLine) error {
 // The backend routes by Host and trusts the edge's X-Forwarded-*: a site
 // must not point its requests at another site or spoof its client address.
 func checkRequestHeader(l cfLine) error {
-	fields := []string{}
-	if l.open {
-		for _, c := range l.block {
-			fields = append(fields, c.toks[0])
-		}
-	} else {
-		for _, t := range l.toks[1:] {
-			if !strings.HasPrefix(t, "@") && !strings.HasPrefix(t, "*") && t != "/" && !strings.HasPrefix(t, "/") {
-				fields = append(fields, t)
-				break
-			}
-		}
-	}
-	for _, f := range fields {
-		f = strings.ToLower(strings.TrimLeft(f, "+-?>"))
-		if f == "host" || strings.HasPrefix(f, "x-forwarded-") || f == "x-real-ip" || f == "forwarded" {
-			return fmt.Errorf("line %d: request header %s is set by the edge", l.num, f)
+	for _, f := range namesSet(l) {
+		if err := checkRequestHeaderName(strings.TrimLeft(f, "+-?>")); err != nil {
+			return fmt.Errorf("line %d: %w", l.num, err)
 		}
 	}
 	return nil
+}
+
+func checkVars(l cfLine) error {
+	for _, n := range namesSet(l) {
+		if err := checkVarName(n); err != nil {
+			return fmt.Errorf("line %d: %w", l.num, err)
+		}
+	}
+	return nil
+}
+
+// namesSet: what a directive "<name> [matcher] <field> <value>" sets, on its
+// line and in its block.
+func namesSet(l cfLine) []string {
+	var out []string
+	args := l.toks[1:]
+	if len(args) > 0 && (args[0] == "*" || strings.HasPrefix(args[0], "/") || strings.HasPrefix(args[0], "@")) {
+		args = args[1:]
+	}
+	if len(args) > 0 && args[0] != "{" {
+		out = append(out, args[0])
+	}
+	for _, c := range l.block {
+		out = append(out, c.toks[0])
+	}
+	return out
 }
 
 // siteDirectives stores a site's custom rules and rewrites its edge block;
