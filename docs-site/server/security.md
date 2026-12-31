@@ -173,6 +173,12 @@ zaškrtněte **Přihlášení na server (SSH)**. Přijde do minuty. Hlásí se j
 serveru, ne účty webů, a stejný účet ze stejné adresy se stejným klíčem znovu
 až po hodině bez přihlášení. V zrcadle hlídá každý server sám sebe.
 
+## Změna hesla
+
+Nové heslo odhlásí účet ve všech ostatních prohlížečích, odebere připojené
+telefony a zneplatní API tokeny; skriptům vytvořte nové. Vytvoření API
+tokenu a změnu vlastního e-mailu potvrzujete heslem.
+
 ## Dvoufázové přihlášení
 
 Dvoufázové přihlášení chrání účet i při uniklém hesle: kromě hesla chce

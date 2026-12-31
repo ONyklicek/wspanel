@@ -96,7 +96,10 @@ Výjimku pro jednoho klienta nastavíte v **Limity klienta**:
   nikdo další.
 
 Přiřazení webu jinému klientovi přesune jeho soubory i běžící procesy
-k novému klientovi. U velkých webů to chvíli trvá.
+k novému klientovi. U velkých webů to chvíli trvá. Přístupy původního
+klienta přitom skončí: SSH a SFTP se vypne, CI token přestane platit,
+webhook dostane novou adresu a tajný klíč a propojení s GitHubem se zruší.
+Nový vlastník si je nastaví znovu. Hesla v `.env` a databázích se nemění.
 
 ## Pozastavení klienta
 

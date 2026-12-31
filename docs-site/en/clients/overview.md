@@ -97,7 +97,11 @@ Set an exception for one client in **Client limits**:
   domain that is already taken.
 
 Assigning a site to another client moves its files and running processes
-to the new client. For large sites this takes a while.
+to the new client. For large sites this takes a while. The previous
+client's access ends: SSH and SFTP are switched off, the CI token stops
+working, the webhook gets a new address and secret, and the GitHub
+connection is removed. The new owner sets them up again. Passwords in
+`.env` and of the databases do not change.
 
 ## Suspending a client
 
