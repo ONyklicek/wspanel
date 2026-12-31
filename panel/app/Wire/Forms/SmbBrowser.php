@@ -6,6 +6,7 @@ use App\Actions\Sites\ManageSiteMounts;
 use App\Services\Agent\AgentException;
 use App\Support\Toast;
 use Closure;
+use Illuminate\Support\Facades\Gate;
 use NyonCode\WireForms\Components\Button;
 use NyonCode\WireForms\Components\Hidden;
 use NyonCode\WireForms\Components\Select;
@@ -35,6 +36,7 @@ final class SmbBrowser
         ] + $extra;
         $decode = fn ($get, string $key): array => (array) (json_decode((string) $get($key), true) ?: []);
         $folders = function ($get, $set, string $share, string $path) use ($connection, $names): void {
+            Gate::authorize('admin'); // the form's state comes from the browser
             try {
                 $out = app(ManageSiteMounts::class)->browse($connection($get, ['share' => $share, 'path' => $path]));
                 $set('smb_dirs', json_encode($out['dirs'] ?? []));
@@ -54,6 +56,7 @@ final class SmbBrowser
             Button::make('smb_browse')->label(__('Najít sdílené složky'))->icon('outline:magnifying-glass')->outlined()
                 ->visible($visible)
                 ->action(function ($get, $set) use ($connection, $names) {
+                    Gate::authorize('admin');
                     if (trim((string) $get($names['host'])) === '' || trim((string) $get($names['user'])) === '') {
                         Toast::warning(__('Vyplňte server a uživatele'), __('Panel se pak serveru zeptá, co účet vidí.'));
 

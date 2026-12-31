@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Actions\Mobile\ManageMobileDevices;
 use App\Enums\DeviceAbility;
+use App\Livewire\Concerns\AsksForPassword;
 use App\Models\MobileDevice;
 use App\Models\MobilePairing;
 use App\Services\Mobile\PushRelay;
@@ -18,8 +19,6 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 use NyonCode\WireForms\Components\Radio;
@@ -32,6 +31,7 @@ use NyonCode\WireTable\Table;
 /** The signed-in user's phones: pairing with a QR code, confirming, removing. */
 class MobileDeviceTable extends Component
 {
+    use AsksForPassword;
     use WithTable;
 
     #[Locked]
@@ -130,23 +130,12 @@ class MobileDeviceTable extends Component
             ->paginated(false);
     }
 
-    /** With the password again: a panel left open must not be enough to pair a phone. */
     private function startPairing(DeviceAbility $ability, string $password): void
     {
         $user = auth()->user();
-        $key = 'mobile-pair:'.$user->id;
-        if (RateLimiter::tooManyAttempts($key, 5)) {
-            Toast::error(__('Příliš mnoho pokusů'), __('Zkuste to znovu za chvíli.'));
-
+        if (! $this->passwordAgrees('mobile-pair', $password)) {
             return;
         }
-        if (! Hash::check($password, (string) $user->password)) {
-            RateLimiter::hit($key, 300);
-            Toast::error(__('Heslo nesouhlasí'));
-
-            return;
-        }
-        RateLimiter::clear($key);
         try {
             $started = app(ManageMobileDevices::class)->start($user, $ability);
         } catch (AuthorizationException $e) {

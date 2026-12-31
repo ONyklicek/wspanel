@@ -79,6 +79,8 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // Requests arrive under the web tier's internal host name: the panel's address instead.
         $middleware->prepend(UsePanelAddress::class);
+        // A new password signs out every other browser.
+        $middleware->authenticateSessions();
         // A suspended client is signed out on its next request (Livewire's too).
         $middleware->appendToGroup('web', SetLocale::class);
         $middleware->appendToGroup('web', EnsureAccountActive::class);

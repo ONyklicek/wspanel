@@ -82,6 +82,7 @@ class ListMailDomains extends ListPage
                         ->rules(['integer', 'between:0,100000'])->helperText(__('Pošta webů přes SMTP (Laravel, Symfony, Node). PHP mail() limit nemá. 0 = bez limitu.')),
                 ])
                 ->action(function (array $data) {
+                    Gate::authorize('admin');
                     try {
                         app(ManageMailHosting::class)->setLimits((int) $data['mailbox_per_hour'], (int) $data['site_per_hour']);
                         Toast::success(__('Limity uloženy'));

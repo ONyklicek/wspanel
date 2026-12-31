@@ -102,6 +102,11 @@ class NotificationsPage extends Page
 
     protected function headerActions(): array
     {
+        // Hidden is not enough: which dialog is open is state the browser sends.
+        if (! $this->isAdmin()) {
+            return [];
+        }
+
         return [
             Action::make('smtp')
                 ->label(__('Odesílání e-mailů'))
