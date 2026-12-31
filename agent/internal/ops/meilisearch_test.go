@@ -25,7 +25,7 @@ func TestASiteRunsItsOwnMeilisearch(t *testing.T) {
 	port := out.(map[string]any)["port"].(int)
 	unit := read2(t, filepath.Join(env.Cfg.SystemdDir, "wspanel-"+l.User+"-meilisearch.service"))
 	for _, want := range []string{"User=" + l.User, "--http-addr 127.0.0.1:", "--db-path " + l.Home + "/meilisearch/data.ms", "--no-analytics", "MemoryMax=512M",
-		"EnvironmentFile=" + meiliKeyFile(env, l.User), "SocketBindDeny=any"} {
+		"EnvironmentFile=" + meiliKeyFile(env, l.User), denyFixedPorts} {
 		if !strings.Contains(unit, want) {
 			t.Errorf("unit lacks %q", want)
 		}

@@ -224,7 +224,7 @@ func TestInertiaSSRWorker(t *testing.T) {
 	unit := read(t, filepath.Join(env.Cfg.SystemdDir, "wspanel-web_ssr_example_com-ssr@.service"))
 	for _, want := range []string{
 		filepath.Join(env.Cfg.ToolsDir, "web_ssr_example_com", "node") + " bootstrap/ssr/ssr.js",
-		"Environment=INERTIA_SSR_PORT=" + port, "Environment=NODE_ENV=production", "SocketBindAllow=tcp:" + port, "SocketBindDeny=any",
+		"Environment=INERTIA_SSR_PORT=" + port, "Environment=NODE_ENV=production", "SocketBindAllow=tcp:" + port, denyFixedPorts,
 	} {
 		if !strings.Contains(unit, want) {
 			t.Errorf("unit lacks %q:\n%s", want, unit)

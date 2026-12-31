@@ -32,7 +32,7 @@ func TestValkeyPerSite(t *testing.T) {
 	}
 	unit, _ := os.ReadFile(filepath.Join(env.Cfg.SystemdDir, "wspanel-web_kv_example_com-valkey.service"))
 	for _, want := range []string{"User=web_kv_example_com", "RuntimeDirectory=wspanel-valkey/web_kv_example_com", "RuntimeDirectoryMode=0700", "MemoryMax=160M", "ProtectSystem=strict",
-		"SocketBindAllow=tcp:30600", "SocketBindDeny=any"} {
+		"SocketBindAllow=tcp:30600", denyFixedPorts} {
 		if !strings.Contains(string(unit), want) {
 			t.Errorf("unit missing %q:\n%s", want, unit)
 		}

@@ -21,7 +21,7 @@ func TestNodeUnitMayBindOnlyItsPort(t *testing.T) {
 	}
 	port := out.(map[string]any)["port"].(int)
 	unit := read(t, filepath.Join(env.Cfg.SystemdDir, "wspanel-web_p_example_com-app.service"))
-	for _, want := range []string{"AmbientCapabilities=CAP_NET_BIND_SERVICE", "SocketBindDeny=any", "SocketBindAllow=tcp:" + itoa(port)} {
+	for _, want := range []string{"AmbientCapabilities=CAP_NET_BIND_SERVICE", denyFixedPorts, "SocketBindAllow=tcp:" + itoa(port)} {
 		if !strings.Contains(unit, want) {
 			t.Errorf("node unit missing %q", want)
 		}
@@ -31,7 +31,7 @@ func TestNodeUnitMayBindOnlyItsPort(t *testing.T) {
 		t.Fatal(err)
 	}
 	u := read(t, filepath.Join(env.Cfg.SystemdDir, "wspanel-web_q_example_com-app.service"))
-	if !strings.Contains(u, "SocketBindDeny=any") || !strings.Contains(u, "CapabilityBoundingSet=\n") || strings.Contains(u, "SocketBindAllow") {
+	if !strings.Contains(u, denyFixedPorts) || !strings.Contains(u, "CapabilityBoundingSet=\n") || strings.Contains(u, "SocketBindAllow") {
 		t.Errorf("worker app unit:\n%s", u)
 	}
 }
