@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Livewire\Concerns\AsksForPassword;
 use App\Models\ApiToken;
 use App\Support\ServerTime;
 use App\Support\Toast;
@@ -19,6 +20,7 @@ use NyonCode\WireTable\Table;
 /** The signed-in user's API tokens. */
 class ApiTokenTable extends Component
 {
+    use AsksForPassword;
     use WithTable;
 
     public function table(Table $table): Table
@@ -40,8 +42,12 @@ class ApiTokenTable extends Component
                         Toggle::make('can_write')->label(__('Smí i měnit (deploy, restart)'))->default(false),
                         Select::make('days')->label(__('Platnost'))->options(['30' => __('30 dní'), '90' => __('90 dní'), '365' => __('rok'), '0' => __('bez omezení')])
                             ->default('90')->rules(['in:30,90,365,0'])->required(),
+                        TextInput::make('password')->label(__('Vaše heslo do panelu'))->password()->required()->rules(['string', 'max:200']),
                     ])
                     ->action(function (array $data) {
+                        if (! $this->passwordAgrees('api-token', (string) $data['password'])) {
+                            return;
+                        }
                         [, $plain] = ApiToken::issue(auth()->user(), $data['name'], (bool) $data['can_write'], (int) $data['days'] ?: null);
                         Toast::secret(__('Token ').$data['name'].__(' (zobrazený jen teď)'), $plain);
                     }),

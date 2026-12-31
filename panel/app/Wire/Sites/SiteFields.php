@@ -144,7 +144,7 @@ final class SiteFields
     {
         return Select::make('client_id')
             ->label(__('Klient'))
-            ->options(fn () => Client::query()->orderBy('name')->pluck('name', 'id')->all())
+            ->options(fn () => Gate::allows('admin') ? Client::query()->orderBy('name')->pluck('name', 'id')->all() : [])
             ->placeholder(__('žádný (web správce)'))
             ->rules([Options::rule()])
             ->helperText(__('Klient web uvidí ve svém panelu a počítá se mu do limitů balíčku.'));

@@ -183,6 +183,12 @@ within a minute. Only the server's accounts are reported, not the sites', and
 the same account from the same address with the same key again only after an
 hour without a sign-in. In a mirror each server watches itself.
 
+## Changing the password
+
+A new password signs the account out of every other browser, removes the
+paired phones and ends the API tokens; make new ones for your scripts.
+Creating an API token and changing your own e-mail need the password.
+
 ## Two-factor sign-in
 
 Two-factor sign-in protects an account even when the password leaks: on

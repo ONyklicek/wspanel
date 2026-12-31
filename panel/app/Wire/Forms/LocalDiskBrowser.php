@@ -6,6 +6,7 @@ use App\Actions\Server\BrowseDisks;
 use App\Services\Agent\AgentException;
 use App\Support\Toast;
 use Closure;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Number;
 use NyonCode\WireForms\Components\Button;
 use NyonCode\WireForms\Components\Hidden;
@@ -28,6 +29,7 @@ final class LocalDiskBrowser
     {
         $listing = fn ($get): array => (array) (json_decode((string) $get('disk_listing'), true) ?: []);
         $open = function ($set, string $folder) use ($path): void {
+            Gate::authorize('admin'); // the form's state comes from the browser
             try {
                 if ($folder === '') {
                     $disks = app(BrowseDisks::class)->disks();

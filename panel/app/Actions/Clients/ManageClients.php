@@ -4,7 +4,12 @@ namespace App\Actions\Clients;
 
 use App\Actions\Mail\ManageMailHosting;
 use App\Actions\Sites\ControlSite;
+use App\Actions\Sites\ManageCiToken;
+use App\Actions\Sites\ManageGitHub;
 use App\Actions\Sites\ManageSitePhp;
+use App\Actions\Sites\ManageSsh;
+use App\Actions\Sites\ManageWebhook;
+use App\Enums\SshAccess;
 use App\Enums\UserRole;
 use App\Models\Client;
 use App\Models\DnsZone;
@@ -220,6 +225,9 @@ class ManageClients
         if ($client !== null) {
             $this->applyToServer($client);
         }
+        if ($site->client_id !== null && $site->client_id !== $client?->id) {
+            $this->endAccess($site);
+        }
         // Files and processes move to the client's group (its disk quota).
         $job = $this->agent->call('site.set_group', ['domain' => $site->domain, 'group' => $client?->linux_group ?? '']);
         // Run by the queue worker (AgentTasks::queue): waiting here keeps nobody waiting.
@@ -238,6 +246,21 @@ class ManageClients
         });
         // An isolated site's PHP-FPM takes the new owner's package limits.
         app(ManageSitePhp::class)->reapplyLimits($site->fresh());
+    }
+
+    /** What the previous owner could still reach the site with. */
+    private function endAccess(Site $site): void
+    {
+        if ($site->ssh_access !== null && $site->ssh_access !== SshAccess::Off) {
+            app(ManageSsh::class)->handle($site, SshAccess::Off, '', 'remove');
+        }
+        app(ManageCiToken::class)->revoke($site);
+        if ($site->github_repo !== null) {
+            app(ManageGitHub::class)->unlink($site);
+        }
+        if ($site->webhook_id !== null) {
+            app(ManageWebhook::class)->rotate($site);
+        }
     }
 
     /**

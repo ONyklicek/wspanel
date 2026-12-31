@@ -1271,7 +1271,7 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
             ->icon('outline:user-group')
             ->visible(fn () => Gate::allows('clients') && Client::query()->exists())
             ->modalHeading(fn (Site $record) => __('Vlastník webu :domain', ['domain' => $record->domain]))
-            ->modalDescription(__('S webem přejdou i jeho databáze a DNS zóna. Limity balíčku se tu nekontrolují.'))
+            ->modalDescription(__('S webem přejdou i jeho databáze a DNS zóna. Limity balíčku se tu nekontrolují. Když web patřil jinému klientovi, skončí jeho přístupy: SSH a SFTP, CI token, webhook a propojení s GitHubem.'))
             ->fillFormUsing(fn (Site $record) => ['client_id' => $record->client_id])
             ->form([SiteFields::client()])
             ->action(function (Site $record, array $data) {
@@ -1307,8 +1307,10 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
         return [
             self::edge(), self::compression(), self::precompress(), self::compressionProbe(), self::tls(), self::ssh(), self::credentials(),
             self::setVersion(), self::switchMode(), self::pythonApp(), self::phpSettings(), self::webRules(),
-            self::valkey(), self::xhprof(), self::phpExtensions(), self::isolation(), self::rabbitmq(), self::printing(), self::meilisearch(), self::typesense(), self::opensearch(), self::mountAdd(), self::mountRemove(), self::mountRemount(), self::staging(), self::import(),
-            self::assignClient(), self::mirror(), self::disable(), self::enable(), self::delete(),
+            self::valkey(), self::xhprof(), self::phpExtensions(), self::isolation(), self::rabbitmq(), self::printing(), self::meilisearch(), self::typesense(), self::opensearch(), self::staging(), self::import(),
+            self::disable(), self::enable(), self::delete(),
+            // Hidden is not enough: which dialog is open is state the browser sends.
+            ...(Gate::allows('admin') ? [self::mountAdd(), self::mountRemove(), self::mountRemount(), self::assignClient(), self::mirror()] : []),
         ];
     }
 
