@@ -1,0 +1,112 @@
+# Roadmapa
+
+Co se ve WSPanelu chystá a v jakém pořadí. Termíny neuvádíme, verze vyjde, až
+je vyzkoušená. Pořadí i obsah se mohou změnit. Co už vyšlo, popisují
+[vydání](https://github.com/ONyklicek/wspanel/releases).
+
+Stav: **dokončuje se** · **schváleno** (návrh je hotový) · **návrh** (nejdřív se
+připraví podrobný návrh a teprve potom se rozhodne)
+
+## 1.33.0 – dokončuje se
+
+Práce s disky, zálohy herního serveru za běhu, starší verze runtimů s koncem
+podpory, historie upozornění, hlášení přihlášení přes SSH a bezpečnostní
+revize celého panelu. Teď se zkouší jako testovací verze.
+
+## 1.33.x – opravy
+
+Jen opravy chyb a menší zpřísnění, která vzejdou z provozu 1.33.0.
+
+## 1.34.0 – odkazy v proměnných webu – schváleno
+
+Hodnota v **Prostředí** si údaj ze serveru vezme sama a drží se aktuální:
+
+```
+QUEUE_URL=redis://:${{ redis.password | url }}@${{ redis.host }}:${{ redis.port }}/1
+CDN_URL=https://${{ site.domain }}/assets
+```
+
+- [ ] odkazy na vlastní web, jeho databázi, Redis, poštu, vyhledávání a RabbitMQ
+- [ ] po změně hodnoty se přepíše `.env`, obnoví cache konfigurace a šetrně restartují workery
+- [ ] staging doplní do odkazů vlastní služby, zrcadlo po převzetí hodnoty svého serveru
+- [ ] společné hodnoty pro víc webů jednoho klienta, s výběrem, které weby je smějí číst
+- [ ] soubor `.env.wspanel` v repozitáři, použije se při deployi
+
+## 1.35.0 – ochrana webů proti útokům – návrh
+
+Volitelný modul. Nejdřív jen hlásí, blokovat začne až po zapnutí.
+
+- [ ] limit požadavků na adresu i síť, blokování skenování webů
+- [ ] rozpoznání útoku rozloženého na mnoho adres, jedno souhrnné upozornění
+- [ ] režim „Pod útokem“: přísnější limity na omezenou dobu
+- [ ] upozornění na zranitelné balíčky serveru (Debian Security Tracker, CISA KEV)
+
+Velký útok, který zahltí linku, server sám nezastaví. To zůstane na
+poskytovateli nebo na službě před serverem.
+
+## 1.36.0 – zálohy a adresy webů – návrh
+
+- [ ] dvě úložiště záloh najednou: rychlá kopie na místním disku a druhá mimo server
+- [ ] pravidelná zkouška, že se záloha dá obnovit
+- [ ] vlastní veřejná adresa u každého webu (CDN, jiný server, více adres)
+- [ ] ověřené weby s více doménami i pro FrankenPHP worker, Node a Python
+
+## 1.37.0 – MySQL místo MariaDB – návrh
+
+Při instalaci půjde zvolit MariaDB (výchozí), nebo MySQL z oficiálního
+repozitáře Oracle. PostgreSQL jde přidat k oběma. MySQL jen pro procesory amd64,
+pro ARM ji repozitář pro Debian 13 nenabízí.
+
+- [ ] volba při instalaci, zálohy, účty a vzdálený přístup pro MySQL
+- [ ] převod z jedné na druhou exportem a nahráním: kontrola předem, co převést
+      nejde, weby v údržbě, nová hesla rovnou v `.env`, porovnání tabulek
+      a počtu řádků, návrat k původním datům
+- [ ] zrcadlo s MySQL (na obou serverech stejná databáze), až jako poslední
+
+Databáze, které používají funkce jen jednoho ze serverů, převést nepůjdou. Panel
+to řekne dřív, než cokoli zastaví.
+
+## 2.0.0 – více serverů a přístup odkudkoli – návrh
+
+**Více serverů v jednom panelu.** Weby, databáze a pošta na různých strojích,
+správa z jednoho místa.
+
+**WSPanel Connect.** Panel bývá záměrně dostupný jen z místní sítě nebo VPN,
+takže mobilní aplikace se k němu zvenku nedostane. Connect je spojí, aniž by se
+panel musel zveřejnit:
+
+1. Panel si sám otevře odchozí spojení ke službě Connect. Na serveru ani na
+   routeru se neotevírá žádný port.
+2. Aplikace se připojí ke stejné službě a ta obě strany propojí.
+3. Šifrování vede od telefonu až do panelu. Služba uvidí jen IP adresy, časy
+   a objem dat, ne obsah.
+
+Přes Connect půjde jen rozhraní pro spárované telefony, nikdy přihlášení do
+panelu. Odebraný telefon ztratí přístup hned. Bude to volitelný modul, ve
+výchozím stavu vypnutý, a připojení po místní síti a VPN zůstane beze změny.
+Nejdřív vznikne prototyp a bezpečnostní kontrola.
+
+## Později
+
+- **Další hry** v katalogu herních balíčků.
+- **Další nástroje pro úlohy v Pythonu** vedle Celery (RQ, Dramatiq).
+
+## Co se nechystá
+
+- Kontejnery (Docker) pro provoz webů a her.
+- **Webový terminál s právy roota.** Panel práva roota nemá a agent umí jen pevný
+  seznam operací, takže ani ovládnutý panel neznamená ovládnutý server. Terminál
+  by tuhle hranici zrušil. Příkazy webu jdou spouštět v jeho **Konzoli** pod
+  uživatelem webu, správa serveru jde přes SSH.
+- Přeprodejci: role zůstávají správce a klient.
+- **MySQL a MariaDB zároveň na jednom serveru.** Jejich balíčky se vylučují;
+  volbu jedné z nich chystá 1.37.0.
+
+## Jak verze vzniká
+
+Číslování je [sémantické](https://semver.org/lang/cs/): opravy zvyšují poslední
+číslo, nové funkce prostřední a nekompatibilní změny první. Každá verze
+s novou funkcí vyjde nejdřív jako testovací (`-rc`).
+
+Máte nápad nebo narazíte na chybu? Založte
+[issue](https://github.com/ONyklicek/wspanel/issues).
