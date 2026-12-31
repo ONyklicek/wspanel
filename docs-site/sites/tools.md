@@ -56,7 +56,7 @@ request_body {
 | bloky | `handle`, `handle_path`, `route` |
 | matchery | `path`, `path_regexp`, `header`, `header_regexp`, `method`, `query`, `remote_ip`, `client_ip`, `protocol`, `not`, `host` |
 
-Nepovolené je vše, čím by web sáhl mimo sebe: `reverse_proxy`, práce se soubory (`root`, `file_server`, `{file.*}`), proměnné prostředí, `import` a změna hlaviček `Host` nebo `X-Forwarded-*`.
+Nepovolené je vše, čím by web sáhl mimo sebe: `reverse_proxy`, práce se soubory (`root`, `file_server`, `{file.*}`), proměnné prostředí, `import` a změna hlaviček `Host` nebo `X-Forwarded-*`. Názvy hlaviček v `request_header` a proměnných ve `vars` pište přímo, bez zástupných `{…}` a `*`; vlastní proměnné webserveru (třeba `client_ip`) ani názvy začínající `wsp_` použít nejdou.
 
 Před nasazením server pravidla zkontroluje. Chybná pravidla se nepoužijí a dál platí předchozí.
 

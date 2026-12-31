@@ -56,7 +56,7 @@ request_body {
 | blocks | `handle`, `handle_path`, `route` |
 | matchers | `path`, `path_regexp`, `header`, `header_regexp`, `method`, `query`, `remote_ip`, `client_ip`, `protocol`, `not`, `host` |
 
-Anything that would let the site reach beyond itself is not allowed: `reverse_proxy`, file access (`root`, `file_server`, `{file.*}`), environment variables, `import`, and changing the `Host` or `X-Forwarded-*` headers.
+Anything that would let the site reach beyond itself is not allowed: `reverse_proxy`, file access (`root`, `file_server`, `{file.*}`), environment variables, `import`, and changing the `Host` or `X-Forwarded-*` headers. Write the header names in `request_header` and the variable names in `vars` out, without a `{…}` placeholder or `*`; the web server's own variables (such as `client_ip`) and names starting with `wsp_` cannot be used.
 
 The server checks the rules before applying them. Faulty rules are not used and the previous ones stay in force.
 
