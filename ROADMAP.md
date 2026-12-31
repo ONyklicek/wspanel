@@ -51,6 +51,21 @@ poskytovateli nebo na službě před serverem.
 - [ ] vlastní veřejná adresa u každého webu (CDN, jiný server, více adres)
 - [ ] ověřené weby s více doménami i pro FrankenPHP worker, Node a Python
 
+## 1.37.0 – MySQL místo MariaDB – návrh
+
+Při instalaci půjde zvolit MariaDB (výchozí), nebo MySQL z oficiálního
+repozitáře Oracle. PostgreSQL jde přidat k oběma. MySQL jen pro procesory amd64,
+pro ARM ji repozitář pro Debian 13 nenabízí.
+
+- [ ] volba při instalaci, zálohy, účty a vzdálený přístup pro MySQL
+- [ ] převod z jedné na druhou exportem a nahráním: kontrola předem, co převést
+      nejde, weby v údržbě, nová hesla rovnou v `.env`, porovnání tabulek
+      a počtu řádků, návrat k původním datům
+- [ ] zrcadlo s MySQL (na obou serverech stejná databáze), až jako poslední
+
+Databáze, které používají funkce jen jednoho ze serverů, převést nepůjdou. Panel
+to řekne dřív, než cokoli zastaví.
+
 ## 2.0.0 – více serverů a přístup odkudkoli – návrh
 
 **Více serverů v jednom panelu.** Weby, databáze a pošta na různých strojích,
@@ -84,9 +99,8 @@ Nejdřív vznikne prototyp a bezpečnostní kontrola.
   by tuhle hranici zrušil. Příkazy webu jdou spouštět v jeho **Konzoli** pod
   uživatelem webu, správa serveru jde přes SSH.
 - Přeprodejci: role zůstávají správce a klient.
-- **MySQL vedle MariaDB.** Balíčky obou serverů se v Debianu vylučují a běžné
-  aplikace pro MySQL (WordPress, Laravel, Symfony) fungují s MariaDB. Databáze
-  z MySQL jde do MariaDB převést.
+- **MySQL a MariaDB zároveň na jednom serveru.** Jejich balíčky se vylučují;
+  volbu jedné z nich chystá 1.37.0.
 
 ## Jak verze vzniká
 
