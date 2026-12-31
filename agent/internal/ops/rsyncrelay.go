@@ -150,11 +150,7 @@ func relayRemoteArgs(args []string, want string) ([]string, error) {
 	for ; i < len(args) && args[i] != "."; i++ {
 		a := args[i]
 		switch {
-		case rsyncShortRe.MatchString(a):
-			letters, _, _ := strings.Cut(a[1:], ".")
-			if strings.ContainsAny(letters, "Lk") {
-				return nil, errors.New("following links is not allowed")
-			}
+		case rsyncShortOK(a):
 		case slices.Contains(rsyncLong, a), rsyncLongValueRe.MatchString(a):
 		default:
 			return nil, fmt.Errorf("option %q is not allowed", a)

@@ -254,7 +254,7 @@ func syncCycle(ctx context.Context, env *Env, all bool) error {
 	}
 	var rep RestoreReport
 	err = withMutate(env, func() error {
-		_, _, err := restoreAccounts(ctx, env, man, &rep)
+		_, _, err := restoreAccounts(ctx, env, man, &rep, false)
 		return err
 	})
 	mirrorRuntime.layer("accounts", errOrProblems(err, rep), fmt.Sprintf("%d users, %d groups", len(man.Users), len(man.Groups)), nil)
@@ -375,7 +375,7 @@ func rsyncFrom(ctx context.Context, env *Env, module, dst string, filters []stri
 	args = append(args, "peer:"+module, dst)
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Hour)
 	defer cancel()
-	_, err := env.Exec.RunIO(ctx, nil, nil, "rsync", args...)
+	_, err := rsyncConfined(ctx, env, nil, nil, dst, args...)
 	if err != nil {
 		// 24: files vanished while copying (a deploy on the primary): fine.
 		if strings.Contains(err.Error(), "exit status 24") {

@@ -58,6 +58,13 @@ type sysUser struct {
 	Home    string `json:"home"`
 	Shell   string `json:"shell"`
 	Comment string `json:"comment,omitempty"`
+	// How the account logs in (addLogins), so that an access taken away is
+	// taken away wherever the state is applied: "shell", "sftp" or "", the
+	// password's hash ("!" = none, "" = a state from before 1.33) and the
+	// authorized_keys file.
+	Access string `json:"access,omitempty"`
+	Hash   string `json:"hash,omitempty"`
+	Keys   string `json:"keys,omitempty"`
 }
 
 type sysGroup struct {
@@ -315,6 +322,7 @@ func makeServerArchive(ctx context.Context, env *Env, dir, prefix string, forMir
 		man.MailDomains = sortedKeys(st.Domains)
 	}
 	man.Users, man.Groups = systemAccounts(users, groups)
+	addLogins(env, man.Users)
 	for _, engine := range env.Cfg.DBEngines {
 		if e, err := engineFor(env, engine); err == nil {
 			list, err := e.list(ctx, env)

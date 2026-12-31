@@ -48,6 +48,7 @@ func main() {
 	importKey := flag.Bool("import-recovery-key", false, "replace the recovery key with another server's, read from stdin, and exit; root only")
 	mirrorPipe := flag.Bool("mirror-pipe", false, "internal: rsync's transport to the mirror's primary (rsync -e)")
 	rsyncRelay := flag.Bool("rsync-relay", false, "internal: the remote shell of a site user's rsync pulling into its site (the agent opens the connection)")
+	rsyncConfined := flag.String("rsync-confined", "", "internal: root's rsync over this folder, where no symlink is followed (a site's user may change it meanwhile)")
 	mirrorPromote := flag.Bool("mirror-promote", false, "promote this standby to the mirror's primary now (when its panel is not reachable) and exit; root only")
 	mirrorForce := flag.Bool("mirror-force", false, "with -mirror-promote: also when the primary runs another version the copy is not complete, or its web server still answers")
 	mirrorStatus := flag.Bool("mirror-status", false, "print the mirror's state as JSON and exit")
@@ -66,6 +67,10 @@ func main() {
 			os.Exit(1)
 		}
 		return
+	}
+	if *rsyncConfined != "" {
+		fmt.Fprintln(os.Stderr, ops.RunRsyncConfined(*rsyncConfined, flag.Args())) // returns only when it failed
+		os.Exit(1)
 	}
 	if *mirrorPipe {
 		if err := ops.RunMirrorPipe(*cfgPath, flag.Args()); err != nil {
@@ -454,6 +459,7 @@ func binaries(cfg config.Config) map[string]string {
 		"valkey-setup":       "/usr/lib/wspanel/valkey.sh", // install|--remove
 		"redis-server":       "/usr/bin/redis-server",      // --version only
 		"rsync":              "/usr/bin/rsync",             // the mirror: --server --sender (checked) and the standby's pull
+		"panel-agent":        cfg.AgentBinary,              // -rsync-confined only
 		"ssh":                "/usr/bin/ssh",               // the mirror: Windows DNS (pinned host key, one fixed account)
 		"import-shell":       "/bin/bash",                  // import from this server itself (install --takeover): the same fixed commands the SSH import sends
 		"ssh-keygen":         "/usr/bin/ssh-keygen",

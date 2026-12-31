@@ -486,11 +486,7 @@ func rsyncServerArgs(cfg config.Config, args []string) ([]string, error) {
 			continue
 		}
 		switch {
-		case rsyncShortRe.MatchString(a):
-			letters, _, _ := strings.Cut(a[1:], ".")
-			if strings.ContainsAny(letters, "Lk") { // follow links: out of the module
-				return nil, errors.New("rsync: following links is not allowed")
-			}
+		case rsyncShortOK(a):
 		case slices.Contains(rsyncLong, a), rsyncLongValueRe.MatchString(a):
 		default:
 			return nil, fmt.Errorf("rsync option %q is not allowed", a)
@@ -549,7 +545,7 @@ func peerRsync(ctx context.Context, env *Env, conn net.Conn, raw json.RawMessage
 		_, _ = io.Copy(pw, conn)
 		pw.Close()
 	}()
-	_, err = env.Exec.RunIO(ctx, pr, conn, "rsync", args...)
+	_, err = rsyncConfined(ctx, env, pr, conn, moduleRoot(env.Cfg, args[len(args)-1]), args...)
 	pr.Close()
 	conn.Close()
 	if err != nil {
@@ -589,6 +585,17 @@ func tunnelTarget(env *Env, target string) (network, addr string, err error) {
 	return "", "", fmt.Errorf("unknown tunnel %q", target)
 }
 
+// openTunnels: the peer's connections to this node's replication sources.
+var openTunnels sync.Map // net.Conn → net.Conn
+
+func closeTunnels() {
+	openTunnels.Range(func(a, b any) bool {
+		_ = a.(net.Conn).Close()
+		_ = b.(net.Conn).Close()
+		return true
+	})
+}
+
 func peerTunnel(ctx context.Context, env *Env, conn net.Conn, raw json.RawMessage) {
 	var p struct {
 		Target string `json:"target"`
@@ -612,6 +619,12 @@ func peerTunnel(ctx context.Context, env *Env, conn net.Conn, raw json.RawMessag
 		return
 	}
 	defer up.Close()
+	// Unpairing ends the open ones too: replication would otherwise go on.
+	openTunnels.Store(conn, up)
+	defer openTunnels.Delete(conn)
+	if !mirrorSource(env) {
+		return
+	}
 	peerReply(conn, map[string]any{}, nil)
 	pipeBoth(conn, up)
 }
