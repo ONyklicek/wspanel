@@ -468,7 +468,7 @@ func sqliteCopy(ctx context.Context, env *Env, src, dst string) (string, error) 
 }
 
 func panelVersion() string {
-	b, err := os.ReadFile(filepath.Join(panelShared, ".env"))
+	b, err := readPanelFile(filepath.Join(panelShared, ".env"))
 	if err != nil {
 		return ""
 	}

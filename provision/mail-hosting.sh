@@ -343,10 +343,19 @@ rm -f /etc/rspamd/local.d/settings.conf
 # The controller (learning, statistics) is password-only, from every address:
 # Debian trusts the loopback by default, which would hand it to every site user.
 install -d /etc/rspamd/override.d
+# Versions before 1.33 passed these two passwords as arguments: replaced once.
+if [[ ! -e /etc/wspanel/mail/passwords-renewed ]]; then
+  rm -f /etc/wspanel/mail/rspamd-controller.pw /etc/wspanel/mail/webmail-master.pw
+  touch /etc/wspanel/mail/passwords-renewed
+fi
 if [[ ! -s /etc/wspanel/mail/rspamd-controller.pw ]]; then
   ( umask 077; head -c 32 /dev/urandom | base64 | tr -d '/+=\n' > /etc/wspanel/mail/rspamd-controller.pw )
 fi
-RSPAMD_HASH="$(rspamadm pw -q -p "$(cat /etc/wspanel/mail/rspamd-controller.pw)")"
+# On standard input, never as an argument: every user of the server sees those.
+# (rspamadm pw takes it as an argument or from a terminal only, its Lua does.)
+RSPAMD_HASH="$({ cat /etc/wspanel/mail/rspamd-controller.pw; echo; } \
+  | rspamadm lua <(echo 'io.write(require("rspamd_cryptobox").pbkdf(io.read("*l")), "\n")') | tail -1)"
+[[ "$RSPAMD_HASH" == \$* ]] || { echo "rspamadm made no hash of the controller's password" >&2; exit 1; }
 cat >/etc/rspamd/override.d/worker-controller.inc <<RSPAMD
 # Managed by WSPanel.
 count = 1;
@@ -589,17 +598,23 @@ if [[ ! -s /etc/wspanel/mail/webmail-master.pw ]]; then
   ( umask 077; head -c 32 /dev/urandom | base64 | tr -d '/+=\n' > /etc/wspanel/mail/webmail-master.pw )
 fi
 MASTER_PW="$(cat /etc/wspanel/mail/webmail-master.pw)"
-if [[ ! -s /etc/dovecot/wspanel/master-users ]] || ! doveadm pw -t "$(cut -d: -f2 /etc/dovecot/wspanel/master-users)" -p "$MASTER_PW" >/dev/null 2>&1; then
+# Dovecot's SHA512-CRYPT is crypt(3)'s; openssl reads the password from
+# standard input (an argument is visible to every user of the server).
+master_hash() { printf '%s\n' "$MASTER_PW" | openssl passwd -6 "$@" -stdin; }
+old_hash="$(cut -d: -f2 /etc/dovecot/wspanel/master-users 2>/dev/null || true)"
+old_salt="$(sed -nE 's/^\{SHA512-CRYPT\}\$6\$([./0-9A-Za-z]{1,16})\$.*/\1/p' <<<"$old_hash")"
+if [[ -z "$old_salt" || "$old_hash" != "{SHA512-CRYPT}$(master_hash -salt "$old_salt")" ]]; then
   install -o root -g dovecot -m 0640 /dev/null /etc/dovecot/wspanel/master-users
-  printf 'webmail:%s::::::allow_real_nets=127.0.0.1/32,::1/128\n' "$(doveadm pw -s SHA512-CRYPT -p "$MASTER_PW")" > /etc/dovecot/wspanel/master-users
+  printf 'webmail:{SHA512-CRYPT}%s::::::allow_real_nets=127.0.0.1/32,::1/128\n' "$(master_hash)" > /etc/dovecot/wspanel/master-users
 fi
 # The key the webmail's password driver proves itself to the panel with: in
 # the Roundcube config (webmail) and beside the panel's .env (its PHP sees
 # only /srv/panel).
 API_KEY_FILE=/etc/wspanel/mail/webmail-api.key
 [[ -s $API_KEY_FILE ]] || ( umask 077; head -c 32 /dev/urandom | base64 | tr -d '/+=\n' > $API_KEY_FILE )
-install -d -m 0750 -o panel -g panel /srv/panel/shared
-install -o root -g panel -m 0640 $API_KEY_FILE /srv/panel/shared/webmail-api.key
+# As the panel user: the directory is that user's, root writes nothing in it.
+(cd / && runuser -u panel -- bash -c 'umask 077; mkdir -p /srv/panel/shared
+  cat > /srv/panel/shared/.webmail-api.key.new && mv -fT /srv/panel/shared/.webmail-api.key.new /srv/panel/shared/webmail-api.key') < $API_KEY_FILE
 # The edge's internal CA root (public), for a panel without a public
 # certificate: the webmail's driver verifies the panel against it.
 EDGE_ROOT=/var/lib/panel-proxy/caddy/pki/authorities/local/root.crt
@@ -700,7 +715,11 @@ sed "s/__PHP__/$PHP/g" "$FILES/webmail/webmail-pool.conf" > "/etc/php/$PHP/fpm/p
 sed "s/__PHP__/$PHP/g" "$FILES/webmail/webmail.caddy" > /etc/panel-web/webmail.caddy
 "php-fpm$PHP" -t 2>/dev/null
 systemctl reload "php$PHP-fpm" 2>/dev/null || systemctl restart "php$PHP-fpm"
-systemctl reload panel-web 2>/dev/null || true
+# A refused configuration must not pass unseen: the web tier would go on with
+# the old one, and would not start again after a restart.
+if systemctl is-active -q panel-web; then
+  systemctl reload panel-web || { rm -f /etc/panel-web/webmail.caddy; echo "the web tier refused the webmail's configuration" >&2; exit 1; }
+fi
 
 # OpenDKIM signs what mailbox users send (marked ORIGINATING above).
 if ! grep -q '^MacroList' /etc/opendkim.conf; then

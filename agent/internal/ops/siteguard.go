@@ -31,6 +31,9 @@ const siteGuardUnit = "wspanel-site-guard.service"
 // refuses those too: the server's side then stays in LAST-ACK for minutes.
 const nftNewConnection = "tcp flags & (fin | syn | rst | ack) == syn"
 
+// mailFilterPorts: OpenDKIM and Rspamd's milter (postfix-base.sh, mail-hosting.sh).
+var mailFilterPorts = []int{8891, 11332}
+
 // sitePorts are the loopback ports a site's own servers use.
 func sitePorts(st siteState) []int {
 	var out []int
@@ -70,6 +73,15 @@ func siteGuardRules(env *Env) (string, error) {
 			for _, uid := range []int{0, proxy.UID, owner.UID} {
 				allowed = append(allowed, port+" . "+strconv.Itoa(uid))
 			}
+		}
+	}
+	// The mail filters sign with every domain's DKIM key and take the sender's
+	// word for who it is: only Postfix, which checks that, may ask them.
+	if postfix, err := lookupOwner(env, "postfix"); err == nil && postfix.UID > 0 {
+		for _, p := range mailFilterPorts {
+			port := strconv.Itoa(p)
+			guarded = append(guarded, port)
+			allowed = append(allowed, port+" . 0", port+" . "+strconv.Itoa(postfix.UID))
 		}
 	}
 	if len(guarded) == 0 {

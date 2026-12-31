@@ -83,6 +83,11 @@ func panelUpgrade(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 	if st := upgradeState(ctx, env)["ActiveState"]; st == "activating" || st == "deactivating" {
 		return nil, protocol.Conflict("an upgrade is already running")
 	}
+	// Back only with the server's own wspanel-rollback: an older release, even
+	// a signed one, brings its fixed holes back.
+	if olderRelease(p.Version, Version) {
+		return nil, protocol.Conflict("WSPanel " + Version + " is installed; to go back, run wspanel-rollback on the server")
+	}
 	if v := standbyBehind(env, p.Version); v != "" && !p.Force {
 		return nil, protocol.Conflict("the standby still has WSPanel " + v + ": upgrade it first, or confirm the upgrade despite it (force)")
 	}

@@ -48,6 +48,28 @@ func TestPanelUpgradeRunsInAUnitOfItsOwn(t *testing.T) {
 	}
 }
 
+func TestAnUpgradeNeverGoesBack(t *testing.T) {
+	env, dr := testEnv(t)
+	old := Version
+	Version = "1.33.0-rc9"
+	t.Cleanup(func() { Version = old })
+	for _, v := range []string{"1.32.4", "1.33.0-rc8", "1.7.1"} {
+		if _, err := call(t, env, panelUpgrade, map[string]any{"version": v, "force": true}); code(err) != "conflict" {
+			t.Errorf("%s over 1.33.0-rc9: %v", v, err)
+		}
+	}
+	for _, c := range dr.Calls() {
+		if c.Name == "systemd-run" {
+			t.Errorf("started: %v", c)
+		}
+	}
+	for _, v := range []string{"1.33.0-rc9", "1.33.0-rc10", "1.33.0"} {
+		if _, err := call(t, env, panelUpgrade, map[string]string{"version": v}); err != nil {
+			t.Errorf("%s over 1.33.0-rc9: %v", v, err)
+		}
+	}
+}
+
 func TestThePrimaryWaitsForItsStandbysUpgrade(t *testing.T) {
 	env, _ := testEnv(t)
 	m := mirrorRuntime
