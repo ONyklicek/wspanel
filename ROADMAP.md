@@ -61,7 +61,12 @@ pro ARM ji repozitář pro Debian 13 nenabízí.
 - [ ] převod exportem a nahráním, oběma směry (MariaDB ↔ MySQL): kontrola předem, co převést
       nejde, weby v údržbě, nová hesla rovnou v `.env`, porovnání tabulek
       a počtu řádků, návrat k původním datům
-- [ ] zrcadlo s MySQL (na obou serverech stejná databáze), až jako poslední
+- [ ] zámek zrcadla: server s MySQL a server s MariaDB spárovat nepůjdou, stejně
+      jako dvě řady MySQL, které mezi sebou kopírovat neumí. Když se databáze
+      začnou lišit až později, kopírování databází se zastaví, automatické
+      převzetí se zablokuje a panel to ohlásí. Kopie na druhém serveru zůstane
+- [ ] převod serveru v zrcadle až po jeho zrušení, potom nové spárování
+- [ ] zrcadlo s MySQL, až jako poslední
 
 Databáze, které používají funkce jen jednoho ze serverů, převést nepůjdou. Panel
 to řekne dřív, než cokoli zastaví.
