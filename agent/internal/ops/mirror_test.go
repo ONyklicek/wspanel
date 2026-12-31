@@ -190,8 +190,11 @@ func TestRsyncServerArgs(t *testing.T) {
 	}
 	for _, bad := range [][]string{
 		{"rsync", "--server", "--sender", "-a", "--backup-dir", "../x;y", ".", "sites/"},
-		{"rsync", "--server", "-a", ".", "sites/"},                                      // receiving: would write here
-		{"rsync", "--server", "--sender", "-aL", ".", "sites/"},                         // follows links out of the module
+		{"rsync", "--server", "-a", ".", "sites/"},              // receiving: would write here
+		{"rsync", "--server", "--sender", "-aL", ".", "sites/"}, // follows links out of the module
+		{"rsync", "--server", "--sender", "-s", ".", "sites/"},  // would take its arguments from the connection
+		{"rsync", "--server", "--sender", "-logDtprse.iLsfxCIvu", ".", "sites/"},
+		{"rsync", "--server", "--sender", "-aR", ".", "sites/"},
 		{"rsync", "--server", "--sender", "-a", "--remove-source-files", ".", "sites/"}, // deletes on the primary
 		{"rsync", "--server", "--sender", "-a", ".", "etc/"},                            // not a module
 		{"rsync", "--server", "--sender", "-a", ".", "sites/../../etc/"},                // out of it

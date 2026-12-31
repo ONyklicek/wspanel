@@ -84,6 +84,7 @@ var reservedDBNames = map[string]bool{
 	"mysql": true, "information_schema": true, "performance_schema": true, "sys": true, "root": true,
 	"postgres": true, "template0": true, "template1": true, "public": true, "pg_signal_backend": true,
 	"mariadb": true, "debian_sys_maint": true, "panel": true,
+	"wspanel_repl": true, // the mirror's replication account
 }
 
 // DBName validates a database / database user name (same rules for both,

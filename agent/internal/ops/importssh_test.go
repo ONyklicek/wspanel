@@ -172,13 +172,14 @@ func TestTheRelayRunsOnlyASenderOfThePathAsked(t *testing.T) {
 		t.Fatalf("%v %v", out, err)
 	}
 	for name, args := range map[string][]string{
-		"another path":    {"relay", "rsync", "--server", "--sender", "-lHtpre.iLsfxCIvu", ".", "/etc/shadow"},
-		"a receiver":      {"relay", "rsync", "--server", "-lHtpre.iLsfxCIvu", ".", "/home/jan/public_html/"},
-		"following links": {"relay", "rsync", "--server", "--sender", "-Lr", ".", "/home/jan/public_html/"},
-		"a shell word":    {"relay", "rsync", "--server", "--sender", "-r", ".", "/home/jan/public_html/;reboot"},
-		"two paths":       {"relay", "rsync", "--server", "--sender", "-r", ".", "/home/jan/public_html/", "/etc"},
-		"an option":       {"relay", "rsync", "--server", "--sender", "--remove-source-files", ".", "/home/jan/public_html/"},
-		"not rsync":       {"relay", "sh", "--server", "--sender", "-r", ".", "/home/jan/public_html/"},
+		"another path":     {"relay", "rsync", "--server", "--sender", "-lHtpre.iLsfxCIvu", ".", "/etc/shadow"},
+		"a receiver":       {"relay", "rsync", "--server", "-lHtpre.iLsfxCIvu", ".", "/home/jan/public_html/"},
+		"following links":  {"relay", "rsync", "--server", "--sender", "-Lr", ".", "/home/jan/public_html/"},
+		"arguments unseen": {"relay", "rsync", "--server", "--sender", "-s", ".", "/home/jan/public_html/"},
+		"a shell word":     {"relay", "rsync", "--server", "--sender", "-r", ".", "/home/jan/public_html/;reboot"},
+		"two paths":        {"relay", "rsync", "--server", "--sender", "-r", ".", "/home/jan/public_html/", "/etc"},
+		"an option":        {"relay", "rsync", "--server", "--sender", "--remove-source-files", ".", "/home/jan/public_html/"},
+		"not rsync":        {"relay", "sh", "--server", "--sender", "-r", ".", "/home/jan/public_html/"},
 	} {
 		if _, err := relayRemoteArgs(args, "/home/jan/public_html/"); err == nil {
 			t.Errorf("%s was relayed", name)

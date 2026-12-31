@@ -693,6 +693,12 @@ func mirrorUnpair(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 		_ = os.Remove(mirrorFile(env, f))
 	}
 	mirrorWake()
+	// No longer a source: the old standby's connections end, and with them
+	// the slot that would keep PostgreSQL's log for it until the disk is full.
+	closeTunnels()
+	if st.Role != roleStandby {
+		dropReplicationSource(ctx, env)
+	}
 	return map[string]any{"changed": true, "role": roleNone}, nil
 }
 

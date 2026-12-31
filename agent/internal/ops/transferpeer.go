@@ -401,7 +401,7 @@ func transferRsync(ctx context.Context, env *Env, conn net.Conn, raw json.RawMes
 		_, _ = io.Copy(pw, conn)
 		pw.Close()
 	}()
-	_, err = env.Exec.RunIO(ctx, pr, conn, "rsync", args...)
+	_, err = rsyncConfined(ctx, env, pr, conn, moduleRoot(env.Cfg, args[len(args)-1]), args...)
 	pr.Close()
 	conn.Close()
 	if err != nil {

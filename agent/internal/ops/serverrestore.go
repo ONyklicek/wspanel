@@ -53,7 +53,11 @@ func (r *RestoreReport) problem(format string, a ...any) {
 
 // ReadServerBackupManifest: what a server backup holds (it must open with the key).
 func ReadServerBackupManifest(path string, recoveryKey []byte) (serverManifest, error) {
-	return readServerManifest(path, recoveryKey)
+	man, err := readServerManifest(path, recoveryKey)
+	for i := range man.Users { // printed for people: no password hashes
+		man.Users[i].Hash = ""
+	}
+	return man, err
 }
 
 // restoreAllowed: the paths a restore may write, the same that a backup takes.
@@ -124,7 +128,7 @@ func restoreServerStateWith(ctx context.Context, env *Env, path string, recovery
 	if err != nil {
 		return man, rep, err
 	}
-	uids, gids, err := restoreAccounts(ctx, env, man, &rep)
+	uids, gids, err := restoreAccounts(ctx, env, man, &rep, true)
 	if err != nil {
 		return man, rep, err
 	}
@@ -296,7 +300,7 @@ func createRunDirs(ctx context.Context, env *Env, rep *RestoreReport) {
 
 // restoreAccounts creates the site users and client groups, with their old
 // ids when those are free on this server.
-func restoreAccounts(ctx context.Context, env *Env, man serverManifest, rep *RestoreReport) (idMap, idMap, error) {
+func restoreAccounts(ctx context.Context, env *Env, man serverManifest, rep *RestoreReport, grant bool) (idMap, idMap, error) {
 	uids, gids := idMap{}, idMap{}
 	for _, g := range man.Groups {
 		if existing, err := user.LookupGroup(g.Name); err == nil {
@@ -324,6 +328,9 @@ func restoreAccounts(ctx context.Context, env *Env, man serverManifest, rep *Res
 		if existing, err := user.Lookup(u.Name); err == nil {
 			uid, _ := strconv.Atoi(existing.Uid)
 			uids[u.UID] = uid
+			if err := settleAccess(ctx, env, u, grant); err != nil {
+				rep.problem("the login of %s: %v", u.Name, err)
+			}
 			continue
 		}
 		args := []string{"--system", "--no-create-home", "--home-dir", u.Home, "--shell", u.Shell, "--comment", u.Comment}
@@ -337,6 +344,11 @@ func restoreAccounts(ctx context.Context, env *Env, man serverManifest, rep *Res
 		}
 		if _, err := env.Exec.Run(ctx, "useradd", append(args, u.Name)...); err != nil {
 			return nil, nil, fmt.Errorf("user %s: %w", u.Name, err)
+		}
+		if grant && shadowHashRe.MatchString(u.Hash) {
+			if err := setHash(ctx, env, u); err != nil {
+				rep.problem("the password of %s: %v", u.Name, err)
+			}
 		}
 		if created, err := user.Lookup(u.Name); err == nil {
 			uid, _ := strconv.Atoi(created.Uid)
