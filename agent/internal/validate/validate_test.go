@@ -47,6 +47,9 @@ func TestOneOf(t *testing.T) {
 }
 
 func TestPanelInternalHostIsReserved(t *testing.T) {
+	if err := Domain("wspanel-webmail.internal"); err == nil {
+		t.Error("the webmail's internal name must be reserved")
+	}
 	if err := Domain("wspanel-panel.internal"); err == nil {
 		t.Error("the panel's internal host must not be a site")
 	}

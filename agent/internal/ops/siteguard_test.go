@@ -3,7 +3,10 @@ package ops
 import (
 	"errors"
 	"os"
+	"os/user"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -28,14 +31,20 @@ func TestASitesOwnPortsAreForTheEdgeTheAgentAndTheSiteOnly(t *testing.T) {
 	}
 	port := strconv.Itoa(st.Port)
 	for _, want := range []string{
-		"elements = { " + port, // guarded
-		port + " . 0",          // the agent
+		port + " . 0", // the agent
 		`oifname "lo" tcp dport . meta skuid @allowed accept`,
 		`oifname "lo" tcp dport @guarded tcp flags & (fin | syn | rst | ack) == syn reject with tcp reset`, // loopback only: the same port elsewhere is untouched
 	} {
 		if !strings.Contains(string(rules), want) {
 			t.Errorf("guard lacks %q:\n%s", want, rules)
 		}
+	}
+	if guarded := regexp.MustCompile(`type inet_service\n    elements = \{ ([^}]*) \}`).FindStringSubmatch(string(rules)); guarded == nil || !slices.Contains(strings.Split(guarded[1], ", "), port) {
+		t.Errorf("port %s is not guarded:\n%s", port, rules)
+	}
+	// The mail filters answer Postfix only (where the server has it).
+	if _, err := user.Lookup("postfix"); err == nil && (!strings.Contains(string(rules), "8891 . 0") || !strings.Contains(string(rules), "11332 . 0")) {
+		t.Errorf("the mail filters are open to every user:\n%s", rules)
 	}
 	var loaded bool
 	for _, c := range dr.Calls() {

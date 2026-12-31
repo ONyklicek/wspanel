@@ -105,13 +105,19 @@ installed_method() {
 
 snapshot() {
   [[ -f /srv/panel/shared/database.sqlite && -f /srv/panel/shared/.env ]] || return 0
-  local from dir
+  local from dir copy
   from="$(installed_version)"
   [[ -n "$from" ]] || return 0
   dir="$STATE/rollback/$(date -u +%Y%m%d%H%M%S)"
   install -d -m 0700 "$dir"
-  sqlite3 /srv/panel/shared/database.sqlite ".backup '$dir/database.sqlite'"
-  cp -a /srv/panel/shared/.env "$dir/env"
+  # Both are the panel user's files: read as that user, so that a link in
+  # their place leads nowhere the panel could not read itself.
+  copy="$(cd / && runuser -u panel -- mktemp -d /srv/panel/tmp/snapshot.XXXXXX)"
+  (cd / && runuser -u panel -- sqlite3 /srv/panel/shared/database.sqlite ".backup '$copy/database.sqlite'" \
+    && umask 077 && runuser -u panel -- cat "$copy/database.sqlite" > "$dir/database.sqlite")
+  (cd / && runuser -u panel -- rm -rf -- "$copy")
+  [[ -s "$dir/database.sqlite" ]] || die "the panel database could not be copied for a rollback"
+  (cd / && umask 077 && runuser -u panel -- cat /srv/panel/shared/.env > "$dir/env")
   [[ -s /etc/wspanel/install.flags ]] && cp -a /etc/wspanel/install.flags "$dir/install.flags"
   printf '%s\n' "$from" > "$dir/VERSION"
   printf '%s\n' "$(installed_method)" > "$dir/METHOD"
@@ -181,7 +187,9 @@ rollback() {
     systemctl start panel-scheduler panel-queue 2>/dev/null || true
     die "the panel database was not restored; WSPanel stays on $now, run the rollback again"
   }
-  install -m 0600 -o panel -g panel "$snap/env" /srv/panel/shared/.env
+  # A snapshot of an older version may hold a link here; never followed.
+  [[ -f "$snap/env" && ! -L "$snap/env" ]] || die "the snapshot ${snap%/} holds no settings of the panel"
+  (cd / && runuser -u panel -- bash -c 'umask 077; cat > /srv/panel/shared/.env.rollback && mv -fT /srv/panel/shared/.env.rollback /srv/panel/shared/.env') < "$snap/env"
   [[ -f "$snap/install.flags" ]] && install -m 0600 "$snap/install.flags" /etc/wspanel/install.flags
   # The installer of an older version may not write release.conf: it says
   # the version rolled back to, or the next snapshot would carry the wrong one.

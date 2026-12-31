@@ -725,9 +725,15 @@ install -d -m 0751 -o root -g root /srv/sites
 # CI build artifacts: the panel writes, the agent reads (and checks the owner).
 install -d -m 0730 -o root -g panel /var/lib/wspanel-artifacts
 install -d -m 0700 -o root -g root /srv/sites/.trash
-install -d -m 0750 -o panel -g panel /srv/panel /srv/panel/releases /srv/panel/shared /srv/panel/tmp
+install -d -m 0750 -o panel -g panel /srv/panel
+# What is below /srv/panel is the panel user's, who could have put a link
+# there: root changes no owner, mode or content in it. All of it is done as
+# that user, whose reach ends where it did before.
+in_panel() { (cd / && runuser -u panel -- "$@"); }
+in_panel install -d -m 0750 /srv/panel/releases /srv/panel/shared /srv/panel/tmp
 # The web tier may traverse to the panel's public/ only (ACLs set per release below).
-setfacl -m u:panel-web:x /srv/panel /srv/panel/releases
+setfacl -m u:panel-web:x /srv/panel
+in_panel setfacl -m u:panel-web:x /srv/panel/releases
 install -d -m 0755 /etc/panel-proxy /etc/panel-proxy/sites /etc/panel-web /etc/panel-web/sites /etc/panel-sites
 # Socket dirs of worker-mode sites live under here (one per site, via tmpfiles.d).
 echo "d /run/wspanel-sites 0755 root root -" > /etc/tmpfiles.d/wspanel.conf
@@ -854,6 +860,7 @@ install -m 0755 "$HERE/opensearch.sh" /usr/lib/wspanel/opensearch.sh
 # XHProf + XHGui (optional): the script the agent also runs when added later.
 install -m 0755 "$HERE/xhprof.sh" /usr/lib/wspanel/xhprof.sh
 install -m 0755 "$HERE/panel-upgrade.sh" /usr/lib/wspanel/panel-upgrade.sh
+install -m 0644 "$HERE/files/wspanel-archive-keyring.asc" /usr/lib/wspanel/wspanel-archive-keyring.asc
 install -d -m 0755 /usr/lib/wspanel/files/xhgui /usr/lib/wspanel/files/xhgui/xhgui /usr/lib/wspanel/files/xhgui/collector
 install -m 0644 "$HERE"/files/xhgui/*.php /usr/lib/wspanel/files/xhgui/
 install -m 0644 "$HERE"/files/xhgui/xhgui/composer.* /usr/lib/wspanel/files/xhgui/xhgui/
@@ -1069,38 +1076,47 @@ if [[ -n "$PANEL_SOURCE" ]]; then
   log "Panel application"
   [[ -f "$PANEL_SOURCE/artisan" ]] || die "--panel-source does not look like the Laravel panel"
   release="/srv/panel/releases/$(date -u +%Y%m%d%H%M%S)"
-  install -d -m 0750 -o panel -g panel "$release"
-  # Anchored (/vendor, not vendor): an unanchored name also dropped
+  in_panel mkdir -m 0750 "$release"
+  # Root reads the source, the panel user writes it (in_panel).
+  # Anchored (./vendor, not vendor): an unanchored name also dropped
   # resources/views/vendor, the panel's published and adjusted package views.
-  rsync -a --delete --exclude=/.git --exclude=/vendor --exclude=/node_modules --exclude=/.env \
-    --exclude=/storage --exclude='/database/*.sqlite' "$PANEL_SOURCE/" "$release/"
-  chown -R panel:panel "$release"
+  tar -C "$PANEL_SOURCE" --anchored --exclude=./.git --exclude=./vendor --exclude=./node_modules --exclude=./.env \
+    --exclude=./storage --exclude='./database/*.sqlite' -cf - . | in_panel tar -C "$release" --no-same-owner --no-overwrite-dir -xpf -
   # Persistent state lives in shared/.
-  install -d -m 0750 -o panel -g panel /srv/panel/shared/storage
+  in_panel install -d -m 0750 /srv/panel/shared/storage
   for d in app app/public app/private framework framework/cache framework/cache/data framework/sessions framework/views logs; do
-    install -d -m 0750 -o panel -g panel "/srv/panel/shared/storage/$d"
+    in_panel install -d -m 0750 "/srv/panel/shared/storage/$d"
   done
+  # The panel's settings are the panel user's file: read and written as that
+  # user, and a value is only ever text (never part of a sed script).
+  panel_env() { in_panel sed -n "s/^$1=//p" /srv/panel/shared/.env 2>/dev/null | tail -1; }
+  set_panel_env() {
+    [[ "$2" != *$'\n'* ]] || die "$1: a value of one line"
+    ENV_KEY="$1" ENV_VALUE="$2" in_panel bash -c '
+      set -euo pipefail
+      umask 077
+      file=/srv/panel/shared/.env
+      new="$(mktemp "$file.XXXXXX")"
+      trap "rm -f \"\$new\"" EXIT
+      awk "index(\$0, ENVIRON[\"ENV_KEY\"] \"=\") == 1 { if (!done) print ENVIRON[\"ENV_KEY\"] \"=\" ENVIRON[\"ENV_VALUE\"]; done = 1; next }
+        { print }
+        END { if (!done) print ENVIRON[\"ENV_KEY\"] \"=\" ENVIRON[\"ENV_VALUE\"] }" "$file" > "$new"
+      mv -fT "$new" "$file"'
+  }
   if [[ ! -f /srv/panel/shared/.env ]]; then
-    install -m 0600 -o panel -g panel "$PANEL_SOURCE/.env.example" /srv/panel/shared/.env
-    sed -i -e "s|^APP_ENV=.*|APP_ENV=production|" -e "s|^APP_DEBUG=.*|APP_DEBUG=false|" \
+    in_panel bash -c 'umask 077; cat > /srv/panel/shared/.env' < "$PANEL_SOURCE/.env.example"
+    in_panel sed -i -e "s|^APP_ENV=.*|APP_ENV=production|" -e "s|^APP_DEBUG=.*|APP_DEBUG=false|" \
       -e "s|^APP_URL=.*|APP_URL=$PANEL_URL|" \
       -e "s|^DB_CONNECTION=.*|DB_CONNECTION=sqlite|" -e "s|^# *DB_DATABASE=.*|DB_DATABASE=/srv/panel/shared/database.sqlite|" \
       -e "s|^AGENT_SOCKET=.*|AGENT_SOCKET=/run/panel-agent.sock|" /srv/panel/shared/.env
-    grep -q '^DB_DATABASE=' /srv/panel/shared/.env || echo "DB_DATABASE=/srv/panel/shared/database.sqlite" >> /srv/panel/shared/.env
-    grep -q '^AGENT_SOCKET=' /srv/panel/shared/.env || echo "AGENT_SOCKET=/run/panel-agent.sock" >> /srv/panel/shared/.env
+    set_panel_env DB_DATABASE /srv/panel/shared/database.sqlite
+    set_panel_env AGENT_SOCKET /run/panel-agent.sock
   fi
   # The panel's log: a file per day for two weeks, without debug messages
   # (installs before 1.7 kept one file for ever, at Laravel's defaults).
-  sed -i -e "s|^LOG_STACK=single$|LOG_STACK=daily|" -e "s|^LOG_LEVEL=debug$|LOG_LEVEL=info|" /srv/panel/shared/.env
-  grep -q '^LOG_DAILY_DAYS=' /srv/panel/shared/.env || echo "LOG_DAILY_DAYS=14" >> /srv/panel/shared/.env
+  in_panel sed -i -e "s|^LOG_STACK=single$|LOG_STACK=daily|" -e "s|^LOG_LEVEL=debug$|LOG_LEVEL=info|" /srv/panel/shared/.env
+  [[ -n "$(panel_env LOG_DAILY_DAYS)" ]] || set_panel_env LOG_DAILY_DAYS 14
   # Public URL and SSH port (shown with links and SFTP logins), kept in sync.
-  set_panel_env() {
-    if grep -q "^$1=" /srv/panel/shared/.env; then
-      sed -i "s|^$1=.*|$1=$2|" /srv/panel/shared/.env
-    else
-      echo "$1=$2" >> /srv/panel/shared/.env
-    fi
-  }
   set_panel_env APP_URL "$PANEL_URL"
   set_panel_env PANEL_PORT "$PANEL_PORT"
   set_panel_env PANEL_CLIENTS "$([[ $CLIENTS == yes ]] && echo true || echo false)"
@@ -1115,7 +1131,8 @@ if [[ -n "$PANEL_SOURCE" ]]; then
   private_ipv4() { [[ "$1" =~ ^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.) ]]; }
   outside_ip() { curl "-$1" -fsS --max-time 5 https://cloudflare.com/cdn-cgi/trace 2>/dev/null | sed -n 's/^ip=//p' | head -1 || true; }
   if [[ -z "$PUBLIC_IPV4" ]]; then
-    PUBLIC_IPV4="$(sed -n 's/^PANEL_PUBLIC_IPV4=//p' /srv/panel/shared/.env | tail -1)"
+    PUBLIC_IPV4="$(panel_env PANEL_PUBLIC_IPV4)"
+    [[ "$PUBLIC_IPV4" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || PUBLIC_IPV4=""
     if [[ -z "$PUBLIC_IPV4" ]] || private_ipv4 "$PUBLIC_IPV4"; then
       found="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}' || true)"
       if [[ -z "$found" ]] || private_ipv4 "$found"; then
@@ -1126,7 +1143,8 @@ if [[ -n "$PANEL_SOURCE" ]]; then
     fi
   fi
   if [[ -z "$PUBLIC_IPV6" ]]; then
-    PUBLIC_IPV6="$(sed -n 's/^PANEL_PUBLIC_IPV6=//p' /srv/panel/shared/.env | tail -1)"
+    PUBLIC_IPV6="$(panel_env PANEL_PUBLIC_IPV6)"
+    [[ "$PUBLIC_IPV6" =~ ^[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*$ ]] || PUBLIC_IPV6=""
     [[ -n "$PUBLIC_IPV6" ]] || PUBLIC_IPV6="$(ip -6 route get 2606:4700::1111 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}' || true)"
   fi
   if private_ipv4 "$PUBLIC_IPV4"; then
@@ -1162,39 +1180,46 @@ if [[ -n "$PANEL_SOURCE" ]]; then
   [[ -z "${WSPANEL_VIA_APT:-}" && "$bundle_version" =~ ^[0-9] ]] && set_release PANEL_INSTALL_METHOD bundle
   set_panel_env PANEL_PUBLIC_IPV4 "$PUBLIC_IPV4"
   set_panel_env PANEL_PUBLIC_IPV6 "$PUBLIC_IPV6"
-  grep -q '^APP_LOCALE=cs' /srv/panel/shared/.env || set_panel_env APP_LOCALE cs
+  [[ "$(panel_env APP_LOCALE)" == cs* ]] || set_panel_env APP_LOCALE cs
   # Notifications by e-mail go through the local Postfix: PHP mail() runs
   # sendmail as the panel user (the FPM pool disables proc_open, which
   # Symfony's sendmail transport needs).
   set_panel_env MAIL_MAILER local
   set_panel_env MAIL_FROM_ADDRESS "\"wspanel@$MAIL_NAME\""
   set_panel_env MAIL_FROM_NAME "\"WSPanel\""
-  [[ -f /srv/panel/shared/database.sqlite ]] || install -m 0600 -o panel -g panel /dev/null /srv/panel/shared/database.sqlite
+  [[ -f /srv/panel/shared/database.sqlite ]] || in_panel install -m 0600 /dev/null /srv/panel/shared/database.sqlite
   # The handbook shown in the panel (Dokumentace): the bundle's docs/, or
   # docs-site/ of a source checkout (its pages, toc and pictures only).
   # The panel user's, like the rest of the release (it removes old releases).
+  # Gathered in a directory of root's, written by the panel user (in_panel).
+  docs="$(mktemp -d)"
   if [[ -f "$HERE/../docs-site/.vitepress/toc.json" ]]; then
-    rsync -a --delete --prune-empty-dirs --chown=panel:panel --exclude=/node_modules/ --exclude=/.vitepress/cache/ --exclude=/.vitepress/dist/ --exclude=/developers/ --exclude=/en/developers/ \
+    rsync -a --prune-empty-dirs --exclude=/node_modules/ --exclude=/.vitepress/cache/ --exclude=/.vitepress/dist/ --exclude=/developers/ --exclude=/en/developers/ \
       --include='*/' --include='*.md' --include='/.vitepress/toc.json' --include='/public/img/*' --exclude='*' \
-      "$HERE/../docs-site/" "$release/resources/docs/"
+      "$HERE/../docs-site/" "$docs/"
   elif [[ -f "$HERE/../docs/.vitepress/toc.json" ]]; then
-    rsync -a --delete --chown=panel:panel "$HERE/../docs/" "$release/resources/docs/"
+    rsync -a "$HERE/../docs/" "$docs/"
   fi
-  ln -sfn /srv/panel/shared/.env "$release/.env"
-  rm -rf "$release/storage" && ln -sfn /srv/panel/shared/storage "$release/storage"
-  chown -h panel:panel "$release/.env" "$release/storage"
+  if [[ -f "$docs/.vitepress/toc.json" ]]; then
+    in_panel rm -rf -- "$release/resources/docs"
+    in_panel mkdir -p "$release/resources/docs"
+    tar -C "$docs" -cf - . | in_panel tar -C "$release/resources/docs" --no-same-owner --no-overwrite-dir -xpf -
+  fi
+  rm -rf "$docs"
+  in_panel ln -sfn /srv/panel/shared/.env "$release/.env"
+  in_panel rm -rf "$release/storage" && in_panel ln -sfn /srv/panel/shared/storage "$release/storage"
 
   as_panel() { runuser -u panel -- env HOME=/srv/panel/tmp COMPOSER_HOME=/srv/panel/tmp/composer "$@"; }
   (cd "$release" && as_panel composer install --no-dev --optimize-autoloader --no-interaction --no-progress)
   # Panel theme (Tailwind via Vite), built with the newest installed Node.
   node_bin="$(ls -d /opt/fnm/node-versions/v*/installation/bin | sort -V | tail -1)"
   (cd "$release" && as_panel env PATH="$node_bin:/usr/bin:/bin" npm ci --no-audit --no-fund --loglevel=error \
-    && as_panel env PATH="$node_bin:/usr/bin:/bin" npm run build >/dev/null && rm -rf node_modules)
-  grep -q '^APP_KEY=base64:' /srv/panel/shared/.env || (cd "$release" && as_panel php artisan key:generate --force)
+    && as_panel env PATH="$node_bin:/usr/bin:/bin" npm run build >/dev/null && as_panel rm -rf node_modules)
+  [[ "$(panel_env APP_KEY)" == base64:* ]] || (cd "$release" && as_panel php artisan key:generate --force)
   (cd "$release" && as_panel php artisan migrate --force && as_panel php artisan optimize)
-  setfacl -m u:panel-web:x "$release"
-  # -P: a symlink the build left in public/ is not followed (root sets the ACL).
-  setfacl -R -P -m u:panel-web:rX,d:u:panel-web:rX "$release/public"
+  in_panel setfacl -m u:panel-web:x "$release"
+  # -P: a symlink the build left in public/ is not followed.
+  in_panel setfacl -R -P -m u:panel-web:rX,d:u:panel-web:rX "$release/public"
   ln -sfn "$release" /srv/panel/current.tmp && mv -Tf /srv/panel/current.tmp /srv/panel/current
   # Keep the last 5 releases. /srv/panel is the panel user's, so root deletes
   # nothing there by path: a name with a newline, or releases/ swapped for a

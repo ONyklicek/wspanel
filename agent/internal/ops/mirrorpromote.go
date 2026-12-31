@@ -2,6 +2,7 @@ package ops
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/hex"
 	"encoding/json"
@@ -607,12 +608,11 @@ func runHooks(ctx context.Context, env *Env, event string, rep *RestoreReport) {
 
 func readEnvKeys(path string, keys []string) map[string]string {
 	out := map[string]string{}
-	f, err := os.Open(path)
+	b, err := readPanelFile(path)
 	if err != nil {
 		return out
 	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
+	sc := bufio.NewScanner(bytes.NewReader(b))
 	for sc.Scan() {
 		k, v, ok := strings.Cut(sc.Text(), "=")
 		if ok && slices.Contains(keys, k) {
@@ -627,7 +627,7 @@ func writeEnvKeys(env *Env, path string, values map[string]string) error {
 	if len(values) == 0 {
 		return nil
 	}
-	b, err := os.ReadFile(path)
+	b, err := readPanelFile(path)
 	if err != nil {
 		return err
 	}
@@ -648,7 +648,7 @@ func writeEnvKeys(env *Env, path string, values map[string]string) error {
 	if err != nil {
 		owner = fsx.Root
 	}
-	return env.FS.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600, owner)
+	return writePanelFile(env, path, []byte(strings.Join(lines, "\n")+"\n"), 0o600, owner)
 }
 
 // ---------------------------------------------------------------- fencing

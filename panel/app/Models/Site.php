@@ -61,7 +61,7 @@ class Site extends Model
         // session) to every port of it, so no client may serve a site there.
         // Only an administrator's own site may share it, with the panel on its own port.
         $panelHost = (string) parse_url((string) config('app.url'), PHP_URL_HOST);
-        if ($host === 'wspanel-panel.internal'
+        if ((str_starts_with($host, 'wspanel-') && str_ends_with($host, '.internal'))
             || (strcasecmp($host, $panelHost) === 0 && ((int) config('panel.port', 443) === 443 || CurrentClient::restricted()))) {
             return true;
         }

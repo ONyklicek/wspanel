@@ -7,7 +7,7 @@
 # restarts the panel and the agent, and a unit of its own outlives both. It
 # does what the documented command does, with the choices the server was
 # installed with: through apt (wspanel-update) when WSPanel came that way,
-# otherwise get.sh of that release, checked against the release's
+# otherwise get.sh of that release, checked against the release's signed
 # SHA256SUMS first. The rest (the bundle against SHA256SUMS, the snapshot for
 # wspanel-rollback) is the installer's, as from the command line.
 set -euo pipefail
@@ -49,7 +49,7 @@ else
     auth=(-K "$tmp/auth.curlrc")
   fi
   # The release's get.sh, verified like the bundle it then fetches.
-  for f in get.sh SHA256SUMS; do
+  for f in get.sh SHA256SUMS SHA256SUMS.asc; do
     if [[ -z "$token" ]]; then
       curl -fsSL --retry 8 --retry-delay 10 --retry-all-errors -o "$tmp/$f" "https://github.com/$repo/releases/download/v$version/$f"
     else
@@ -60,8 +60,18 @@ else
       curl -fsSL --retry 8 --retry-delay 10 --retry-all-errors "${auth[@]}" -o "$tmp/$f" "https://api.github.com/repos/$repo/releases/assets/$id"
     fi
   done
+  # Signed with the key this server already has: get.sh and the sums changed
+  # together in the release do not pass.
+  key=/usr/lib/wspanel/wspanel-archive-keyring.asc
+  [[ -s $key ]] || key=/usr/share/keyrings/wspanel-archive-keyring.asc
+  [[ -s $key ]] || { echo "the signing key is missing ($key): upgrade once from the command line (get.sh)" >&2; exit 3; }
+  sed -e '1,/^[[:space:]]*$/d' -e '/^=/,$d' -e '/^-----/d' "$key" | base64 -d > "$tmp/wspanel.gpg" \
+    || { echo "the signing key $key is damaged" >&2; exit 3; }
+  if command -v sqv >/dev/null; then verify=sqv; else verify=gpgv; fi
+  "$verify" --keyring "$tmp/wspanel.gpg" "$tmp/SHA256SUMS.asc" "$tmp/SHA256SUMS" >/dev/null 2>&1 \
+    || { echo "SHA256SUMS of v$version is not signed by WSPanel's key" >&2; exit 3; }
   (cd "$tmp" && grep -E '  get\.sh$' SHA256SUMS | sha256sum -c --status) || { echo "get.sh does not match the release's SHA256SUMS" >&2; exit 3; }
-  echo "get.sh of $version: checksum OK"
+  echo "get.sh of $version: signature and checksum OK"
   WSPANEL_VERSION="$version" WSPANEL_REPO="$repo" WSPANEL_TOKEN="$token" bash "$tmp/get.sh" --yes </dev/null
 fi
 echo "WSPANEL-UPGRADE done $version"
