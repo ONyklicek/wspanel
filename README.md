@@ -56,6 +56,8 @@ Pro vývojáře: **<https://onyklicek.github.io/wspanel/developers/overview>**
 - [Testování](https://onyklicek.github.io/wspanel/developers/testing), [CI a vydání verze](https://onyklicek.github.io/wspanel/developers/releases)
 - [OpenAPI](docs/openapi.yaml)
 
+Co se chystá dál: [roadmapa](ROADMAP.md).
+
 ## Instalace
 
 ### Co je potřeba
