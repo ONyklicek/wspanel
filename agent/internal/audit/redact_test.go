@@ -70,3 +70,23 @@ func TestKVConsoleKeepsOnlyTheCommand(t *testing.T) {
 		t.Fatalf("a member is the app's data: %s", out)
 	}
 }
+
+func TestSecretsAreRedactedByNameAtAnyDepth(t *testing.T) {
+	for op, params := range map[string]string{
+		"site.edge":             `{"domain":"a.cz","auth_user":"jan","auth_password":"HUNTER2","auth_bcrypt":"HUNTER2"}`,
+		"mail.mailbox.external": `{"domain":"a.cz","fetch":{"host":"imap.a.cz","password":"HUNTER2"},"relay":{"password":"HUNTER2"}}`,
+		"some.list":             `{"domain":"a.cz","items":[{"name":"x","api_token":"HUNTER2"}]}`,
+		"mirror.join":           `{"domain":"a.cz","code":"HUNTER2"}`,
+		"mirror.restore":        `{"domain":"a.cz","recovery_key":"HUNTER2"}`,
+	} {
+		out := string(Redact(op, json.RawMessage(params)))
+		if strings.Contains(out, "HUNTER2") || !strings.Contains(out, `"domain":"a.cz"`) {
+			t.Errorf("%s: %s", op, out)
+		}
+	}
+	// Switches and numbers stay readable.
+	in := `{"redirects":[{"code":301,"from":"/a"}],"password_mode":"keep","token_required":true}`
+	if out := string(Redact("site.edge", json.RawMessage(in))); out != in {
+		t.Errorf("changed: %s", out)
+	}
+}

@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"os"
-	"path/filepath"
 
 	"wspanel/agent/internal/config"
 	"wspanel/agent/internal/fsx"
@@ -90,7 +89,7 @@ func siteXhprof(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 		if err != nil {
 			return nil, err
 		}
-		if err := env.FS.MkdirAll(filepath.Join(l.Home, "xhgui"), 0o700, owner); err != nil {
+		if err := env.FS.MkdirBeneath(l.Home, "xhgui", 0o700, owner); err != nil {
 			return nil, err
 		}
 	}

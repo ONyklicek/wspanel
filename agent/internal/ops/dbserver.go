@@ -694,10 +694,12 @@ func syncDBFirewall(ctx context.Context, env *Env, engine string, port int, s db
 	return nil
 }
 
-// The stock mysqld-auth filter looks for a "mysqld" process; Debian 13 runs "mariadbd".
+// The stock mysqld-auth filter looks for a "mysqld" process; Debian 13 runs
+// "mariadbd". Read from the end of the line: the user's name is whatever the
+// client sent, quotes and an address of its choice included.
 const mariadbFail2banFilter = `# Managed by WSPanel agent (db.remote).
 [Definition]
-failregex = ^.*\[Warning\] Access denied for user '[^']+'@'<HOST>'
+failregex = ^.*\[Warning\] Access denied for user '.*'@'<HOST>'(?: \(using password: (?:YES|NO)\)| to database '[^']*')\s*$
 ignoreregex =
 `
 

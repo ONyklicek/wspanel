@@ -117,7 +117,9 @@
 {{- end}}
 {{- if .Directives}}
 
-		# Custom rules of the site (panel: Další → Pravidla webserveru).
+		# Custom rules of the site (panel: Další → Pravidla webserveru). The app
+		# is reached under the name the visitor asked for, whatever they do.
+		vars wsp_host {hostport}
 {{.Directives}}
 {{- end}}
 {{- if .Xhprof}}
@@ -156,6 +158,9 @@
 			# 10 s: the visitor gets the page a moment later, not a 502.
 			lb_try_duration 10s
 			lb_try_interval 250ms
+{{- if .Directives}}
+			header_up Host {vars.wsp_host}
+{{- end}}
 {{- if .UpstreamFile}}
 			# Idle connections go before the app closes them (Node after 5 s), and
 			# do not hold back a slot that finishes.
