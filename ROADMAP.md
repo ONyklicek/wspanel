@@ -51,19 +51,42 @@ poskytovateli nebo na službě před serverem.
 - [ ] vlastní veřejná adresa u každého webu (CDN, jiný server, více adres)
 - [ ] ověřené weby s více doménami i pro FrankenPHP worker, Node a Python
 
+## 2.0.0 – více serverů a přístup odkudkoli – návrh
+
+**Více serverů v jednom panelu.** Weby, databáze a pošta na různých strojích,
+správa z jednoho místa.
+
+**WSPanel Connect.** Panel bývá záměrně dostupný jen z místní sítě nebo VPN,
+takže mobilní aplikace se k němu zvenku nedostane. Connect je spojí, aniž by se
+panel musel zveřejnit:
+
+1. Panel si sám otevře odchozí spojení ke službě Connect. Na serveru ani na
+   routeru se neotevírá žádný port.
+2. Aplikace se připojí ke stejné službě a ta obě strany propojí.
+3. Šifrování vede od telefonu až do panelu. Služba uvidí jen IP adresy, časy
+   a objem dat, ne obsah.
+
+Přes Connect půjde jen rozhraní pro spárované telefony, nikdy přihlášení do
+panelu. Odebraný telefon ztratí přístup hned. Bude to volitelný modul, ve
+výchozím stavu vypnutý, a připojení po místní síti a VPN zůstane beze změny.
+Nejdřív vznikne prototyp a bezpečnostní kontrola.
+
 ## Později
 
-- **Více serverů v jednom panelu:** weby, databáze a pošta na různých strojích.
-  Velká změna, počítá se s ní pro 2.0.
 - **Další hry** v katalogu herních balíčků.
 - **Další nástroje pro úlohy v Pythonu** vedle Celery (RQ, Dramatiq).
 
 ## Co se nechystá
 
 - Kontejnery (Docker) pro provoz webů a her.
-- Webový terminál s právy roota.
+- **Webový terminál s právy roota.** Panel práva roota nemá a agent umí jen pevný
+  seznam operací, takže ani ovládnutý panel neznamená ovládnutý server. Terminál
+  by tuhle hranici zrušil. Příkazy webu jdou spouštět v jeho **Konzoli** pod
+  uživatelem webu, správa serveru jde přes SSH.
 - Přeprodejci: role zůstávají správce a klient.
-- MySQL vedle MariaDB.
+- **MySQL vedle MariaDB.** Balíčky obou serverů se v Debianu vylučují a běžné
+  aplikace pro MySQL (WordPress, Laravel, Symfony) fungují s MariaDB. Databáze
+  z MySQL jde do MariaDB převést.
 
 ## Jak verze vzniká
 
