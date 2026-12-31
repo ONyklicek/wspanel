@@ -51,14 +51,14 @@ poskytovateli nebo na službě před serverem.
 - [ ] vlastní veřejná adresa u každého webu (CDN, jiný server, více adres)
 - [ ] ověřené weby s více doménami i pro FrankenPHP worker, Node a Python
 
-## 1.37.0 – MySQL místo MariaDB – návrh
+## 1.37.0 – podpora MySQL, převod exportem MariaDB ↔ MySQL – návrh
 
 Při instalaci půjde zvolit MariaDB (výchozí), nebo MySQL z oficiálního
 repozitáře Oracle. PostgreSQL jde přidat k oběma. MySQL jen pro procesory amd64,
 pro ARM ji repozitář pro Debian 13 nenabízí.
 
-- [ ] volba při instalaci, zálohy, účty a vzdálený přístup pro MySQL
-- [ ] převod z jedné na druhou exportem a nahráním: kontrola předem, co převést
+- [ ] podpora MySQL: volba při instalaci, zálohy, účty a vzdálený přístup
+- [ ] převod exportem a nahráním, oběma směry (MariaDB ↔ MySQL): kontrola předem, co převést
       nejde, weby v údržbě, nová hesla rovnou v `.env`, porovnání tabulek
       a počtu řádků, návrat k původním datům
 - [ ] zrcadlo s MySQL (na obou serverech stejná databáze), až jako poslední
@@ -100,7 +100,7 @@ Nejdřív vznikne prototyp a bezpečnostní kontrola.
   uživatelem webu, správa serveru jde přes SSH.
 - Přeprodejci: role zůstávají správce a klient.
 - **MySQL a MariaDB zároveň na jednom serveru.** Jejich balíčky se vylučují;
-  volbu jedné z nich chystá 1.37.0.
+  podporu MySQL místo MariaDB chystá 1.37.0.
 
 ## Jak verze vzniká
 
