@@ -165,7 +165,7 @@ func socketBindEnforced(env *Env) (bool, error) {
 	probe := func(port int) (string, error) {
 		res, err := env.Exec.Run(context.Background(), "systemd-run", "--wait", "--quiet", "--collect", "--pipe",
 			"-p", "User=nobody", "-p", "AmbientCapabilities=CAP_NET_BIND_SERVICE",
-			"-p", "SocketBindAllow=tcp:"+strconv.Itoa(allowed), "-p", "SocketBindDeny=any",
+			"-p", "SocketBindAllow=tcp:"+strconv.Itoa(allowed), "-p", denyFixedPorts,
 			env.Cfg.AgentBinary, "-probe-bind", "127.0.0.1:"+strconv.Itoa(port))
 		return strings.TrimSpace(res.Stdout), err
 	}
@@ -185,13 +185,21 @@ func socketBindEnforced(env *Env) (bool, error) {
 	}
 }
 
-// portUnitExtra lets a unit bind exactly one privileged port and nothing else.
+// denyFixedPorts: no port may be bound by its number. Port 0, "any free port",
+// stays allowed: Microsoft's ODBC driver binds it for every connection it
+// opens, and with SocketBindDeny=any it reported "Login timeout expired"
+// without sending a packet. SocketBindAllow=tcp:0 would do in a unit file, but
+// systemd-run refuses it; the range works in both.
+const denyFixedPorts = "SocketBindDeny=1-65535"
+
+// portUnitExtra lets a unit bind exactly one privileged port and no other
+// fixed one.
 func portUnitExtra(port int) []string {
 	return []string{
 		"AmbientCapabilities=CAP_NET_BIND_SERVICE",
 		"CapabilityBoundingSet=CAP_NET_BIND_SERVICE",
 		"SocketBindAllow=tcp:" + strconv.Itoa(port),
-		"SocketBindDeny=any",
+		denyFixedPorts,
 		// A server process holds a descriptor per connection: the default
 		// soft limit of 1024 caps WebSockets (Reverb) and keep-alive clients.
 		"LimitNOFILE=65536",
@@ -212,8 +220,8 @@ func nodeLoadsEnvFile(bin string) bool {
 	return major > 22 || (major == 22 && minor >= 9)
 }
 
-// noBindExtra: the unit may not bind any IP port (Unix sockets are unaffected).
-var noBindExtra = []string{"CapabilityBoundingSet=", "SocketBindDeny=any"}
+// noBindExtra: the unit may not bind any fixed IP port (Unix sockets are unaffected).
+var noBindExtra = []string{"CapabilityBoundingSet=", denyFixedPorts}
 
 // ---------------------------------------------------------------- FrankenPHP
 

@@ -519,7 +519,7 @@ func sandboxRunArgs(e *Env, l siteLayout, workdir string, env []string) []string
 		"-p", "ProtectSystem=strict", "-p", "ProtectHome=yes", "-p", "ReadWritePaths=" + l.Home,
 		"-p", "ProtectKernelTunables=yes", "-p", "ProtectKernelModules=yes", "-p", "ProtectControlGroups=yes",
 		"-p", "RestrictSUIDSGID=yes", "-p", "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6",
-		"-p", "SocketBindDeny=any", "-p", "CapabilityBoundingSet=",
+		"-p", denyFixedPorts, "-p", "CapabilityBoundingSet=",
 		"-p", "InaccessiblePaths=-/etc/panel-agent -/var/lib/panel-agent -/var/log/panel-agent -/var/lib/panel-proxy -/etc/panel-proxy",
 		"-p", "RuntimeMaxSec=1800",
 		"--setenv=HOME=" + l.Home, "--setenv=PATH=" + tools + ":/usr/local/bin:/usr/bin:/bin",

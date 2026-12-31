@@ -112,7 +112,7 @@ func TestPythonModeSite(t *testing.T) {
 	unit := read(t, filepath.Join(env.Cfg.SystemdDir, "wspanel-"+user+"-app.service"))
 	for _, want := range []string{
 		"ExecStart=" + home + "/current/.venv/bin/python app.py", "User=" + user, "Environment=PORT=", "Environment=HOST=127.0.0.1",
-		"SocketBindDeny=any", "ProtectSystem=strict",
+		denyFixedPorts, "ProtectSystem=strict",
 	} {
 		if !strings.Contains(unit, want) {
 			t.Errorf("unit missing %q:\n%s", want, unit)
@@ -257,7 +257,7 @@ func TestPythonCeleryWorkers(t *testing.T) {
 	for _, want := range []string{
 		"ExecStart=" + home + "/releases/%i/.venv/bin/python -m celery -A config worker --loglevel=INFO --concurrency=",
 		"WorkingDirectory=" + home + "/releases/%i", "Environment=VIRTUAL_ENV=" + home + "/releases/%i/.venv",
-		"TimeoutStopSec=120", "SocketBindDeny=any",
+		"TimeoutStopSec=120", denyFixedPorts,
 	} {
 		if !strings.Contains(u, want) {
 			t.Errorf("celery unit missing %q:\n%s", want, u)

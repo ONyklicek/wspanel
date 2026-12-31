@@ -31,7 +31,7 @@ func TestASiteRunsItsOwnTypesense(t *testing.T) {
 	}
 	unit := read2(t, filepath.Join(env.Cfg.SystemdDir, typesenseUnitName(l.User)))
 	for _, want := range []string{"User=" + l.User, "--api-address 127.0.0.1", "--peering-address 127.0.0.1", "--data-dir " + l.Home + "/typesense",
-		"MemoryMax=512M", "EnvironmentFile=" + typesenseKeyFile(env, l.User), "SocketBindDeny=any",
+		"MemoryMax=512M", "EnvironmentFile=" + typesenseKeyFile(env, l.User), denyFixedPorts,
 		"SocketBindAllow=tcp:" + itoa(port), "SocketBindAllow=tcp:" + itoa(st.TypesensePeerPort)} {
 		if !strings.Contains(unit, want) {
 			t.Errorf("unit lacks %q", want)
