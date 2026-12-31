@@ -86,3 +86,19 @@ func TestAnAccessTakenAwayOnThePrimaryIsTakenAwayHere(t *testing.T) {
 		}
 	}
 }
+
+// What rsync 3.4 and 3.5 really ask the other side for, one line per kind of copy here.
+func TestTheOptionsOfOurOwnCopiesPass(t *testing.T) {
+	env, _ := testEnv(t)
+	for name, opts := range map[string]string{
+		"a mirror's copy":          "-lHogDtpAre.iLsfxCIvu --timeout=300",
+		"an old primary's return":  "-blHogDtpAre.iLsfxCIvu --timeout=300 --backup-dir /var/backups/x/sites",
+		"a listing of the module":  "-de.LsfxCIvu --list-only",
+		"an import and a transfer": "-lHtpre.iLsfxCIvu --timeout=600",
+	} {
+		args := append(append([]string{"rsync", "--server", "--sender"}, strings.Fields(opts)...), ".", "sites/")
+		if _, err := rsyncServerArgs(env.Cfg, args); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

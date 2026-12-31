@@ -43,7 +43,7 @@ func moduleRoot(cfg config.Config, target string) string {
 // ones. Never s (--secluded-args: rsync would take its real arguments, any
 // at all, from the connection, unseen by these checks), L, k, K (following
 // links) or R (paths of the other side's choice).
-var rsyncLettersRe = regexp.MustCompile(`^-[acdegHiIlnopqrStuvWxXzADEOJUN]*$`)
+var rsyncLettersRe = regexp.MustCompile(`^-[abcdegHiIlnopqrStuvWxXzADEOJUN]*$`)
 
 func rsyncShortOK(a string) bool {
 	// After e come the client's capabilities (-e.iLsfxCIvu): no options.
