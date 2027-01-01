@@ -17,7 +17,9 @@ revize celého panelu. Teď se zkouší jako testovací verze.
 
 Jen opravy chyb a menší zpřísnění, která vzejdou z provozu 1.33.0.
 
-## 1.34.0 – odkazy v proměnných webu – schváleno
+## 1.34.0 – odkazy v proměnných a vlastní workery – schváleno
+
+### Odkazy v proměnných webu
 
 Hodnota v **Prostředí** si údaj ze serveru vezme sama a drží se aktuální:
 
@@ -31,6 +33,19 @@ CDN_URL=https://${{ site.domain }}/assets
 - [ ] staging doplní do odkazů vlastní služby, zrcadlo po převzetí hodnoty svého serveru
 - [ ] společné hodnoty pro víc webů jednoho klienta, s výběrem, které weby je smějí číst
 - [ ] soubor `.env.wspanel` v repozitáři, použije se při deployi
+
+### Vlastní workery
+
+Dnes jde přidat jen worker z pevného seznamu. Nově půjde nastavit i ten a přidat
+vlastní trvale běžící příkaz, třeba `php artisan mqtt:listen` nebo
+`node worker.js`, u všech typů webů včetně Node a čistého PHP.
+
+- [ ] nastavení hotových workerů: názvy front (u Symfony transportů), počet procesů, paměť a časový limit
+- [ ] vlastní worker: název, příkaz, počet procesů a čas na dokončení práce
+- [ ] stejná omezení, log a restart po pádu i po deployi jako u ostatních workerů, i na zrcadle
+- [ ] počítá se do limitu workerů v balíčku; klient ho přidá, jen když smí spouštět vlastní příkazy
+
+Vlastní worker nebude přijímat spojení zvenku.
 
 ## 1.35.0 – ochrana webů proti útokům – návrh
 
