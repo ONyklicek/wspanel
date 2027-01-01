@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -213,6 +214,40 @@ func TestAFenceForASwitchoverKeepsTheDataServers(t *testing.T) {
 			stopped["wspanel-*-cron-*.service"] != want {
 			t.Errorf("%s: stopped %v", reason, stopped)
 		}
+	}
+}
+
+// A server that comes back from a restart as the standby stops its sites'
+// disks while they still connect: they are off on purpose, not failed.
+func TestADiskTheFenceStoppedIsNotAFailure(t *testing.T) {
+	env, dr := testEnv(t)
+	env.Cfg.DBEngines = nil
+	mirrorAs(t, env, rolePrimary, "n1", "n2")
+	wants := filepath.Join(env.Cfg.SystemdDir, "multi-user.target.wants")
+	if err := os.MkdirAll(wants, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const disk = "wspanel-mount-web_a.nas.service"
+	if err := os.WriteFile(filepath.Join(wants, disk), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := fenceLocal(t.Context(), env, reasonStarting); err != nil {
+		t.Fatal(err)
+	}
+	stopped, forgotten := -1, -1
+	for i, c := range dr.Calls() {
+		if c.Name != "systemctl" {
+			continue
+		}
+		switch {
+		case c.Args[0] == "stop" && c.Args[1] == disk:
+			stopped = i
+		case c.Args[0] == "reset-failed" && slices.ContainsFunc(c.Args[1:], func(p string) bool { ok, _ := filepath.Match(p, disk); return ok }):
+			forgotten = i
+		}
+	}
+	if stopped < 0 || forgotten < stopped {
+		t.Errorf("stopped at %d, its failure forgotten at %d", stopped, forgotten)
 	}
 }
 
