@@ -50,6 +50,7 @@ poskytovateli nebo na službě před serverem.
 - [ ] pravidelná zkouška, že se záloha dá obnovit
 - [ ] vlastní veřejná adresa u každého webu (CDN, jiný server, více adres)
 - [ ] ověřené weby s více doménami i pro FrankenPHP worker, Node a Python
+- [ ] před každým vydáním nasadit i skutečnou aplikaci v Symfony, Nuxtu a Next.js
 
 ## 1.37.0 – podpora MySQL, převod exportem MariaDB ↔ MySQL – návrh
 
@@ -70,6 +71,21 @@ pro ARM ji repozitář pro Debian 13 nenabízí.
 
 Databáze, které používají funkce jen jednoho ze serverů, převést nepůjdou. Panel
 to řekne dřív, než cokoli zastaví.
+
+## 1.38.0 – weby v Javě (Spring Boot) – návrh
+
+Nový typ webu vedle PHP, Node a Pythonu. Java bude volitelný modul, server bez
+ní zůstane beze změny.
+
+- [ ] verze Javy na web, s upozorněním na konec podpory
+- [ ] deploy z Gitu (Maven nebo Gradle z repozitáře projektu), nebo hotový `.jar` z CI
+- [ ] přepnutí na novou verzi bez výpadku, až když aplikace odpovídá, a návrat k předchozí
+- [ ] databáze, Redis a pošta v proměnných, které Spring Boot čte sám
+- [ ] limit paměti webu, podle kterého se nastaví i paměť Javy
+- [ ] rychlé příkazy, logy a zrcadlo jako u ostatních webů
+
+Jen aplikace se zabudovaným serverem. Samostatný Tomcat a soubory `.war` se
+nechystají.
 
 ## 2.0.0 – více serverů a přístup odkudkoli – návrh
 
