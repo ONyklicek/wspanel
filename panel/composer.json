@@ -12,10 +12,10 @@
         "php": "^8.3",
         "laravel/framework": "^13.17",
         "laravel/tinker": "^3.0",
-        "nyoncode/wire-module-auth": "^2.9",
-        "nyoncode/wire-module-notifications": "^2.9",
-        "nyoncode/wire-module-users": "^2.9",
-        "nyoncode/wire-suite": "^2.9"
+        "nyoncode/wire-module-auth": "^2.13",
+        "nyoncode/wire-module-notifications": "^2.13",
+        "nyoncode/wire-module-users": "^2.13",
+        "nyoncode/wire-suite": "^2.13"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",
@@ -25,7 +25,7 @@
         "laravel/pint": "^1.27",
         "mockery/mockery": "^1.6",
         "nunomaduro/collision": "^8.6",
-        "nyoncode/wire-boost": "^2.9",
+        "nyoncode/wire-boost": "^2.13",
         "phpunit/phpunit": "^13.4"
     },
     "autoload": {

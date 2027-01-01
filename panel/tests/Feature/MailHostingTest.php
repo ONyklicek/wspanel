@@ -530,6 +530,7 @@ class MailHostingTest extends TestCase
         $this->assertArrayNotHasKey('password', $external['fetch'], 'the password stays on the server, not in the panel');
         $this->assertArrayNotHasKey('password', $external['relay']);
 
+        $this->travel(1)->minutes(); // the table asked once already, for 20 seconds
         $this->agent->shouldReceive('call')->with('mail.fetch.status', ['domain' => 'firma.cz'])
             ->andReturn(['mailboxes' => ['alice@firma.cz' => ['at' => now()->subMinute()->toIso8601String(), 'ok' => false, 'error' => 'Login failed', 'retrieved' => 0]]]);
         Livewire::test(MailboxTable::class, ['domain' => $domain->id])

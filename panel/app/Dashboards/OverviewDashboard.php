@@ -75,7 +75,7 @@ class OverviewDashboard extends Dashboard implements ConfiguresRoutes, ProvidesN
                 ->key('attention')
                 ->heading(__('Vyžaduje pozornost'))
                 ->columnSpan(2)
-                ->pollingInterval('30s')
+                ->poll('30s')
                 ->items(fn () => array_map(fn (array $i) => ListItem::make($i['title'])
                     ->description($i['detail'] ?: null)
                     ->icon(['danger' => 'outline:exclamation-circle', 'warning' => 'outline:exclamation-triangle', 'info' => 'outline:information-circle'][$i['level']])
@@ -89,7 +89,7 @@ class OverviewDashboard extends Dashboard implements ConfiguresRoutes, ProvidesN
                     ->heading(__('Server'))
                     ->columnSpan(2)
                     ->columns(4)
-                    ->pollingInterval('15s')
+                    ->poll('15s')
                     ->stats($this->serverStats()),
 
                 StatsOverviewWidget::make()

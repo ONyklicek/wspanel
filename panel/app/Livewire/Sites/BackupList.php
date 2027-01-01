@@ -169,7 +169,7 @@ class BackupList extends Component
                     ->visible($this->offsite),
             ])
             ->actions([
-                Action::make('download')->label(__('Stáhnout'))->icon('outline:arrow-down-tray')->color('gray')->onlyIcon()->tooltip(__('Stáhnout'))
+                Action::make('download')->label(__('Stáhnout'))->icon('outline:arrow-down-tray')->color('gray')->hiddenLabel()->tooltip(__('Stáhnout'))
                     ->visible(fn ($record) => (bool) $record->local)
                     ->url(fn ($record) => route('site-backups.download', [$this->site, $record->file]), true),
                 Action::make('fetch')->busyWhile(fn () => RunningTasks::has('offsite.fetch', $this->getSite()))->label(__('Stáhnout na server'))->icon('outline:cloud-arrow-down')->color('info')
@@ -184,7 +184,7 @@ class BackupList extends Component
                     ->action(fn ($record, array $data) => $this->attempt(__('Stažení na server selhalo'), function () use ($record, $data) {
                         app(ManageOffsite::class)->fetchSiteBackup($this->getSite(), $record->file, (bool) ($data['unverified'] ?? false));
                     })),
-                Action::make('upload')->busyWhile(fn () => RunningTasks::has('offsite.upload', $this->getSite()))->label(__('Nahrát do úložiště'))->icon('outline:cloud-arrow-up')->color('gray')->onlyIcon()->tooltip(__('Nahrát do úložiště'))
+                Action::make('upload')->busyWhile(fn () => RunningTasks::has('offsite.upload', $this->getSite()))->label(__('Nahrát do úložiště'))->icon('outline:cloud-arrow-up')->color('gray')->hiddenLabel()->tooltip(__('Nahrát do úložiště'))
                     ->visible(fn ($record) => $this->offsite && $this->offsiteError === null && $record->local && $record->offsite_label === 'ne')
                     ->action(fn ($record) => $this->attempt(__('Nahrání do úložiště selhalo'), function () use ($record) {
                         app(ManageOffsite::class)->uploadSiteBackup($this->getSite(), $record->file);
@@ -212,7 +212,7 @@ class BackupList extends Component
                         }
                         $this->backups()->restore($this->getSite(), $record->file, (bool) $data['files'], (bool) $data['databases']);
                     })),
-                Action::make('delete')->label(__('Smazat'))->icon('outline:trash')->color('danger')->onlyIcon()->tooltip(__('Smazat'))
+                Action::make('delete')->label(__('Smazat'))->icon('outline:trash')->color('danger')->hiddenLabel()->tooltip(__('Smazat'))
                     ->visible(fn ($record) => (bool) $record->local)
                     ->requiresConfirmation()
                     ->modalHeading(fn ($record) => __('Smazat zálohu z ').$record->created_label.'?')

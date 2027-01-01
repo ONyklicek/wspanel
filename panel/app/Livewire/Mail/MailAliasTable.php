@@ -84,7 +84,7 @@ class MailAliasTable extends Component
                     }),
             ])
             ->actions([
-                Action::make('delete')->label(__('Smazat'))->icon('outline:trash')->color('danger')->onlyIcon()->requiresConfirmation()
+                Action::make('delete')->label(__('Smazat'))->icon('outline:trash')->color('danger')->hiddenLabel()->requiresConfirmation()
                     ->action(function (MailAlias $record) use ($domain) {
                         $aliases = $this->current($domain);
                         unset($aliases[$record->local_part]);

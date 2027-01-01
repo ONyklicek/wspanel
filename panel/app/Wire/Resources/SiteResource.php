@@ -156,25 +156,25 @@ final class SiteResource implements DescribesResource, GloballySearchable, Provi
                 TextColumn::make('databases_list')
                     ->label(__('Databáze'))
                     ->state(fn (Site $record) => $record->databases->pluck('name')->join(', ') ?: '—')
-                    ->toggleable()->visible(false),
+                    ->toggleable(isToggledHiddenByDefault: true),
                 BadgeColumn::make('valkey_state')
                     ->label(__('Valkey'))
                     ->state(fn (Site $record) => $record->valkey === null ? 'ne' : $record->valkey['maxmemory_mb'].' MB')
                     ->colorUsing(fn ($state) => $state === 'ne' ? 'gray' : 'success')
-                    ->toggleable()->visible(false),
+                    ->toggleable(isToggledHiddenByDefault: true),
                 BadgeColumn::make('ssh_access')
                     ->label('SSH')
                     // "Vypnuto" beside "Běží" reads as a stopped site on a phone card, where the header is not shown.
                     ->formatStateUsing(fn ($state) => $state === SshAccess::Off ? __('bez SSH') : ($state instanceof SshAccess ? $state->getLabel() : $state))
-                    ->toggleable()->visible(false),
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('client.name')->label(__('Klient'))->placeholder(__('správce'))->sortable()
                     ->visible(fn () => Gate::allows('clients')),
-                TextColumn::make('created_at')->label(__('Založeno'))->date('j. n. Y')->sortable()->toggleable()->visible(false),
+                TextColumn::make('created_at')->label(__('Založeno'))->date('j. n. Y')->sortable()->toggleable(isToggledHiddenByDefault: true),
             ])
             ->recordUrl(fn (Site $record) => self::url('view', $record))
             ->actions([
-                SiteActions::open()->onlyIcon()->tooltip(__('Otevřít web')),
-                SiteActions::deploy()->onlyIcon()->tooltip(__('Deploy')),
+                SiteActions::open()->hiddenLabel()->tooltip(__('Otevřít web')),
+                SiteActions::deploy()->hiddenLabel()->tooltip(__('Deploy')),
                 ActionGroup::make(SiteActions::quick()),
             ])
             ->emptyState(__('Zatím žádný web'), __('Založte první web tlačítkem Nový web vpravo nahoře.'), 'outline:globe-alt')
