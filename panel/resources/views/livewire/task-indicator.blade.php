@@ -22,7 +22,7 @@
                 </button>
             </x-slot:trigger>
 
-            <div class="px-4 py-2 text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">{{ __('Úlohy na pozadí') }}</div>
+            <div class="px-4 py-2 text-xs font-medium text-gray-500 dark:text-gray-400">{{ __('Úlohy na pozadí') }}</div>
             <ul class="max-h-96 divide-y divide-gray-100 overflow-y-auto dark:divide-gray-800">
                 @foreach ($recent as $task)
                     <li wire:key="task-{{ $task->id }}" class="flex items-start gap-3 px-4 py-2.5 text-sm">

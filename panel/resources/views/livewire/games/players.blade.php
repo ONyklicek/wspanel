@@ -18,7 +18,7 @@
             <form wire:submit="act('whitelist_add')" class="flex flex-wrap items-start gap-2">
                 <div>
                     <input type="text" wire:model="name" maxlength="45" placeholder="{{ __('Jméno hráče nebo IP') }}" class="w-56 rounded-lg border-gray-300 font-mono text-sm dark:border-white/10 dark:bg-white/5" @disabled(! $running)>
-                    @error('name')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                    @error('name')<p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>@enderror
                 </div>
                 <input type="text" wire:model="reason" maxlength="200" placeholder="{{ __('Důvod (ban, vyhození)') }}" class="w-56 rounded-lg border-gray-300 text-sm dark:border-white/10 dark:bg-white/5" @disabled(! $running)>
                 <x-wire::button type="submit" size="sm" :disabled="! $running">{{ __('Na whitelist') }}</x-wire::button>

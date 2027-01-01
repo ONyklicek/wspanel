@@ -7,7 +7,7 @@
         {{ __('Služby propojené s vaším účtem v panelu. Propojení vidíte a používáte jen vy.') }}
     </p>
 
-    <section class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-900" data-testid="integration-github">
+    <section class="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900" data-testid="integration-github">
         {{-- Header --}}
         <div class="flex flex-col gap-4 p-6 sm:flex-row sm:items-start">
             <div class="grid size-12 shrink-0 place-items-center rounded-xl bg-gray-900 text-white dark:bg-white dark:text-gray-900" aria-hidden="true">
@@ -34,13 +34,13 @@
         {{-- The app exists on GitHub, only the hand-over of its keys failed --}}
         @if ($this->pendingApp())
             <div class="flex flex-col gap-3 border-t border-amber-200 bg-amber-50 px-6 py-4 sm:flex-row sm:items-center dark:border-amber-500/20 dark:bg-amber-500/10">
-                <x-wire::icon name="outline:exclamation-triangle" class="size-5 shrink-0 text-amber-600 dark:text-amber-400" />
+                <x-wire::icon name="outline:exclamation-triangle" class="size-5 shrink-0 text-amber-700 dark:text-amber-400" />
                 <p class="flex-1 text-sm text-amber-800 dark:text-amber-200">
                     {{ __('Aplikace na GitHubu vznikla, ale GitHub se nepodařilo požádat o její klíče (je přetížený). Dokončete to tlačítkem; kód od GitHubu platí hodinu. Nezakládejte aplikaci znovu.') }}
                 </p>
                 <form method="POST" action="{{ route('github.app.retry') }}" class="shrink-0">
                     @csrf
-                    <button type="submit" class="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-3 py-2 text-sm font-medium text-white hover:bg-amber-500">
+                    <button type="submit" class="inline-flex items-center gap-2 rounded-lg bg-amber-700 px-3 py-2 text-sm font-medium text-white hover:bg-amber-500">
                         <x-wire::icon name="outline:arrow-path" class="size-4" />{{ __('Dokončit vytvoření aplikace') }}
                     </button>
                 </form>
@@ -81,7 +81,7 @@
         @endif
 
         {{-- Footer: the one thing to do next --}}
-        <div class="flex flex-col gap-3 border-t border-gray-100 bg-gray-50 px-6 py-4 sm:flex-row sm:items-center sm:justify-between dark:border-gray-800 dark:bg-gray-800/40">
+        <div class="flex flex-col gap-3 border-t border-gray-100 bg-gray-50 px-6 py-4 dark:border-gray-800 dark:bg-gray-800/40">
             <div class="text-xs text-gray-500 dark:text-gray-400">
                 @if ($app)
                     {{ __('Na GitHubu vyberete účet nebo organizaci a repozitáře; panel dostane přístup jen k těm, kde jste správce.') }}
@@ -91,7 +91,7 @@
                     {{ __('Propojení tlačítkem zatím nenastavil správce panelu. Můžete použít osobní token.') }}
                 @endif
             </div>
-            <div class="flex shrink-0 flex-wrap items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
                 <x-wire-actions::button :action="$this->tokenAction()" />
                 @if ($app)
                     @if ($this->isAdmin())

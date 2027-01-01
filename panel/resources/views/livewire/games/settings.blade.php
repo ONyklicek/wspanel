@@ -35,8 +35,8 @@
                                         <input id="f-{{ $key }}" type="{{ $spec[1] === 'int' ? 'number' : 'text' }}" wire:model="factorio.{{ $key }}" class="mt-1 w-full rounded-lg border-gray-300 text-sm dark:border-white/10 dark:bg-white/5">
                                     @endif
                                 @endif
-                                @if ($spec[3] ?? null)<p class="mt-1 text-xs text-gray-500">{{ __($spec[3]) }}</p>@endif
-                                @error('factorio.'.$key)<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                                @if ($spec[3] ?? null)<p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ __($spec[3]) }}</p>@endif
+                                @error('factorio.'.$key)<p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>@enderror
                             </div>
                         @endforeach
                     </div>
@@ -48,9 +48,9 @@
                                 <label class="block text-sm font-medium text-gray-700 dark:text-gray-200">{{ $label }}
                                     <x-wire::badge :color="($secrets[$k] ?? false) ? 'success' : 'gray'">{{ ($secrets[$k] ?? false) ? __('nastaveno') : __('nenastaveno') }}</x-wire::badge></label>
                                 <input type="password" autocomplete="new-password" wire:model="{{ $model }}" maxlength="200" class="mt-1 w-full rounded-lg border-gray-300 text-sm dark:border-white/10 dark:bg-white/5">
-                                <p class="mt-1 text-xs text-gray-500">{{ $help }}
-                                    @if ($secrets[$k] ?? false)<button type="button" class="text-red-600 hover:underline" wire:click="clearSecret(@js($k))" wire:confirm="{{ __('Odebrat?') }}">{{ __('Odebrat') }}</button>@endif</p>
-                                @error($model)<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ $help }}
+                                    @if ($secrets[$k] ?? false)<button type="button" class="text-red-600 dark:text-red-400 hover:underline" wire:click="clearSecret(@js($k))" wire:confirm="{{ __('Odebrat?') }}">{{ __('Odebrat') }}</button>@endif</p>
+                                @error($model)<p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>@enderror
                             </div>
                         @endforeach
                     </div>
@@ -94,8 +94,8 @@
                                 @else
                                     <input id="prop-{{ $key }}" type="text" maxlength="4096" wire:model="values.{{ $key }}" class="mt-1 w-full rounded-lg border-gray-300 font-mono text-sm dark:border-white/10 dark:bg-white/5">
                                 @endif
-                                <p class="mt-1 text-xs text-gray-500"><span class="font-mono">{{ $key }}</span>@if ($spec[4] ?? null) · {{ __($spec[4]) }}@endif</p>
-                                @error('values.'.$key)<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400"><span class="font-mono">{{ $key }}</span>@if ($spec[4] ?? null) · {{ __($spec[4]) }}@endif</p>
+                                @error('values.'.$key)<p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>@enderror
                             </div>
                         @endforeach
                     </div>
@@ -103,13 +103,13 @@
             @endforeach
 
             @if ($panelKeys !== [])
-                <p class="text-xs text-gray-500">{{ __('Spravuje panel (port, konzole RCON):') }} <span class="font-mono">{{ implode(', ', $panelKeys) }}</span></p>
+                <p class="text-xs text-gray-500 dark:text-gray-400">{{ __('Spravuje panel (port, konzole RCON):') }} <span class="font-mono">{{ implode(', ', $panelKeys) }}</span></p>
             @endif
 
             <div class="flex flex-wrap gap-2">
                 <x-wire::button type="submit">{{ __('Uložit') }}</x-wire::button>
                 <x-wire::button type="button" color="gray" outlined wire:click="save(true)" wire:confirm="{{ __('Uložit a restartovat server? Hráči se na chvíli odpojí.') }}" wire:loading.attr="disabled" wire:target="save(true)" :disabled="(\App\Support\RunningTasks::has('game.restart', $this->server()))"><x-panel.spinner target="save(true)" :busy="\App\Support\RunningTasks::has('game.restart', $this->server())" />{{ __('Uložit a restartovat') }}</x-wire::button>
-                <span wire:loading wire:target="save" class="text-sm text-gray-500">{{ __('Ukládám…') }}</span>
+                <span wire:loading wire:target="save" class="text-sm text-gray-500 dark:text-gray-400">{{ __('Ukládám…') }}</span>
             </div>
         </form>
     @endif

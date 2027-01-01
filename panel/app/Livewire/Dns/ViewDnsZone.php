@@ -81,7 +81,7 @@ class ViewDnsZone extends ViewPage
                 TextEntry::make('provider')->label(__('Kde je zóna'))->state(fn () => $zone->provider->getLabel())->badge()->color('gray'),
                 TextEntry::make('site')->label(__('Weby'))->state(fn () => $zone->sitesBelow()->pluck('domain')->implode(', ') ?: '—'),
                 TextEntry::make('delegation')->label(__('U registrátora nastavte'))->state(fn () => $zone->provider === DnsProvider::Local
-                    ? 'nameservery '.implode(', ', DnsAdvisor::defaultNameservers()).' (IP '.config('panel.public_ipv4').')'
+                    ? 'nameservery '.implode(', ', DnsAdvisor::defaultNameservers()).(filled(config('panel.public_ipv4')) ? ' (IP '.config('panel.public_ipv4').')' : '')
                     : __('nameservery, které ukazuje Cloudflare u zóny')),
             ]),
         ]);
@@ -172,6 +172,7 @@ class ViewDnsZone extends ViewPage
                     ->label(__('Odebrat zónu'))
                     ->icon('outline:trash')
                     ->color('danger')
+                    ->outlined()
                     ->modalHeading(__('Odebrat zónu z panelu?'))
                     ->modalDescription($zone->provider === DnsProvider::Cloudflare ? __('Zóna se jen odpojí od panelu, na Cloudflare zůstane beze změny.') : null)
                     ->form($zone->provider === DnsProvider::Local

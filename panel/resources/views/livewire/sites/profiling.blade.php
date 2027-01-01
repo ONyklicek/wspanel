@@ -36,7 +36,7 @@
         <div class="grid gap-4 xl:grid-cols-4">
             <x-wire::section :heading="__('Stránky')" class="xl:col-span-1">
                 @if ($endpoints === [])
-                    <p class="text-sm text-gray-500">{{ __('Zatím žádná data.') }}</p>
+                    <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Zatím žádná data.') }}</p>
                 @else
                     <ul class="-mx-2 space-y-0.5 text-sm">
                         <li><button type="button" wire:click="setEndpoint('')" @class(['w-full rounded px-2 py-1 text-left', 'bg-primary-50 font-medium text-primary-700 dark:bg-primary-500/10 dark:text-primary-300' => $endpoint === null, 'hover:bg-gray-50 dark:hover:bg-white/5' => $endpoint !== null])>{{ __('Všechny stránky') }}</button></li>
@@ -44,7 +44,7 @@
                             <li wire:key="ep-{{ md5($e['endpoint']) }}">
                                 <button type="button" wire:click="setEndpoint(@js($e['endpoint']))" @class(['w-full rounded px-2 py-1 text-left', 'bg-primary-50 dark:bg-primary-500/10' => $endpoint === $e['endpoint'], 'hover:bg-gray-50 dark:hover:bg-white/5' => $endpoint !== $e['endpoint']])>
                                     <span class="block truncate font-mono text-xs" title="{{ $e['endpoint'] }}">{{ $e['endpoint'] }}</span>
-                                    <span class="block text-xs text-gray-500">{{ Number::format($e['requests']) }} × · {{ __('průměr') }} {{ $e['avg_ms'] }} ms</span>
+                                    <span class="block text-xs text-gray-500 dark:text-gray-400">{{ Number::format($e['requests']) }} × · {{ __('průměr') }} {{ $e['avg_ms'] }} ms</span>
                                 </button>
                             </li>
                         @endforeach
@@ -55,10 +55,10 @@
             <div class="space-y-4 xl:col-span-3">
                 <x-wire::section :heading="__('Flame graf')" :description="$samples > 0 ? __(':n vzorků', ['n' => Number::format($samples)]).($focus ? ' · '.__('přiblíženo') : '') : null">
                     @if ($focus)
-                        <button type="button" wire:click="zoom('')" class="mb-2 text-sm text-primary-600 hover:underline">← {{ __('celý graf') }}</button>
+                        <button type="button" wire:click="zoom('')" class="mb-2 text-sm text-primary-600 dark:text-primary-400 hover:underline">← {{ __('celý graf') }}</button>
                     @endif
                     @if ($rects === [])
-                        <p class="text-sm text-gray-500">{{ __('Pro zvolené období a stránku nejsou vzorky.') }}</p>
+                        <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Pro zvolené období a stránku nejsou vzorky.') }}</p>
                     @else
                         <div class="relative w-full overflow-hidden" style="height: {{ ($depth + 1) * 20 }}px" role="img" aria-label="{{ __('Flame graf') }}">
                             @foreach ($rects as $i => $r)
@@ -74,7 +74,7 @@
                 <div class="grid gap-4 lg:grid-cols-2">
                     <x-wire::section :heading="__('Nejvíc vlastního času')" :description="__('Funkce, ve kterých vzorek zastihl požadavek: tam se čas opravdu tráví.')">
                         @if ($self === [])
-                            <p class="text-sm text-gray-500">{{ __('Zatím nic.') }}</p>
+                            <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Zatím nic.') }}</p>
                         @else
                             <table class="w-full text-left text-sm"><tbody class="divide-y divide-gray-100 dark:divide-white/5">
                                 @foreach ($self as $fn => $share)
@@ -85,7 +85,7 @@
                     </x-wire::section>
                     <x-wire::section :heading="__('Co narostlo')" :description="__('Funkce, jejichž podíl času se nejvíc zvětšil proti předchozímu stejně dlouhému období.')">
                         @if ($growth === [])
-                            <p class="text-sm text-gray-500">{{ __('Nic výrazně nenarostlo (nebo chybí data k porovnání).') }}</p>
+                            <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Nic výrazně nenarostlo (nebo chybí data k porovnání).') }}</p>
                         @else
                             <table class="w-full text-left text-sm"><tbody class="divide-y divide-gray-100 dark:divide-white/5">
                                 @foreach ($growth as $g)

@@ -33,7 +33,7 @@
             @elseif ($match !== '*')
                 <x-wire::button size="xs" color="gray" outlined icon="outline:x-mark" wire:click="into('')">{{ __('Zrušit filtr') }}</x-wire::button>
             @endif
-            <span class="ms-auto text-xs text-gray-500">{{ __('nalezeno :n z :total klíčů v db :db', ['n' => number_format(count($keys), 0, ',', ' '), 'total' => number_format($total, 0, ',', ' '), 'db' => $db]) }}</span>
+            <span class="ms-auto text-xs text-gray-500 dark:text-gray-400">{{ __('nalezeno :n z :total klíčů v db :db', ['n' => number_format(count($keys), 0, ',', ' '), 'total' => number_format($total, 0, ',', ' '), 'db' => $db]) }}</span>
         </div>
 
         @php($groups = $this->namespaces())
@@ -42,7 +42,7 @@
                 @foreach (array_slice($groups, 0, 30) as $g)
                     <button type="button" wire:click="into(@js($g['prefix']))" wire:key="ns-{{ md5($g['prefix']) }}"
                         class="inline-flex items-center gap-1 rounded-full border border-gray-200 px-2.5 py-0.5 font-mono text-xs hover:bg-gray-50 dark:border-white/10 dark:hover:bg-white/5">
-                        {!! icon('outline:folder', 'size-3.5 text-warning-500') !!}{{ $g['prefix'] }}<span class="text-gray-400">{{ $g['count'] }}{{ $done ? '' : '+' }}</span>
+                        {!! icon('outline:folder', 'size-3.5 text-warning-700 dark:text-warning-400') !!}{{ $g['prefix'] }}<span class="text-gray-500 dark:text-gray-400">{{ $g['count'] }}{{ $done ? '' : '+' }}</span>
                     </button>
                 @endforeach
             </div>
@@ -58,13 +58,13 @@
                             <x-wire::badge size="sm" :color="$badge($k['type'])" class="w-20 shrink-0 justify-center">{{ $label($k['type']) }}</x-wire::badge>
                             <span @class(['min-w-0 flex-1 truncate font-mono text-xs', 'text-warning-700 dark:text-warning-400' => $k['binary'] ?? false]) title="{{ $k['key'] }}">{{ $k['key'] }}</span>
                             @if (($k['ttl_ms'] ?? -1) >= 0)
-                                <span class="shrink-0 text-xs text-gray-400" title="{{ __('vyprší za') }}">{!! icon('outline:clock', 'inline size-3') !!} {{ KV::ttl((int) $k['ttl_ms']) }}</span>
+                                <span class="shrink-0 text-xs text-gray-500 dark:text-gray-400" title="{{ __('vyprší za') }}">{!! icon('outline:clock', 'inline size-3') !!} {{ KV::ttl((int) $k['ttl_ms']) }}</span>
                             @endif
-                            <span class="w-16 shrink-0 text-right text-xs text-gray-400">{{ KV::bytes($k['bytes'] ?? null) }}</span>
+                            <span class="w-16 shrink-0 text-right text-xs text-gray-500 dark:text-gray-400">{{ KV::bytes($k['bytes'] ?? null) }}</span>
                         </button>
                     </li>
                 @empty
-                    <li class="px-3 py-8 text-center text-sm text-gray-500">{{ $error ? '' : __('Žádné klíče neodpovídají.') }}</li>
+                    <li class="px-3 py-8 text-center text-sm text-gray-500 dark:text-gray-400">{{ $error ? '' : __('Žádné klíče neodpovídají.') }}</li>
                 @endforelse
             </ul>
             @if (! $done)
@@ -118,7 +118,7 @@
                             <x-wire::button type="submit" size="sm">{{ __('Přejmenovat') }}</x-wire::button>
                             <x-wire::button size="sm" color="gray" outlined wire:click="cancel">{{ __('Zrušit') }}</x-wire::button>
                         </form>
-                        @error('newName')<p class="text-sm text-red-600">{{ $message }}</p>@enderror
+                        @error('newName')<p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>@enderror
                     @endif
                     @if ($ttlOpen)
                         <form wire:submit="saveTtl" class="flex flex-wrap items-center gap-2 rounded-lg bg-gray-50 p-3 dark:bg-white/5">
@@ -126,7 +126,7 @@
                             <input id="kv-ttl" type="number" min="0" wire:model="ttl" placeholder="{{ __('prázdné = nikdy') }}" class="w-40 rounded-lg border-gray-300 text-sm dark:border-white/10 dark:bg-white/5">
                             <x-wire::button type="submit" size="sm">{{ __('Nastavit') }}</x-wire::button>
                             <x-wire::button size="sm" color="gray" outlined wire:click="cancel">{{ __('Zrušit') }}</x-wire::button>
-                            @error('ttl')<p class="w-full text-sm text-red-600">{{ $message }}</p>@enderror
+                            @error('ttl')<p class="w-full text-sm text-red-600 dark:text-red-400">{{ $message }}</p>@enderror
                         </form>
                     @endif
 
@@ -139,11 +139,11 @@
                         @if ($editValue !== null)
                             <form wire:submit="saveString" class="space-y-2">
                                 <textarea wire:model="editValue" rows="16" spellcheck="false" class="{{ $mono }}" aria-label="{{ __('Hodnota') }}"></textarea>
-                                @error('editValue')<p class="text-sm text-red-600">{{ $message }}</p>@enderror
+                                @error('editValue')<p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>@enderror
                                 <div class="flex gap-2">
                                     <x-wire::button type="submit" size="sm">{{ __('Uložit') }}</x-wire::button>
                                     <x-wire::button size="sm" color="gray" outlined wire:click="cancel">{{ __('Zrušit') }}</x-wire::button>
-                                    <span class="self-center text-xs text-gray-500">{{ __('Expirace zůstane. Když se hodnota mezitím změní, uložení se odmítne.') }}</span>
+                                    <span class="self-center text-xs text-gray-500 dark:text-gray-400">{{ __('Expirace zůstane. Když se hodnota mezitím změní, uložení se odmítne.') }}</span>
                                 </div>
                             </form>
                         @else
@@ -154,7 +154,7 @@
                                     @endforeach
                                 </div>
                                 @if ($kind === 'php')
-                                    <span class="text-xs text-gray-500">{{ __('Serializovaná data PHP (cache Laravelu): panel je kvůli bezpečnosti nerozbaluje.') }}</span>
+                                    <span class="text-xs text-gray-500 dark:text-gray-400">{{ __('Serializovaná data PHP (cache Laravelu): panel je kvůli bezpečnosti nerozbaluje.') }}</span>
                                 @elseif ($kind === 'binary')
                                     <span class="text-xs text-warning-700 dark:text-warning-400">{{ __('Binární hodnota (např. komprimovaná): upravit ji jde jen v konzoli.') }}</span>
                                 @endif
@@ -164,7 +164,7 @@
                             </div>
                             <pre class="max-h-[32rem] overflow-auto whitespace-pre-wrap break-all rounded-lg bg-gray-950 p-3 font-mono text-xs text-gray-100">{{ $this->shown($detail['value']) }}</pre>
                             @if ($detail['truncated'] ?? false)
-                                <p class="text-xs text-gray-500">{{ __('Zobrazen první 1 MB z :size. Celou hodnotu získáte exportem nebo v konzoli (GETRANGE).', ['size' => KV::bytes((int) ($detail['length'] ?? 0))]) }}</p>
+                                <p class="text-xs text-gray-500 dark:text-gray-400">{{ __('Zobrazen první 1 MB z :size. Celou hodnotu získáte exportem nebo v konzoli (GETRANGE).', ['size' => KV::bytes((int) ($detail['length'] ?? 0))]) }}</p>
                             @endif
                         @endif
                     @else
@@ -213,7 +213,7 @@
 
                         <div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-white/10">
                             <table class="w-full text-left text-xs">
-                                <thead class="bg-gray-50 text-gray-500 dark:bg-white/5">
+                                <thead class="bg-gray-50 text-gray-500 dark:text-gray-400 dark:bg-white/5">
                                     <tr>
                                         @switch($type)
                                             @case('hash')<th class="px-3 py-2">{{ __('Pole') }}</th><th class="px-3 py-2">{{ __('Hodnota') }}</th>@break
@@ -234,18 +234,18 @@
                                                     <td class="break-all px-3 py-1.5 whitespace-pre-wrap">{{ \Illuminate\Support\Str::limit(KV::text($row['value']), 2000) }}</td>
                                                     @break
                                                 @case('list')
-                                                    <td class="px-3 py-1.5 text-gray-400">{{ $row['index'] }}</td>
+                                                    <td class="px-3 py-1.5 text-gray-500 dark:text-gray-400">{{ $row['index'] }}</td>
                                                     <td class="break-all px-3 py-1.5 whitespace-pre-wrap">{{ \Illuminate\Support\Str::limit(KV::text($row['value']), 2000) }}</td>
                                                     @break
                                                 @case('set')
                                                     <td class="break-all px-3 py-1.5">{{ \Illuminate\Support\Str::limit(KV::text($row['member']), 2000) }}</td>
                                                     @break
                                                 @case('zset')
-                                                    <td class="px-3 py-1.5 text-gray-500">{{ $row['score'] }}</td>
+                                                    <td class="px-3 py-1.5 text-gray-500 dark:text-gray-400">{{ $row['score'] }}</td>
                                                     <td class="break-all px-3 py-1.5">{{ \Illuminate\Support\Str::limit(KV::text($row['member']), 2000) }}</td>
                                                     @break
                                                 @case('stream')
-                                                    <td class="px-3 py-1.5 text-gray-500">{{ $row['id'] }}<div class="font-sans text-[11px] text-gray-400">{{ \Illuminate\Support\Carbon::createFromTimestampMs((int) explode('-', $row['id'])[0])->setTimezone(\App\Support\ServerTime::zone())->isoFormat('D. M. YYYY HH:mm:ss') }}</div></td>
+                                                    <td class="px-3 py-1.5 text-gray-500 dark:text-gray-400">{{ $row['id'] }}<div class="font-sans text-[11px] text-gray-500 dark:text-gray-400">{{ \Illuminate\Support\Carbon::createFromTimestampMs((int) explode('-', $row['id'])[0])->setTimezone(\App\Support\ServerTime::zone())->isoFormat('D. M. YYYY HH:mm:ss') }}</div></td>
                                                     <td class="px-3 py-1.5">
                                                         @foreach ($row['fields'] ?? [] as $f)
                                                             <div class="break-all"><span class="font-semibold">{{ KV::text($f['field']) }}</span> = {{ \Illuminate\Support\Str::limit(KV::text($f['value']), 500) }}</div>
@@ -261,14 +261,14 @@
                                             </td>
                                         </tr>
                                     @empty
-                                        <tr><td colspan="3" class="px-3 py-6 text-center font-sans text-gray-500">{{ __('Žádné prvky.') }}</td></tr>
+                                        <tr><td colspan="3" class="px-3 py-6 text-center font-sans text-gray-500 dark:text-gray-400">{{ __('Žádné prvky.') }}</td></tr>
                                     @endforelse
                                 </tbody>
                             </table>
                         </div>
 
                         @php($count = count($detail['items'] ?? []))
-                        <div class="flex items-center gap-2 text-xs text-gray-500">
+                        <div class="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
                             @if (in_array($type, ['list', 'zset'], true))
                                 <span>{{ $count > 0 ? __('prvky :from–:to z :n', ['from' => $itemOffset + 1, 'to' => $itemOffset + $count, 'n' => number_format((int) $detail['length'], 0, ',', ' ')]) : '' }}</span>
                                 <span class="ms-auto flex gap-1">
@@ -288,9 +288,9 @@
 
                         @if ($type === 'stream' && ! empty($detail['groups']))
                             <div>
-                                <h4 class="mb-1 text-xs font-semibold text-gray-500">{{ __('Skupiny konzumentů') }}</h4>
+                                <h4 class="mb-1 text-xs font-semibold text-gray-500 dark:text-gray-400">{{ __('Skupiny konzumentů') }}</h4>
                                 <table class="w-full text-left text-xs">
-                                    <thead class="text-gray-500"><tr><th class="py-1 pe-3">{{ __('Skupina') }}</th><th class="py-1 pe-3">{{ __('Konzumentů') }}</th><th class="py-1 pe-3">{{ __('Nepotvrzených') }}</th><th class="py-1 pe-3">{{ __('Zpoždění') }}</th><th class="py-1">{{ __('Poslední doručené') }}</th></tr></thead>
+                                    <thead class="text-gray-500 dark:text-gray-400"><tr><th class="py-1 pe-3">{{ __('Skupina') }}</th><th class="py-1 pe-3">{{ __('Konzumentů') }}</th><th class="py-1 pe-3">{{ __('Nepotvrzených') }}</th><th class="py-1 pe-3">{{ __('Zpoždění') }}</th><th class="py-1">{{ __('Poslední doručené') }}</th></tr></thead>
                                     <tbody class="font-mono">
                                         @foreach ($detail['groups'] as $g)
                                             <tr><td class="py-1 pe-3">{{ $g['name'] ?? '' }}</td><td class="py-1 pe-3">{{ $g['consumers'] ?? 0 }}</td><td class="py-1 pe-3">{{ $g['pending'] ?? 0 }}</td><td class="py-1 pe-3">{{ $g['lag'] ?? '—' }}</td><td class="py-1">{{ $g['last-delivered-id'] ?? '' }}</td></tr>

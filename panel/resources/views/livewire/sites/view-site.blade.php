@@ -1,4 +1,4 @@
-<div class="wire-resource-page space-y-4 sm:space-y-6">
+<div class="wire-resource-page space-y-4 sm:space-y-6" wire:poll.30s>
     @include('wire-panels::pages.partials.header')
 
     {{ $infolist }}

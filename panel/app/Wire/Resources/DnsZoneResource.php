@@ -76,7 +76,7 @@ final class DnsZoneResource implements DescribesResource, ProvidesNavigation, Pr
                 TextColumn::make('domain')->label(__('Doména'))->searchable()->sortable()->weight('medium'),
                 BadgeColumn::make('provider')->label(__('Kde je zóna'))
                     ->formatStateUsing(fn ($state) => $state instanceof DnsProvider ? $state->getLabel() : $state)
-                    ->colors(['local' => 'info', 'cloudflare' => 'warning']),
+                    ->colors([DnsProvider::Local->getLabel() => 'info', DnsProvider::Cloudflare->getLabel() => 'warning']),
                 TextColumn::make('site_domain')->label(__('Weby'))->state(fn (DnsZone $record) => $record->sitesBelow()->pluck('domain')->implode(', ') ?: '—'),
                 TextColumn::make('created_at')->label(__('Přidáno'))->date('j. n. Y'),
             ])

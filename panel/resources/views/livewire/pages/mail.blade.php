@@ -2,7 +2,7 @@
     @include('partials.background-jobs')
     @if ($error)
         <x-wire::section>
-            <p class="text-sm text-red-600">{{ __('Stav pošty se nepodařilo načíst:') }} {{ $error }}</p>
+            <p class="text-sm text-red-600 dark:text-red-400">{{ __('Stav pošty se nepodařilo načíst:') }} {{ $error }}</p>
         </x-wire::section>
     @else
         <div class="grid gap-6 lg:grid-cols-3">
@@ -16,12 +16,12 @@
             <x-wire::section :heading="__('Stav')">
                 <dl class="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
                     @foreach (['postfix.service' => 'Postfix', 'opendkim.service' => 'OpenDKIM', 'mailpit.service' => 'Mailpit'] as $unit => $label)
-                        <dt class="text-gray-500">{{ $label }}</dt>
+                        <dt class="text-gray-500 dark:text-gray-400">{{ $label }}</dt>
                         <dd><x-wire::badge :color="$this->serviceState($unit) === 'active' ? 'success' : 'danger'">{{ $this->serviceState($unit) === 'active' ? __('běží') : $this->serviceState($unit) }}</x-wire::badge></dd>
                     @endforeach
-                    <dt class="text-gray-500">{{ __('Doručování') }}</dt><dd>{{ ($status['relay'] ?? '') !== '' ? __('přes ').$status['relay'] : __('přímo (bez relaye)') }}</dd>
-                    <dt class="text-gray-500">{{ __('Ve frontě') }}</dt><dd>{{ $status['queue'] ?? 0 }} {{ __('zpráv') }}</dd>
-                    <dt class="text-gray-500">{{ __('Nové weby') }}</dt><dd>{{ ($status['default_mode'] ?? 'send') === 'capture' ? __('zachytávají') : __('odesílají') }}</dd>
+                    <dt class="text-gray-500 dark:text-gray-400">{{ __('Doručování') }}</dt><dd>{{ ($status['relay'] ?? '') !== '' ? __('přes ').$status['relay'] : __('přímo (bez relaye)') }}</dd>
+                    <dt class="text-gray-500 dark:text-gray-400">{{ __('Ve frontě') }}</dt><dd>{{ $status['queue'] ?? 0 }} {{ __('zpráv') }}</dd>
+                    <dt class="text-gray-500 dark:text-gray-400">{{ __('Nové weby') }}</dt><dd>{{ ($status['default_mode'] ?? 'send') === 'capture' ? __('zachytávají') : __('odesílají') }}</dd>
                 </dl>
             </x-wire::section>
         </div>
@@ -50,14 +50,14 @@
                         @unless ($capture)
                             <div class="mt-3 overflow-x-auto">
                                 <table class="w-full text-left text-xs">
-                                    <thead class="text-gray-500"><tr><th class="py-1 pe-3">{{ __('Typ') }}</th><th class="py-1 pe-3">{{ __('Název') }}</th><th class="py-1 pe-3">{{ __('Hodnota') }}</th><th class="py-1">{{ __('K čemu') }}</th></tr></thead>
+                                    <thead class="text-gray-500 dark:text-gray-400"><tr><th class="py-1 pe-3">{{ __('Typ') }}</th><th class="py-1 pe-3">{{ __('Název') }}</th><th class="py-1 pe-3">{{ __('Hodnota') }}</th><th class="py-1">{{ __('K čemu') }}</th></tr></thead>
                                     <tbody>
                                         @foreach ($this->dnsRecords($site->domain) as $r)
                                             <tr class="align-top">
                                                 <td class="py-1 pe-3 font-mono">{{ $r['type'] }}</td>
                                                 <td class="py-1 pe-3 font-mono">{{ $r['name'] }}</td>
                                                 <td class="max-w-xl py-1 pe-3 font-mono break-all select-all">{{ $r['value'] }}</td>
-                                                <td class="py-1 text-gray-500">{{ $r['note'] }}</td>
+                                                <td class="py-1 text-gray-500 dark:text-gray-400">{{ $r['note'] }}</td>
                                             </tr>
                                         @endforeach
                                     </tbody>
@@ -66,7 +66,7 @@
                         @endunless
                     </div>
                 @empty
-                    <p class="text-sm text-gray-500">{{ __('Zatím žádné weby.') }}</p>
+                    <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Zatím žádné weby.') }}</p>
                 @endforelse
             </div>
         </x-wire::section>
@@ -81,18 +81,18 @@
             </div>
             @if ($queue !== null)
                 @if ($queue === [])
-                    <p class="mt-3 text-sm text-gray-500">{{ __('Fronta je prázdná.') }}</p>
+                    <p class="mt-3 text-sm text-gray-500 dark:text-gray-400">{{ __('Fronta je prázdná.') }}</p>
                 @else
                     <div class="mt-3 overflow-x-auto">
                         <table class="w-full text-left text-xs">
-                            <thead class="text-gray-500"><tr><th class="py-1 pe-3">{{ __('Přijato') }}</th><th class="py-1 pe-3">{{ __('Od') }}</th><th class="py-1 pe-3">{{ __('Komu') }}</th><th class="py-1 pe-3">{{ __('Důvod') }}</th><th class="py-1"></th></tr></thead>
+                            <thead class="text-gray-500 dark:text-gray-400"><tr><th class="py-1 pe-3">{{ __('Přijato') }}</th><th class="py-1 pe-3">{{ __('Od') }}</th><th class="py-1 pe-3">{{ __('Komu') }}</th><th class="py-1 pe-3">{{ __('Důvod') }}</th><th class="py-1"></th></tr></thead>
                             <tbody class="divide-y divide-gray-100 dark:divide-white/5">
                                 @foreach ($queue as $m)
                                     <tr class="align-top" wire:key="q-{{ $m['id'] }}">
-                                        <td class="py-1.5 pe-3 whitespace-nowrap">{{ \App\Support\ServerTime::at((int) $m['arrival'])->format('j. n. H:i') }}<span class="block font-mono text-gray-400">{{ $m['id'] }} · {{ $m['queue'] }}</span></td>
+                                        <td class="py-1.5 pe-3 whitespace-nowrap">{{ \App\Support\ServerTime::at((int) $m['arrival'])->format('j. n. H:i') }}<span class="block font-mono text-gray-500 dark:text-gray-400">{{ $m['id'] }} · {{ $m['queue'] }}</span></td>
                                         <td class="py-1.5 pe-3 font-mono break-all">{{ $m['sender'] ?: '<>' }}</td>
                                         <td class="py-1.5 pe-3 font-mono break-all">{{ implode(', ', $m['recipients'] ?? []) }}</td>
-                                        <td class="max-w-md py-1.5 pe-3 break-words text-gray-500">{{ $m['reason'] ?? '' }}</td>
+                                        <td class="max-w-md py-1.5 pe-3 break-words text-gray-500 dark:text-gray-400">{{ $m['reason'] ?? '' }}</td>
                                         <td class="py-1.5"><x-wire::button size="xs" color="gray" outlined wire:click="deleteQueued('{{ $m['id'] }}')">{{ __('Smazat') }}</x-wire::button></td>
                                     </tr>
                                 @endforeach

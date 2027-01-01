@@ -4,7 +4,7 @@
         <nav class="flex flex-col gap-4 text-sm" aria-label="{{ __('Dokumentace') }}">
             @foreach (\App\Support\Handbook::sections() as $section)
                 <div>
-                    <p class="px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{{ $section['title'] }}</p>
+                    <p class="px-3 pb-1 text-xs font-semibold text-gray-500 dark:text-gray-400">{{ $section['title'] }}</p>
                     <div class="flex flex-col gap-0.5">
                         @foreach ($section['pages'] as $path => $title)
                             <a href="{{ \App\Livewire\Pages\HelpPage::url(parameters: ['doc' => $path]) }}"

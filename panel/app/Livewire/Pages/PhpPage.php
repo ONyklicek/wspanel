@@ -158,6 +158,7 @@ class PhpPage extends Page
             ->busyWhile('php')
             ->label(__('Přidat rozšíření'))
             ->icon('outline:puzzle-piece')
+            ->color('gray')
             ->visible(($this->status['versions'] ?? []) !== [])
             ->modalHeading(__('Přidat rozšíření PHP'));
     }
@@ -360,6 +361,7 @@ class PhpPage extends Page
             ->label(__('Odebrat verzi'))
             ->icon('outline:trash')
             ->color('danger')
+            ->outlined()
             ->size('sm')
             ->visible(! ($v['default'] ?? false) && $sites === [])
             ->modalHeading(__('Odebrat PHP :version?', ['version' => $version]))

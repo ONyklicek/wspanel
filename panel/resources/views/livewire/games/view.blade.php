@@ -26,13 +26,13 @@
         <div class="flex flex-wrap gap-2">
             <x-wire::button size="sm" wire:click="backupNow" wire:loading.attr="disabled" wire:target="backupNow" :wire:confirm="$this->server()->backup_stopped ? __('Zálohovat teď? Běžící server se na dobu zálohy zastaví a hráči se odpojí.') : null" :disabled="(\App\Support\RunningTasks::has('game.backup', $this->server()))"><x-panel.spinner target="backupNow" icon="outline:archive-box" :busy="\App\Support\RunningTasks::has('game.backup', $this->server())" />{{ __('Zálohovat teď') }}</x-wire::button>
             @if ($backups === null)
-                <span class="text-sm text-gray-500">{!! icon('outline:arrow-path', 'inline size-4 animate-spin') !!} {{ __('Načítám zálohy…') }}</span>
+                <span class="text-sm text-gray-500 dark:text-gray-400">{!! icon('outline:arrow-path', 'inline size-4 animate-spin') !!} {{ __('Načítám zálohy…') }}</span>
             @endif
-            <span wire:loading wire:target="backupNow,restore" class="text-sm text-gray-500">{{ __('Probíhá…') }}</span>
+            <span wire:loading wire:target="backupNow,restore" class="text-sm text-gray-500 dark:text-gray-400">{{ __('Probíhá…') }}</span>
         </div>
         @if ($backups !== null)
             @if ($backups === [])
-                <p class="mt-3 text-sm text-gray-500">{{ __('Zatím žádná záloha.') }}</p>
+                <p class="mt-3 text-sm text-gray-500 dark:text-gray-400">{{ __('Zatím žádná záloha.') }}</p>
             @else
                 <div class="overflow-x-auto">
                 <table class="mt-3 w-full text-left text-sm">
@@ -40,7 +40,7 @@
                         @foreach ($backups as $b)
                             <tr wire:key="b-{{ $b['file'] }}">
                                 <td class="py-1 pe-3">{{ \Illuminate\Support\Carbon::parse($b['created_at'])->setTimezone(\App\Support\ServerTime::zone())->isoFormat('D. M. YYYY HH:mm') }}</td>
-                                <td class="py-1 pe-3 text-xs text-gray-500">{{ $size($b['size']) }}</td>
+                                <td class="py-1 pe-3 text-xs text-gray-500 dark:text-gray-400">{{ $size($b['size']) }}</td>
                                 <td class="py-1 text-right"><x-wire::button size="xs" color="gray" outlined wire:click="restore({{ \Illuminate\Support\Js::from($b['file']) }})" wire:confirm="{{ __('Obnovit data serveru ze zálohy? Současný stav se přepíše.') }}" wire:loading.attr="disabled" wire:target="restore({{ \Illuminate\Support\Js::from($b['file']) }})" :disabled="(\App\Support\RunningTasks::has('game.restore', $this->server()))"><x-panel.spinner :target="'restore('.(\Illuminate\Support\Js::from($b['file'])).')'" />{{ __('Obnovit ze zálohy') }}</x-wire::button></td>
                             </tr>
                         @endforeach
@@ -58,7 +58,7 @@
                         @foreach ($remoteOnly as $o)
                             <tr wire:key="o-{{ $o['file'] }}">
                                 <td class="py-1 pe-3 font-mono text-xs">{{ $o['file'] }}</td>
-                                <td class="py-1 pe-3 text-xs text-gray-500">{{ $size($o['size']) }}</td>
+                                <td class="py-1 pe-3 text-xs text-gray-500 dark:text-gray-400">{{ $size($o['size']) }}</td>
                                 <td class="py-1 text-right"><x-wire::button size="xs" color="gray" outlined wire:click="fetchOffsite({{ \Illuminate\Support\Js::from($o['file']) }})" wire:loading.attr="disabled" wire:target="fetchOffsite({{ \Illuminate\Support\Js::from($o['file']) }})" :disabled="(\App\Support\RunningTasks::has('offsite.fetch', $this->server()))"><x-panel.spinner :target="'fetchOffsite('.(\Illuminate\Support\Js::from($o['file'])).')'" />{{ __('Stáhnout zpět') }}</x-wire::button></td>
                             </tr>
                         @endforeach
@@ -66,7 +66,7 @@
                 </table>
                 </div>
             @elseif ($offsite !== [])
-                <p class="mt-3 text-xs text-gray-500">{{ \App\Support\Lang::count(count($offsite), ':count kopie v úložišti', ':count kopie v úložišti', ':count kopií v úložišti') }}</p>
+                <p class="mt-3 text-xs text-gray-500 dark:text-gray-400">{{ \App\Support\Lang::count(count($offsite), ':count kopie v úložišti', ':count kopie v úložišti', ':count kopií v úložišti') }}</p>
             @endif
         @endif
     </x-wire::section>

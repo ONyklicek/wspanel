@@ -201,7 +201,7 @@ class FileBrowser extends Component
                 ]),
             ])
             ->bulkActions([
-                BulkAction::make('compress')->label(__('Zabalit do zip'))->icon('outline:archive-box')
+                BulkAction::make('compress')->label(__('Zabalit do zip'))->modalHeading(__('Zabalit do zip'))->icon('outline:archive-box')
                     ->form([TextInput::make('to')->label(__('Název archivu'))->default('archiv.zip')->required()->rules(['regex:/\.zip$/i', $nameRule])])
                     ->action(fn ($records, array $data) => $this->attempt(__('Zabalení selhalo'), function () use ($records, $data) {
                         $n = $this->files()->compress($this->getSite(), $records->map(fn ($r) => $this->full($r->name))->values()->all(), $this->full($data['to']));

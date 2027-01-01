@@ -121,7 +121,7 @@ class MonitoringDashboard extends Dashboard implements ProvidesNavigation, Provi
         $disk = $fullest ? 100 * $fullest['used'] / $fullest['total'] : 0;
         $load = $m['load'] ?? [0, 0, 0];
         $up = (int) ($m['uptime_seconds'] ?? 0);
-        $level = fn (float $v, float $w, float $d) => $v >= $d ? 'danger' : ($v >= $w ? 'warning' : 'success');
+        $level = fn (float $v, float $w, float $d) => $v >= $d ? 'danger' : ($v >= $w ? 'warning' : null); // fine = no colour
         $rate = fn ($b) => Number::fileSize((int) $b, 1).'/s';
 
         return [
