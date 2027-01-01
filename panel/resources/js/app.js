@@ -85,3 +85,23 @@ document.addEventListener('livewire:init', () => {
         if (el.tagName === 'DETAILS' && toEl.tagName === 'DETAILS') toEl.toggleAttribute('open', el.open);
     });
 });
+
+// A row of tabs wider than the page (app.css draws no scrollbar for it): the
+// open tab is scrolled into sight, and a mouse wheel moves the row sideways
+// until its end, then the page again.
+const TABS = 'nav.overflow-x-auto, [role="tablist"].overflow-x-auto';
+const showOpenTab = () => document.querySelectorAll(TABS).forEach((row) => {
+    const tab = row.querySelector('[aria-current], [aria-selected="true"]');
+    if (! tab || row.scrollWidth <= row.clientWidth) return;
+    const [r, t] = [row.getBoundingClientRect(), tab.getBoundingClientRect()];
+    if (t.left < r.left + 32 || t.right > r.right - 32) row.scrollLeft += t.left + t.width / 2 - r.left - r.width / 2;
+});
+document.addEventListener('DOMContentLoaded', showOpenTab);
+document.addEventListener('livewire:navigated', showOpenTab);
+document.addEventListener('wheel', (event) => {
+    const row = event.target.closest?.(TABS);
+    if (! row || event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+    const was = row.scrollLeft;
+    row.scrollLeft += event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
+    if (row.scrollLeft !== was) event.preventDefault();
+}, { passive: false });

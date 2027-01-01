@@ -156,6 +156,23 @@ pre.whitespace-pre-wrap { overflow-wrap: anywhere; }
 /* A record's tabs: a web has many, all of them fit a laptop's width. */
 [data-testid="panels-sub-nav"] { gap: 0; }
 [data-testid="panels-sub-nav-item"] { padding-inline: calc(var(--spacing) * 2.5); gap: calc(var(--spacing) * 1.5); }
+/* A row of tabs wider than the page fades out where it goes on; wireStack
+   draws its thin scrollbar under it (wire-scroller). */
+@property --fade-start { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --fade-end { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@keyframes tabs-fade {
+    0% { --fade-start: 0px; --fade-end: 2rem; }
+    12% { --fade-start: 2rem; }
+    88% { --fade-end: 2rem; }
+    100% { --fade-start: 2rem; --fade-end: 0px; }
+}
+@supports (animation-timeline: scroll()) {
+    .overflow-x-auto:is(nav, [role="tablist"]):not(.lg\:overflow-visible) {
+        mask-image: linear-gradient(to right, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent);
+        animation: tabs-fade linear both;
+        animation-timeline: scroll(self inline);
+    }
+}
 
 /* A dashboard without filters or controls: no empty row under its title. */
 .wire-dashboard-page > .flex:not(:has(button, select, input, a)) { display: none; }
