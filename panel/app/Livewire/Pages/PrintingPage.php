@@ -312,6 +312,9 @@ class PrintingPage extends Page
                 Select::make('driver')->label(__('Ovladač'))->visibleWhen('model', 'driver')->requiredIf('model', 'driver')
                     ->getSearchResultsUsing(fn (?string $search) => collect(rescue(fn () => $this->cups()->drivers((string) $search)['drivers'], [], report: false))
                         ->mapWithKeys(fn ($d) => [$d['name'] => $d['model']])->all())
+                    // A searched value is accepted only when it is a driver of this server.
+                    ->getOptionLabelUsing(fn (mixed $value) => collect(rescue(fn () => $this->cups()->drivers((string) $value)['drivers'], [], report: false))
+                        ->firstWhere('name', (string) $value)['model'] ?? null)
                     ->helperText(__('Hledejte výrobce a model. Chybí-li, doinstalujte balík ovladačů v sekci Ovladače níže.')),
                 TextInput::make('info')->label(__('Popis'))->rules(['nullable', 'max:127']),
                 TextInput::make('location')->label(__('Umístění'))->rules(['nullable', 'max:127'])->placeholder(__('Kancelář, 2. patro')),

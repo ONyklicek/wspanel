@@ -7,6 +7,8 @@
         $framework->isPython() => "test ! -f package.json || (npm ci && npm run build)\n          # .venv a závislosti Pythonu nainstaluje server (uv)",
         default => 'composer install --no-dev --optimize-autoloader --no-interaction',
     };
+    // GitHub's own ${{ }} cannot be written inside Blade's: the echo would end at its braces.
+    $gh = fn (string $name) => '${{ '.$name.' }}';
 @endphp
 <div class="space-y-4 text-sm">
     @unless ($enabled)
@@ -25,13 +27,13 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Deploy {{ '${{ github.event.release.tag_name }}' }}
+      - name: Deploy {{ $gh('github.event.release.tag_name') }}
         env:
           URL: {{ $base ?? 'https://…/api/deploy/…' }}
-          TOKEN: {{ '${{ secrets.WSPANEL_TOKEN }}' }}
+          TOKEN: {{ $gh('secrets.WSPANEL_TOKEN') }}
         run: |
           resp=$(curl -sS --fail-with-body -X POST "$URL" -H "Authorization: Bearer $TOKEN" \
-            -H 'Content-Type: application/json' -d '{"ref":"{{ '${{ github.event.release.tag_name }}' }}"}') || { echo "panel: $resp"; exit 1; }
+            -H 'Content-Type: application/json' -d '{"ref":"{{ $gh('github.event.release.tag_name') }}"}') || { echo "panel: $resp"; exit 1; }
           status_url=$(echo "$resp" | jq -r .status_url)
           for i in $(seq 120); do
             st=$(curl -sS --fail-with-body "$status_url" -H "Authorization: Bearer $TOKEN") || { echo "panel: $st"; exit 1; }
@@ -42,7 +44,7 @@ jobs:
 
     <div>
         <h3 class="font-medium">{{ __('B) Build v GitHub Actions → na server jde hotový balík') }}</h3>
-        <p class="text-gray-500">{{ __('Server nic nebuildí: composer a npm proběhnou v CI, panel balík jen rozbalí, propojí sdílené soubory') }}@if ($framework === \App\Enums\Framework::Laravel){{ __(', spustí migrace a optimize') }}@elseif ($framework === \App\Enums\Framework::Symfony){{ __(', spustí migrace a cache:warmup') }}@endif {{ __('a přepne web. Max. 512 MB.') }}</p>
+        <p class="text-gray-500 dark:text-gray-400">{{ __('Server nic nebuildí: composer a npm proběhnou v CI, panel balík jen rozbalí, propojí sdílené soubory') }}@if ($framework === \App\Enums\Framework::Laravel){{ __(', spustí migrace a optimize') }}@elseif ($framework === \App\Enums\Framework::Symfony){{ __(', spustí migrace a cache:warmup') }}@endif {{ __('a přepne web. Max. 512 MB.') }}</p>
         <pre class="mt-2 max-h-96 overflow-auto rounded-lg bg-gray-950 p-4 font-mono text-xs text-gray-100 select-all">name: Build and deploy
 on:
   release:
@@ -69,10 +71,10 @@ jobs:
       - name: Deploy
         env:
           URL: {{ $base ? $base.'/artifact' : 'https://…/api/deploy/…/artifact' }}
-          TOKEN: {{ '${{ secrets.WSPANEL_TOKEN }}' }}
+          TOKEN: {{ $gh('secrets.WSPANEL_TOKEN') }}
         run: |
           resp=$(curl -sS --fail-with-body -X POST "$URL" -H "Authorization: Bearer $TOKEN" \
-            -F artifact=@/tmp/build.tar.gz -F ref={{ '${{ github.ref_name }}' }} -F commit={{ '${{ github.sha }}' }}) || { echo "panel: $resp"; exit 1; }
+            -F artifact=@/tmp/build.tar.gz -F ref={{ $gh('github.ref_name') }} -F commit={{ $gh('github.sha') }}) || { echo "panel: $resp"; exit 1; }
           status_url=$(echo "$resp" | jq -r .status_url)
           for i in $(seq 120); do
             st=$(curl -sS --fail-with-body "$status_url" -H "Authorization: Bearer $TOKEN") || { echo "panel: $st"; exit 1; }
@@ -80,5 +82,5 @@ jobs:
             [ "$s" = running ] || { echo "$st" | jq -r '.error // empty'; exit 1; }; sleep 5
           done; exit 1</pre>
     </div>
-    <p class="text-gray-500">{{ __('Bez releasů? Místo') }} <code>on: release</code> {{ __('použijte') }} <code>on: push: branches: [main]</code> {{ __('a pošlete') }} <code>{"ref":"{{ '${{ github.sha }}' }}"}</code>{{ __('. Bez workflow stačí v okně Webhook zvolit „Nový release nebo tag“ a nastavit webhook v GitHubu.') }}</p>
+    <p class="text-gray-500 dark:text-gray-400">{{ __('Bez releasů? Místo') }} <code>on: release</code> {{ __('použijte') }} <code>on: push: branches: [main]</code> {{ __('a pošlete') }} <code>{"ref":"{{ $gh('github.sha') }}"}</code>{{ __('. Bez workflow stačí v okně Webhook zvolit „Nový release nebo tag“ a nastavit webhook v GitHubu.') }}</p>
 </div>

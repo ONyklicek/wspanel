@@ -9,11 +9,11 @@
             <input type="search" wire:model.live.debounce.300ms="search" placeholder="{{ __('Hledat (uživatel, příkaz, web, PID)') }}"
                 class="w-full max-w-sm rounded-lg border-gray-300 text-sm dark:border-white/10 dark:bg-white/5">
             <x-wire::button size="sm" color="gray" outlined icon="outline:arrow-path" wire:click="load">{{ __('Obnovit') }}</x-wire::button>
-            <span class="text-xs text-gray-500">{{ \App\Support\Lang::count(count($processes), ':count proces', ':count procesy', ':count procesů') }}</span>
+            <span class="text-xs text-gray-500 dark:text-gray-400">{{ \App\Support\Lang::count(count($processes), ':count proces', ':count procesy', ':count procesů') }}</span>
         </div>
         <div class="overflow-x-auto">
             <table class="w-full text-left text-sm">
-                <thead class="text-xs text-gray-500">
+                <thead class="text-xs text-gray-500 dark:text-gray-400">
                     <tr>
                         <th class="py-1 pe-3 font-normal">PID</th>
                         <th class="py-1 pe-3 font-normal">{{ __('Uživatel') }}</th>
@@ -27,7 +27,7 @@
                     @foreach ($this->shown() as $p)
                         <tr wire:key="p-{{ $p['pid'] }}-{{ $p['start'] }}">
                             <td class="py-1 pe-3 font-mono text-xs">{{ $p['pid'] }}</td>
-                            <td class="py-1 pe-3 text-xs">{{ $p['user'] }}@if ($p['site'] ?? null)<br><span class="text-gray-500">{{ $p['site'] }}</span>@endif</td>
+                            <td class="py-1 pe-3 text-xs">{{ $p['user'] }}@if ($p['site'] ?? null)<br><span class="text-gray-500 dark:text-gray-400">{{ $p['site'] }}</span>@endif</td>
                             <td class="py-1 pe-3 text-xs tabular-nums">{{ \Illuminate\Support\Number::format($p['cpu'], 1) }} %</td>
                             <td class="py-1 pe-3 text-xs tabular-nums">{{ $size($p['rss']) }}</td>
                             <td class="max-w-xl truncate py-1 pe-3 font-mono text-xs" title="{{ $p['cmd'] }}">{{ $p['cmd'] ?: '['.$p['name'].']' }}</td>
@@ -49,10 +49,10 @@
             @if ($usage && $usage['path'] !== '/')
                 <x-wire::button size="sm" color="gray" outlined icon="outline:arrow-up" wire:click="up">{{ __('O úroveň výš') }}</x-wire::button>
             @endif
-            <span wire:loading wire:target="browse,up" class="text-xs text-gray-500">{{ __('Počítám… (u velkých složek to chvíli trvá)') }}</span>
+            <span wire:loading wire:target="browse,up" class="text-xs text-gray-500 dark:text-gray-400">{{ __('Počítám… (u velkých složek to chvíli trvá)') }}</span>
         </form>
         @if ($usage)
-            <p class="mb-2 text-sm">{{ __(':path celkem :size', ['path' => $usage['path'], 'size' => $size($usage['total'])]) }}@if ($usage['partial'])<span class="text-xs text-gray-500"> {{ __('(některé složky nešly přečíst)') }}</span>@endif</p>
+            <p class="mb-2 text-sm">{{ __(':path celkem :size', ['path' => $usage['path'], 'size' => $size($usage['total'])]) }}@if ($usage['partial'])<span class="text-xs text-gray-500 dark:text-gray-400"> {{ __('(některé složky nešly přečíst)') }}</span>@endif</p>
             <div class="overflow-x-auto">
             <table class="w-full text-left text-sm">
                 <tbody class="divide-y divide-gray-100 dark:divide-white/5">

@@ -71,6 +71,7 @@ class GitHubDeployTest extends TestCase
         Http::fake($extra + [
             self::API.'/user' => Http::response(['login' => 'acme-dev', 'name' => 'Acme']),
             self::API.'/repos/acme/app' => Http::response(['default_branch' => 'main', 'private' => true, 'ssh_url' => 'git@github.com:acme/app.git']),
+            self::API.'/repos/acme/app/branches*' => Http::response([['name' => 'main'], ['name' => 'develop']]),
             self::API.'/repos/acme/app/keys' => Http::response(['id' => 11], 201),
             self::API.'/repos/acme/app/hooks' => Http::response(['id' => 22], 201),
             self::API.'/repos/acme/app/keys/*' => Http::response(null, 204),

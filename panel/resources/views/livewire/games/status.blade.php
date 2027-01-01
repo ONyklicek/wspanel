@@ -26,7 +26,7 @@
                     @endif
                 </div>
                 @if (($live['restarts'] ?? 0) > 0 && $shown !== 'stopped')
-                    <p class="text-xs text-amber-600 dark:text-amber-400">{{ __('Po pádu automaticky restartován :count×', ['count' => (int) $live['restarts']]) }}</p>
+                    <p class="text-xs text-amber-700 dark:text-amber-400">{{ __('Po pádu automaticky restartován :count×', ['count' => (int) $live['restarts']]) }}</p>
                 @endif
             </div>
         </div>
@@ -52,7 +52,7 @@
             <dt class="text-xs text-gray-500 dark:text-gray-400">{{ __('Hráči') }}</dt>
             <dd class="mt-1">
                 @if ($players !== null)
-                    <span class="text-lg font-semibold tabular-nums text-gray-900 dark:text-white">{{ $players['online'] }}</span>@isset($players['max'])<span class="text-gray-500"> / {{ $players['max'] }}</span>@endisset
+                    <span class="text-lg font-semibold tabular-nums text-gray-900 dark:text-white">{{ $players['online'] }}</span>@isset($players['max'])<span class="text-gray-500 dark:text-gray-400"> / {{ $players['max'] }}</span>@endisset
                     @if ($players['names'] !== [])
                         <div class="mt-1 flex flex-wrap gap-1">
                             @foreach ($players['names'] as $name)
@@ -61,7 +61,7 @@
                         </div>
                     @endif
                 @else
-                    <span class="text-lg font-semibold text-gray-400">—</span>
+                    <span class="text-lg font-semibold text-gray-500 dark:text-gray-400">—</span>
                 @endif
             </dd>
         </div>
@@ -69,7 +69,7 @@
             <dt class="text-xs text-gray-500 dark:text-gray-400">{{ __('Procesor') }}</dt>
             <dd class="mt-1">
                 <span class="text-lg font-semibold tabular-nums text-gray-900 dark:text-white">{{ $cpuPercent !== null && $live !== null && ($live['state'] ?? '') === 'active' ? \Illuminate\Support\Number::format($cpuPercent, maxPrecision: 0).' %' : '—' }}</span>
-                <span class="text-xs text-gray-500">{{ $server->cpu_percent > 0 ? __('z :n %', ['n' => $server->cpu_percent]) : __('bez limitu') }}</span>
+                <span class="text-xs text-gray-500 dark:text-gray-400">{{ $server->cpu_percent > 0 ? __('z :n %', ['n' => $server->cpu_percent]) : __('bez limitu') }}</span>
                 <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-white/10">
                     <div class="h-full rounded-full bg-primary-500 transition-[width] duration-700" style="width: {{ $cpuPercent !== null ? min(100, round($cpuPercent / $cpuLimit * 100)) : 0 }}%"></div>
                 </div>
@@ -79,7 +79,7 @@
             <dt class="text-xs text-gray-500 dark:text-gray-400">{{ __('Paměť') }}</dt>
             <dd class="mt-1">
                 <span class="text-lg font-semibold tabular-nums text-gray-900 dark:text-white">{{ $mem > 0 ? $size($mem) : '—' }}</span>
-                <span class="text-xs text-gray-500">/ {{ $size($memLimit) }}</span>
+                <span class="text-xs text-gray-500 dark:text-gray-400">/ {{ $size($memLimit) }}</span>
                 <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-white/10">
                     <div @class(['h-full rounded-full transition-[width] duration-700', 'bg-red-500' => $memPct >= 95, 'bg-amber-500' => $memPct >= 80 && $memPct < 95, 'bg-primary-500' => $memPct < 80]) style="width: {{ $memPct }}%"></div>
                 </div>

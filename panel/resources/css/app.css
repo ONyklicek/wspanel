@@ -148,3 +148,33 @@ pre.whitespace-pre-wrap { overflow-wrap: anywhere; }
     #wire-admin-nav { scrollbar-width: thin; scrollbar-color: var(--color-gray-300) transparent; }
     .dark #wire-admin-nav { scrollbar-color: var(--color-gray-700) transparent; }
 }
+
+/* Small labels (table headers, the sidebar's groups, infolist labels) in
+   sentence case like the rest of the panel, not in spaced capitals. */
+.uppercase.tracking-wide, .uppercase.tracking-wider, th .uppercase { text-transform: none; letter-spacing: normal; }
+
+/* A record's tabs: a web has many, all of them fit a laptop's width. */
+[data-testid="panels-sub-nav"] { gap: 0; }
+[data-testid="panels-sub-nav-item"] { padding-inline: calc(var(--spacing) * 2.5); gap: calc(var(--spacing) * 1.5); }
+
+/* A dashboard without filters or controls: no empty row under its title. */
+.wire-dashboard-page > .flex:not(:has(button, select, input, a)) { display: none; }
+
+/* The dashboard's cards like every other card: one radius, a border, no shadow. */
+.wire-stat-card, .wire-chart-widget, .wire-custom-widget, .wire-progress-widget, .wire-list-widget, .wire-table-widget, .wire-widget-placeholder {
+    border-radius: var(--radius-xl);
+    box-shadow: none;
+}
+
+/* A widget's period select: its text beside the arrow, not under it. */
+select[data-testid="widget-filter"] { padding-inline-end: calc(var(--spacing) * 8); }
+
+/* The sections of a record's page and of a form: the same radius as the cards. */
+.bg-white.rounded-lg.border.sm\:p-6 { border-radius: var(--radius-xl); }
+
+/* On dark: hints in empty fields and the polling switch readable as well. */
+.dark ::placeholder { color: var(--color-gray-400); opacity: 1; }
+.dark .text-gray-500.decoration-dotted { color: var(--color-gray-400); }
+
+/* A slide-over on a phone: as wide as the room left of it, not as the screen (its close button was outside). */
+.fixed.pl-10.max-w-full > .w-screen { min-width: 0; }

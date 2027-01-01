@@ -3,6 +3,7 @@
 namespace App\Livewire\Mail;
 
 use App\Actions\Mail\ManageMailHosting;
+use App\Livewire\Concerns\RefreshesWhenTasksEnd;
 use App\Models\MailDomain;
 use App\Services\Agent\AgentException;
 use App\Services\Dns\DnsPrerequisites;
@@ -22,6 +23,8 @@ use NyonCode\WirePanels\Resources\Pages\ViewPage;
 /** A mail domain: its mailboxes, aliases and what mail clients need. */
 class ViewMailDomain extends ViewPage
 {
+    use RefreshesWhenTasksEnd;
+
     protected static ?string $resource = MailDomainResource::class;
 
     public function getTitle(): ?string

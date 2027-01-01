@@ -4,6 +4,7 @@ namespace App\Livewire\Network;
 
 use App\Actions\Sites\ManageTls;
 use App\Actions\SyncCertificatesAndTasks;
+use App\Livewire\Concerns\RefreshesWhenTasksEnd;
 use App\Livewire\Concerns\TranslatesPageText;
 use App\Services\Agent\AgentException;
 use App\Support\Toast;
@@ -14,6 +15,7 @@ use NyonCode\WirePanels\Resources\Pages\ListPage;
 
 class ListCertificates extends ListPage
 {
+    use RefreshesWhenTasksEnd;
     use TranslatesPageText;
 
     protected static ?string $resource = CertificateResource::class;

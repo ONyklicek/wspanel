@@ -76,7 +76,7 @@ final class FirewallRuleResource implements DescribesResource, ProvidesNavigatio
                     ->label(__('Smazat'))
                     ->icon('outline:trash')
                     ->color('danger')
-                    ->onlyIcon()
+                    ->hiddenLabel()
                     ->tooltip(__('Smazat pravidlo'))
                     ->visible(fn (FirewallRule $record) => $record->isDeletable() && ! self::isProtected($record))
                     ->requiresConfirmation()

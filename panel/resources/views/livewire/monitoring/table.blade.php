@@ -2,11 +2,11 @@
 <x-wire::section :heading="$heading ?? null" :description="$description ?? null">
 <div class="overflow-x-auto">
     @if ($rows === [])
-        <p class="py-4 text-sm text-gray-500">{{ $empty ?? __('Nic k zobrazení.') }}</p>
+        <p class="py-4 text-sm text-gray-500 dark:text-gray-400">{{ $empty ?? __('Nic k zobrazení.') }}</p>
     @else
         <table class="w-full text-left text-sm">
             <thead>
-                <tr class="border-b border-gray-200 text-xs uppercase tracking-wide text-gray-500 dark:border-white/10">
+                <tr class="border-b border-gray-200 text-xs text-gray-500 dark:text-gray-400 dark:border-white/10">
                     @foreach ($columns as $label)
                         <th class="py-2 pe-4 font-medium">{{ $label }}</th>
                     @endforeach
@@ -23,7 +23,7 @@
                                     {{ $row[$key] ?? '—' }}
                                 @endif
                                 @if ($i === 0 && ! empty($row['hint']))
-                                    <span class="block font-mono text-xs font-normal text-gray-500">{{ $row['hint'] }}</span>
+                                    <span class="block font-mono text-xs font-normal text-gray-500 dark:text-gray-400">{{ $row['hint'] }}</span>
                                 @endif
                             </td>
                         @endforeach

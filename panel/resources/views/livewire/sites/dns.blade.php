@@ -52,7 +52,7 @@
             </div>
             <div class="flex shrink-0 flex-wrap gap-2">
                 @if ($checkedAt)
-                    <span class="self-center text-xs text-gray-500">{{ __('zkontrolováno v :time', ['time' => $checkedAt]) }}</span>
+                    <span class="self-center text-xs text-gray-500 dark:text-gray-400">{{ __('zkontrolováno v :time', ['time' => $checkedAt]) }}</span>
                 @endif
                 <x-wire::button size="sm" color="gray" outlined icon="outline:arrow-path" wire:click="recheck" wire:loading.attr="disabled" wire:target="recheck">
                     <span wire:loading.remove wire:target="recheck">{{ __('Zkontrolovat znovu') }}</span>
@@ -64,8 +64,8 @@
             </div>
         </div>
         <div class="overflow-x-auto">
-            <table class="w-full text-left text-sm">
-                <thead class="bg-gray-50 text-xs text-gray-500 dark:bg-white/5">
+            <table class="min-w-3xl w-full text-left text-sm">
+                <thead class="bg-gray-50 text-xs text-gray-500 dark:text-gray-400 dark:bg-white/5">
                     <tr>
                         <th class="py-2 ps-4 pe-3 font-medium sm:ps-6">{{ __('Název') }}</th>
                         <th class="py-2 pe-3 font-medium">{{ __('Typ') }}</th>
@@ -80,13 +80,13 @@
                         <tr wire:key="r-{{ $r['name'] }}-{{ $r['type'] }}">
                             <td class="py-2 ps-4 pe-3 align-top sm:ps-6">
                                 <span class="inline-flex items-center gap-1 font-mono text-xs font-medium">{{ $r['relative'] }}{!! $copy($r['relative']) !!}</span>
-                                @if ($r['relative'] !== $r['name'])<div class="font-mono text-[11px] text-gray-400">{{ $r['name'] }}</div>@endif
-                                <div class="text-xs text-gray-500">{{ $r['note'] }}</div>
+                                @if ($r['relative'] !== $r['name'])<div class="font-mono text-[11px] text-gray-500 dark:text-gray-400">{{ $r['name'] }}</div>@endif
+                                <div class="text-xs text-gray-500 dark:text-gray-400">{{ $r['note'] }}</div>
                             </td>
                             <td class="py-2 pe-3 align-top font-mono text-xs">{{ $r['type'] }}</td>
                             <td class="py-2 pe-3 align-top font-mono text-xs">
                                 @foreach ($r['fields'] as $f)
-                                    <div>{{ $f['priority'] ?? '' }}@isset($f['port']) <span class="text-gray-500">{{ __('váha :w, port :p', ['w' => $f['weight'], 'p' => $f['port']]) }}</span>@endisset</div>
+                                    <div>{{ $f['priority'] ?? '' }}@isset($f['port']) <span class="text-gray-500 dark:text-gray-400">{{ __('váha :w, port :p', ['w' => $f['weight'], 'p' => $f['port']]) }}</span>@endisset</div>
                                 @endforeach
                             </td>
                             <td class="max-w-xl py-2 pe-3 align-top font-mono text-xs">
@@ -100,12 +100,12 @@
                                         @case('ok')<x-wire::badge color="success">{{ __('je') }}</x-wire::badge>@break
                                         @case('missing')<x-wire::badge color="warning">{{ __('chybí') }}</x-wire::badge>@break
                                         @case('differs')<x-wire::badge color="danger">{{ __('jiná hodnota') }}</x-wire::badge>@break
-                                        @default<span class="text-xs text-gray-400">{{ __('mimo zónu') }}</span>
+                                        @default<span class="text-xs text-gray-500 dark:text-gray-400">{{ __('mimo zónu') }}</span>
                                     @endswitch
                                 </td>
                             @endif
                             <td class="py-2 pe-4 align-top sm:pe-6">
-                                @if ($l = $publicLabel($r))<x-wire::badge :color="$l[1]">{{ $l[0] }}</x-wire::badge>@else<span class="text-xs text-gray-400">—</span>@endif
+                                @if ($l = $publicLabel($r))<x-wire::badge :color="$l[1]">{{ $l[0] }}</x-wire::badge>@else<span class="text-xs text-gray-500 dark:text-gray-400">—</span>@endif
                             </td>
                         </tr>
                     @endforeach
@@ -115,7 +115,7 @@
     </div>
 
     @if ($zone && $zone->provider === \App\Enums\DnsProvider::Local)
-        <p class="text-sm text-gray-500">{{ __('Zóna je na tomto serveru: u registrátora domény :zone musí být nameservery :ns.', ['zone' => $zone->domain, 'ns' => implode(', ', $nameservers)]) }}</p>
+        <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Zóna je na tomto serveru: u registrátora domény :zone musí být nameservery :ns.', ['zone' => $zone->domain, 'ns' => implode(', ', $nameservers)]) }}</p>
     @endif
-    <p class="text-sm text-gray-500">{{ __('Stav podle veřejného DNS: „jiná hodnota“ u TXT často znamená, že záznam existuje, ale s jiným obsahem (např. SPF s dalšími odesílateli). Změny se šíří podle TTL, obvykle minuty až hodiny.') }}</p>
+    <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Stav podle veřejného DNS: „jiná hodnota“ u TXT často znamená, že záznam existuje, ale s jiným obsahem (např. SPF s dalšími odesílateli). Změny se šíří podle TTL, obvykle minuty až hodiny.') }}</p>
 </div>

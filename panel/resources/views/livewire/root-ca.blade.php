@@ -1,13 +1,13 @@
 <div class="space-y-4 text-sm">
     @if (! $ca)
         <p class="text-gray-600 dark:text-gray-300">{{ $error }}</p>
-        <p class="text-gray-500">{{ __('Autorita vznikne s prvním webem, který používá interní certifikát (web → Nastavení → HTTPS → Interní certifikační autorita).') }}</p>
+        <p class="text-gray-500 dark:text-gray-400">{{ __('Autorita vznikne s prvním webem, který používá interní certifikát (web → Nastavení → HTTPS → Interní certifikační autorita).') }}</p>
     @else
         <p>{{ __('Weby s interním certifikátem prohlížeč označí jako důvěryhodné, až počítač (nebo telefon) jednou nainstaluje tento kořenový certifikát. Instalujte ho jen na zařízení, která mají weby používat.') }}</p>
         <dl class="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-1">
-            <dt class="text-gray-500">{{ __('Název') }}</dt><dd>{{ $ca['subject'] }}</dd>
-            <dt class="text-gray-500">{{ __('Platí do') }}</dt><dd>{{ \Illuminate\Support\Carbon::parse($ca['not_after'])->format('j. n. Y') }}</dd>
-            <dt class="text-gray-500">{{ __('Otisk SHA-256') }}</dt><dd class="font-mono text-xs break-all">{{ implode(':', str_split($ca['sha256'], 2)) }}</dd>
+            <dt class="text-gray-500 dark:text-gray-400">{{ __('Název') }}</dt><dd>{{ $ca['subject'] }}</dd>
+            <dt class="text-gray-500 dark:text-gray-400">{{ __('Platí do') }}</dt><dd>{{ \Illuminate\Support\Carbon::parse($ca['not_after'])->format('j. n. Y') }}</dd>
+            <dt class="text-gray-500 dark:text-gray-400">{{ __('Otisk SHA-256') }}</dt><dd class="font-mono text-xs break-all">{{ implode(':', str_split($ca['sha256'], 2)) }}</dd>
         </dl>
         <x-wire::button :href="route('ssl.root-ca')" icon="outline:arrow-down-tray">{{ __('Stáhnout wspanel-root-ca.crt') }}</x-wire::button>
         <div>
@@ -21,6 +21,6 @@
                 <li><strong>{{ __('Firemní síť:') }}</strong> {{ __('rozešlete ho skupinovou politikou (GPO) nebo MDM.') }}</li>
             </ul>
         </div>
-        <p class="text-gray-500">{{ __('Ověřte, že otisk po stažení sedí s otiskem výše. Autorita je jen tohoto serveru: certifikáty vydává sama a obnovuje je automaticky.') }}</p>
+        <p class="text-gray-500 dark:text-gray-400">{{ __('Ověřte, že otisk po stažení sedí s otiskem výše. Autorita je jen tohoto serveru: certifikáty vydává sama a obnovuje je automaticky.') }}</p>
     @endif
 </div>

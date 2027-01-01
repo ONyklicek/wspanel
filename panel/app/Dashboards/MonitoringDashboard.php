@@ -48,7 +48,7 @@ class MonitoringDashboard extends Dashboard implements ProvidesNavigation, Provi
 
         return [
             StatsOverviewWidget::make()->key('live')->heading(__('Teď (obnova každých 5 s)'))->columnSpan(2)->columns(4)
-                ->pollingInterval('5s')->stats($this->liveStats($m)),
+                ->poll('5s')->stats($this->liveStats($m)),
             $this->chart('cpu', 'Procesor (%)', ['cpu' => ['CPU', '#f59e0b'], 'iowait' => ['iowait', '#ef4444']], $ranges),
             $this->chart('memory', __('Paměť (GB)'), ['mem_used' => ['RAM', '#3b82f6'], 'swap_used' => ['swap', '#a855f7'], 'mem_total' => ['celkem', '#94a3b8']], $ranges, 1 << 30),
             $this->chart('load', __('Zátěž (load 1 min)'), ['load1' => ['load', '#10b981']], $ranges),
@@ -57,7 +57,7 @@ class MonitoringDashboard extends Dashboard implements ProvidesNavigation, Provi
             // On the full scale: auto-scaled, 1,5 % → 1,6 % looks like a cliff.
             $this->chart('disk_usage', __('Zaplnění disku (%)'), ['disk_percent' => [__('obsazeno'), '#64748b']], $ranges, y: ['min' => 0, 'max' => 100]),
             CustomWidget::make()->key('sites')
-                ->columnSpan(2)->pollingInterval('15s')
+                ->columnSpan(2)->poll('15s')
                 ->view('livewire.monitoring.table')
                 ->viewData(['heading' => __('Vytížení podle webů'), 'description' => __('Součet všech procesů webu (PHP-FPM, aplikace, workery, úlohy). CPU v % jednoho jádra; místo na disku se přepočítává po 15 minutách.'),
                     'columns' => ['domain' => __('Web'), 'cpu_label' => 'CPU', 'rss_label' => __('Paměť'), 'processes' => __('Procesů'), 'disk_label' => __('Na disku')],
@@ -71,7 +71,7 @@ class MonitoringDashboard extends Dashboard implements ProvidesNavigation, Provi
                         'free' => Number::fileSize($f['free'], 1), 'total' => Number::fileSize($f['total'], 1),
                         'inodes' => $f['inodes_total'] > 0 ? round(100 * (1 - $f['inodes_free'] / $f['inodes_total'])).' %' : '—',
                     ])->all(), 'empty' => __('Žádné oddíly.')]),
-            CustomWidget::make()->key('processes')->pollingInterval('15s')
+            CustomWidget::make()->key('processes')->poll('15s')
                 ->view('livewire.monitoring.table')
                 ->viewData(['heading' => __('Nejnáročnější procesy'), 'description' => __('Podle CPU a paměti, měřeno teď.'), 'columns' => ['name' => 'Proces', 'user' => __('Uživatel'), 'cpu' => 'CPU', 'rss' => __('Paměť')],
                     'rows' => collect($m['top'] ?? [])->map(fn ($p) => [
@@ -90,7 +90,7 @@ class MonitoringDashboard extends Dashboard implements ProvidesNavigation, Provi
         return ChartWidget::make()->key($key)->heading($heading)->type('line')
             ->filter($ranges, '1h')
             ->options(['scales' => array_filter(['x' => ['ticks' => ['maxTicksLimit' => 8, 'maxRotation' => 0]], 'y' => $y])])
-            ->pollingInterval('60s')
+            ->poll('60s')
             ->labels(fn (?string $filter) => app(ServerMetrics::class)->series($filter ?? '1h', array_keys($series))->pluck('label')->all())
             ->datasets(function (?string $filter) use ($series, $divisor) {
                 $rows = app(ServerMetrics::class)->series($filter ?? '1h', array_keys($series));
@@ -121,7 +121,7 @@ class MonitoringDashboard extends Dashboard implements ProvidesNavigation, Provi
         $disk = $fullest ? 100 * $fullest['used'] / $fullest['total'] : 0;
         $load = $m['load'] ?? [0, 0, 0];
         $up = (int) ($m['uptime_seconds'] ?? 0);
-        $level = fn (float $v, float $w, float $d) => $v >= $d ? 'danger' : ($v >= $w ? 'warning' : 'success');
+        $level = fn (float $v, float $w, float $d) => $v >= $d ? 'danger' : ($v >= $w ? 'warning' : null); // fine = no colour
         $rate = fn ($b) => Number::fileSize((int) $b, 1).'/s';
 
         return [

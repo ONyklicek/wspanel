@@ -57,7 +57,8 @@ class NotificationHistoryTable extends Component
                     ->description(fn (NotificationLog $record) => self::why($record)),
                 TextColumn::make('channel')->label(__('Kam'))->state(fn (NotificationLog $record) => self::where($record))
                     ->description(fn (NotificationLog $record) => $admin ? (string) $record->user?->name : ''),
-                BadgeColumn::make('status')->label(__('Výsledek'))->colors(['sent' => 'success', 'waiting' => 'info', 'failed' => 'danger', 'dropped' => 'gray', 'nobody' => 'warning'])
+                BadgeColumn::make('status')->label(__('Výsledek'))->colors(collect(['sent' => 'success', 'waiting' => 'info', 'failed' => 'danger', 'dropped' => 'gray', 'nobody' => 'warning'])
+                    ->mapWithKeys(fn ($color, $status) => [__(NotificationLog::STATUSES[$status]) => $color])->all())
                     ->formatStateUsing(fn ($state) => __(NotificationLog::STATUSES[$state] ?? $state)),
             ])
             ->filters([
@@ -76,7 +77,7 @@ class NotificationHistoryTable extends Component
                     }),
             ])
             ->actions([
-                ViewAction::make()->label(__('Detail'))->slideOver()
+                ViewAction::make()->label(__('Detail'))->modalHeading(__('Detail notifikace'))->slideOver()
                     ->infolist([
                         TextEntry::make('title')->label(__('Co')),
                         TextEntry::make('body')->label(__('Text'))->state(fn (NotificationLog $record) => $record->body === '' ? ['—'] : explode("\n", $record->body))->listWithLineBreaks(),

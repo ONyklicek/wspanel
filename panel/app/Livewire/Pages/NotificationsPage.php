@@ -3,6 +3,7 @@
 namespace App\Livewire\Pages;
 
 use App\Enums\SiteStatus;
+use App\Livewire\Concerns\RefreshesWhenTasksEnd;
 use App\Livewire\Concerns\TranslatesPageText;
 use App\Models\Setting;
 use App\Models\Site;
@@ -22,6 +23,7 @@ use NyonCode\WirePanels\Pages\Page;
 /** Where the signed-in user is told about problems and deploys. */
 class NotificationsPage extends Page
 {
+    use RefreshesWhenTasksEnd;
     use TranslatesPageText;
 
     protected static string $view = 'livewire.pages.notifications';

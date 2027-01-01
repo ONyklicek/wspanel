@@ -100,10 +100,10 @@ class ListGameServers extends ListPage
                 return [
                     Placeholder::make('state')->hiddenLabel()->html(
                         '<dl class="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">'
-                        .'<dt class="text-gray-500">'.e(__('RAM serveru')).'</dt><dd>'.e($gb($r['ram_mb'])).'</dd>'
-                        .'<dt class="text-gray-500">'.e(__('Pro herní servery')).'</dt><dd>'.e($gb($r['budget_mb'])).'</dd>'
-                        .'<dt class="text-gray-500">'.e(__('Teď zabírají')).'</dt><dd>'.e($gb($r['running_mb'])).'</dd>'
-                        .'<dt class="text-gray-500">'.e(__('Běží')).'</dt><dd>'.$running.'</dd></dl>'
+                        .'<dt class="text-gray-500 dark:text-gray-400">'.e(__('RAM serveru')).'</dt><dd>'.e($gb($r['ram_mb'])).'</dd>'
+                        .'<dt class="text-gray-500 dark:text-gray-400">'.e(__('Pro herní servery')).'</dt><dd>'.e($gb($r['budget_mb'])).'</dd>'
+                        .'<dt class="text-gray-500 dark:text-gray-400">'.e(__('Teď zabírají')).'</dt><dd>'.e($gb($r['running_mb'])).'</dd>'
+                        .'<dt class="text-gray-500 dark:text-gray-400">'.e(__('Běží')).'</dt><dd>'.$running.'</dd></dl>'
                     ),
                     Select::make('reserve_mode')->label(__('Rezerva RAM pro weby'))->required()->live()
                         ->options([

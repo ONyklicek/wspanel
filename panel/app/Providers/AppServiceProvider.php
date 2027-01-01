@@ -69,7 +69,7 @@ class AppServiceProvider extends ServiceProvider
         $actions = $table->getActions();
         foreach ($actions as $action) {
             if ($action instanceof Action && isset($icons[$action->getName()])) {
-                $action->onlyIcon()->icon($icons[$action->getName()]);
+                $action->hiddenLabel()->icon($icons[$action->getName()]);
                 if (rescue(fn () => $action->getTooltip(), null, report: false) === null) {
                     $action->tooltip(fn ($record = null) => $action->getLabel($record));
                 }

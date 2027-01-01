@@ -75,7 +75,7 @@ class OverviewDashboard extends Dashboard implements ConfiguresRoutes, ProvidesN
                 ->key('attention')
                 ->heading(__('Vyžaduje pozornost'))
                 ->columnSpan(2)
-                ->pollingInterval('30s')
+                ->poll('30s')
                 ->items(fn () => array_map(fn (array $i) => ListItem::make($i['title'])
                     ->description($i['detail'] ?: null)
                     ->icon(['danger' => 'outline:exclamation-circle', 'warning' => 'outline:exclamation-triangle', 'info' => 'outline:information-circle'][$i['level']])
@@ -89,7 +89,7 @@ class OverviewDashboard extends Dashboard implements ConfiguresRoutes, ProvidesN
                     ->heading(__('Server'))
                     ->columnSpan(2)
                     ->columns(4)
-                    ->pollingInterval('15s')
+                    ->poll('15s')
                     ->stats($this->serverStats()),
 
                 StatsOverviewWidget::make()
@@ -149,7 +149,7 @@ class OverviewDashboard extends Dashboard implements ConfiguresRoutes, ProvidesN
         $memPct = ($mem['total'] ?? 0) > 0 ? 100 * $mem['used'] / $mem['total'] : 0;
         $fullest = collect($m['filesystems'] ?? [])->filter(fn ($f) => $f['total'] > 0)->sortByDesc(fn ($f) => $f['used'] / $f['total'])->first();
         $disk = $fullest ? 100 * $fullest['used'] / $fullest['total'] : 0;
-        $level = fn (float $v, float $w, float $d) => $v >= $d ? 'danger' : ($v >= $w ? 'warning' : 'success');
+        $level = fn (float $v, float $w, float $d) => $v >= $d ? 'danger' : ($v >= $w ? 'warning' : null); // fine = no colour
 
         return [
             Stat::make('CPU', Number::format($m['cpu']['percent'] ?? 0, 1).' %')
@@ -183,7 +183,7 @@ class OverviewDashboard extends Dashboard implements ConfiguresRoutes, ProvidesN
             $ratio = $u['limit'] ? $u['used'] / $u['limit'] : 0;
             $stats[] = Stat::make($u['label'], number_format($u['used'], 0, ',', ' ').($u['unit'] ? ' '.$u['unit'] : ''))
                 ->description($u['limit'] === null ? 'bez limitu' : 'z '.number_format($u['limit'], 0, ',', ' ').($u['unit'] ? ' '.$u['unit'] : ''))
-                ->color($u['limit'] === null ? 'gray' : ($ratio >= 1 ? 'danger' : ($ratio >= 0.8 ? 'warning' : 'success')));
+                ->color($u['limit'] === null ? 'gray' : ($ratio >= 1 ? 'danger' : ($ratio >= 0.8 ? 'warning' : null)));
         }
 
         return $stats;
@@ -206,7 +206,7 @@ class OverviewDashboard extends Dashboard implements ConfiguresRoutes, ProvidesN
                     $standby > 0 => __('záložní kopie, běží na aktivním serveru'),
                     default => __('všechny odpovídají'),
                 })
-                ->icon('outline:globe-alt')->color($failing ? 'danger' : 'success'),
+                ->icon('outline:globe-alt')->color($failing ? 'danger' : null),
             // Workers waiting for their site's first deploy, or on a standby for a takeover, are not counted: not a fault.
             Stat::make(__('Služby'), ($live = $services->reject(fn (Service $s) => $s->isWaitingForDeploy() || $s->standsBy()))->where('active_state', 'active')->count().' / '.$live->count())
                 ->description(match (true) {
@@ -215,10 +215,10 @@ class OverviewDashboard extends Dashboard implements ConfiguresRoutes, ProvidesN
                     ($waiting = $services->filter(fn (Service $s) => $s->isWaitingForDeploy())->count()) > 0 => __('běží; :n čeká na první deploy', ['n' => $waiting]),
                     default => __('všechny běží'),
                 })
-                ->icon('outline:server-stack')->color($services->where('active_state', 'failed')->count() ? 'danger' : ($live->where('active_state', '!=', 'active')->count() ? 'warning' : 'success')),
+                ->icon('outline:server-stack')->color($services->where('active_state', 'failed')->count() ? 'danger' : ($live->where('active_state', '!=', 'active')->count() ? 'warning' : null)),
             Stat::make(__('Certifikáty'), (string) $certs->count())
                 ->description($badCerts ? __(':bad_certs vyžaduje pozornost', ['bad_certs' => $badCerts]) : __('všechny platí'))
-                ->icon('outline:lock-closed')->color($badCerts ? 'warning' : 'success'),
+                ->icon('outline:lock-closed')->color($badCerts ? 'warning' : null),
             Stat::make(__('Deploye dnes'), (string) Deployment::query()->where('started_at', '>=', ServerTime::at(now())->startOfDay()->utc())->count())
                 ->description(Lang::count(Deployment::query()->where('started_at', '>=', ServerTime::at(now())->startOfDay()->utc())->whereIn('status', ['failed', 'rolled_back'])->count(), ':count neúspěšný', ':count neúspěšné', ':count neúspěšných'))
                 ->icon('outline:rocket-launch')->color('gray'),

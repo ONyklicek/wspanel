@@ -88,7 +88,8 @@ class NotificationsTest extends TestCase
 
         $this->travel(NotificationLog::KEEP_DAYS + 1)->days();
         $this->artisan('panel:alerts');
-        $this->assertSame(0, NotificationLog::count());
+        // Only the old ones: what the later date itself announces (a runtime's end of support) stays.
+        $this->assertSame(0, NotificationLog::where('created_at', '<', now()->subDay())->count());
     }
 
     public function test_a_problem_is_announced_once_confirmed_and_again_when_resolved(): void

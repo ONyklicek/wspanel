@@ -153,7 +153,7 @@ final class PackageResource implements DescribesResource, ProvidesNavigation, Pr
                 TextColumn::make('clients_count')->counts('clients')->label(__('Klientů'))->sortable(),
             ])
             ->actions([
-                Action::make('edit')->busyWhile(fn (?Package $record) => $record !== null && RunningTasks::has('package-apply:'.$record->id))->label(__('Upravit'))->icon('outline:pencil-square')->onlyIcon()->tooltip(__('Upravit balíček'))
+                Action::make('edit')->busyWhile(fn (?Package $record) => $record !== null && RunningTasks::has('package-apply:'.$record->id))->label(__('Upravit'))->icon('outline:pencil-square')->hiddenLabel()->tooltip(__('Upravit balíček'))
                     ->modalHeading(fn (Package $record) => __('Balíček :name', ['name' => $record->name]))
                     ->modalWidth('4xl')
                     ->fillFormUsing(fn (Package $record) => $record->only(array_merge(['name', 'description', 'offsite', 'allowed_modes', 'allowed_php'], array_keys(self::NUMERIC)))
@@ -170,8 +170,8 @@ final class PackageResource implements DescribesResource, ProvidesNavigation, Pr
                         AgentTasks::queue('package.apply', ['title' => __('Balíček :name na serveru', ['name' => $record->name]), 'done' => __('Balíček uložen')],
                             ManageClients::class, 'applyPackage', [$record], key: 'package-apply:'.$record->id);
                     }),
-                Action::make('delete')->label(__('Smazat'))->icon('outline:trash')->color('danger')->onlyIcon()->tooltip(__('Smazat balíček'))
-                    ->visible(fn (Package $record) => $record->clients_count === 0)
+                Action::make('delete')->label(__('Smazat'))->icon('outline:trash')->color('danger')->hiddenLabel()->tooltip(__('Smazat balíček'))
+                    ->visible(fn (Package $record) => ($record->clients_count ?? $record->clients()->count()) === 0) // the count is loaded for the list only
                     ->requiresConfirmation()
                     ->action(function (Package $record) {
                         $record->delete();

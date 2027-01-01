@@ -47,14 +47,15 @@ class ViewClient extends ViewPage
             $column = Limits::COUNTED[$key][0];
             $limit = $u['limit'] === null ? '∞' : number_format($u['limit'], 0, ',', ' ');
             $full = $u['limit'] !== null && $u['used'] >= $u['limit'];
-            $limitEntries[] = TextEntry::make('limit_'.$key)->label($u['label'])
+            $entry = TextEntry::make('limit_'.$key)->label($u['label'])
                 ->state(fn () => number_format($u['used'], 0, ',', ' ').' / '.$limit.($u['unit'] ? ' '.$u['unit'] : ''))
-                ->badge()->color($full ? 'danger' : ($u['limit'] !== null && $u['used'] >= 0.8 * $u['limit'] ? 'warning' : 'gray'))
                 ->helperText(match ($client->limitSource($column)) {
                     'override' => __('výjimka pro tohoto klienta'),
                     'package' => __('z balíčku'),
                     default => __('bez balíčku'),
                 });
+            // A badge only where the limit is near or reached.
+            $limitEntries[] = $u['limit'] !== null && $u['used'] >= 0.8 * $u['limit'] ? $entry->badge()->color($full ? 'danger' : 'warning') : $entry;
         }
 
         return Infolist::make()->record($client)->livewireComponent($this)->schema([
