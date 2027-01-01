@@ -84,9 +84,11 @@ func renderCleanStop(env *Env) int {
 }
 
 // forgetStopped: the sites' units are off on purpose on a node that does not
-// serve; one that did not end nicely is no failure there.
+// serve; one that did not end nicely is no failure there. Nor is a disk
+// stopped while it was still connecting (a server that came back from a
+// restart as the standby).
 func forgetStopped(ctx context.Context, env *Env) {
-	_, _ = env.Exec.Run(ctx, "systemctl", "reset-failed", "wspanel-web_*")
+	_, _ = env.Exec.Run(ctx, "systemctl", "reset-failed", "wspanel-web_*", "wspanel-mount-*")
 }
 
 func renderWorkerStop(env *Env) int {
