@@ -104,7 +104,7 @@
         <x-wire::section :heading="__('Log pošty')" :description="__('Doručení, odmítnutí a odložené zprávy (Postfix a OpenDKIM).')">
             <x-wire::button size="sm" color="gray" outlined wire:click="loadLog" wire:loading.attr="disabled" wire:target="loadLog"><x-panel.spinner target="loadLog" icon="outline:arrow-path" />{{ $log === '' ? __('Načíst log') : __('Obnovit') }}</x-wire::button>
             @if ($log !== '')
-                <pre class="mt-3 max-h-[28rem] overflow-auto whitespace-pre-wrap break-all rounded-lg bg-gray-950 p-4 font-mono text-xs leading-relaxed text-gray-100">{{ $log }}</pre>
+                <pre class="mt-3 max-h-[28rem] overflow-auto whitespace-pre-wrap break-all rounded-lg bg-gray-950 p-4 font-mono text-xs leading-relaxed text-gray-100">{!! \App\Support\ConsoleText::html($log) !!}</pre>
             @endif
         </x-wire::section>
     @endif

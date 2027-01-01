@@ -178,3 +178,64 @@ select[data-testid="widget-filter"] { padding-inline-end: calc(var(--spacing) * 
 
 /* A slide-over on a phone: as wide as the room left of it, not as the screen (its close button was outside). */
 .fixed.pl-10.max-w-full > .w-screen { min-width: 0; }
+
+/* A command's own colours (App\Support\ConsoleText), for the dark box its
+   output is shown in, in both themes. Black text is grey there: on the box
+   it would not be seen. */
+:root {
+    --ansi-0: #6b7280;
+    --ansi-1: #f87171;
+    --ansi-2: #4ade80;
+    --ansi-3: #facc15;
+    --ansi-4: #60a5fa;
+    --ansi-5: #e879f9;
+    --ansi-6: #22d3ee;
+    --ansi-7: #e5e7eb;
+    --ansi-8: #9ca3af;
+    --ansi-9: #fca5a5;
+    --ansi-10: #86efac;
+    --ansi-11: #fde047;
+    --ansi-12: #93c5fd;
+    --ansi-13: #f0abfc;
+    --ansi-14: #67e8f9;
+    --ansi-15: #ffffff;
+}
+.ansi-30 { color: var(--ansi-0); }
+.ansi-31 { color: var(--ansi-1); }
+.ansi-32 { color: var(--ansi-2); }
+.ansi-33 { color: var(--ansi-3); }
+.ansi-34 { color: var(--ansi-4); }
+.ansi-35 { color: var(--ansi-5); }
+.ansi-36 { color: var(--ansi-6); }
+.ansi-37 { color: var(--ansi-7); }
+.ansi-90 { color: var(--ansi-8); }
+.ansi-91 { color: var(--ansi-9); }
+.ansi-92 { color: var(--ansi-10); }
+.ansi-93 { color: var(--ansi-11); }
+.ansi-94 { color: var(--ansi-12); }
+.ansi-95 { color: var(--ansi-13); }
+.ansi-96 { color: var(--ansi-14); }
+.ansi-97 { color: var(--ansi-15); }
+.ansi-40 { background-color: #374151; }
+.ansi-41 { background-color: #b91c1c; }
+.ansi-42 { background-color: #16a34a; }
+.ansi-43 { background-color: #ca8a04; }
+.ansi-44 { background-color: #1d4ed8; }
+.ansi-45 { background-color: #a21caf; }
+.ansi-46 { background-color: #0e7490; }
+.ansi-47 { background-color: var(--ansi-7); }
+.ansi-100 { background-color: var(--ansi-8); }
+.ansi-101 { background-color: var(--ansi-9); }
+.ansi-102 { background-color: var(--ansi-10); }
+.ansi-103 { background-color: var(--ansi-11); }
+.ansi-104 { background-color: var(--ansi-12); }
+.ansi-105 { background-color: var(--ansi-13); }
+.ansi-106 { background-color: var(--ansi-14); }
+.ansi-107 { background-color: var(--ansi-15); }
+.ansi-1 { font-weight: 600; }
+.ansi-2 { opacity: 0.65; }
+.ansi-3 { font-style: italic; }
+.ansi-4 { text-decoration: underline; }
+.ansi-7 { filter: invert(1); }
+/* Black on a colour (Laravel's labels) stays black. */
+.ansi-30[class*='ansi-4'], .ansi-30[class*='ansi-10'] { color: #111827; }

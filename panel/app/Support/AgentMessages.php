@@ -41,6 +41,7 @@ final class AgentMessages
         if ($message === null || $message === '') {
             return $message;
         }
+        $message = ConsoleText::tidy($message); // a command's own words, colours and all
         // In English the agent's own words are the message.
         if (function_exists('app') && app()->bound('translator') && app()->getLocale() === 'en') {
             return trim($message);

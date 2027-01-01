@@ -173,7 +173,13 @@ func siteExec(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 		workdir = l.Home
 	}
 	release, _ := currentRelease(l)
-	args := append(sandboxRunArgs(env, l, workdir, laravelViewEnv(ctx, env, l, release)), argv...)
+	runEnv := laravelViewEnv(ctx, env, l, release)
+	// Not for a line that hands output on (a pipe, a file, a substitution):
+	// the codes would end up in what it writes or compares.
+	if !strings.ContainsAny(p.Custom, "|>`") && !strings.Contains(p.Custom, "$(") {
+		runEnv = append([]string{colourEnv}, runEnv...)
+	}
+	args := append(sandboxRunArgs(env, l, workdir, runEnv), argv...)
 	go func() {
 		defer logFile.Close()
 		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Minute)

@@ -488,11 +488,15 @@ func (d *deployment) logf(format string, a ...any) { fmt.Fprintf(d.log, format, 
 
 func (d *deployment) dir() string { return filepath.Join(d.l.Home, "releases", d.release) }
 
+// colourEnv: the output goes to a log the panel shows in colour; without a
+// terminal a command would leave the colours out (force-color.org).
+const colourEnv = "FORCE_COLOR=1"
+
 // step runs one command as the site user in a sandboxed transient unit,
 // streaming its output into the log.
 func (d *deployment) step(ctx context.Context, title, workdir string, env []string, argv ...string) error {
 	d.logf("\n==> %s\n$ %s\n", title, strings.Join(argv, " "))
-	args := append(sandboxRunArgs(d.env, d.l, workdir, env), argv...)
+	args := append(sandboxRunArgs(d.env, d.l, workdir, append([]string{colourEnv}, env...)), argv...)
 	_, err := d.env.Exec.RunLog(ctx, d.log, "systemd-run", args...)
 	if err != nil {
 		return fmt.Errorf("%s failed", title)

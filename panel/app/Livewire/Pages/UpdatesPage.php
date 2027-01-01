@@ -8,6 +8,7 @@ use App\Livewire\Concerns\StaysCurrent;
 use App\Livewire\Concerns\TranslatesPageText;
 use App\Livewire\Concerns\WatchesBackgroundJobs;
 use App\Services\Agent\AgentException;
+use App\Support\ConsoleText;
 use App\Support\Lang;
 use App\Support\PanelRelease;
 use App\Support\ServerTime;
@@ -117,7 +118,7 @@ class UpdatesPage extends Page
             $this->sysLogSeen = $hash;
             // The agent sends the log's tail, not a part after an offset: the
             // browser redraws it, staying where the reader scrolled to.
-            $this->dispatch('sys-upgrade-log', content: implode("\n", $lines), reset: true, keep: true);
+            $this->dispatch('sys-upgrade-log', content: ConsoleText::html(implode("\n", $lines)), reset: true, keep: true);
         }
         $this->skipRender();
     }

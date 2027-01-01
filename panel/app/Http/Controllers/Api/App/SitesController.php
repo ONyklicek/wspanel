@@ -75,7 +75,7 @@ class SitesController
         $data = $request->validate(['source' => ['required', 'string', 'in:'.implode(',', array_keys($control->logSources($s)))], 'lines' => ['nullable', 'integer', 'min:1', 'max:1000']]);
         $out = $control->logs($s, $data['source'], lines: (int) ($data['lines'] ?? 200));
 
-        return response()->json(['data' => ['text' => ($out['missing'] ?? false) ? '' : (string) ($out['text'] ?? '')]]);
+        return response()->json(['data' => ['text' => ($out['missing'] ?? false) ? '' : ConsoleText::tidy((string) ($out['text'] ?? ''))]]);
     }
 
     /** The newest 100 application errors in a state (open unless said). */
@@ -129,7 +129,9 @@ class SitesController
         $data = $request->validate(['offset' => ['nullable', 'integer', 'min:0']]);
         $out = $this->deploys->log($this->find($site), $release, (int) ($data['offset'] ?? 0));
 
-        return response()->json(['data' => ['text' => ConsoleText::tidy((string) $out['content']), 'offset' => (int) $out['offset'], 'status' => $out['status']]]);
+        [$text, $offset] = ConsoleText::plainPart((string) $out['content'], (int) $out['offset'], $out['status'] === 'running');
+
+        return response()->json(['data' => ['text' => $text, 'offset' => $offset, 'status' => $out['status']]]);
     }
 
     public function rollback(Request $request, int $site): JsonResponse

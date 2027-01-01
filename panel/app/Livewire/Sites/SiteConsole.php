@@ -33,6 +33,9 @@ class SiteConsole extends ViewPage
 
     public int $offset = 0;
 
+    /** The colour the output so far ends with (ConsoleText::part). */
+    public string $style = '';
+
     public bool $done = true;
 
     public ?int $exit = null;
@@ -115,14 +118,14 @@ class SiteConsole extends ViewPage
         }
         try {
             $out = app(RunSiteCommands::class)->output($this->site(), $this->run, $this->offset);
-            $chunk = ConsoleText::tidy((string) $out['output']);
+            [$chunk, $offset, $this->style] = ConsoleText::part((string) $out['output'], (int) $out['offset'], ! $out['done'], $reset ? '' : $this->style);
             if ($reset) {
                 $this->initialOutput = $chunk;
             }
             if ($reset || $chunk !== '') {
                 $this->dispatch('console-output', content: $chunk, reset: $reset);
             }
-            [$this->offset, $this->done, $this->exit] = [(int) $out['offset'], (bool) $out['done'], $out['exit']];
+            [$this->offset, $this->done, $this->exit] = [$offset, (bool) $out['done'], $out['exit']];
             if ($this->done) {
                 $this->load();
             } elseif (! $reset) {

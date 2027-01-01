@@ -129,7 +129,7 @@
             {{-- apt's output, live: the agent reads it from the journal of the upgrade's unit. --}}
             <div wire:poll.2s="pollSysLog" class="border-b last:border-b-0 border-gray-200 px-4 py-3 sm:px-6 dark:border-gray-700">
                 <p class="mb-2 text-sm font-medium">{{ $sysLogTitle }}</p>
-                @include('partials.live-log', ['event' => 'sys-upgrade-log', 'initial' => implode("\n", $this->sysLog()), 'empty' => __('Čeká se na výstup aktualizace…'),
+                @include('partials.live-log', ['event' => 'sys-upgrade-log', 'initial' => \App\Support\ConsoleText::html(implode("\n", $this->sysLog())), 'empty' => __('Čeká se na výstup aktualizace…'),
                     'lines' => 20, 'class' => 'overflow-auto whitespace-pre-wrap break-all rounded-lg bg-gray-950 p-3 font-mono text-xs leading-5 text-gray-100'])
             </div>
         @elseif ($sysLogTitle !== null)
