@@ -40,14 +40,14 @@
             @forelse ($entries as $i => $e)
                 @if ($e['kind'] === 'command')
                     <div wire:key="c-{{ $i }}-{{ md5($e['time'].$e['text']) }}" class="my-1 rounded border-l-2 border-primary-400 bg-white/5 py-0.5 ps-2">
-                        <div class="text-primary-300"><span class="me-2 text-gray-500">{{ $e['time'] }}</span>&gt; {{ $e['text'] }}</div>
+                        <div class="text-primary-300"><span class="me-2 text-gray-500 dark:text-gray-400">{{ $e['time'] }}</span>&gt; {{ $e['text'] }}</div>
                         <div class="whitespace-pre-wrap break-words text-gray-100">{{ $e['output'] !== '' ? $e['output'] : __('(bez odpovědi)') }}</div>
                     </div>
                 @else
-                    <div wire:key="l-{{ $i }}-{{ md5($e['time'].$e['text']) }}" class="whitespace-pre-wrap break-words {{ \App\Livewire\Games\GameConsole::tone($e['text']) }}"><span class="me-2 select-none text-gray-500">{{ $e['time'] }}</span>{{ $e['text'] }}</div>
+                    <div wire:key="l-{{ $i }}-{{ md5($e['time'].$e['text']) }}" class="whitespace-pre-wrap break-words {{ \App\Livewire\Games\GameConsole::tone($e['text']) }}"><span class="me-2 select-none text-gray-500 dark:text-gray-400">{{ $e['time'] }}</span>{{ $e['text'] }}</div>
                 @endif
             @empty
-                <div class="text-gray-500">{{ $server->status === 'installing' ? __('Server se instaluje, log se objeví po spuštění.') : __('Log je prázdný.') }}</div>
+                <div class="text-gray-400">{{ $server->status === 'installing' ? __('Server se instaluje, log se objeví po spuštění.') : __('Log je prázdný.') }}</div>
             @endforelse
         </div>
         <button type="button" x-show="!stick" x-cloak x-on:click="stick = true; down()"
@@ -65,7 +65,7 @@
         @else
         <form wire:submit="send" class="flex gap-2">
             <div class="relative flex-1">
-                <span class="pointer-events-none absolute inset-y-0 start-3 flex items-center font-mono text-sm text-gray-400">&gt;</span>
+                <span class="pointer-events-none absolute inset-y-0 start-3 flex items-center font-mono text-sm text-gray-500 dark:text-gray-400">&gt;</span>
                 <input type="text" x-ref="input" wire:model="command" maxlength="1000" autocomplete="off" spellcheck="false"
                     x-on:keydown.arrow-up.prevent="prev()" x-on:keydown.arrow-down.prevent="next()"
                     placeholder="{{ $running ? __('Příkaz serveru') : __('Server neběží') }}" aria-label="{{ __('Příkaz') }}"
@@ -73,7 +73,7 @@
             </div>
             <x-wire::button type="submit" size="sm" icon="outline:paper-airplane" :disabled="! $running" wire:loading.attr="disabled" wire:target="send">{{ __('Odeslat') }}</x-wire::button>
         </form>
-        @error('command')<p class="text-sm text-red-600">{{ $message }}</p>@enderror
+        @error('command')<p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>@enderror
         @endunless
         @if ($running && $server->game->hasConsole())
             <div class="flex flex-wrap gap-1.5">
@@ -82,7 +82,7 @@
                         class="rounded-md border border-gray-200 px-2 py-0.5 font-mono text-xs text-gray-600 hover:bg-gray-50 dark:border-white/10 dark:text-gray-300 dark:hover:bg-white/5">{{ trim($s) }}</button>
                 @endforeach
                 @if ($sent !== [])
-                    <button type="button" wire:click="clearSent" class="ms-auto text-xs text-gray-500 hover:underline">{{ __('Skrýt odeslané příkazy') }}</button>
+                    <button type="button" wire:click="clearSent" class="ms-auto text-xs text-gray-500 dark:text-gray-400 hover:underline">{{ __('Skrýt odeslané příkazy') }}</button>
                 @endif
             </div>
         @endif

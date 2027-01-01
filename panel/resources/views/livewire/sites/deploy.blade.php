@@ -38,45 +38,45 @@
             {{-- What runs now and how it gets there. --}}
             <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <div class="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800">
-                    <p class="text-xs font-medium uppercase tracking-wide text-gray-500">{{ __('Běží') }}</p>
+                    <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ __('Běží') }}</p>
                     @if ($live)
                         <p class="mt-1 font-mono text-sm font-semibold">{{ $live->versionLabel() }}</p>
-                        <p class="mt-1 text-sm text-gray-500" title="{{ $live->release }}">nasazeno {{ $live->startedLabel() }}@if ($live->source === 'artifact') · build z CI @endif</p>
+                        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400" title="{{ $live->release }}">nasazeno {{ $live->startedLabel() }}@if ($live->source === 'artifact') · build z CI @endif</p>
                     @else
-                        <p class="mt-1 text-sm text-gray-500">{{ $current !== '' && $current !== 'initial' ? $current : __('úvodní stránka (zatím bez deploye)') }}</p>
+                        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ $current !== '' && $current !== 'initial' ? $current : __('úvodní stránka (zatím bez deploye)') }}</p>
                     @endif
                 </div>
                 <div class="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800">
-                    <p class="text-xs font-medium uppercase tracking-wide text-gray-500">{{ __('Poslední deploy') }}</p>
+                    <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ __('Poslední deploy') }}</p>
                     @if ($last)
                         <p class="mt-1 flex items-center gap-2 text-sm">
                             <x-wire::badge :color="$last->statusColor()">{{ $last->statusLabel() }}</x-wire::badge>
-                            <span class="text-gray-500">{{ $last->started_at?->diffForHumans() }}</span>
+                            <span class="text-gray-500 dark:text-gray-400">{{ $last->started_at?->diffForHumans() }}</span>
                         </p>
                         @if ($last->error)
                             <p class="mt-1 text-sm text-danger-600 dark:text-danger-400">{{ $last->error }}</p>
                         @endif
                     @else
-                        <p class="mt-1 text-sm text-gray-500">{{ __('zatím žádný') }}</p>
+                        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ __('zatím žádný') }}</p>
                     @endif
                 </div>
                 <div class="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800">
-                    <p class="text-xs font-medium uppercase tracking-wide text-gray-500">{{ __('Zdroj') }}</p>
+                    <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ __('Zdroj') }}</p>
                     <p class="mt-1 truncate font-mono text-sm" title="{{ $config['repo'] ?? '' }}">{{ preg_replace('~^(https://|git@|ssh://git@)~', '', $config['repo'] ?? '') }}</p>
-                    <p class="mt-1 text-sm text-gray-500">{{ __('větev') }} <span class="font-mono">{{ $config['branch'] ?? '' }}</span>
+                    <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ __('větev') }} <span class="font-mono">{{ $config['branch'] ?? '' }}</span>
                         · {{ collect(['migrace' => $config['migrate'] ?? false, 'assety' => $config['assets'] ?? false, 'auto-rollback' => $config['auto_rollback'] ?? false])->filter()->keys()->join(', ') ?: __('jen kód') }}</p>
                 </div>
                 <div class="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800">
-                    <p class="text-xs font-medium uppercase tracking-wide text-gray-500">{{ __('Automaticky') }}</p>
+                    <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ __('Automaticky') }}</p>
                     @if ($site->webhook_enabled)
                         <p class="mt-1 text-sm font-medium">{{ __($this::TRIGGERS[$site->deploy_trigger ?? 'branch'] ?? $site->deploy_trigger) }}</p>
                         @if ($site->deploy_poll_error)
                             <p class="mt-1 text-sm text-danger-600 dark:text-danger-400">{{ $site->deploy_poll_error }}</p>
                         @elseif ($site->deploy_polled_at)
-                            <p class="mt-1 text-sm text-gray-500">{{ __('zkontrolováno') }} {{ $site->deploy_polled_at->diffForHumans() }}</p>
+                            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ __('zkontrolováno') }} {{ $site->deploy_polled_at->diffForHumans() }}</p>
                         @endif
                     @else
-                        <p class="mt-1 text-sm text-gray-500">{{ __('vypnuto, nasazuje se ručně') }}</p>
+                        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ __('vypnuto, nasazuje se ručně') }}</p>
                     @endif
                 </div>
             </div>
@@ -99,7 +99,7 @@
                                                 <x-wire::badge color="primary" size="xs">{{ __('běží') }}</x-wire::badge>
                                             @endif
                                         </span>
-                                        <span class="mt-0.5 block truncate text-xs text-gray-500">
+                                        <span class="mt-0.5 block truncate text-xs text-gray-500 dark:text-gray-400">
                                             <span class="font-mono">{{ $d->versionLabel() }}</span>
                                             @if ($d->source === 'artifact') · build z CI @endif
                                             @if ($d->durationLabel()) · {{ $d->durationLabel() }} @endif
@@ -114,7 +114,7 @@
                                 </button>
                             </li>
                         @empty
-                            <li class="px-2 py-2 text-gray-500">{{ __('Zatím žádný deploy.') }}</li>
+                            <li class="px-2 py-2 text-gray-500 dark:text-gray-400">{{ __('Zatím žádný deploy.') }}</li>
                         @endforelse
                     </ul>
                 </x-wire::section>
@@ -126,12 +126,12 @@
                                 <li class="flex items-start justify-between gap-2 py-2" wire:key="w-{{ $w->id }}">
                                     <span class="min-w-0">
                                         {{ $w->message }}
-                                        <span class="block truncate text-xs text-gray-500">{{ $w->created_at?->diffForHumans() }} · {{ $w->provider ?? '?' }}@if ($w->commit) · <span class="font-mono">{{ substr($w->commit, 0, 7) }}</span>@endif · {{ $w->ip }}</span>
+                                        <span class="block truncate text-xs text-gray-500 dark:text-gray-400">{{ $w->created_at?->diffForHumans() }} · {{ $w->provider ?? '?' }}@if ($w->commit) · <span class="font-mono">{{ substr($w->commit, 0, 7) }}</span>@endif · {{ $w->ip }}</span>
                                     </span>
                                     <x-wire::badge :color="$w->resultColor()">{{ $w->result }}</x-wire::badge>
                                 </li>
                             @empty
-                                <li class="py-2 text-gray-500">{{ __('Zapnuto, zatím nic nepřišlo.') }}</li>
+                                <li class="py-2 text-gray-500 dark:text-gray-400">{{ __('Zapnuto, zatím nic nepřišlo.') }}</li>
                             @endforelse
                         </ul>
                     </x-wire::section>
@@ -144,7 +144,7 @@
                         <h3 class="text-base font-semibold">
                             {{ __('Log') }}
                             @if ($selected)
-                                <span class="font-normal text-gray-500">· {{ $selected->startedLabel() }}</span>
+                                <span class="font-normal text-gray-500 dark:text-gray-400">· {{ $selected->startedLabel() }}</span>
                             @endif
                         </h3>
                         @if ($logStatus === 'running')

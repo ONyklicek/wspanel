@@ -38,17 +38,17 @@
 
         <x-wire::section :heading="__('Kam jde čas')" :description="__('Průměrný požadavek každé stránky rozdělený podle toho, na co čekal. Kliknutím zúžíte tabulky níže na jednu stránku.')">
             @if ($summary['endpoints'] === [])
-                <p class="text-sm text-gray-500">{{ __('Zatím žádná data.') }}</p>
+                <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Zatím žádná data.') }}</p>
             @else
                 @if ($endpoint)
-                    <button type="button" wire:click="setEndpoint('')" class="mb-2 text-sm text-primary-600 hover:underline">← {{ __('všechny stránky') }}</button>
+                    <button type="button" wire:click="setEndpoint('')" class="mb-2 text-sm text-primary-600 dark:text-primary-400 hover:underline">← {{ __('všechny stránky') }}</button>
                 @endif
                 <div class="space-y-2">
                     @foreach (array_slice($summary['endpoints'], 0, 20) as $e)
                         <button type="button" wire:key="ep-{{ md5($e['endpoint']) }}" wire:click="setEndpoint(@js($e['endpoint']))" @class(['block w-full rounded-lg px-2 py-1.5 text-left', 'bg-primary-50 dark:bg-primary-500/10' => $endpoint === $e['endpoint'], 'hover:bg-gray-50 dark:hover:bg-white/5' => $endpoint !== $e['endpoint']])>
                             <div class="flex items-baseline justify-between gap-3 text-sm">
                                 <span class="truncate font-mono text-xs">{{ $e['endpoint'] }}</span>
-                                <span class="shrink-0 text-xs text-gray-500">{{ Number::format($e['requests']) }} × · {{ $ms($e['avg']['total']) }} · {{ __(':n SQL/požadavek', ['n' => $e['sql_per_request']]) }}</span>
+                                <span class="shrink-0 text-xs text-gray-500 dark:text-gray-400">{{ Number::format($e['requests']) }} × · {{ $ms($e['avg']['total']) }} · {{ __(':n SQL/požadavek', ['n' => $e['sql_per_request']]) }}</span>
                             </div>
                             <div class="mt-1 flex h-2.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-white/5">
                                 @foreach (['sql', 'http', 'cache', 'view', 'php'] as $t)
@@ -67,10 +67,10 @@
             @foreach (['queries' => [__('Nejpomalejší SQL dotazy'), 'query'], 'hosts' => [__('Externí služby (API)'), 'host']] as $key => [$heading, $col])
                 <x-wire::section :heading="$heading">
                     @if ($summary[$key] === [])
-                        <p class="text-sm text-gray-500">{{ __('Zatím nic.') }}</p>
+                        <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Zatím nic.') }}</p>
                     @else
                         <table class="w-full text-left text-sm">
-                            <thead class="text-xs text-gray-500"><tr><th class="pb-1 font-normal"></th><th class="pb-1 text-right font-normal">{{ __('Kolikrát') }}</th><th class="pb-1 text-right font-normal">{{ __('Průměr') }}</th><th class="pb-1 text-right font-normal">{{ __('Celkem') }}</th></tr></thead>
+                            <thead class="text-xs text-gray-500 dark:text-gray-400"><tr><th class="pb-1 font-normal"></th><th class="pb-1 text-right font-normal">{{ __('Kolikrát') }}</th><th class="pb-1 text-right font-normal">{{ __('Průměr') }}</th><th class="pb-1 text-right font-normal">{{ __('Celkem') }}</th></tr></thead>
                             <tbody class="divide-y divide-gray-100 dark:divide-white/5">
                                 @foreach ($summary[$key] as $r)
                                     <tr><td class="max-w-0 truncate py-1 pe-2 font-mono text-xs" title="{{ $r[$col] }}">{{ $r[$col] }}</td>
@@ -87,14 +87,14 @@
 
         <x-wire::section :heading="__('Nejpomalejší požadavky')" :description="__('Kliknutím zobrazíte vodopád: co požadavek dělal a kdy.')">
             @if ($slowest->isEmpty())
-                <p class="text-sm text-gray-500">{{ __('Zatím nic.') }}</p>
+                <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Zatím nic.') }}</p>
             @else
                 <ul class="divide-y divide-gray-100 text-sm dark:divide-white/5">
                     @foreach ($slowest as $t)
                         <li wire:key="tr-{{ $t->id }}">
                             <button type="button" wire:click="showTrace({{ $t->id }})" @class(['flex w-full items-center justify-between gap-3 px-2 py-1.5 text-left', 'bg-primary-50 dark:bg-primary-500/10' => $selected?->id === $t->id, 'hover:bg-gray-50 dark:hover:bg-white/5' => $selected?->id !== $t->id])>
                                 <span class="truncate font-mono text-xs">{{ $t->endpoint }}</span>
-                                <span class="shrink-0 text-xs text-gray-500">{{ $t->at->setTimezone(\App\Support\ServerTime::zone())->format('j. n. H:i') }} · {{ $t->status ?: '—' }} · <span class="font-semibold text-gray-900 dark:text-white">{{ $ms($t->ms) }}</span></span>
+                                <span class="shrink-0 text-xs text-gray-500 dark:text-gray-400">{{ $t->at->setTimezone(\App\Support\ServerTime::zone())->format('j. n. H:i') }} · {{ $t->status ?: '—' }} · <span class="font-semibold text-gray-900 dark:text-white">{{ $ms($t->ms) }}</span></span>
                             </button>
                         </li>
                     @endforeach

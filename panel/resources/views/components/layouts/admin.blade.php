@@ -21,22 +21,16 @@
             <span>{{ __('Prohlížíte panel jako klient') }} <strong>{{ auth()->user()?->client?->name }}</strong> ({{ auth()->user()?->email }}{{ __('). Vidíte a smíte jen to, co on.') }}</span>
             <form method="POST" action="{{ route('impersonation.leave') }}">
                 @csrf
-                <button type="submit" class="rounded-md bg-amber-600 px-3 py-1.5 font-medium text-white hover:bg-amber-700">{{ __('Vrátit se ke správě') }}</button>
+                <button type="submit" class="rounded-md bg-amber-700 px-3 py-1.5 font-medium text-white hover:bg-amber-800">{{ __('Vrátit se ke správě') }}</button>
             </form>
         </div>
     @endif
 
     {{-- A mirror's standby (or a fenced old primary): its panel manages the
-         server itself; the sites are managed where they are served. --}}
-    @php($activePanel = auth()->check() && \Illuminate\Support\Facades\Gate::allows('admin') ? app(\App\Actions\Server\ManageMirror::class)->activePanelUrl() : null)
-    @if ($activePanel !== null)
-        <div data-wire="mirror-standby-banner" class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sky-300 bg-sky-50 px-4 py-3 text-sm text-sky-900 dark:border-sky-700 dark:bg-sky-950 dark:text-sky-100">
-            <span>{{ __('Tento server je zrcadlo. Spravujete tu server samotný (aktualizace, moduly, služby, zrcadlo). Weby, databáze a poštu spravujete na aktivním serveru: co by vzniklo tady, se při převzetí přepíše.') }}</span>
-            @if ($activePanel !== '')
-                <a href="{{ $activePanel }}" class="rounded-md bg-sky-600 px-3 py-1.5 font-medium text-white hover:bg-sky-700">{{ __('Otevřít panel aktivního serveru') }}</a>
-            @endif
-        </div>
-    @endif
+         server itself; the sites are managed where they are served. Live. --}}
+    @can('admin')
+        @livewire(\App\Livewire\StandbyBanner::class)
+    @endcan
 
     {{ $slot }}
 </x-wire-admin::layout>

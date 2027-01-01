@@ -143,7 +143,7 @@ class ManageMirror
     }
 
     /** Only an https address from the other node goes into a link. */
-    private static function panelUrl(mixed $url): ?string
+    public static function panelUrl(mixed $url): ?string
     {
         return is_string($url) && str_starts_with($url, 'https://') && filter_var($url, FILTER_VALIDATE_URL) ? $url : null;
     }

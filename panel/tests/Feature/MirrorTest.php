@@ -8,6 +8,7 @@ use App\Enums\DeviceAbility;
 use App\Enums\DnsProvider;
 use App\Enums\UserRole;
 use App\Livewire\Pages\MirrorPage;
+use App\Livewire\StandbyBanner;
 use App\Models\AlertState;
 use App\Models\Client;
 use App\Models\DnsZone;
@@ -266,14 +267,55 @@ class MirrorTest extends TestCase
     {
         $this->state('standby', ['status' => ['peer' => ['panel_url' => 'https://ldc1.firma.local']]]);
 
-        $this->get('/mirror')->assertOk()->assertSee('Tento server je zrcadlo.')->assertSee('Otevřít panel aktivního serveru')->assertSee('https://ldc1.firma.local');
+        $this->get('/mirror')->assertOk()->assertSee('Tento server je zrcadlo')->assertSee('Otevřít panel aktivního serveru')->assertSee('https://ldc1.firma.local');
     }
 
     public function test_the_serving_node_shows_no_standby_banner(): void
     {
         $this->state('primary');
 
-        $this->get('/mirror')->assertOk()->assertDontSee('Tento server je zrcadlo.');
+        $this->get('/mirror')->assertOk()->assertDontSee('Tento server je zrcadlo');
+    }
+
+    public function test_the_standby_banner_follows_the_role_on_an_open_page(): void
+    {
+        $this->state('standby', ['status' => ['peer' => ['role' => 'primary', 'panel_url' => 'https://ldc1.firma.local']]]);
+        $banner = Livewire::test(StandbyBanner::class)->assertSee('Tento server je zrcadlo')->assertSee('https://ldc1.firma.local')->assertSeeHtml('wire:poll');
+
+        // This server took over: the open page stops saying it is a mirror.
+        $this->state('primary');
+        $this->travel(1)->minutes();
+        $banner->call('refresh')->assertDontSee('Tento server je zrcadlo')->assertDispatched('mirror-role-changed')->assertSeeHtml('wire:poll');
+
+        // And back.
+        $this->state('standby', ['status' => ['peer' => ['role' => 'primary', 'panel_url' => 'https://ldc2.firma.local']]]);
+        $this->travel(1)->minutes();
+        $banner->call('refresh')->assertSee('Tento server je zrcadlo')->assertSee('https://ldc2.firma.local');
+    }
+
+    public function test_the_banner_stays_while_the_agent_does_not_answer(): void
+    {
+        $this->state('standby');
+        $banner = Livewire::test(StandbyBanner::class)->assertSee('Tento server je zrcadlo');
+
+        $this->agent->shouldReceive('call')->with('mirror.status')->andThrow(new AgentException('internal', 'agent restarts'))->byDefault();
+        $this->travel(1)->minutes();
+        $banner->call('refresh')->assertOk()->assertSee('Tento server je zrcadlo')->assertNotDispatched('mirror-role-changed');
+    }
+
+    public function test_a_server_outside_a_mirror_does_not_poll(): void
+    {
+        $this->state('');
+
+        Livewire::test(StandbyBanner::class)->assertDontSeeHtml('wire:poll')->assertDontSee('zrcadlo');
+    }
+
+    public function test_a_client_cannot_ask_for_the_mirrors_state(): void
+    {
+        $this->state('standby');
+        $this->actingAs(User::factory()->create(['role' => UserRole::Client]));
+
+        Livewire::test(StandbyBanner::class)->assertDontSee('zrcadlo')->call('refresh')->assertForbidden();
     }
 
     public function test_alerts_report_the_mirror(): void

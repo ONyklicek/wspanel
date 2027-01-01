@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Actions\Sites\ManageCiToken;
 use App\Actions\Sites\ManageWebhook;
+use App\Enums\Framework;
 use App\Models\Site;
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
@@ -45,6 +46,17 @@ class CiDeployTest extends TestCase
     private function auth(?string $token = null): array
     {
         return ['Authorization' => 'Bearer '.($token ?? $this->token)];
+    }
+
+    public function test_the_ci_dialog_shows_the_workflows_with_githubs_own_braces(): void
+    {
+        foreach (Framework::cases() as $framework) {
+            $html = html_entity_decode(view('livewire.sites.deploy-ci', ['enabled' => true, 'base' => 'https://panel.test/api/deploy/x', 'framework' => $framework])->render());
+            $this->assertStringContainsString('name: Deploy ${{ github.event.release.tag_name }}', $html);
+            $this->assertStringContainsString('TOKEN: ${{ secrets.WSPANEL_TOKEN }}', $html);
+            $this->assertStringContainsString("-d '{\"ref\":\"\${{ github.event.release.tag_name }}\"}'", $html);
+            $this->assertStringContainsString('-F commit=${{ github.sha }}', $html);
+        }
     }
 
     public function test_ci_deploys_a_tag_and_reads_the_status(): void

@@ -18,7 +18,7 @@
                 <option value="err">{{ __('jen chyby') }}</option>
             </select>
             <input type="search" wire:model.live.debounce.500ms="filter" maxlength="200" placeholder="{{ __('Hledat (adresa, ID zprávy, IP…)') }}"
-                   class="min-w-56 flex-1 rounded-lg border-gray-300 text-sm shadow-sm dark:border-white/10 dark:bg-white/5" />
+                   class="min-w-40 flex-1 rounded-lg border-gray-300 text-sm shadow-sm dark:border-white/10 dark:bg-white/5" />
             <label class="flex items-center gap-2 text-sm">
                 <input type="checkbox" wire:model.live="follow" class="rounded border-gray-300 dark:border-white/10 dark:bg-white/5" />
                 {{ __('Sledovat živě') }}
@@ -26,9 +26,9 @@
             <x-wire::button wire:click="$refresh" color="gray" outlined icon="outline:arrow-path">{{ __('Obnovit') }}</x-wire::button>
         </div>
         @if ($error)
-            <p class="text-sm text-red-600">{{ $error }}</p>
+            <p class="text-sm text-red-600 dark:text-red-400">{{ $error }}</p>
         @else
-            <p class="mb-2 text-xs text-gray-500">{{ \App\Support\Lang::count(count($lines), ':count záznam', ':count záznamy', ':count záznamů') }}{{ count($lines) >= 1000 ? __(' (zobrazeno posledních 1000)') : '' }}</p>
+            <p class="mb-2 text-xs text-gray-500 dark:text-gray-400">{{ \App\Support\Lang::count(count($lines), ':count záznam', ':count záznamy', ':count záznamů') }}{{ count($lines) >= 1000 ? __(' (zobrazeno posledních 1000)') : '' }}</p>
             @include('livewire.sites.log-text', ['text' => $lines !== [] ? implode("\n", $lines) : ($missing ? __('Tato služba není na serveru nainstalovaná.') : __('V tomto období nic.'))])
         @endif
     </x-wire::section>

@@ -19,7 +19,7 @@
         </div>
         <div class="px-4 py-4 sm:px-6">
             @if ($vars === [])
-                <p class="text-sm text-gray-500">{{ __('Zatím žádné proměnné.') }}</p>
+                <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Zatím žádné proměnné.') }}</p>
             @else
                 <div class="overflow-x-auto">
                 <table class="w-full table-fixed text-left text-sm">
@@ -51,7 +51,7 @@
         </div>
         <div class="px-4 py-4 sm:px-6">
             @if ($secrets === [])
-                <p class="text-sm text-gray-500">{{ __('Zatím žádné tajné hodnoty.') }}</p>
+                <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Zatím žádné tajné hodnoty.') }}</p>
             @else
                 <div class="overflow-x-auto">
                 <table class="w-full table-fixed text-left text-sm">
@@ -59,7 +59,7 @@
                         @foreach ($secrets as $k => $set)
                             <tr wire:key="s-{{ $k }}">
                                 <td class="w-1/3 py-1.5 pe-3 font-mono text-xs font-medium">{{ $k }}</td>
-                                <td class="py-1.5 pe-3 text-xs">@if ($set)<span class="font-mono text-gray-400">••••••••</span>@else<x-wire::badge color="warning">{{ __('v .env chybí') }}</x-wire::badge>@endif</td>
+                                <td class="py-1.5 pe-3 text-xs">@if ($set)<span class="font-mono text-gray-500 dark:text-gray-400">••••••••</span>@else<x-wire::badge color="warning">{{ __('v .env chybí') }}</x-wire::badge>@endif</td>
                                 <td class="w-40 whitespace-nowrap py-1.5 text-right">
                                     <x-wire::button size="xs" color="gray" outlined wire:click="edit({{ \Illuminate\Support\Js::from($k) }}, true)">{{ __('Změnit') }}</x-wire::button>
                                     <x-wire::button size="xs" color="danger" outlined wire:click="remove({{ \Illuminate\Support\Js::from($k) }})" wire:confirm="{{ __('Smazat :key z .env?', ['key' => $k]) }}">{{ __('Smazat') }}</x-wire::button>
@@ -90,7 +90,7 @@
                         @foreach ($composer as $c)
                             <tr wire:key="c-{{ $c['type'] }}-{{ $c['host'] }}">
                                 <td class="py-1.5 pe-3 font-mono text-xs font-medium">{{ $c['host'] }}</td>
-                                <td class="py-1.5 pe-3 text-xs text-gray-500">{{ $c['type'] }}@if ($c['username'] ?? null) · {{ $c['username'] }}@endif · <span class="font-mono">••••••</span></td>
+                                <td class="py-1.5 pe-3 text-xs text-gray-500 dark:text-gray-400">{{ $c['type'] }}@if ($c['username'] ?? null) · {{ $c['username'] }}@endif · <span class="font-mono">••••••</span></td>
                                 <td class="py-1.5 text-right"><x-wire::button size="xs" color="danger" outlined wire:click="removeComposer({{ \Illuminate\Support\Js::from($c['type']) }}, {{ \Illuminate\Support\Js::from($c['host']) }})" wire:confirm="{{ __('Smazat přístup pro :host?', ['host' => $c['host']]) }}">{{ __('Smazat') }}</x-wire::button></td>
                             </tr>
                         @endforeach
@@ -98,14 +98,14 @@
                 </table>
                 </div>
             @else
-                <p class="text-sm text-gray-500">{{ __('Zatím žádné přístupy.') }}</p>
+                <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Zatím žádné přístupy.') }}</p>
             @endif
             </div>
         </div>
     @endif
 
     @if ($managed !== [])
-        <p class="text-xs text-gray-500">{{ __('Spravuje panel (databáze, Valkey, pošta, workery), tady se nemění:') }} <span class="font-mono">{{ implode(', ', $managed) }}</span></p>
+        <p class="text-xs text-gray-500 dark:text-gray-400">{{ __('Spravuje panel (databáze, Valkey, pošta, workery), tady se nemění:') }} <span class="font-mono">{{ implode(', ', $managed) }}</span></p>
     @endif
 
     <x-wire-modals::modal wire:model="formOpen" id="env-form" :heading="$editing ? __('Upravit :key', ['key' => $editing]) : ($secret ? __('Nová tajná hodnota') : __('Nová proměnná'))" :description="$secret ? __('Po uložení už se hodnota nezobrazí, jde jen přepsat.') : null" width="lg">
@@ -113,13 +113,13 @@
             <div>
                 <label for="env-key" class="mb-1 block text-sm font-medium">{{ __('Název') }}</label>
                 <input id="env-key" type="text" wire:model="key" placeholder="STRIPE_KEY" maxlength="128" @readonly($editing !== null) class="w-full rounded-lg border-gray-300 font-mono text-sm uppercase read-only:bg-gray-50 dark:border-white/10 dark:bg-white/5">
-                @error('key')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                @error('key')<p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>@enderror
             </div>
             <div>
                 <label for="env-value" class="mb-1 block text-sm font-medium">{{ __('Hodnota') }}</label>
                 <input id="env-value" type="{{ $secret ? 'password' : 'text' }}" wire:model="value" autocomplete="off" maxlength="8192"
                     placeholder="{{ $secret && $editing ? __('nová hodnota (současná se nezobrazí)') : '' }}" class="w-full rounded-lg border-gray-300 font-mono text-sm dark:border-white/10 dark:bg-white/5">
-                @error('value')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                @error('value')<p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>@enderror
             </div>
         </form>
         <x-slot:footer>
@@ -140,17 +140,17 @@
                     </select>
                     <div>
                         <input type="text" wire:model="cHost" placeholder="{{ $cType === 'github-oauth' ? 'github.com' : ($cType === 'gitlab-token' ? 'gitlab.com' : 'repo.packagist.com') }}" class="w-full rounded-lg border-gray-300 font-mono text-sm dark:border-white/10 dark:bg-white/5">
-                        @error('cHost')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                        @error('cHost')<p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>@enderror
                     </div>
                     @if ($cType === 'http-basic')
                         <div>
                             <input type="text" wire:model="cUser" autocomplete="off" placeholder="{{ __('jméno (u Private Packagist „token“)') }}" class="w-full rounded-lg border-gray-300 text-sm dark:border-white/10 dark:bg-white/5">
-                            @error('cUser')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                            @error('cUser')<p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>@enderror
                         </div>
                     @endif
                     <div>
                         <input type="password" wire:model="cSecret" autocomplete="new-password" placeholder="{{ $cType === 'http-basic' ? __('heslo nebo token') : __('token') }}" class="w-full rounded-lg border-gray-300 text-sm dark:border-white/10 dark:bg-white/5">
-                        @error('cSecret')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                        @error('cSecret')<p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>@enderror
                     </div>
                 </form>
             <x-slot:footer>

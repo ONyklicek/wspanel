@@ -76,7 +76,7 @@ class SiteProcesses extends Component
                 TextColumn::make('label')->label(__('Proces'))->weight('medium')->description(fn ($record) => $record->detail),
                 BadgeColumn::make('kind')->label(__('Druh'))->color('gray')
                     ->formatStateUsing(fn ($state) => ['app' => __('aplikace'), 'worker' => 'worker', 'task' => __('úloha'), 'valkey' => SiteKeyValue::keyValueLabel($this->getSite())][$state] ?? $state)
-                    ->toggleable()->visible(false),
+                    ->toggleable(isToggledHiddenByDefault: true),
                 BadgeColumn::make('state_label')->label(__('Stav'))->colors([
                     __('běží') => 'success', __('naplánováno') => 'success', 'chyba' => 'danger', __('padá a restartuje se') => 'danger',
                     __('čeká na deploy / zastaveno') => 'warning', __('čeká na deploy') => 'info', 'zastaveno' => 'gray', 'pozastaveno' => 'warning',
@@ -84,7 +84,7 @@ class SiteProcesses extends Component
                 TextColumn::make('since_label')->label(__('Od')),
                 TextColumn::make('memory_label')->label(__('Paměť')),
                 TextColumn::make('restarts')->label(__('Restartů')),
-                TextColumn::make('boot_label')->label(__('Po startu serveru'))->textColor('gray')->toggleable()->visible(false),
+                TextColumn::make('boot_label')->label(__('Po startu serveru'))->textColor('gray')->toggleable(isToggledHiddenByDefault: true),
             ])
             ->actions([
                 $this->control('start', fn ($r) => $r->kind === 'task' ? __('Obnovit plánování') : __('Spustit'), 'outline:play', 'success')
@@ -117,7 +117,7 @@ class SiteProcesses extends Component
             ->busyWhile(fn () => RunningTasks::has('site.'.$verb, $this->getSite()))
             ->label($label)
             ->tooltip($label)
-            ->onlyIcon()
+            ->hiddenLabel()
             ->icon($icon)
             ->color($color)
             ->action(function ($record) use ($verb, $label) {

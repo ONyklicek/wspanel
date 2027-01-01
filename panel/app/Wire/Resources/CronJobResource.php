@@ -114,7 +114,7 @@ final class CronJobResource implements DescribesResource, ProvidesNavigation, Pr
                 SelectFilter::make('site_id')->label(__('Web'))->options(fn () => Site::query()->orderBy('domain')->pluck('domain', 'id')->all()),
             ])
             ->actions([
-                Action::make('edit')->label(__('Upravit'))->icon('outline:pencil-square')->color('gray')->onlyIcon()->tooltip(__('Upravit'))
+                Action::make('edit')->label(__('Upravit'))->icon('outline:pencil-square')->color('gray')->hiddenLabel()->tooltip(__('Upravit'))
                     ->fillFormUsing(fn (CronJob $record) => ['site_id' => $record->site_id, 'kind' => $record->kind, 'command' => implode(' ', $record->args), 'schedule' => $record->schedule])
                     ->form(self::fields(editing: true))
                     ->action(function (CronJob $record, array $data) {
@@ -125,7 +125,7 @@ final class CronJobResource implements DescribesResource, ProvidesNavigation, Pr
                             Toast::error(__('Úpravu se nepodařilo uložit'), $e->getMessage());
                         }
                     }),
-                Action::make('delete')->label(__('Smazat'))->icon('outline:trash')->color('danger')->onlyIcon()->tooltip(__('Smazat'))->requiresConfirmation()
+                Action::make('delete')->label(__('Smazat'))->icon('outline:trash')->color('danger')->hiddenLabel()->tooltip(__('Smazat'))->requiresConfirmation()
                     ->action(function (CronJob $record) {
                         try {
                             app(ManageCronJobs::class)->delete($record);

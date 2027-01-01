@@ -1,11 +1,11 @@
-<div class="space-y-4">
+<div class="space-y-4" wire:poll.30s>
     <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Panel napíše, když web přestane odpovídat, vyprší certifikát, spadne služba nebo dochází disk (správci), a když se problém vyřeší; volitelně i o dokončených deployích a správci o přihlášení na server přes SSH. Ozve se jen při změně: problém musí trvat dvě kontroly po sobě (dvě minuty). Kanály jsou vaše vlastní, klient dostává zprávy jen o svých webech.') }}</p>
     @if ($this->isAdmin())
         @php($smtp = $this->smtp())
         <p class="text-sm text-gray-600 dark:text-gray-300">
             {{ __('E-maily odchází:') }}
             @if ($smtp['enabled'] ?? false)
-                <x-wire::badge color="info">{{ __('přes :host:port', ['host' => $smtp['host'], 'port' => $smtp['port']]) }}</x-wire::badge> <span class="text-xs text-gray-500">{{ __('jako :from', ['from' => $smtp['from_address']]) }}</span>
+                <x-wire::badge color="info">{{ __('přes :host:port', ['host' => $smtp['host'], 'port' => $smtp['port']]) }}</x-wire::badge> <span class="text-xs text-gray-500 dark:text-gray-400">{{ __('jako :from', ['from' => $smtp['from_address']]) }}</span>
             @else
                 <x-wire::badge color="gray">{{ __('poštou tohoto serveru') }}</x-wire::badge>
             @endif
@@ -34,8 +34,5 @@
         @endif
     @endif
     @livewire(\App\Livewire\NotificationChannelTable::class)
-    <div>
-        <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Co panel poslal, komu, proč a jak to dopadlo, za posledních 90 dní. „Nikomu“ znamená, že událost neposílá žádný kanál.') }}</p>
-    </div>
     @livewire(\App\Livewire\NotificationHistoryTable::class)
 </div>

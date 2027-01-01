@@ -156,11 +156,11 @@ class FileBrowser extends Component
             ])
             ->recordAction('open')
             ->actions([
-                Action::make('open')->label(__('Otevřít'))->icon('outline:folder-open')->color('gray')->onlyIcon()->tooltip(__('Otevřít'))
+                Action::make('open')->label(__('Otevřít'))->icon('outline:folder-open')->color('gray')->hiddenLabel()->tooltip(__('Otevřít'))
                     ->visible(fn ($record) => in_array($record->type, ['dir', 'link'], true))
                     ->action(fn ($record) => $this->go($this->full($record->name))),
                 $this->editAction(),
-                Action::make('download')->label(__('Stáhnout'))->icon('outline:arrow-down-tray')->color('gray')->onlyIcon()->tooltip(__('Stáhnout'))
+                Action::make('download')->label(__('Stáhnout'))->icon('outline:arrow-down-tray')->color('gray')->hiddenLabel()->tooltip(__('Stáhnout'))
                     ->visible(fn ($record) => $record->type === 'file')
                     ->url(fn ($record) => $this->game !== null
                         ? route('game-files.download', [$this->game, 'path' => $this->full($record->name)])
@@ -201,7 +201,7 @@ class FileBrowser extends Component
                 ]),
             ])
             ->bulkActions([
-                BulkAction::make('compress')->label(__('Zabalit do zip'))->icon('outline:archive-box')
+                BulkAction::make('compress')->label(__('Zabalit do zip'))->modalHeading(__('Zabalit do zip'))->icon('outline:archive-box')
                     ->form([TextInput::make('to')->label(__('Název archivu'))->default('archiv.zip')->required()->rules(['regex:/\.zip$/i', $nameRule])])
                     ->action(fn ($records, array $data) => $this->attempt(__('Zabalení selhalo'), function () use ($records, $data) {
                         $n = $this->files()->compress($this->getSite(), $records->map(fn ($r) => $this->full($r->name))->values()->all(), $this->full($data['to']));
@@ -268,7 +268,7 @@ class FileBrowser extends Component
     {
         $path = fn ($record = null) => $fixed ?? $this->full($record->name);
         $action = $fixed === null
-            ? Action::make('edit')->label(__('Upravit'))->icon('outline:pencil-square')->color('gray')->onlyIcon()->tooltip(__('Upravit'))
+            ? Action::make('edit')->label(__('Upravit'))->icon('outline:pencil-square')->color('gray')->hiddenLabel()->tooltip(__('Upravit'))
                 ->visible(fn ($record) => $record->type === 'file' && (int) $record->size <= ManageFiles::MAX_EDIT)
             : HeaderAction::make('editEnv')->label(__('Upravit ').basename($fixed))->icon('outline:key')->color('gray');
 

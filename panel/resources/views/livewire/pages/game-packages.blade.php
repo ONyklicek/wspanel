@@ -12,13 +12,13 @@
                     <div class="min-w-0 flex-1">
                         <div class="flex flex-wrap items-center gap-2">
                             <span class="font-medium">{{ $p['name'] }}</span>
-                            <span class="font-mono text-xs text-gray-500">{{ $p['version'] }}</span>
+                            <span class="font-mono text-xs text-gray-500 dark:text-gray-400">{{ $p['version'] }}</span>
                             <x-wire::badge :color="$origin[$p['origin']][1] ?? 'gray'">{{ $origin[$p['origin']][0] ?? $p['origin'] }}</x-wire::badge>
                         </div>
                         @if ($p['description'] ?? '')
                             <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">{{ $p['description'] }}</p>
                         @endif
-                        <p class="mt-1 text-sm text-gray-500">
+                        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
                             @if ($p['game'] ?? null)
                                 {{ __('Přidává hru :game', ['game' => $p['game_label'] ?? $p['game']]) }}
                             @else
@@ -42,23 +42,23 @@
             @endforeach
         </ul>
         @if ($problems !== [])
-            <x-wire::callout class="mt-4" color="warning" :heading="__('Balíčky, které neplatí')">
+            <div class="mt-4"><x-wire::callout color="warning" :heading="__('Balíčky, které neplatí')">
                 <ul class="list-disc space-y-1 ps-5 text-sm">
                     @foreach ($problems as $pr)
                         <li><span class="font-mono text-xs">{{ ($pr['file'] ?? '') ?: ($pr['id'] ?? '') }}</span> ({{ $origin[$pr['origin']][0] ?? $pr['origin'] }}): {{ $pr['error'] }}</li>
                     @endforeach
                 </ul>
-            </x-wire::callout>
+            </x-wire::callout></div>
         @endif
     </x-wire::section>
 
     <x-wire::section :heading="__('Katalog WSPanelu')" :description="__('Balíčky od WSPanelu, podepsané stejným klíčem jako jeho apt repozitář; agent bez platného podpisu nic nenainstaluje.')">
         @if ($catalog === null)
-            <p class="inline-flex items-center gap-2 text-sm text-gray-500">{!! icon('outline:arrow-path', 'size-4 animate-spin') !!} {{ __('Načítá se katalog…') }}</p>
+            <p class="inline-flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">{!! icon('outline:arrow-path', 'size-4 animate-spin') !!} {{ __('Načítá se katalog…') }}</p>
         @elseif ($catalogError)
             <x-wire::callout color="warning" :heading="__('Katalog není dostupný')">{{ $catalogError }}</x-wire::callout>
         @elseif ($catalog === [])
-            <p class="text-sm text-gray-500">{{ __('Katalog zatím nic nenabízí.') }}</p>
+            <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Katalog zatím nic nenabízí.') }}</p>
         @else
             <ul class="divide-y divide-gray-100 dark:divide-white/5">
                 @foreach ($catalog as $c)
@@ -66,10 +66,10 @@
                         <div class="min-w-0 flex-1">
                             <div class="flex flex-wrap items-center gap-2">
                                 <span class="font-medium">{{ $c['name'] }}</span>
-                                <span class="font-mono text-xs text-gray-500">{{ $c['version'] }}</span>
+                                <span class="font-mono text-xs text-gray-500 dark:text-gray-400">{{ $c['version'] }}</span>
                             </div>
                             <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">{{ $c['description'] }}</p>
-                            <p class="mt-1 text-sm text-gray-500">
+                            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
                                 {{ ($c['game'] ?? null) ? __('Přidává hru :game', ['game' => $c['game_label'] ?? $c['game']]) : __('Rozšiřuje :game', ['game' => \App\Enums\Game::tryFrom($c['extends'])?->label() ?? $c['extends']]) }}
                                 · {{ __('varianty:') }} {{ collect($c['flavors'])->pluck('label')->implode(', ') }}
                             </p>

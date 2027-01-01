@@ -28,7 +28,7 @@
                 <input type="text" wire:model="line" maxlength="4000" autocomplete="off" placeholder="php artisan tinker --execute=&quot;echo 1;&quot;" class="flex-1 rounded-lg border-gray-300 font-mono text-sm dark:border-white/10 dark:bg-white/5" @disabled(! $done)>
                 <x-wire::button type="submit" size="sm" :disabled="! $done">{{ __('Spustit') }}</x-wire::button>
             </form>
-            @error('line')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+            @error('line')<p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>@enderror
         </x-wire::section>
     @endif
 
@@ -58,7 +58,7 @@
                     @foreach ($runs as $r)
                         <tr wire:key="r-{{ $r['id'] }}">
                             <td class="max-w-md truncate py-1 pe-3 font-mono text-xs">{{ $r['command'] }}</td>
-                            <td class="py-1 pe-3 text-xs text-gray-500">{{ \Illuminate\Support\Carbon::parse($r['started'])->setTimezone(\App\Support\ServerTime::zone())->isoFormat('D. M. HH:mm') }}</td>
+                            <td class="py-1 pe-3 text-xs text-gray-500 dark:text-gray-400">{{ \Illuminate\Support\Carbon::parse($r['started'])->setTimezone(\App\Support\ServerTime::zone())->isoFormat('D. M. HH:mm') }}</td>
                             <td class="py-1 pe-3 text-xs">@if (! isset($r['exit']))<x-wire::badge color="warning">{{ __('běží') }}</x-wire::badge>@elseif ($r['exit'] === 0)<x-wire::badge color="success">OK</x-wire::badge>@else<x-wire::badge color="danger">{{ $r['exit'] }}</x-wire::badge>@endif</td>
                             <td class="py-1 text-right"><x-wire::button size="xs" color="gray" outlined wire:click="show({{ \Illuminate\Support\Js::from($r['id']) }})">{{ __('Výstup') }}</x-wire::button></td>
                         </tr>

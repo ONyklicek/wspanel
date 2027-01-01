@@ -37,5 +37,12 @@ class PackageListTest extends TestCase
         // Delete only where no client uses the package.
         preg_match_all('/openActionModal\(&#039;(\d+)&#039;, &#039;delete&#039;\)/', $html, $deletes);
         $this->assertSame([(string) $unused->id], array_values(array_unique($deletes[1])));
+
+        // The record of a called action comes without the list's count: the
+        // confirmation has to open all the same, and only for the unused one.
+        $this->tableAction(Livewire::test(ListPackages::class), $used, 'delete');
+        $this->assertModelExists($used);
+        $this->tableAction(Livewire::test(ListPackages::class), $unused, 'delete');
+        $this->assertModelMissing($unused);
     }
 }

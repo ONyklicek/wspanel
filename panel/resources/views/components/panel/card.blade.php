@@ -29,6 +29,6 @@
         </div>
     @endif
     @isset($footer)
-        <div class="border-t border-gray-100 px-4 py-3 text-xs text-gray-500 sm:px-6 dark:border-white/5">{{ $footer }}</div>
+        <div class="border-t border-gray-100 px-4 py-3 text-xs text-gray-500 dark:text-gray-400 sm:px-6 dark:border-white/5">{{ $footer }}</div>
     @endisset
 </div>

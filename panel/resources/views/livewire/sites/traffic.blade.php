@@ -60,7 +60,7 @@
 
     <x-wire::section :heading="__('Rychlost stránek')" :description="__('Doba odpovědi serveru na stránky aplikace, bez statických souborů (CSS, JS, obrázky) a WebSocketů. Polovina stránek odpověděla do mediánu, 95 % do p95.')">
         @if ($stats['pages'] === 0)
-            <p class="text-sm text-gray-500">{{ __('Zatím žádné stránky v tomto období.') }}</p>
+            <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Zatím žádné stránky v tomto období.') }}</p>
         @else
             <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 @foreach ([
@@ -118,7 +118,7 @@
         <x-wire::section :heading="__('Nejpomalejší stránky')" :description="__('Seřazeno podle celkového času, který na nich server strávil (počet × průměr): co web brzdí nejvíc.')">
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-sm">
-                    <thead class="text-xs text-gray-500"><tr>
+                    <thead class="text-xs text-gray-500 dark:text-gray-400"><tr>
                         <th class="pb-1 font-normal">{{ __('Cesta') }}</th>
                         <th class="pb-1 text-right font-normal">{{ __('Požadavků') }}</th>
                         <th class="pb-1 text-right font-normal">{{ __('Průměr') }}</th>
@@ -143,11 +143,11 @@
         @foreach (['paths' => [__('Nejčastější stránky'), __('Cesta')], 'referers' => [__('Odkud přišli'), __('Web')], 'ips' => [__('Nejaktivnější adresy'), 'IP adresa']] as $key => [$heading, $col])
             <x-wire::section :heading="$heading">
                 @if (empty($stats[$key]))
-                    <p class="text-sm text-gray-500">{{ __('Zatím nic.') }}</p>
+                    <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Zatím nic.') }}</p>
                 @else
                     <div class="overflow-x-auto">
                     <table class="w-full text-left text-sm">
-                        <thead class="text-xs text-gray-500"><tr><th class="pb-1 font-normal">{{ $col }}</th><th class="pb-1 text-right font-normal">{{ __('Požadavků') }}</th></tr></thead>
+                        <thead class="text-xs text-gray-500 dark:text-gray-400"><tr><th class="pb-1 font-normal">{{ $col }}</th><th class="pb-1 text-right font-normal">{{ __('Požadavků') }}</th></tr></thead>
                         <tbody class="divide-y divide-gray-100 dark:divide-white/5">
                             @foreach ($stats[$key] as $value => $count)
                                 <tr><td class="max-w-0 truncate py-1 pe-2 font-mono text-xs" title="{{ $value }}">{{ $value }}</td><td class="py-1 text-right tabular-nums">{{ Number::format($count) }}</td></tr>

@@ -22,7 +22,7 @@
     ])
 >
     <div class="flex items-center justify-between gap-3 border-b border-gray-200 bg-gray-50 px-3 py-1.5 text-xs text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400">
-        <span class="font-medium uppercase tracking-wide">{{ $labels[$field->getLanguage()] ?? $field->getLanguage() }}</span>
+        <span class="font-medium">{{ $labels[$field->getLanguage()] ?? $field->getLanguage() }}</span>
         <span class="flex items-center gap-3">
             <span x-text="@js(__('řádek ')) + cursor.replace(':', @js(__(', sloupec ')))"></span>
             <span class="hidden sm:inline">{{ __('Ctrl/⌘ F hledat') }}</span>

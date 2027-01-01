@@ -1,7 +1,7 @@
 <div class="space-y-6" wire:poll.4s="refreshState">
     @if ($error)
         <x-wire::section>
-            <p class="text-sm text-red-600">{{ __('Stav přenosu se nepodařilo načíst:') }} {{ $error }}</p>
+            <p class="text-sm text-red-600 dark:text-red-400">{{ __('Stav přenosu se nepodařilo načíst:') }} {{ $error }}</p>
         </x-wire::section>
     @else
         @php($src = $state['source'] ?? null)
@@ -10,9 +10,9 @@
             <x-wire::section :heading="__('Weby sem (tento server je cílem)')">
                 @if ($src)
                     <dl class="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
-                        <dt class="text-gray-500">{{ __('Zdrojový server') }}</dt><dd>{{ $src['name'] ?? '' }}</dd>
-                        <dt class="text-gray-500">{{ __('Adresa') }}</dt><dd class="font-mono text-xs">{{ $src['address'] }}:{{ $src['port'] }}</dd>
-                        <dt class="text-gray-500">{{ __('Spojení') }}</dt>
+                        <dt class="text-gray-500 dark:text-gray-400">{{ __('Zdrojový server') }}</dt><dd>{{ $src['name'] ?? '' }}</dd>
+                        <dt class="text-gray-500 dark:text-gray-400">{{ __('Adresa') }}</dt><dd class="font-mono text-xs">{{ $src['address'] }}:{{ $src['port'] }}</dd>
+                        <dt class="text-gray-500 dark:text-gray-400">{{ __('Spojení') }}</dt>
                         <dd>
                             @if ($sourceError)
                                 <x-wire::badge color="danger">{{ __('neodpovídá') }}</x-wire::badge>
@@ -21,15 +21,15 @@
                             @endif
                         </dd>
                         @if (! empty($source['version']))
-                            <dt class="text-gray-500">{{ __('Verze') }}</dt><dd>{{ $source['version'] }}</dd>
+                            <dt class="text-gray-500 dark:text-gray-400">{{ __('Verze') }}</dt><dd>{{ $source['version'] }}</dd>
                         @endif
                         @if (str_starts_with((string) ($src['panel_url'] ?? ''), 'https://'))
-                            <dt class="text-gray-500">{{ __('Panel') }}</dt>
-                            <dd class="break-all"><a href="{{ $src['panel_url'] }}" target="_blank" rel="noopener" class="text-primary-600 hover:underline">{{ $src['panel_url'] }}</a></dd>
+                            <dt class="text-gray-500 dark:text-gray-400">{{ __('Panel') }}</dt>
+                            <dd class="break-all"><a href="{{ $src['panel_url'] }}" target="_blank" rel="noopener" class="text-primary-600 dark:text-primary-400 hover:underline">{{ $src['panel_url'] }}</a></dd>
                         @endif
                     </dl>
                     @if ($sourceError)
-                        <p class="mt-2 break-words text-xs text-red-600">{{ $sourceError }}</p>
+                        <p class="mt-2 break-words text-xs text-red-600 dark:text-red-400">{{ $sourceError }}</p>
                     @endif
                 @else
                     <p class="text-sm text-gray-600 dark:text-gray-300">{{ __('Žádný. Na starém serveru zvolte Nabídnout přenos s adresou tohoto serveru a tady pak Připojit zdrojový server.') }}</p>
@@ -44,23 +44,23 @@
                     <div class="flex items-center justify-between gap-3 border-t border-gray-100 py-2 text-sm first:border-0 dark:border-gray-800">
                         <div>
                             <span class="font-medium">{{ $target['name'] ?: $target['address'] }}</span>
-                            <span class="font-mono text-xs text-gray-500">{{ $target['address'] }}</span>
-                            <span class="text-xs text-gray-500">· {{ __('připojen :ago', ['ago' => $this->ago($target['since'] ?? null)]) }}</span>
+                            <span class="font-mono text-xs text-gray-500 dark:text-gray-400">{{ $target['address'] }}</span>
+                            <span class="text-xs text-gray-500 dark:text-gray-400">· {{ __('připojen :ago', ['ago' => $this->ago($target['since'] ?? null)]) }}</span>
                         </div>
                     </div>
                 @empty
                     @if (empty($state['offer']))
-                        <p class="text-sm text-gray-500">{{ __('Žádný nový server. Přenos nabídnete tlačítkem Nabídnout přenos.') }}</p>
+                        <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Žádný nový server. Přenos nabídnete tlačítkem Nabídnout přenos.') }}</p>
                     @endif
                 @endforelse
                 @if (! empty($state['moved']))
                     <h4 class="mt-4 text-sm font-medium">{{ __('Přesunuté weby (požadavky jdou na nový server)') }}</h4>
                     <ul class="mt-1 space-y-1 text-sm">
                         @foreach ($state['moved'] as $m)
-                            <li><span class="font-medium">{{ $m['domain'] }}</span> → <span class="font-mono text-xs">{{ $m['address'] }}</span> <span class="text-xs text-gray-500">{{ $this->ago($m['since'] ?? null) }}</span></li>
+                            <li><span class="font-medium">{{ $m['domain'] }}</span> → <span class="font-mono text-xs">{{ $m['address'] }}</span> <span class="text-xs text-gray-500 dark:text-gray-400">{{ $this->ago($m['since'] ?? null) }}</span></li>
                         @endforeach
                     </ul>
-                    <p class="mt-1 text-xs text-gray-500">{{ __('Až doména ukazuje na nový server a přenos je tam dokončený, web tady smažte (Weby → Smazat).') }}</p>
+                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ __('Až doména ukazuje na nový server a přenos je tam dokončený, web tady smažte (Weby → Smazat).') }}</p>
                 @endif
             </x-wire::section>
         </div>
@@ -69,7 +69,7 @@
             @php($run = $takeover['run'] ?? [])
             <x-wire::section :heading="__('Tento server: převzetí provozu')">
                 <dl class="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
-                    <dt class="text-gray-500">{{ __('Stav') }}</dt>
+                    <dt class="text-gray-500 dark:text-gray-400">{{ __('Stav') }}</dt>
                     <dd>
                         @if ($takeover['state'] === 'pending')
                             <x-wire::badge color="info">{{ __('weby obsluhuje původní server') }}</x-wire::badge>
@@ -77,7 +77,7 @@
                             <x-wire::badge color="success">{{ __('weby už obsluhuje panel') }}</x-wire::badge>
                         @endif
                     </dd>
-                    <dt class="text-gray-500">{{ __('Původní webový server') }}</dt>
+                    <dt class="text-gray-500 dark:text-gray-400">{{ __('Původní webový server') }}</dt>
                     <dd class="flex flex-wrap gap-2">
                         @foreach ($takeover['services'] ?? [] as $svc)
                             <span class="font-mono text-xs">{{ $svc['unit'] }}</span>
@@ -94,15 +94,15 @@
                         @foreach (array_keys($phases) as $i => $key)
                             <li class="flex items-center gap-2">
                                 @if ($i < $reached)
-                                    <x-wire::icon name="outline:check-circle" class="h-4 w-4 text-green-600" />
+                                    <x-wire::icon name="outline:check-circle" class="h-4 w-4 text-green-700 dark:text-green-400" />
                                 @elseif ($i === $reached && $phase === 'failed')
-                                    <x-wire::icon name="outline:x-circle" class="h-4 w-4 text-red-600" />
+                                    <x-wire::icon name="outline:x-circle" class="h-4 w-4 text-red-600 dark:text-red-400" />
                                 @elseif ($i === $reached)
-                                    <x-wire::icon name="outline:arrow-path" class="h-4 w-4 animate-spin text-primary-600" />
+                                    <x-wire::icon name="outline:arrow-path" class="h-4 w-4 animate-spin text-primary-600 dark:text-primary-400" />
                                 @else
                                     <span class="inline-block h-4 w-4 rounded-full border border-gray-300 dark:border-gray-600"></span>
                                 @endif
-                                <span @class(['text-gray-400' => $i > $reached, 'font-medium' => $i === $reached && $phase !== 'done'])>{{ __($phases[$key]) }}</span>
+                                <span @class(['text-gray-500 dark:text-gray-400' => $i > $reached, 'font-medium' => $i === $reached && $phase !== 'done'])>{{ __($phases[$key]) }}</span>
                                 @if (in_array($key, ['stopping', 'syncing', 'switching'], true))
                                     <x-wire::badge color="gray" size="sm">{{ __('weby nedostupné') }}</x-wire::badge>
                                 @endif
@@ -110,23 +110,23 @@
                         @endforeach
                     </ol>
                     @if ($takeover['stuck'] ?? false)
-                        <p class="mt-2 text-sm text-red-600">{{ __('Krok se už dlouho nepohnul: zkontrolujte, že běží fronta úloh (systemctl status panel-queue).') }}</p>
+                        <p class="mt-2 text-sm text-red-600 dark:text-red-400">{{ __('Krok se už dlouho nepohnul: zkontrolujte, že běží fronta úloh (systemctl status panel-queue).') }}</p>
                     @endif
                 @endif
                 @if ($phase === 'failed')
-                    <p class="mt-3 break-words text-sm text-red-600">{{ __('Převzetí se nepodařilo:') }} {{ $run['error'] ?? '' }}</p>
+                    <p class="mt-3 break-words text-sm text-red-600 dark:text-red-400">{{ __('Převzetí se nepodařilo:') }} {{ $run['error'] ?? '' }}</p>
                 @elseif ($phase === 'done' && $takeover['downtime'] !== null)
                     <p class="mt-3 text-sm text-gray-600 dark:text-gray-300">{{ __('Weby byly nedostupné :seconds s.', ['seconds' => $takeover['downtime']]) }}</p>
                 @endif
                 @foreach ($run['warnings'] ?? [] as $warning)
-                    <p class="mt-1 break-words text-sm text-amber-600">{{ $warning }}</p>
+                    <p class="mt-1 break-words text-sm text-amber-700 dark:text-amber-400">{{ $warning }}</p>
                 @endforeach
                 @if (! empty($takeover['check']['sites']))
                     @php($check = $takeover['check'])
                     <div class="mt-4 overflow-x-auto">
-                        <p class="mb-1 text-xs text-gray-500">{{ __('Kontrola webů :ago (panel na portu :port)', ['ago' => $this->ago($check['at'] ?? null), 'port' => $check['port'] ?? '']) }}</p>
+                        <p class="mb-1 text-xs text-gray-500 dark:text-gray-400">{{ __('Kontrola webů :ago (panel na portu :port)', ['ago' => $this->ago($check['at'] ?? null), 'port' => $check['port'] ?? '']) }}</p>
                         <table class="w-full text-left text-sm">
-                            <thead class="text-xs text-gray-500">
+                            <thead class="text-xs text-gray-500 dark:text-gray-400">
                                 <tr>
                                     <th class="py-1 pr-3 font-normal">{{ __('Web') }}</th>
                                     @if (($check['state'] ?? null) === 'pending')<th class="py-1 pr-3 font-normal">{{ __('Původní server') }}</th>@endif
@@ -142,7 +142,7 @@
                                             @php($r = $s[$side] ?? [])
                                             <td class="py-1 pr-3 font-mono text-xs" title="{{ $r['location'] ?? ($r['error'] ?? '') }}">
                                                 {{ isset($r['status']) ? 'HTTP '.$r['status'] : __('neodpovídá') }}{{ ($r['scheme'] ?? 'https') === 'http' ? ' (http)' : '' }}
-                                                <span class="text-gray-400">{{ isset($r['ms']) ? $r['ms'].' ms' : '' }}</span>
+                                                <span class="text-gray-500 dark:text-gray-400">{{ isset($r['ms']) ? $r['ms'].' ms' : '' }}</span>
                                             </td>
                                         @endforeach
                                         <td class="py-1">
@@ -182,19 +182,19 @@
         @if (! empty($probe))
             <x-wire::section :heading="__('Na serveru :host (:panel)', ['host' => $this->sourceName(), 'panel' => __(\App\Actions\Server\ManageImport::PANELS[$probe['panel'] ?? 'none'] ?? '')])">
                 @if (! ($probe['rsync'] ?? false))
-                    <p class="text-sm text-red-600">{{ __('Na serveru chybí rsync: nainstalujte ho tam (apt install rsync / dnf install rsync).') }}</p>
+                    <p class="text-sm text-red-600 dark:text-red-400">{{ __('Na serveru chybí rsync: nainstalujte ho tam (apt install rsync / dnf install rsync).') }}</p>
                 @endif
                 @forelse ($this->probedSites() as $s)
                     <div wire:key="probed-{{ $s['domain'] }}" class="flex flex-wrap items-center gap-x-3 border-t border-gray-100 py-2 text-sm first:border-0 dark:border-gray-800">
                         <span class="font-medium">{{ $s['domain'] }}</span>
                         <x-wire::badge color="gray">{{ $s['framework'] === 'laravel' ? 'Laravel' : 'PHP'.(($s['php'] ?? '') !== '' ? ' '.$s['php'] : '') }}</x-wire::badge>
-                        <span class="font-mono text-xs text-gray-500">{{ $s['framework'] === 'laravel' ? $s['project'] : $s['path'] }}</span>
-                        @if (($s['databases'] ?? []) !== [])<span class="text-xs text-gray-500">{{ __('databáze: :list', ['list' => collect($s['databases'])->pluck('name')->join(', ')]) }}</span>@endif
-                        @if (($s['aliases'] ?? []) !== [])<span class="text-xs text-gray-500">{{ __('aliasy: :list', ['list' => implode(', ', $s['aliases'])]) }}</span>@endif
+                        <span class="font-mono text-xs text-gray-500 dark:text-gray-400">{{ $s['framework'] === 'laravel' ? $s['project'] : $s['path'] }}</span>
+                        @if (($s['databases'] ?? []) !== [])<span class="text-xs text-gray-500 dark:text-gray-400">{{ __('databáze: :list', ['list' => collect($s['databases'])->pluck('name')->join(', ')]) }}</span>@endif
+                        @if (($s['aliases'] ?? []) !== [])<span class="text-xs text-gray-500 dark:text-gray-400">{{ __('aliasy: :list', ['list' => implode(', ', $s['aliases'])]) }}</span>@endif
                         @if ($s['here'])<x-wire::badge color="info">{{ __('už je tady') }}</x-wire::badge>@endif
                     </div>
                 @empty
-                    <p class="text-sm text-gray-500">{{ __('Žádné weby. Na serveru bez panelu je přidejte tlačítkem Přidat web ručně.') }}</p>
+                    <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Žádné weby. Na serveru bez panelu je přidejte tlačítkem Přidat web ručně.') }}</p>
                 @endforelse
                 <div class="mt-3"><x-wire::button size="sm" color="gray" wire:click="forgetServer">{{ __('Zapomenout server') }}</x-wire::button></div>
             </x-wire::section>
@@ -208,11 +208,11 @@
                             <span class="font-medium">{{ $t->domain }}</span>
                             <x-wire::badge :color="$this->statusColor($t->status)">{{ __(\App\Models\SiteTransfer::STATUSES[$t->status] ?? $t->status) }}</x-wire::badge>
                             @if ($t->isBusy() && $t->currentStep())
-                                <span class="text-xs text-gray-500">{{ $this->stepLabel($t) }} ({{ $t->step + 1 }}/{{ count($t->plan ?? []) }})</span>
+                                <span class="text-xs text-gray-500 dark:text-gray-400">{{ $this->stepLabel($t) }} ({{ $t->step + 1 }}/{{ count($t->plan ?? []) }})</span>
                                 <x-wire::icon name="outline:arrow-path" class="h-4 w-4 animate-spin text-gray-400" />
                             @endif
                             @if ($t->status === 'failed' && $t->currentStep())
-                                <span class="text-xs text-gray-500">{{ __('u kroku: :step', ['step' => $this->stepLabel($t)]) }}</span>
+                                <span class="text-xs text-gray-500 dark:text-gray-400">{{ __('u kroku: :step', ['step' => $this->stepLabel($t)]) }}</span>
                             @endif
                         </div>
                         <div class="flex flex-wrap gap-2">
@@ -240,7 +240,7 @@
                             @endif
                         </div>
                     </div>
-                    <div class="mt-1 flex flex-wrap gap-x-4 text-xs text-gray-500">
+                    <div class="mt-1 flex flex-wrap gap-x-4 text-xs text-gray-500 dark:text-gray-400">
                         <span>{{ __('ze :source', ['source' => $t->source]) }}</span>
                         @if ($t->synced_at)<span>{{ __('synchronizováno :ago', ['ago' => $this->ago($t->synced_at)]) }}</span>@endif
                         @if ($t->switched_at)<span>{{ __('přepnuto :ago', ['ago' => $this->ago($t->switched_at)]) }}</span>@endif
@@ -249,7 +249,7 @@
                         @endif
                     </div>
                     @if ($t->error)
-                        <p class="mt-1 break-words text-xs text-red-600">{{ $t->error }}</p>
+                        <p class="mt-1 break-words text-xs text-red-600 dark:text-red-400">{{ $t->error }}</p>
                     @endif
                     @if ($t->status === 'synced' && \App\Actions\Server\ManageTakeover::isLocal($t))
                         <p class="mt-1 text-xs text-gray-600 dark:text-gray-300">{{ __('Zkontrolujte web na portu panelu pro převzetí; do provozu ho uvede Převzít provoz.') }}</p>
@@ -268,7 +268,7 @@
                     @endif
                 </div>
             @empty
-                <p class="text-sm text-gray-500">{{ __('Zatím žádný. Připojte zdrojový server a zvolte Přenést weby sem.') }}</p>
+                <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Zatím žádný. Připojte zdrojový server a zvolte Přenést weby sem.') }}</p>
             @endforelse
         </x-wire::section>
     @endif

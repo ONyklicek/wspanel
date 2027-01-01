@@ -65,7 +65,7 @@ class AuditTable extends Component
             'op' => $e['op'],
             'area' => collect(array_keys(self::AREAS))->first(fn ($p) => str_starts_with($e['op'], $p)) ?? 'other',
             'kind' => self::isRead($e['op'], (array) ($e['params'] ?? [])) ? 'read' : 'change',
-            'params' => isset($e['params']) ? mb_strimwidth(json_encode($e['params'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 0, 120, '…') : '',
+            'params' => filled($e['params'] ?? null) ? mb_strimwidth(json_encode($e['params'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 0, 120, '…') : '',
             'result' => $e['ok'] ? 'OK' : 'chyba',
             'error' => $e['error'] ?? null,
             'duration' => $e['duration_ms'].' ms',
@@ -83,7 +83,7 @@ class AuditTable extends Component
             ->columns([
                 TextColumn::make('time')->label(__('Čas'))->description(fn ($r) => $r->ago),
                 TextColumn::make('op')->label(__('Operace'))->fontFamily('mono')->weight('medium')->searchable(),
-                TextColumn::make('params')->label(__('Parametry'))->fontFamily('mono')->searchable(),
+                TextColumn::make('params')->label(__('Parametry'))->fontFamily('mono')->placeholder('—')->searchable(),
                 BadgeColumn::make('result')->label(__('Výsledek'))->colors(['OK' => 'success', 'chyba' => 'danger'])->tooltip(fn ($r) => $r->error),
                 TextColumn::make('duration')->label(__('Trvání')),
                 TextColumn::make('peer')->label(__('Kdo'))->textColor('gray')->searchable(),

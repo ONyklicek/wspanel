@@ -13,6 +13,7 @@ use App\Wire\Actions\HeaderAction;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Str;
 use Livewire\Component;
+use NyonCode\WireCore\Actions\ActionGroup;
 use NyonCode\WireCore\Actions\BulkAction;
 use NyonCode\WireCore\Actions\ViewAction;
 use NyonCode\WireCore\Infolists\Components\TextEntry;
@@ -49,13 +50,13 @@ class ErrorList extends Component
             ->columns([
                 TextColumn::make('type')->label(__('Chyba'))->weight('medium')->searchable(['type', 'message', 'location'])->wrap()
                     ->description(fn (SiteErrorIssue $record) => Str::limit($record->message, 200).($record->location !== '' ? ' · '.$record->location : '')),
-                BadgeColumn::make('level')->label(__('Úroveň'))->colors(['error' => 'danger', 'warning' => 'warning'])
+                BadgeColumn::make('level')->label(__('Úroveň'))->colors([__('chyba') => 'danger', __('varování') => 'warning'])
                     ->formatStateUsing(fn ($state) => $state === 'warning' ? __('varování') : __('chyba')),
                 TextColumn::make('count')->label(__('Výskytů'))->numeric()->sortable()->alignRight(),
-                TextColumn::make('last_seen')->label(__('Naposledy'))->since()->sortable(),
-                TextColumn::make('first_seen')->label(__('Poprvé'))->since()->sortable()->toggleable(),
+                TextColumn::make('last_seen')->label(__('Naposledy'))->since()->sortable()
+                    ->description(fn (SiteErrorIssue $record) => __('poprvé :when', ['when' => $record->first_seen->diffForHumans()])),
                 TextColumn::make('last_release')->label(__('Release'))->placeholder('—')->toggleable(),
-                BadgeColumn::make('status')->label(__('Stav'))->colors(['open' => 'danger', 'resolved' => 'success', 'ignored' => 'gray'])
+                BadgeColumn::make('status')->label(__('Stav'))->colors([__(self::STATUSES['open']) => 'danger', __(self::STATUSES['resolved']) => 'success', __(self::STATUSES['ignored']) => 'gray'])
                     ->formatStateUsing(fn ($state) => __(self::STATUSES[$state] ?? $state)),
             ])
             ->filters([
@@ -64,7 +65,7 @@ class ErrorList extends Component
                 SelectFilter::make('level')->label(__('Úroveň'))->options(['error' => __('chyba'), 'warning' => __('varování')]),
             ])
             ->actions([
-                ViewAction::make()->label(__('Detail'))->slideOver()->modalWidth('3xl')
+                ViewAction::make()->label(__('Detail'))->modalHeading(__('Detail chyby'))->slideOver()->modalWidth('3xl')
                     ->infolist([
                         TextEntry::make('type')->label(__('Typ')),
                         TextEntry::make('message')->label(__('Zpráva')),
@@ -77,19 +78,21 @@ class ErrorList extends Component
                         TextEntry::make('trace')->label(__('Zásobník volání'))->state(fn (SiteErrorIssue $record) => $record->trace === [] ? [__('bez zásobníku')] : $record->trace)
                             ->listWithLineBreaks()->extraAttributes(['class' => 'font-mono text-xs break-all']),
                     ]),
-                Action::make('resolve')->label(__('Vyřešeno'))->icon('outline:check')->color('success')
-                    ->visible(fn (SiteErrorIssue $record) => $record->status !== 'resolved')
-                    ->action(fn (SiteErrorIssue $record) => $this->setStatus($record, 'resolved')),
-                Action::make('ignore')->label(__('Ignorovat'))->icon('outline:eye-slash')->color('gray')
-                    ->visible(fn (SiteErrorIssue $record) => $record->status === 'open')
-                    ->action(fn (SiteErrorIssue $record) => $this->setStatus($record, 'ignored')),
-                Action::make('reopen')->label(__('Znovu otevřít'))->icon('outline:arrow-uturn-left')->color('gray')
-                    ->visible(fn (SiteErrorIssue $record) => $record->status !== 'open')
-                    ->action(fn (SiteErrorIssue $record) => $this->setStatus($record, 'open')),
-                Action::make('delete')->label(__('Smazat'))->icon('outline:trash')->color('danger')->requiresConfirmation()
-                    ->modalHeading(__('Smazat chybu?'))
-                    ->modalDescription(__('Když se chyba objeví znovu, panel ji ohlásí jako novou.'))
-                    ->action(fn (SiteErrorIssue $record) => $this->attempt(fn (SiteErrors $errors) => $this->deleted($errors->delete($this->getSite(), [$record->id])))),
+                ActionGroup::make([
+                    Action::make('resolve')->label(__('Vyřešeno'))->icon('outline:check')->color('success')
+                        ->visible(fn (SiteErrorIssue $record) => $record->status !== 'resolved')
+                        ->action(fn (SiteErrorIssue $record) => $this->setStatus($record, 'resolved')),
+                    Action::make('ignore')->label(__('Ignorovat'))->icon('outline:eye-slash')->color('gray')
+                        ->visible(fn (SiteErrorIssue $record) => $record->status === 'open')
+                        ->action(fn (SiteErrorIssue $record) => $this->setStatus($record, 'ignored')),
+                    Action::make('reopen')->label(__('Znovu otevřít'))->icon('outline:arrow-uturn-left')->color('gray')
+                        ->visible(fn (SiteErrorIssue $record) => $record->status !== 'open')
+                        ->action(fn (SiteErrorIssue $record) => $this->setStatus($record, 'open')),
+                    Action::make('delete')->label(__('Smazat'))->icon('outline:trash')->color('danger')->requiresConfirmation()
+                        ->modalHeading(__('Smazat chybu?'))
+                        ->modalDescription(__('Když se chyba objeví znovu, panel ji ohlásí jako novou.'))
+                        ->action(fn (SiteErrorIssue $record) => $this->attempt(fn (SiteErrors $errors) => $this->deleted($errors->delete($this->getSite(), [$record->id])))),
+                ]),
             ])
             ->bulkActions([
                 BulkAction::make('resolveSelected')->label(__('Vyřešeno'))->icon('outline:check')->color('success')
@@ -108,7 +111,7 @@ class ErrorList extends Component
                     ->modalHeading(__('Označit všechny otevřené chyby jako vyřešené?'))
                     ->modalDescription(__('I ty, které filtr právě neukazuje. Když se některá vrátí, panel dá vědět.'))
                     ->action(fn () => $this->attempt(fn (SiteErrors $errors) => $this->resolved($errors->resolveAll($this->getSite())))),
-                HeaderAction::make('deleteAll')->label(__('Smazat vše'))->icon('outline:trash')->color('danger')
+                HeaderAction::make('deleteAll')->label(__('Smazat vše'))->icon('outline:trash')->color('danger')->outlined()
                     ->modalHeading(__('Smazat všechny chyby webu?'))
                     ->modalDescription(__('Smaže otevřené i vyřešené chyby a graf, i ty, které filtr právě neukazuje. Když se některá objeví znovu, panel ji ohlásí jako novou.'))
                     ->form([Toggle::make('ignored')->label(__('Smazat i ignorované (při dalším výskytu se zase ohlásí)'))->default(false)])

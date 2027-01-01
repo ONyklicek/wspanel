@@ -246,6 +246,9 @@ final class SiteFields
             ->label(__('Workery'))
             ->options(fn ($get) => SiteActions::workerOptions((string) $get('framework')))
             ->default(array_values(array_unique(array_merge(...array_values(self::DEFAULT_WORKERS)))))
+            // Preselected for every framework; what the chosen one does not
+            // offer is left out by chosenWorkers(), not an error.
+            ->allowAnyValue()
             ->visible(fn ($get) => ! (SiteMode::tryFrom((string) $get('mode'))?->isApp() ?? false) && isset(self::DEFAULT_WORKERS[(string) $get('framework')]))
             ->rules([fn ($get) => function (string $attribute, mixed $value, \Closure $fail) {
                 $chosen = (array) $value;

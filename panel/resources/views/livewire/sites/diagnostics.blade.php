@@ -26,7 +26,7 @@
         <div class="grid gap-4 lg:grid-cols-2">
             <x-wire::section :heading="__('PHP-FPM workery')" :description="__('Procesy, které obsluhují požadavky webu (PHP :v). Obnovuje se každých 15 s.', ['v' => $status['php_version'] ?? ''])">
                 @if ($pool === null)
-                    <p class="text-sm text-gray-500">{{ __('Stav se ukáže po prvním požadavku na web (nebo po restartu agenta, který pool doplní o stavový socket).') }}</p>
+                    <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Stav se ukáže po prvním požadavku na web (nebo po restartu agenta, který pool doplní o stavový socket).') }}</p>
                 @else
                     <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
                         <div class="{{ $card }}"><div class="{{ $label }}">{{ __('Pracuje') }}</div><div class="{{ $value }}">{{ $pool['active'] }} / {{ $pool['max_children'] }}</div></div>
@@ -41,7 +41,7 @@
                     </p>
                     @if ($pool['running'] !== [])
                         <table class="mt-3 w-full text-left text-sm">
-                            <thead class="text-xs text-gray-500"><tr><th class="pb-1 font-normal">{{ __('Právě běží') }}</th><th class="pb-1 text-right font-normal">{{ __('Trvá') }}</th></tr></thead>
+                            <thead class="text-xs text-gray-500 dark:text-gray-400"><tr><th class="pb-1 font-normal">{{ __('Právě běží') }}</th><th class="pb-1 text-right font-normal">{{ __('Trvá') }}</th></tr></thead>
                             <tbody class="divide-y divide-gray-100 dark:divide-white/5">
                                 @foreach ($pool['running'] as $r)
                                     <tr><td class="max-w-0 truncate py-1 pe-2 font-mono text-xs">{{ $r['method'] }} {{ $r['uri'] }}</td><td class="py-1 text-right tabular-nums">{{ $ms($r['ms']) }}</td></tr>
@@ -54,9 +54,9 @@
 
             <x-wire::section :heading="__('OPcache')" :description="__('Přeložený kód v paměti, společný pro všechny weby na PHP :v.', ['v' => $status['php_version'] ?? ''])">
                 @if ($oc === null)
-                    <p class="text-sm text-gray-500">{{ __('Stav OPcache není k dispozici.') }}</p>
+                    <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Stav OPcache není k dispozici.') }}</p>
                 @elseif (! ($oc['enabled'] ?? false))
-                    <p class="text-sm text-gray-500">{{ __('OPcache je vypnutá.') }}</p>
+                    <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('OPcache je vypnutá.') }}</p>
                 @else
                     @php($size = max(1, $oc['memory_used'] + $oc['memory_free'] + $oc['memory_wasted']))
                     <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -83,10 +83,10 @@
                 ? __('Požadavky delší než :s s: kde v kódu právě byly. Seskupeno podle místa ve vašem kódu (bez vendor/).', ['s' => $status['slow_after']])
                 : __('Vypnuto. Zapnete tlačítkem Pomalé požadavky nahoře.')">
             @if (($status['slow_groups'] ?? []) === [])
-                <p class="text-sm text-gray-500">{{ ($status['slow_after'] ?? 0) > 0 ? __('Zatím žádný pomalý požadavek.') : __('Nic zaznamenáno.') }}</p>
+                <p class="text-sm text-gray-500 dark:text-gray-400">{{ ($status['slow_after'] ?? 0) > 0 ? __('Zatím žádný pomalý požadavek.') : __('Nic zaznamenáno.') }}</p>
             @else
                 <table class="w-full text-left text-sm">
-                    <thead class="text-xs text-gray-500"><tr><th class="pb-1 font-normal">{{ __('Místo v kódu') }}</th><th class="pb-1 text-right font-normal">{{ __('Kolikrát') }}</th><th class="pb-1 text-right font-normal">{{ __('Naposledy') }}</th></tr></thead>
+                    <thead class="text-xs text-gray-500 dark:text-gray-400"><tr><th class="pb-1 font-normal">{{ __('Místo v kódu') }}</th><th class="pb-1 text-right font-normal">{{ __('Kolikrát') }}</th><th class="pb-1 text-right font-normal">{{ __('Naposledy') }}</th></tr></thead>
                     <tbody class="divide-y divide-gray-100 dark:divide-white/5">
                         @foreach ($status['slow_groups'] as $g)
                             <tr><td class="max-w-0 truncate py-1 pe-2 font-mono text-xs" title="{{ $g['place'] }}">{{ $g['place'] }}</td><td class="py-1 text-right tabular-nums">{{ $g['count'] }}</td><td class="py-1 text-right text-xs tabular-nums">{{ $g['last'] }}</td></tr>
@@ -96,24 +96,24 @@
                 <div class="mt-4 space-y-2">
                     @foreach (array_slice($status['slow'], 0, 10) as $i => $e)
                         <details class="rounded-lg border border-gray-200 px-3 py-2 dark:border-white/10" wire:key="slow-{{ $i }}-{{ $e['time'] }}">
-                            <summary class="cursor-pointer text-sm"><span class="tabular-nums text-gray-500">{{ $e['time'] }}</span> · <span class="font-mono text-xs">{{ $e['trace'][0] ?? $e['script'] }}</span></summary>
+                            <summary class="cursor-pointer text-sm"><span class="tabular-nums text-gray-500 dark:text-gray-400">{{ $e['time'] }}</span> · <span class="font-mono text-xs">{{ $e['trace'][0] ?? $e['script'] }}</span></summary>
                             <ol class="mt-2 space-y-0.5 font-mono text-xs text-gray-700 dark:text-gray-300">
                                 @foreach ($e['trace'] as $frame)
-                                    <li @class(['text-gray-400' => str_contains($frame, '/vendor/')])>{{ $frame }}</li>
+                                    <li @class(['text-gray-500 dark:text-gray-400' => str_contains($frame, '/vendor/')])>{{ $frame }}</li>
                                 @endforeach
                             </ol>
                         </details>
                     @endforeach
                 </div>
-                <button type="button" wire:click="clearSlowLog" class="mt-3 text-sm text-primary-600 hover:underline">{{ __('Vyprázdnit záznam') }}</button>
+                <button type="button" wire:click="clearSlowLog" class="mt-3 text-sm text-primary-600 dark:text-primary-400 hover:underline">{{ __('Vyprázdnit záznam') }}</button>
             @endif
         </x-wire::section>
 
         <x-wire::section :heading="__('Xdebug')">
             @if (! ($xd['installed'] ?? false))
-                <p class="text-sm text-gray-500">{{ __('Xdebug není pro PHP :v nainstalovaný. Správce ho přidá v Server → PHP → Přidat rozšíření (sada Ladění).', ['v' => $status['php_version'] ?? '']) }}</p>
+                <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Xdebug není pro PHP :v nainstalovaný. Správce ho přidá v Server → PHP → Přidat rozšíření (sada Ladění).', ['v' => $status['php_version'] ?? '']) }}</p>
             @elseif (! ($xd['on'] ?? false))
-                <p class="text-sm text-gray-500">{{ __('Vypnuto. Zapnete tlačítkem Zapnout Xdebug nahoře, na dobu, kterou zvolíte.') }}</p>
+                <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Vypnuto. Zapnete tlačítkem Zapnout Xdebug nahoře, na dobu, kterou zvolíte.') }}</p>
             @else
                 <p class="text-sm">{{ __('Zapnuto do :time. Ladění spustí jen požadavek s klíčem níže.', ['time' => \Illuminate\Support\Carbon::createFromTimestamp($xd['until'])->setTimezone(\App\Support\ServerTime::zone())->format('j. n. H:i')]) }}</p>
                 <ol class="mt-3 list-decimal space-y-2 ps-5 text-sm">
@@ -131,21 +131,21 @@
 
         <x-wire::section :heading="__('Pomalé SQL dotazy')" :description="__('Dotazy databází webu delší než limit serveru, seskupené podle tvaru (hodnoty nahrazené ?), podle celkového času.')">
             @if ($queries === [])
-                <p class="text-sm text-gray-500">{{ __('Web nemá databázi MariaDB ani PostgreSQL na sdíleném serveru.') }}</p>
+                <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Web nemá databázi MariaDB ani PostgreSQL na sdíleném serveru.') }}</p>
             @endif
             @foreach ($queries as $key => $q)
                 <div class="mb-4" wire:key="sql-{{ $key }}">
-                    <p class="text-sm font-medium">{{ $q['name'] }} <span class="font-normal text-gray-500">({{ $q['engine'] === 'mariadb' ? 'MariaDB' : 'PostgreSQL' }}{{ ($q['ms'] ?? 0) > 0 ? ', '.__('nad :ms ms', ['ms' => $q['ms']]).(($q['own'] ?? false) ? ' · '.__('vlastní limit') : '') : '' }})</span></p>
+                    <p class="text-sm font-medium">{{ $q['name'] }} <span class="font-normal text-gray-500 dark:text-gray-400">({{ $q['engine'] === 'mariadb' ? 'MariaDB' : 'PostgreSQL' }}{{ ($q['ms'] ?? 0) > 0 ? ', '.__('nad :ms ms', ['ms' => $q['ms']]).(($q['own'] ?? false) ? ' · '.__('vlastní limit') : '') : '' }})</span></p>
                     @if (isset($q['error']))
-                        <p class="text-sm text-red-600">{{ $q['error'] }}</p>
+                        <p class="text-sm text-red-600 dark:text-red-400">{{ $q['error'] }}</p>
                     @elseif (($q['ms'] ?? 0) === 0 && $q['groups'] === [])
-                        <p class="text-sm text-gray-500">{{ __('Záznam pomalých dotazů je vypnutý; zapnete ho tlačítkem Pomalé SQL webu.') }}</p>
+                        <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Záznam pomalých dotazů je vypnutý; zapnete ho tlačítkem Pomalé SQL webu.') }}</p>
                     @elseif ($q['groups'] === [])
-                        <p class="text-sm text-gray-500">{{ __('Žádný pomalý dotaz.') }}</p>
+                        <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Žádný pomalý dotaz.') }}</p>
                     @else
                         <div class="overflow-x-auto">
                             <table class="w-full text-left text-sm">
-                                <thead class="text-xs text-gray-500"><tr>
+                                <thead class="text-xs text-gray-500 dark:text-gray-400"><tr>
                                     <th class="pb-1 font-normal">{{ __('Dotaz') }}</th><th class="pb-1 text-right font-normal">{{ __('Kolikrát') }}</th>
                                     <th class="pb-1 text-right font-normal">{{ __('Průměr') }}</th><th class="pb-1 text-right font-normal">{{ __('Nejvíc') }}</th><th class="pb-1 text-right font-normal">{{ __('Celkem') }}</th>
                                 </tr></thead>

@@ -80,6 +80,18 @@ class PrintingTest extends TestCase
             ->assertNotified('Spuštěno na pozadí');
     }
 
+    public function test_a_printer_takes_a_driver_found_by_the_search_and_no_other(): void
+    {
+        $this->installed();
+        $this->agent->shouldReceive('call')->with('cups.drivers', Mockery::any())->andReturn(['drivers' => [['name' => 'drv:///brother.drv/hl5350.ppd', 'model' => 'Brother HL-5350DN']], 'packages' => [], 'installed' => []]);
+        $this->agent->shouldReceive('call')->once()->with('cups.printer_add', Mockery::on(fn ($p) => $p['model'] === 'drv:///brother.drv/hl5350.ppd'))->andReturn(['job_id' => 'j3']);
+        $printer = ['name' => 'Brother', 'uri' => 'socket://192.168.1.31:9100', 'model' => 'driver'];
+
+        $this->pageAction(Livewire::test(PrintingPage::class), 'addPrinter', $printer + ['driver' => 'drv:///made-up.ppd'])->assertHasErrors();
+        $this->pageAction(Livewire::test(PrintingPage::class), 'addPrinter', $printer + ['driver' => 'drv:///brother.drv/hl5350.ppd'])->assertHasNoErrors()
+            ->assertNotified('Spuštěno na pozadí');
+    }
+
     public function test_a_job_is_cancelled_and_a_printer_paused(): void
     {
         $this->installed();
@@ -93,8 +105,8 @@ class PrintingTest extends TestCase
 
     public function test_a_site_gets_its_printers_with_the_default_first(): void
     {
-        $this->installed();
         $this->agent->shouldReceive('call')->with('cups.printers')->andReturn(['printers' => [$this->office, ['name' => 'Labels'] + $this->office], 'shared' => false, 'subnets' => []]);
+        $this->installed();
         $site = Site::create(['domain' => 'shop.example.com', 'mode' => 'classic', 'framework' => 'laravel', 'php_version' => '8.4', 'status' => 'active']);
         $this->agent->shouldReceive('call')->once()->with('site.printing', ['domain' => 'shop.example.com', 'printers' => ['Office', 'Labels'], 'default' => 'Labels'])
             ->andReturn(['default' => 'Labels']);

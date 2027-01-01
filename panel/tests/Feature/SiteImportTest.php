@@ -95,6 +95,13 @@ class SiteImportTest extends TestCase
         return ['host' => 'old.example.com', 'port' => 22, 'user' => 'root'];
     }
 
+    public function test_the_ssh_dialog_opens_when_the_servers_key_cannot_be_read(): void
+    {
+        $this->mock(ManageImport::class, fn ($m) => $m->shouldReceive('publicKey')->andThrow(new AgentException('import.key', 'no key')));
+        Livewire::test(TransferPage::class)->call('mountAction', 'sshConnect')
+            ->assertSee('klíč se nepodařilo načíst: no key');
+    }
+
     public function test_the_other_servers_key_is_confirmed_before_anything_is_read_from_it(): void
     {
         $page = Livewire::test(TransferPage::class)
