@@ -160,6 +160,16 @@ class TransferPage extends Page
         $this->probe = [];
     }
 
+    /** The server's key to copy, or why it cannot be read: the dialog opens either way. */
+    private function publicKey(): string
+    {
+        try {
+            return app(ManageImport::class)->publicKey();
+        } catch (AgentException $e) {
+            return __('klíč se nepodařilo načíst: :error', ['error' => $e->getMessage()]);
+        }
+    }
+
     private function probeServer(?string $trust = null): void
     {
         try {
@@ -373,7 +383,7 @@ class TransferPage extends Page
                 ->color('gray')
                 ->slideOver()
                 ->modalHeading(__('Weby z jiného serveru přes SSH'))
-                ->modalDescription(fn () => __('cPanel/WHM, Plesk, DirectAdmin, HestiaCP, ISPConfig nebo server bez panelu. Tento server se přihlásí svým klíčem: přidejte ho na druhém serveru do ~/.ssh/authorized_keys uživatele (nejlépe root, jinak databáze přenese jen s údaji z konfigurace webu):').' '.app(ManageImport::class)->publicKey())
+                ->modalDescription(fn () => __('cPanel/WHM, Plesk, DirectAdmin, HestiaCP, ISPConfig nebo server bez panelu. Tento server se přihlásí svým klíčem: přidejte ho na druhém serveru do ~/.ssh/authorized_keys uživatele (nejlépe root, jinak databáze přenese jen s údaji z konfigurace webu):').' '.$this->publicKey())
                 ->fillFormUsing(fn () => $this->ssh)
                 ->form([
                     TextInput::make('host')->label(__('Adresa serveru'))->required()->placeholder('old.example.com')->rules(['required', 'max:253']),

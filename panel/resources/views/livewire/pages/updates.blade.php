@@ -52,7 +52,7 @@
                     <pre x-data x-init="$el.scrollTop = $el.scrollHeight" style="max-height: calc(20lh + 1.5rem)" class="mt-2 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-gray-950 p-3 font-mono text-xs leading-5 text-gray-100">{{ implode("\n", array_slice($upgrade['log'], -100)) }}</pre>
                 @endif
             </x-wire::callout>
-        @elseif ($upState === 'done' && ($upgrade['version'] ?? null) === \App\Support\PanelRelease::current())
+        @elseif ($upState === 'done' && isset($upgrade['version']) && $upgrade['version'] === \App\Support\PanelRelease::current())
             <x-wire::callout color="success" :heading="__('Aktualizováno na :version', ['version' => $upgrade['version']])" />
         @endif
 
@@ -78,16 +78,16 @@
                     @if ($lastCheck['version'] ?? null)
                         <x-wire::badge color="success">{{ __('aktuální') }}</x-wire::badge>
                     @else
-                        <span class="text-gray-500">{{ __('nové vydání zatím nezjištěno') }}</span>
+                        <span class="text-gray-500 dark:text-gray-400">{{ __('nové vydání zatím nezjištěno') }}</span>
                     @endif
                     <x-wire::button size="sm" color="gray" outlined wire:click="checkRelease" wire:loading.attr="disabled" wire:target="checkRelease"><x-panel.spinner target="checkRelease" icon="outline:arrow-path" />{{ __('Zkontrolovat aktualizace') }}</x-wire::button>
                 @endif
             @endif
         </div>
         @if (\App\Support\PanelRelease::checkable())
-            <p class="mt-2 text-xs text-gray-500">
+            <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
                 {{ __('Kontroluje se každých :hours hodin v :repo', ['hours' => \App\Support\PanelRelease::EVERY, 'repo' => \App\Support\PanelRelease::repo()]) }}@if ($lastCheck['checked_at'] ?? null){{ __(', naposledy :when', ['when' => \Illuminate\Support\Carbon::parse($lastCheck['checked_at'])->diffForHumans()]) }}@endif.
-                @if ($lastCheck['error'] ?? null)<span class="text-red-600">{{ $lastCheck['error'] }}</span>@endif
+                @if ($lastCheck['error'] ?? null)<span class="text-red-600 dark:text-red-400">{{ $lastCheck['error'] }}</span>@endif
             </p>
             <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                 <span class="text-gray-600 dark:text-gray-300">{{ __('Testovací verze (release candidates):') }}
@@ -95,12 +95,12 @@
                 <x-wire::button size="xs" color="gray" outlined wire:click="togglePreReleases" wire:loading.attr="disabled" wire:target="togglePreReleases"
                     :wire:confirm="\App\Support\PanelRelease::preReleases() ? null : __('Nabízet i testovací verze (release candidates)? Přinášejí nové funkce dřív, ale mohou obsahovat chyby; pro produkční server je lepší jen stabilní verze.')"><x-panel.spinner target="togglePreReleases" />{{ \App\Support\PanelRelease::preReleases() ? __('Jen stabilní') : __('Nabízet i testovací') }}</x-wire::button>
             </div>
-            <details class="mt-2 text-xs text-gray-500">
+            <details class="mt-2 text-xs text-gray-500 dark:text-gray-400">
                 <summary class="cursor-pointer">{{ __('Aktualizace z příkazové řádky') }}</summary>
                 <pre class="mt-1 overflow-x-auto rounded-lg bg-gray-950 px-3 py-2 font-mono text-xs text-gray-100">{{ \App\Support\PanelRelease::upgradeCommand() }}</pre>
             </details>
         @else
-            <p class="mt-2 text-xs text-gray-500">{{ __('Tento server nebyl nainstalován z vydání (chybí verze nebo repozitář v PANEL_VERSION a PANEL_RELEASE_REPO), nové verze se proto nekontrolují.') }}</p>
+            <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">{{ __('Tento server nebyl nainstalován z vydání (chybí verze nebo repozitář v PANEL_VERSION a PANEL_RELEASE_REPO), nové verze se proto nekontrolují.') }}</p>
         @endif
     </x-wire::section>
 
@@ -142,7 +142,7 @@
                 @if ($securityCount)
                     <label class="flex items-center gap-2 text-sm"><input type="checkbox" wire:model.live="securityOnly" class="rounded border-gray-300">{{ __('Jen bezpečnostní') }}</label>
                 @endif
-                <span class="ms-auto text-sm text-gray-500">{{ $selected === [] ? __('Zaškrtněte balíčky, nebo aktualizujte jednotlivě.') : \App\Support\Lang::count(count($selected), 'Vybrán :count balíček', 'Vybrány :count balíčky', 'Vybráno :count balíčků') }}</span>
+                <span class="ms-auto text-sm text-gray-500 dark:text-gray-400">{{ $selected === [] ? __('Zaškrtněte balíčky, nebo aktualizujte jednotlivě.') : \App\Support\Lang::count(count($selected), 'Vybrán :count balíček', 'Vybrány :count balíčky', 'Vybráno :count balíčků') }}</span>
                 @if ($selected !== [])
                     <x-wire::button size="sm" color="gray" outlined wire:click="$set('selected', [])">{{ __('Zrušit výběr') }}</x-wire::button>
                     <x-wire::button size="sm" wire:click="upgradeSelected" wire:loading.attr="disabled" wire:target="upgradeSelected" :disabled="$busy"
@@ -151,7 +151,7 @@
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-sm">
-                    <thead class="bg-gray-50 text-xs text-gray-500 dark:bg-white/5">
+                    <thead class="bg-gray-50 text-xs text-gray-500 dark:text-gray-400 dark:bg-white/5">
                         <tr>
                             <th class="w-10 py-2 ps-4 sm:ps-6"><input type="checkbox" wire:click="toggleAll" @checked($shown !== [] && array_diff(array_column($shown, 'name'), $selected) === []) aria-label="{{ __('Vybrat vše') }}" class="rounded border-gray-300"></th>
                             <th class="py-2 pe-3 font-medium">{{ __('Balíček') }}</th>
@@ -168,8 +168,8 @@
                                     @if ($p['security'])<x-wire::badge color="danger">{{ __('bezpečnostní') }}</x-wire::badge>@endif
                                 </td>
                                 <td class="py-2 pe-3 font-mono text-xs">
-                                    <span class="text-gray-500">{{ $p['from'] ?: '—' }}</span>
-                                    <span class="px-1 text-gray-400">→</span>
+                                    <span class="text-gray-500 dark:text-gray-400">{{ $p['from'] ?: '—' }}</span>
+                                    <span class="px-1 text-gray-500 dark:text-gray-400">→</span>
                                     <span>{{ $p['to'] }}</span>
                                 </td>
                                 <td class="whitespace-nowrap py-2 pe-4 text-right sm:pe-6">
@@ -186,19 +186,19 @@
     <x-wire::section :heading="__('Automaticky')">
         <dl class="grid gap-4 text-sm sm:grid-cols-3">
             <div>
-                <dt class="text-gray-500">{{ __('Bezpečnostní aktualizace') }}</dt>
+                <dt class="text-gray-500 dark:text-gray-400">{{ __('Bezpečnostní aktualizace') }}</dt>
                 <dd class="mt-1 flex items-center gap-2">
                     <x-wire::badge :color="($updates['auto_security'] ?? false) ? 'success' : 'gray'">{{ ($updates['auto_security'] ?? false) ? __('zapnuto (denně)') : __('vypnuto') }}</x-wire::badge>
                     <x-wire::button size="xs" color="gray" outlined wire:click="toggleAuto" wire:loading.attr="disabled" wire:target="toggleAuto" :disabled="isset($backgroundJobs['updates-auto'])"><x-panel.spinner target="toggleAuto" :busy="isset($backgroundJobs['updates-auto'])" />{{ ($updates['auto_security'] ?? false) ? __('Vypnout') : __('Zapnout') }}</x-wire::button>
                 </dd>
             </div>
             <div>
-                <dt class="text-gray-500">{{ __('Restart po aktualizaci') }}</dt>
+                <dt class="text-gray-500 dark:text-gray-400">{{ __('Restart po aktualizaci') }}</dt>
                 <dd class="mt-1"><x-wire::badge :color="($updates['auto_reboot'] ?? false) ? 'success' : 'gray'">{{ ($updates['auto_reboot'] ?? false) ? __('v :time, když je potřeba', ['time' => $updates['auto_reboot_time'] ?: '04:00']) : __('vypnuto') }}</x-wire::badge></dd>
             </div>
             @if ($updates['booted_at'] ?? null)
                 <div>
-                    <dt class="text-gray-500">{{ __('Server běží od') }}</dt>
+                    <dt class="text-gray-500 dark:text-gray-400">{{ __('Server běží od') }}</dt>
                     <dd class="mt-1">{{ \App\Livewire\Pages\UpdatesPage::at($updates['booted_at']) }}</dd>
                 </div>
             @endif

@@ -171,7 +171,7 @@ final class PackageResource implements DescribesResource, ProvidesNavigation, Pr
                             ManageClients::class, 'applyPackage', [$record], key: 'package-apply:'.$record->id);
                     }),
                 Action::make('delete')->label(__('Smazat'))->icon('outline:trash')->color('danger')->hiddenLabel()->tooltip(__('Smazat balíček'))
-                    ->visible(fn (Package $record) => $record->clients_count === 0)
+                    ->visible(fn (Package $record) => ($record->clients_count ?? $record->clients()->count()) === 0) // the count is loaded for the list only
                     ->requiresConfirmation()
                     ->action(function (Package $record) {
                         $record->delete();
