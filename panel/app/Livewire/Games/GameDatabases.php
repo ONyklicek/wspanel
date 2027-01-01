@@ -3,6 +3,7 @@
 namespace App\Livewire\Games;
 
 use App\Actions\Games\ManageGameDatabases;
+use App\Livewire\Concerns\StaysCurrent;
 use App\Livewire\Games\Concerns\IsGameTab;
 use App\Services\Agent\AgentException;
 use App\Support\PageActions;
@@ -22,6 +23,7 @@ use NyonCode\WirePanels\Resources\Pages\ViewPage;
 class GameDatabases extends ViewPage
 {
     use IsGameTab;
+    use StaysCurrent;
 
     protected static ?string $resource = GameServerResource::class;
 
@@ -121,5 +123,10 @@ class GameDatabases extends ViewPage
     public function render(): View
     {
         return $this->tabView('livewire.games.databases');
+    }
+
+    protected function reloadState(): void
+    {
+        $this->load();
     }
 }

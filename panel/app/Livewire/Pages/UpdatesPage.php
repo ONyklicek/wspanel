@@ -4,6 +4,7 @@ namespace App\Livewire\Pages;
 
 use App\Actions\System\ManageSystem;
 use App\Actions\System\ManageUpdates;
+use App\Livewire\Concerns\StaysCurrent;
 use App\Livewire\Concerns\TranslatesPageText;
 use App\Livewire\Concerns\WatchesBackgroundJobs;
 use App\Services\Agent\AgentException;
@@ -23,6 +24,7 @@ use NyonCode\WirePanels\Pages\Page;
 /** System updates, automatic security updates and restarting the server. */
 class UpdatesPage extends Page
 {
+    use StaysCurrent;
     use TranslatesPageText;
     use WatchesBackgroundJobs;
 
@@ -395,5 +397,17 @@ class UpdatesPage extends Page
                 ->requiresConfirmation()->modalDescription(__('Nainstaluje všechny aktualizace. Konfigurační soubory, které panel upravil, zůstanou (nové výchozí se nepoužijí).'))
                 ->action(fn () => $this->upgradeNow('all')),
         ];
+    }
+
+    protected function reloadState(): void
+    {
+        $this->load();
+        $this->loadUpgrade();
+        // While the mirror holds this server's update back, its version is asked
+        // for now: the lock opens as soon as the mirror has the new one.
+        $manage = app(ManageUpdates::class);
+        if (($release = PanelRelease::available()) && $manage->standbyBehind($release['version'])) {
+            $manage->standbyBehind($release['version'], fresh: true);
+        }
     }
 }

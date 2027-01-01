@@ -5,6 +5,7 @@ namespace App\Livewire\Pages;
 use App\Actions\Databases\ManageDatabaseInstances;
 use App\Actions\Databases\ManageDatabaseServers;
 use App\Enums\DatabaseEngine;
+use App\Livewire\Concerns\StaysCurrent;
 use App\Livewire\Concerns\TranslatesPageText;
 use App\Livewire\Concerns\WatchesBackgroundJobs;
 use App\Models\Site;
@@ -32,6 +33,7 @@ use NyonCode\WirePanels\Pages\Page;
  */
 class DatabaseServersPage extends Page
 {
+    use StaysCurrent;
     use TranslatesPageText;
     use WatchesBackgroundJobs;
 
@@ -402,5 +404,10 @@ class DatabaseServersPage extends Page
             // The certificate and a restart of the database server: in the background.
             ->action(fn (array $data) => $this->queueBackgroundJob('db-access', ['title' => __('Přístup k :label', ['label' => $label]), 'done' => __('Uloženo')],
                 ManageDatabaseServers::class, 'setAccessQueued', [$engine, (string) $data['access'], ManageDatabaseServers::parseAllow($data['allow'] ?? ''), $label, $port]));
+    }
+
+    protected function reloadState(): void
+    {
+        $this->refreshStatus();
     }
 }

@@ -6,6 +6,7 @@ use App\Actions\Firewall\ManageFirewall;
 use App\Actions\Firewall\ManageGeoblock;
 use App\Actions\Firewall\SyncFirewall;
 use App\Actions\ManagePanelAccess;
+use App\Livewire\Concerns\StaysCurrent;
 use App\Livewire\Concerns\TranslatesPageText;
 use App\Services\Agent\AgentException;
 use App\Support\AgentTasks;
@@ -29,6 +30,7 @@ use NyonCode\WirePanels\Resources\Pages\ListPage;
 
 class ListFirewallRules extends ListPage
 {
+    use StaysCurrent;
     use TranslatesPageText;
 
     protected static ?string $resource = FirewallRuleResource::class;

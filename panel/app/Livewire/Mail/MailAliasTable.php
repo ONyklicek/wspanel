@@ -3,6 +3,7 @@
 namespace App\Livewire\Mail;
 
 use App\Actions\Mail\ManageMailHosting;
+use App\Livewire\Concerns\StaysCurrent;
 use App\Models\MailAlias;
 use App\Models\MailDomain;
 use App\Services\Agent\AgentException;
@@ -22,6 +23,7 @@ use NyonCode\WireTable\Table;
 /** Aliases and forwards of a mail domain (empty local part = catch-all). */
 class MailAliasTable extends Component
 {
+    use StaysCurrent;
     use WithTable;
 
     public int $domain;

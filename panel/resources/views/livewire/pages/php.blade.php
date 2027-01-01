@@ -5,7 +5,7 @@
 <div class="space-y-6">
     @include('partials.background-jobs')
     @if ($error)
-        <x-wire::callout color="danger" :heading="__('Stav PHP se nepodařilo načíst')">{{ $error }}</x-wire::callout>
+        <x-panel.agent-error :error="$error" :heading="__('Stav PHP se nepodařilo načíst')" />
     @endif
 
     <div class="grid gap-6 xl:grid-cols-2">

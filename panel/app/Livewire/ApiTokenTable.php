@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Livewire\Concerns\AsksForPassword;
+use App\Livewire\Concerns\StaysCurrent;
 use App\Models\ApiToken;
 use App\Support\ServerTime;
 use App\Support\Toast;
@@ -21,6 +22,7 @@ use NyonCode\WireTable\Table;
 class ApiTokenTable extends Component
 {
     use AsksForPassword;
+    use StaysCurrent;
     use WithTable;
 
     public function table(Table $table): Table

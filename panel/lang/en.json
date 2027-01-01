@@ -174,6 +174,7 @@
     "Agent není dostupný": "The agent is not available",
     "Agent není dostupný (:socket): :errstr": "The agent is not available (:socket): :errstr",
     "Agent neodpovídá": "The agent does not answer",
+    "Při aktualizaci nebo restartu je to na chvíli v pořádku. Zkouší se znovu, stránka se obnoví sama.": "During an update or a restart this is fine for a moment. The panel keeps trying and the page refreshes by itself.",
     "Agent neodpověděl včas.": "The agent did not answer in time.",
     "Agent nevrátil soubor ke stažení.": "The agent returned no file to download.",
     "Agent panelu": "Panel agent",

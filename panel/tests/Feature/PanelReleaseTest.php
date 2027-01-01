@@ -237,6 +237,21 @@ class PanelReleaseTest extends TestCase
         Livewire::test(UpdatesPage::class)->call('upgradePanel')->assertDontSee('Přesto aktualizovat');
     }
 
+    public function test_the_lock_opens_by_itself_once_the_mirror_is_updated(): void
+    {
+        $this->github('v1.3.0');
+        PanelRelease::check();
+        $this->actingAs(User::factory()->create());
+        $peer = '1.2.0';
+        $this->agent->shouldReceive('call')->with('mirror.status')->andReturnUsing(function () use (&$peer) {
+            return ['role' => 'primary', 'peer' => ['name' => 'LDC2'], 'status' => ['peer' => ['version' => $peer]]];
+        });
+        $page = Livewire::test(UpdatesPage::class)->assertSee('Nejdřív aktualizujte zrcadlo');
+
+        $peer = '1.3.0';
+        $page->dispatch('page-tick')->assertDontSee('Nejdřív aktualizujte zrcadlo')->assertSee('Aktualizovat na 1.3.0');
+    }
+
     public function test_a_failed_upgrade_is_shown_until_the_server_has_that_version(): void
     {
         $this->actingAs(User::factory()->create());

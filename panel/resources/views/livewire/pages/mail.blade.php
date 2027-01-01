@@ -1,9 +1,7 @@
 <div class="space-y-6">
     @include('partials.background-jobs')
     @if ($error)
-        <x-wire::section>
-            <p class="text-sm text-red-600 dark:text-red-400">{{ __('Stav pošty se nepodařilo načíst:') }} {{ $error }}</p>
-        </x-wire::section>
+        <x-panel.agent-error :error="$error" />
     @else
         <div class="grid gap-6 lg:grid-cols-3">
             <div class="lg:col-span-2"><x-wire::section :heading="__('Jak to funguje')" >

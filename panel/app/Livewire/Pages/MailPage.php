@@ -4,6 +4,7 @@ namespace App\Livewire\Pages;
 
 use App\Actions\Mail\ManageMail;
 use App\Enums\SiteStatus;
+use App\Livewire\Concerns\StaysCurrent;
 use App\Livewire\Concerns\TranslatesPageText;
 use App\Livewire\Concerns\WatchesBackgroundJobs;
 use App\Models\Site;
@@ -22,6 +23,7 @@ use NyonCode\WirePanels\Pages\Page;
  */
 class MailPage extends Page
 {
+    use StaysCurrent;
     use TranslatesPageText;
     use WatchesBackgroundJobs;
 
@@ -201,5 +203,10 @@ class MailPage extends Page
                     $this->refreshStatus();
                 }),
         ];
+    }
+
+    protected function reloadState(): void
+    {
+        $this->refreshStatus();
     }
 }

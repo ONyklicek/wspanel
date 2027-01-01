@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Clients;
 
+use App\Livewire\Concerns\StaysCurrent;
 use App\Models\Client;
 use App\Models\Site;
 use App\Models\User;
@@ -18,6 +19,8 @@ use NyonCode\WirePanels\Resources\Pages\ViewPage;
 /** A client: contact, what it uses against its limits, its sign-ins and sites. */
 class ViewClient extends ViewPage
 {
+    use StaysCurrent;
+
     protected static ?string $resource = ClientResource::class;
 
     public function getTitle(): ?string

@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Enums\NotificationChannelType;
+use App\Livewire\Concerns\StaysCurrent;
 use App\Models\NotificationChannel;
 use App\Services\Notify\Notifier;
 use App\Support\Lang;
@@ -26,6 +27,7 @@ use NyonCode\WireTable\Table;
 /** The signed-in user's notification channels. */
 class NotificationChannelTable extends Component
 {
+    use StaysCurrent;
     use WithTable;
 
     /**

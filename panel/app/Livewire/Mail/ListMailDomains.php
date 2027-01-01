@@ -3,6 +3,7 @@
 namespace App\Livewire\Mail;
 
 use App\Actions\Mail\ManageMailHosting;
+use App\Livewire\Concerns\StaysCurrent;
 use App\Livewire\Concerns\TranslatesPageText;
 use App\Models\Site;
 use App\Services\Agent\AgentException;
@@ -20,6 +21,7 @@ use NyonCode\WirePanels\Resources\Pages\ListPage;
 
 class ListMailDomains extends ListPage
 {
+    use StaysCurrent;
     use TranslatesPageText;
 
     protected static ?string $resource = MailDomainResource::class;

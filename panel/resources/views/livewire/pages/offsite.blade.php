@@ -1,9 +1,7 @@
 <div class="space-y-6">
     @include('partials.background-jobs')
     @if ($error)
-        <x-wire::section>
-            <p class="text-sm text-red-600 dark:text-red-400">{{ __('Stav se nepodařilo načíst:') }} {{ $error }}</p>
-        </x-wire::section>
+        <x-panel.agent-error :error="$error" />
     @else
         @php($c = $status['config'])
         <div class="grid gap-6 lg:grid-cols-3">

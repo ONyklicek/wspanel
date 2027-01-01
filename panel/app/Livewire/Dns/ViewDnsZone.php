@@ -4,6 +4,7 @@ namespace App\Livewire\Dns;
 
 use App\Actions\Dns\ManageDnsZones;
 use App\Enums\DnsProvider;
+use App\Livewire\Concerns\StaysCurrent;
 use App\Livewire\Concerns\WatchesAgentTasks;
 use App\Models\AgentTask;
 use App\Models\DnsZone;
@@ -30,6 +31,7 @@ use NyonCode\WirePanels\Resources\Pages\ViewPage;
 
 class ViewDnsZone extends ViewPage
 {
+    use StaysCurrent;
     use WatchesAgentTasks;
 
     protected static ?string $resource = DnsZoneResource::class;

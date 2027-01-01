@@ -14,5 +14,6 @@ trait RefreshesWhenTasksEnd
 {
     #[On('agent-task-finished')]
     #[On('mirror-role-changed')]
+    #[On('page-tick')] // resources/js/app.js: what changed elsewhere
     public function refreshWhenTaskEnds(): void {}
 }

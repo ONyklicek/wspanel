@@ -1,6 +1,6 @@
 <div class="space-y-6">
     @if ($error)
-        <x-wire::callout color="danger" :heading="__('Agent neodpovídá')">{{ $error }}</x-wire::callout>
+        <x-panel.agent-error :error="$error" />
     @endif
 
     <x-wire::section :heading="__('Teď zablokované')" :description="__('Adresy, které opakovaně selhaly při přihlášení (SSH, pošta…), jsou na čas zablokované.')">

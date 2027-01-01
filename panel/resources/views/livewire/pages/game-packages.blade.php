@@ -2,7 +2,7 @@
 <div class="space-y-6" wire:init="loadCatalog">
     @include('partials.background-jobs')
     @if ($error)
-        <x-wire::callout color="danger" :heading="__('Agent neodpovídá')">{{ $error }}</x-wire::callout>
+        <x-panel.agent-error :error="$error" />
     @endif
 
     <x-wire::section :heading="__('Nainstalované')" :description="__('Hry a jejich varianty, které nabízí formulář nového herního serveru. Balíček je popis (odkud se server stáhne, jak se spouští), nic se z něj nespouští.')">

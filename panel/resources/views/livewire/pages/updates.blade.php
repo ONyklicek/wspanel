@@ -2,7 +2,7 @@
 <div class="space-y-6">
     @include('partials.background-jobs')
     @if ($error)
-        <x-wire::callout color="danger" :heading="__('Agent neodpovídá')">{{ $error }}</x-wire::callout>
+        <x-panel.agent-error :error="$error" />
     @endif
     @if ($updates['reboot_scheduled'] ?? null)
         <x-wire::callout color="info" :heading="__('Restart serveru je naplánovaný')">
