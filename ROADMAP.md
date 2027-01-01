@@ -59,13 +59,29 @@ Volitelný modul. Nejdřív jen hlásí, blokovat začne až po zapnutí.
 Velký útok, který zahltí linku, server sám nezastaví. To zůstane na
 poskytovateli nebo na službě před serverem.
 
-## 1.36.0 – zálohy a adresy webů – návrh
+## 1.36.0 – zálohy, soubory na discích a adresy webů – návrh
 
 - [ ] dvě úložiště záloh najednou: rychlá kopie na místním disku a druhá mimo server
 - [ ] pravidelná zkouška, že se záloha dá obnovit
 - [ ] vlastní veřejná adresa u každého webu (CDN, jiný server, více adres)
 - [ ] ověřené weby s více doménami i pro FrankenPHP worker, Node a Python
 - [ ] před každým vydáním nasadit i skutečnou aplikaci v Symfony, Nuxtu a Next.js
+
+### Prohlížeč disků a souborů
+
+Web a herní server už své **Soubory** mají. Stejný prohlížeč přibude v **Disky
+a úložiště** pro datové disky serveru, třeba pro disk se zálohami nebo čerstvě
+připojený disk. Jen pro správce.
+
+- [ ] procházení disku: složky, soubory, velikosti a data změn
+- [ ] co na disku zabírá nejvíc místa
+- [ ] stažení a nahrání souboru, nová složka, přejmenování, přesun a smazání
+- [ ] zápis až po zapnutí u konkrétního disku, každá změna v auditu
+- [ ] složky, které používá panel (databáze, pošta, weby, zálohy), označené a chráněné
+      před změnou
+
+Systémový disk a nastavení serveru prohlížeč neukáže, ze stejného důvodu, proč
+se nechystá webový terminál s právy roota.
 
 ## 1.37.0 – podpora MySQL, převod exportem MariaDB ↔ MySQL – návrh
 
