@@ -60,3 +60,28 @@ document.addEventListener('livewire:init', () => {
         });
     });
 });
+
+// The page follows the server by itself: components with StaysCurrent (and the
+// lists) read their state again. Not while somebody works in it: a dialog is
+// open, a field has the focus, text is selected, or nobody looks at the tab.
+const EVERY = 20000;
+let lastTick = Date.now();
+const busy = () => document.hidden
+    || [...document.querySelectorAll('[role="dialog"]')].some((dialog) => dialog.checkVisibility())
+    || document.activeElement?.matches('input:not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable="true"]')
+    || String(window.getSelection?.() ?? '') !== '';
+const tick = () => {
+    if (! window.Livewire || Date.now() - lastTick < EVERY || busy()) return;
+    lastTick = Date.now();
+    window.Livewire.dispatch('page-tick');
+};
+setInterval(tick, 2000);
+document.addEventListener('visibilitychange', tick);
+document.addEventListener('livewire:navigated', () => { lastTick = Date.now(); });
+
+// What somebody unfolded stays unfolded when the page is drawn anew.
+document.addEventListener('livewire:init', () => {
+    window.Livewire.hook('morph.updating', ({ el, toEl }) => {
+        if (el.tagName === 'DETAILS' && toEl.tagName === 'DETAILS') toEl.toggleAttribute('open', el.open);
+    });
+});

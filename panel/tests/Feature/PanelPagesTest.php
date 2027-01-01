@@ -2,12 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Livewire\Pages\ProcessesPage;
 use App\Models\Database;
 use App\Models\DnsZone;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\Agent\AgentClient;
+use App\Services\Agent\AgentException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
 use Mockery;
 use Tests\TestCase;
 
@@ -97,5 +100,19 @@ class PanelPagesTest extends TestCase
             $this->get($url)->assertOk();
         }
         $this->get("/sites/{$site->id}")->assertSee('a.example.com')->assertSee('web_a_example_com');
+    }
+
+    public function test_the_message_about_a_silent_agent_goes_once_it_answers(): void
+    {
+        $up = false;
+        $agent = Mockery::mock(AgentClient::class);
+        $agent->shouldReceive('call')->andReturnUsing(function (string $op) use (&$up) {
+            return $up ? [] : throw new AgentException('unreachable', 'No such file or directory', $op);
+        });
+        $this->app->instance(AgentClient::class, $agent);
+        $page = Livewire::test(ProcessesPage::class)->assertSee('Agent neodpovídá')->assertSeeHtml('wire:poll.3s="refreshPage"');
+
+        $up = true;
+        $page->call('refreshPage')->assertDontSee('Agent neodpovídá')->assertDontSeeHtml('wire:poll.3s="refreshPage"');
     }
 }

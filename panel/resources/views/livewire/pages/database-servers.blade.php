@@ -1,7 +1,7 @@
 <div class="space-y-6">
     @include('partials.background-jobs')
     @if ($error)
-        <x-wire::callout color="danger" :heading="__('Stav databázových serverů se nepodařilo načíst')">{{ $error }}</x-wire::callout>
+        <x-panel.agent-error :error="$error" :heading="__('Stav databázových serverů se nepodařilo načíst')" />
     @elseif ($servers === [])
         <x-wire::empty-state icon="outline:circle-stack" :heading="__('Žádný databázový server')"
             :description="__('MariaDB ani PostgreSQL nejsou nainstalované. Doinstalujete je tlačítkem Doinstalovat engine.')" />

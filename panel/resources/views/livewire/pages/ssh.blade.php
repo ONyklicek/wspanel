@@ -1,6 +1,6 @@
 <div class="space-y-6" wire:poll.15s="load">
     @if ($error)
-        <x-wire::callout color="danger" :heading="__('Agent neodpovídá')">{{ $error }}</x-wire::callout>
+        <x-panel.agent-error :error="$error" retry="load" />
     @endif
 
     <x-wire::section :heading="__('Teď připojení')" :description="__('Ukončení odpojí i to, co ve spojení běží. Přihlásit se ale jde znovu: chcete-li tomu zabránit, odeberte klíč, změňte heslo nebo adresu zakažte ve firewallu.')">

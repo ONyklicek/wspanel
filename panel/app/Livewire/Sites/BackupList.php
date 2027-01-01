@@ -4,6 +4,7 @@ namespace App\Livewire\Sites;
 
 use App\Actions\Server\ManageOffsite;
 use App\Actions\Sites\ManageSiteBackups;
+use App\Livewire\Concerns\StaysCurrent;
 use App\Models\Site;
 use App\Services\Agent\AgentException;
 use App\Support\Lang;
@@ -29,6 +30,7 @@ use NyonCode\WireTable\Table;
 /** The site's whole backups: list, back up now, restore, schedule. */
 class BackupList extends Component
 {
+    use StaysCurrent;
     use WithTable;
 
     public int $site;

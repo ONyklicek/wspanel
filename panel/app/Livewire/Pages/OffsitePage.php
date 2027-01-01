@@ -3,6 +3,7 @@
 namespace App\Livewire\Pages;
 
 use App\Actions\Server\ManageOffsite;
+use App\Livewire\Concerns\StaysCurrent;
 use App\Livewire\Concerns\TranslatesPageText;
 use App\Livewire\Concerns\WatchesBackgroundJobs;
 use App\Services\Agent\AgentException;
@@ -20,6 +21,7 @@ use NyonCode\WirePanels\Pages\Page;
 /** Copies of all backups: storage outside the server, or another disk of it. */
 class OffsitePage extends Page
 {
+    use StaysCurrent;
     use TranslatesPageText;
     use WatchesBackgroundJobs;
 
@@ -248,5 +250,10 @@ class OffsitePage extends Page
                     'done' => $data['enabled'] ? __('Úložiště funguje, nové zálohy se budou kopírovat') : __('Uloženo, kopírování je vypnuté'),
                 ], ManageOffsite::class, 'save', [$data])),
         ];
+    }
+
+    protected function reloadState(): void
+    {
+        $this->refreshStatus();
     }
 }

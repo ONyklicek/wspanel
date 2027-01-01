@@ -3,6 +3,7 @@
 namespace App\Livewire\Pages;
 
 use App\Actions\System\ManagePackages;
+use App\Livewire\Concerns\StaysCurrent;
 use App\Livewire\Concerns\TranslatesPageText;
 use App\Livewire\Concerns\WatchesBackgroundJobs;
 use App\Services\Agent\AgentException;
@@ -14,6 +15,7 @@ use NyonCode\WirePanels\Pages\Page;
 /** Debian packages: search and install, hold, remove what was added. */
 class PackagesPage extends Page
 {
+    use StaysCurrent;
     use TranslatesPageText;
     use WatchesBackgroundJobs;
 
@@ -160,6 +162,11 @@ class PackagesPage extends Page
         } catch (AgentException $e) {
             Toast::error(__('Změna selhala'), $e->getMessage());
         }
+        $this->load();
+    }
+
+    protected function reloadState(): void
+    {
         $this->load();
     }
 }

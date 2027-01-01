@@ -3,7 +3,7 @@
     @include('wire-panels::pages.partials.header')
 
     @if ($error)
-        <x-wire::callout color="danger" :heading="__('Agent neodpovídá')">{{ $error }}</x-wire::callout>
+        <x-panel.agent-error :error="$error" />
     @endif
 
     @php($factorio = $this->factorio())

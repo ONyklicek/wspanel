@@ -1,7 +1,7 @@
 @php($size = fn ($b) => \Illuminate\Support\Number::fileSize((int) $b, 1))
 <div class="space-y-6">
     @if ($error)
-        <x-wire::callout color="danger" :heading="__('Agent neodpovídá')">{{ $error }}</x-wire::callout>
+        <x-panel.agent-error :error="$error" />
     @endif
 
     <x-wire::section :heading="__('Procesy')" :description="__('CPU je v procentech jednoho jádra za poslední půlsekundu. Ukončit pošle procesu SIGTERM (slušná žádost), natvrdo SIGKILL. Služby spravované systemd se obvykle samy spustí znovu – ty restartujte v Server → Služby.')">

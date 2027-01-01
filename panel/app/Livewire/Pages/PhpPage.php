@@ -5,6 +5,7 @@ namespace App\Livewire\Pages;
 use App\Actions\Server\ManagePhp;
 use App\Actions\Sites\ManageSitePhp;
 use App\Enums\SiteMode;
+use App\Livewire\Concerns\StaysCurrent;
 use App\Livewire\Concerns\TranslatesPageText;
 use App\Livewire\Concerns\WatchesBackgroundJobs;
 use App\Models\Site;
@@ -26,6 +27,7 @@ use NyonCode\WirePanels\Pages\Page;
  */
 class PhpPage extends Page
 {
+    use StaysCurrent;
     use TranslatesPageText;
     use WatchesBackgroundJobs;
 
@@ -386,5 +388,10 @@ class PhpPage extends Page
             Toast::error(__('Změna rozšíření selhala'), $e->getMessage());
         }
         $this->loadBackgroundJobs();
+    }
+
+    protected function reloadState(): void
+    {
+        $this->refreshStatus();
     }
 }

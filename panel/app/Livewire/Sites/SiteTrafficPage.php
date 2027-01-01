@@ -3,6 +3,7 @@
 namespace App\Livewire\Sites;
 
 use App\Actions\Monitoring\SiteTraffic;
+use App\Livewire\Concerns\StaysCurrent;
 use App\Livewire\Sites\Concerns\IsSiteTab;
 use App\Models\Site;
 use App\Wire\Resources\SiteResource;
@@ -14,6 +15,8 @@ use NyonCode\WirePanels\Resources\Pages\ViewPage;
 /** The site's traffic (from the edge's access log) and uptime (a tab of the site). */
 class SiteTrafficPage extends ViewPage
 {
+    use StaysCurrent;
+
     protected static ?string $resource = SiteResource::class;
 
     public const RANGES = ['24h' => 24, '7d' => 168, '30d' => 720];

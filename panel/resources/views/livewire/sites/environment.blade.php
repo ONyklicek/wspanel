@@ -2,7 +2,7 @@
     @include('wire-panels::pages.partials.header')
 
     @if ($error)
-        <x-wire::callout color="danger" :heading="__('Agent neodpovídá')">{{ $error }}</x-wire::callout>
+        <x-panel.agent-error :error="$error" retry="load" />
     @endif
 
     <p class="text-sm text-gray-500 dark:text-gray-400">

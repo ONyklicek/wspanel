@@ -2,7 +2,7 @@
 <div class="space-y-6">
     @include('partials.background-jobs')
     @if ($error)
-        <x-wire::callout color="danger" :heading="__('Agent neodpovídá')">{{ $error }}</x-wire::callout>
+        <x-panel.agent-error :error="$error" />
     @endif
 
     <x-wire::section :heading="__('Veřejná adresa')" :description="__('Výchozí adresa, kterou panel navrhuje do DNS pro weby a poštu na tomto serveru. Sama nic nepřesměruje. U webu, který jde přes jiný server, proxy nebo CDN, nechte v DNS jejich adresu.')">

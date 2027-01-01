@@ -1,6 +1,6 @@
 <form wire:submit="save" class="space-y-6" data-testid="game-options">
     @if ($error)
-        <x-wire::callout color="danger" :heading="__('Agent neodpovídá')">{{ $error }}</x-wire::callout>
+        <x-panel.agent-error :error="$error" retry="load" />
     @endif
     <x-wire::section :heading="__('Nastavení hry')" :description="__('Volby, které hra dostane při spuštění. Platí po restartu serveru; ostatní nastavení hry upravíte v jejích souborech (záložka Soubory).')">
         <div class="grid gap-x-6 gap-y-5 sm:grid-cols-2">

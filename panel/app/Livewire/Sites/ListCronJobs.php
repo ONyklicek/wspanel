@@ -3,6 +3,7 @@
 namespace App\Livewire\Sites;
 
 use App\Actions\ManageCronJobs;
+use App\Livewire\Concerns\StaysCurrent;
 use App\Livewire\Concerns\TranslatesPageText;
 use App\Models\Site;
 use App\Services\Agent\AgentException;
@@ -13,6 +14,7 @@ use NyonCode\WirePanels\Resources\Pages\ListPage;
 
 class ListCronJobs extends ListPage
 {
+    use StaysCurrent;
     use TranslatesPageText;
 
     protected static ?string $resource = CronJobResource::class;

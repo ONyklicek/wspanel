@@ -3,6 +3,7 @@
 namespace App\Livewire\Sites;
 
 use App\Actions\Mail\ManageMailHosting;
+use App\Livewire\Concerns\StaysCurrent;
 use App\Livewire\Sites\Concerns\IsSiteTab;
 use App\Models\MailDomain;
 use App\Models\Site;
@@ -17,6 +18,8 @@ use NyonCode\WirePanels\Resources\Pages\ViewPage;
 /** The mailboxes and aliases of the site's domain (a tab of the site). */
 class SiteMail extends ViewPage
 {
+    use StaysCurrent;
+
     protected static ?string $resource = SiteResource::class;
 
     use IsSiteTab;

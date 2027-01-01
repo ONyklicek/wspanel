@@ -10,6 +10,7 @@ use App\Actions\Sites\OperateSite;
 use App\Enums\Framework;
 use App\Enums\SiteMode;
 use App\Forms\Components\CodeIde;
+use App\Livewire\Concerns\StaysCurrent;
 use App\Livewire\Pages\IntegrationsPage;
 use App\Livewire\Sites\Concerns\IsSiteTab;
 use App\Models\AgentTask;
@@ -48,6 +49,8 @@ use NyonCode\WirePanels\Resources\Pages\ViewPage;
  */
 class SiteDeploy extends ViewPage
 {
+    use StaysCurrent;
+
     protected static ?string $resource = SiteResource::class;
 
     /** @var array<string, mixed>|null */
@@ -122,6 +125,14 @@ class SiteDeploy extends ViewPage
 
     public function refreshHistory(): void
     {
+        if ($error = $this->readHistory()) {
+            Toast::error(__('Agent není dostupný'), $error);
+        }
+    }
+
+    /** What runs and what can be deployed; the error when the agent does not say (what was known stays). */
+    private function readHistory(): ?string
+    {
         try {
             $h = app(ManageDeploys::class)->history($this->site());
             $this->config = $h['config'];
@@ -129,8 +140,10 @@ class SiteDeploy extends ViewPage
             $this->releases = $h['releases'];
             $this->running = (bool) $h['running'];
             $this->opcacheProduction = (bool) ($h['opcache_production'] ?? false);
+
+            return null;
         } catch (AgentException $e) {
-            Toast::error(__('Agent není dostupný'), $e->getMessage());
+            return $e->getMessage();
         }
     }
 
@@ -704,5 +717,10 @@ class SiteDeploy extends ViewPage
             'subNavigation' => $this->subNavigation($this->nativeRecord()),
             'initialLog' => $this->initialLog,
         ]);
+    }
+
+    protected function reloadState(): void
+    {
+        $this->readHistory();
     }
 }

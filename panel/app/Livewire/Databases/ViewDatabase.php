@@ -4,6 +4,7 @@ namespace App\Livewire\Databases;
 
 use App\Actions\Databases\ManageDatabases;
 use App\Actions\Databases\SyncDatabases;
+use App\Livewire\Concerns\StaysCurrent;
 use App\Livewire\Concerns\WatchesAgentTasks;
 use App\Models\Database;
 use App\Services\Agent\AgentException;
@@ -20,6 +21,7 @@ use NyonCode\WirePanels\Resources\Pages\ViewPage;
 
 class ViewDatabase extends ViewPage
 {
+    use StaysCurrent;
     use WatchesAgentTasks;
 
     protected function agentTaskSubject(): ?Model

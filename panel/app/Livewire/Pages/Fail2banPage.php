@@ -3,6 +3,7 @@
 namespace App\Livewire\Pages;
 
 use App\Actions\Security\ManageFail2ban;
+use App\Livewire\Concerns\StaysCurrent;
 use App\Livewire\Concerns\TranslatesPageText;
 use App\Services\Agent\AgentException;
 use App\Support\Toast;
@@ -11,6 +12,7 @@ use NyonCode\WirePanels\Pages\Page;
 /** Addresses fail2ban has banned after repeated failed sign-ins. */
 class Fail2banPage extends Page
 {
+    use StaysCurrent;
     use TranslatesPageText;
 
     protected static string $view = 'livewire.pages.fail2ban';
@@ -57,6 +59,11 @@ class Fail2banPage extends Page
         } catch (AgentException $e) {
             Toast::error(__('Odblokování selhalo'), $e->getMessage());
         }
+        $this->load();
+    }
+
+    protected function reloadState(): void
+    {
         $this->load();
     }
 }

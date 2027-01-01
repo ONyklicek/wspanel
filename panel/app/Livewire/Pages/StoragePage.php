@@ -4,6 +4,7 @@ namespace App\Livewire\Pages;
 
 use App\Actions\Server\ManageOffsite;
 use App\Actions\Server\ManageStorage;
+use App\Livewire\Concerns\StaysCurrent;
 use App\Livewire\Concerns\TranslatesPageText;
 use App\Livewire\Concerns\WatchesBackgroundJobs;
 use App\Services\Agent\AgentException;
@@ -22,6 +23,7 @@ use NyonCode\WirePanels\Pages\Page;
 class StoragePage extends Page
 {
     use ReadsStorage;
+    use StaysCurrent;
     use TranslatesPageText;
     use WatchesBackgroundJobs;
 
@@ -537,5 +539,10 @@ class StoragePage extends Page
             $this->dropAction(),
             $this->rescanAction(),
         ];
+    }
+
+    protected function reloadState(): void
+    {
+        $this->refreshStatus();
     }
 }

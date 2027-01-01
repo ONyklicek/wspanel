@@ -19,6 +19,7 @@ use App\Enums\DatabaseEngine;
 use App\Enums\DnsProvider;
 use App\Enums\SiteMode;
 use App\Http\Middleware\EnsureTwoFactor;
+use App\Livewire\Concerns\StaysCurrent;
 use App\Livewire\Concerns\TranslatesPageText;
 use App\Livewire\Concerns\WatchesBackgroundJobs;
 use App\Models\AgentTask;
@@ -50,6 +51,7 @@ use NyonCode\WirePanels\Pages\Page;
  */
 class ModulesPage extends Page
 {
+    use StaysCurrent;
     use TranslatesPageText;
     use WatchesBackgroundJobs;
 

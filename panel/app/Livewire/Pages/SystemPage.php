@@ -5,6 +5,7 @@ namespace App\Livewire\Pages;
 use App\Actions\System\ManagePackages;
 use App\Actions\System\ManagePublicAddress;
 use App\Actions\System\ManageSystem;
+use App\Livewire\Concerns\StaysCurrent;
 use App\Livewire\Concerns\TranslatesPageText;
 use App\Livewire\Concerns\WatchesBackgroundJobs;
 use App\Services\Agent\AgentException;
@@ -20,6 +21,7 @@ use NyonCode\WirePanels\Pages\Page;
 /** The server itself: name, time, swap, network and disk health. */
 class SystemPage extends Page
 {
+    use StaysCurrent;
     use TranslatesPageText;
     use WatchesBackgroundJobs;
 
@@ -298,5 +300,10 @@ class SystemPage extends Page
         } catch (AgentException) {
             return [];
         }
+    }
+
+    protected function reloadState(): void
+    {
+        $this->load();
     }
 }

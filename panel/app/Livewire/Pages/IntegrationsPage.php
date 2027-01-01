@@ -3,6 +3,7 @@
 namespace App\Livewire\Pages;
 
 use App\Actions\Sites\ManageGitHub;
+use App\Livewire\Concerns\StaysCurrent;
 use App\Livewire\Concerns\TranslatesPageText;
 use App\Models\GithubConnection;
 use App\Services\GitHub\GitHubApp;
@@ -23,6 +24,7 @@ use NyonCode\WirePanels\Pages\Page;
  */
 class IntegrationsPage extends Page
 {
+    use StaysCurrent;
     use TranslatesPageText;
 
     protected static string $view = 'livewire.pages.integrations';

@@ -3,6 +3,7 @@
 namespace App\Livewire\Pages;
 
 use App\Actions\System\ManageSystem;
+use App\Livewire\Concerns\StaysCurrent;
 use App\Livewire\Concerns\TranslatesPageText;
 use App\Services\Agent\AgentException;
 use App\Support\Toast;
@@ -12,6 +13,7 @@ use NyonCode\WirePanels\Pages\Page;
 /** Every process on the server, ending one, and what takes the disk. */
 class ProcessesPage extends Page
 {
+    use StaysCurrent;
     use TranslatesPageText;
 
     protected static string $view = 'livewire.pages.processes';
@@ -104,5 +106,10 @@ class ProcessesPage extends Page
     public function up(): void
     {
         $this->browse($this->path === '/' ? '/' : (dirname($this->path) ?: '/'));
+    }
+
+    protected function reloadState(): void
+    {
+        $this->load();
     }
 }

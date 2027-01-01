@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Dns;
 
+use App\Livewire\Concerns\StaysCurrent;
 use App\Livewire\Concerns\TranslatesPageText;
 use App\Services\Agent\SystemInfo;
 use App\Services\Dns\DnsException;
@@ -15,6 +16,7 @@ use NyonCode\WirePanels\Resources\Pages\ListPage;
 
 class ListDnsZones extends ListPage
 {
+    use StaysCurrent;
     use TranslatesPageText;
 
     protected static ?string $resource = DnsZoneResource::class;
