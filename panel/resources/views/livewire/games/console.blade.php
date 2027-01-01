@@ -41,10 +41,10 @@
                 @if ($e['kind'] === 'command')
                     <div wire:key="c-{{ $i }}-{{ md5($e['time'].$e['text']) }}" class="my-1 rounded border-l-2 border-primary-400 bg-white/5 py-0.5 ps-2">
                         <div class="text-primary-300"><span class="me-2 text-gray-500 dark:text-gray-400">{{ $e['time'] }}</span>&gt; {{ $e['text'] }}</div>
-                        <div class="whitespace-pre-wrap break-words text-gray-100">{{ $e['output'] !== '' ? $e['output'] : __('(bez odpovědi)') }}</div>
+                        <div class="whitespace-pre-wrap break-words text-gray-100">@if ($e['output'] !== ''){!! \App\Support\ConsoleText::html($e['output']) !!}@else{{ __('(bez odpovědi)') }}@endif</div>
                     </div>
                 @else
-                    <div wire:key="l-{{ $i }}-{{ md5($e['time'].$e['text']) }}" class="whitespace-pre-wrap break-words {{ \App\Livewire\Games\GameConsole::tone($e['text']) }}"><span class="me-2 select-none text-gray-500 dark:text-gray-400">{{ $e['time'] }}</span>{{ $e['text'] }}</div>
+                    <div wire:key="l-{{ $i }}-{{ md5($e['time'].$e['text']) }}" class="whitespace-pre-wrap break-words {{ \App\Livewire\Games\GameConsole::tone($e['text']) }}"><span class="me-2 select-none text-gray-500 dark:text-gray-400">{{ $e['time'] }}</span>{!! \App\Support\ConsoleText::html($e['text']) !!}</div>
                 @endif
             @empty
                 <div class="text-gray-400">{{ $server->status === 'installing' ? __('Server se instaluje, log se objeví po spuštění.') : __('Log je prázdný.') }}</div>

@@ -12,6 +12,7 @@ use App\Models\Client;
 use App\Models\GameServer;
 use App\Services\Agent\AgentException;
 use App\Support\AgentTasks;
+use App\Support\ConsoleText;
 use App\Support\GameSettingsForm;
 use App\Support\Limits;
 use App\Support\RunningTasks;
@@ -141,7 +142,7 @@ class GamesController
         return response()->json(['data' => array_map(function (string $line) {
             ['at' => $at, 'text' => $text] = GameConsole::parse($line);
 
-            return ['at' => $at === '' ? null : rescue(fn () => Carbon::parse($at)->toIso8601String(), null, report: false), 'text' => $text];
+            return ['at' => $at === '' ? null : rescue(fn () => Carbon::parse($at)->toIso8601String(), null, report: false), 'text' => ConsoleText::tidy($text)];
         }, $this->games->logs($server, (int) ($data['lines'] ?? 200)))]);
     }
 

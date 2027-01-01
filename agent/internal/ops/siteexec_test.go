@@ -64,6 +64,26 @@ func TestQuickCommandsRunInTheSandboxAndTheirOutputIsFollowed(t *testing.T) {
 	if !strings.Contains(sysrun, "--uid=web_qc_example_com") || !strings.Contains(sysrun, "ProtectSystem=strict") || !strings.Contains(sysrun, "--working-directory="+filepath.Join(env.Cfg.SitesRoot, "qc.example.com")) {
 		t.Errorf("sandbox: %s", sysrun)
 	}
+	if !strings.Contains(sysrun, "--setenv="+colourEnv) {
+		t.Errorf("a quick command may write in colour: %s", sysrun)
+	}
+	for line, colour := range map[string]bool{"php artisan about": true, "php artisan about | grep PHP": false, "php artisan about > a.txt": false, "echo $(php -v)": false} {
+		if _, err := call(t, env, siteExec, map[string]any{"domain": "qc.example.com", "custom": line}); err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		for i := 0; i < 50 && got == ""; i++ {
+			time.Sleep(20 * time.Millisecond)
+			for _, c := range dr.Calls() {
+				if c.Name == "systemd-run" && len(c.Args) > 0 && c.Args[len(c.Args)-1] == line {
+					got = c.String()
+				}
+			}
+		}
+		if got == "" || strings.Contains(got, colourEnv) != colour {
+			t.Errorf("%q: colour should be %v: %s", line, colour, got)
+		}
+	}
 	if _, err := call(t, env, siteExecOutput, map[string]any{"domain": "qc.example.com", "run": "../../x"}); code(err) != "invalid_params" {
 		t.Errorf("a bad run id: %v", err)
 	}

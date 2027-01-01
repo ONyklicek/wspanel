@@ -6,7 +6,8 @@
     log rode every poll in both directions.
 
     @param string $event    the browser event to listen to
-    @param string $initial  what to draw on the first render
+    @param string $initial  what to draw on the first render, as HTML (App\Support\ConsoleText),
+                            like the event's content
     @param string $empty    shown while there is no output
     @param string $class    the box's classes
     @param int    $lines    optional: how many lines tall the box is (it scrolls past them)
@@ -21,9 +22,9 @@
      x-on:{{ $event }}.window="
          const atEnd = $el.scrollHeight - $el.scrollTop - $el.clientHeight < 8;
          if ($event.detail.reset || blank) { $el.textContent = '' }
-         $el.textContent += $event.detail.content;
+         $el.insertAdjacentHTML('beforeend', $event.detail.content);
          blank = $el.textContent === '';
          if (blank) { $el.textContent = placeholder }
          if (atEnd || ($event.detail.reset && ! $event.detail.keep)) { $el.scrollTop = $el.scrollHeight }
      "
-     class="{{ $class }}"@isset($lines) style="max-height: calc({{ (int) $lines }}lh + 1.5rem)"@endisset>{{ $initial !== '' ? $initial : $empty }}</pre>
+     class="{{ $class }}"@isset($lines) style="max-height: calc({{ (int) $lines }}lh + 1.5rem)"@endisset>@if ($initial !== ''){!! $initial !!}@else{{ $empty }}@endif</pre>

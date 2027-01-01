@@ -123,9 +123,9 @@ class DeployTest extends TestCase
 
         $this->pageAction(Livewire::test(DeploySite::class, ['record' => $this->site->id]), 'deploy')
             ->assertSet('logRelease', '20261107T110000Z')
-            ->assertDispatched('deploy-log', content: "==> Fetch source\n", reset: true)
+            ->assertDispatched('deploy-log', content: "==&gt; Fetch source\n", reset: true)
             ->call('refreshLog')
-            ->assertDispatched('deploy-log', content: "==> Composer\n", reset: false)
+            ->assertDispatched('deploy-log', content: "==&gt; Composer\n", reset: false)
             ->assertSet('logOffset', 30);
     }
 

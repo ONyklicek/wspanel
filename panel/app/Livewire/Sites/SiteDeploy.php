@@ -70,6 +70,9 @@ class SiteDeploy extends ViewPage
     /** How much of the log the browser already has (the log itself never rides the snapshot). */
     public int $logOffset = 0;
 
+    /** The colour the log so far ends with (ConsoleText::part). */
+    public string $logStyle = '';
+
     /** The log read on mount, drawn once into the page; later output arrives as a "deploy-log" event. */
     protected string $initialLog = '';
 
@@ -180,13 +183,13 @@ class SiteDeploy extends ViewPage
         } catch (AgentException) {
             return null;
         }
-        $this->logOffset = $chunk['offset'];
+        [$text, $this->logOffset, $this->logStyle] = ConsoleText::part($chunk['content'], $chunk['offset'], $chunk['status'] === 'running', $this->logOffset === 0 ? '' : $this->logStyle);
         $this->logStatus = $chunk['status'];
         if ($this->logStatus !== 'running' && $this->running) {
             $this->refreshHistory();
         }
 
-        return ConsoleText::tidy($chunk['content']);
+        return $text;
     }
 
     /** A poll that only appended output changes nothing else on the page. */
