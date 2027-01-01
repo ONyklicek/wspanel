@@ -57,7 +57,10 @@ jobs:
       - name: Previous release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: echo "WSPANEL_SINCE=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // empty')" >> "$GITHUB_ENV"
+        run: |
+          # A full release goes to servers on the last full one, not on its own rc.
+          only=(); [[ "${GITHUB_REF_NAME}" == *-* ]] || only=(--exclude-pre-releases)
+          echo "WSPANEL_SINCE=$(gh release list --exclude-drafts "${only[@]}" --limit 1 --json tagName --jq '.[0].tagName // empty')" >> "$GITHUB_ENV"
       - name: Build
         env:
           WSPANEL_REPO: ${{ github.repository }} # the panel looks here for newer releases
@@ -134,8 +137,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          prev=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // empty')
+          only=(); [[ "${GITHUB_REF_NAME}" == *-* ]] || only=(--exclude-pre-releases)
+          prev=$(gh release list --exclude-drafts "${only[@]}" --limit 1 --json tagName --jq '.[0].tagName // empty')
           if [[ -z "$prev" ]]; then echo "no published release yet: nothing to upgrade from"; exit 0; fi
+          echo "From ${prev}"
           SMOKE_REPO="${GITHUB_REPOSITORY}" dev/release-smoke.sh --from "${prev#v}" dist/wspanel-*-linux-${{ matrix.arch }}.tar.gz
       - name: Upgrade and rollback while the sites are being asked
         if: matrix.via == 'upgrade-under-load'
@@ -145,8 +150,10 @@ jobs:
           MAX_WAIT: "10"
           MAX_DROPPED: "10"
         run: |
-          prev=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // empty')
+          only=(); [[ "${GITHUB_REF_NAME}" == *-* ]] || only=(--exclude-pre-releases)
+          prev=$(gh release list --exclude-drafts "${only[@]}" --limit 1 --json tagName --jq '.[0].tagName // empty')
           if [[ -z "$prev" ]]; then echo "no published release yet: nothing to upgrade from"; exit 0; fi
+          echo "From ${prev}"
           SMOKE_REPO="${GITHUB_REPOSITORY}" dev/upgrade-under-load.sh --from "${prev#v}" dist/wspanel-*-linux-${{ matrix.arch }}.tar.gz
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: matrix.via == 'apt'
@@ -221,7 +228,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # The previous published release (a tag whose release failed has none).
-          prev=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // empty')
+          only=(); [[ "${GITHUB_REF_NAME}" == *-* ]] || only=(--exclude-pre-releases)
+          prev=$(gh release list --exclude-drafts "${only[@]}" --limit 1 --json tagName --jq '.[0].tagName // empty')
           {
             echo "## Instalace"
             echo
