@@ -41,6 +41,13 @@ class PanelPagesTest extends TestCase
         return Site::create(['domain' => 'a.example.com', 'mode' => 'classic', 'framework' => 'laravel', 'php_version' => '8.4', 'status' => 'active', 'system_user' => 'web_a_example_com', 'home' => '/srv/sites/a.example.com', 'doc_root' => '/srv/sites/a.example.com/current/public']);
     }
 
+    public function test_toasts_make_a_pile_in_the_panel_and_at_sign_in(): void
+    {
+        $this->get('/')->assertOk()->assertSee('stack: true', false);
+        auth()->logout();
+        $this->get('/login')->assertOk()->assertSee('stack: true', false);
+    }
+
     public function test_overview_renders(): void
     {
         $this->site();

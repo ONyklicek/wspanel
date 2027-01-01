@@ -246,7 +246,7 @@
                         <x-wire::button size="sm" color="gray" outlined icon="outline:arrow-path" wire:click="$refresh">{{ __('Načíst znovu') }}</x-wire::button>
                         <x-wire::button size="sm" color="gray" outlined icon="outline:trash" wire:click="resetSlowlog" wire:confirm="{{ __('Vyprázdnit záznam pomalých dotazů?') }}">{{ __('Vyprázdnit') }}</x-wire::button>
                     </div>
-                    @isset($slow['error'])<x-wire::callout color="danger">{{ $slow['error'] }}</x-wire::callout>@endisset
+                    @isset($slow['error'])<div class="mb-3"><x-wire::callout color="danger">{{ $slow['error'] }}</x-wire::callout></div>@endisset
                     <div class="overflow-x-auto">
                         <table class="w-full text-left text-sm">
                             <thead class="text-xs text-gray-500 dark:text-gray-400"><tr><th class="py-1 pe-3">{{ __('Kdy') }}</th><th class="py-1 pe-3 text-right">{{ __('Trvání') }}</th><th class="py-1 pe-3">{{ __('Příkaz') }}</th><th class="py-1">{{ __('Klient') }}</th></tr></thead>

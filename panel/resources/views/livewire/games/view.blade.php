@@ -8,7 +8,7 @@
 
     @livewire(\App\Livewire\Games\GameServerStatus::class, ['server' => $server->getKey()], key('game-status-'.$server->getKey()))
 
-    <div wire:init="loadRefusedPorts">
+    <div wire:init="loadRefusedPorts" @class(['hidden' => $refusedPorts === []])>
         @if ($refusedPorts !== [])
             @php($wanted = collect($refusedPorts)->map(fn ($p) => $p['port'].'/'.strtoupper($p['proto']))->implode(', '))
             <x-wire::callout color="warning" :heading="__('Plugin nebo mód nesměl otevřít port :ports', ['ports' => $wanted])">

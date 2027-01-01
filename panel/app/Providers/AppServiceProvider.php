@@ -32,6 +32,7 @@ use NyonCode\WireCore\Core\Resources\Navigation\NavigationGroup;
 use NyonCode\WireCore\Core\Resources\Navigation\NavigationGroups;
 use NyonCode\WireCore\Foundation\Enums\Hook;
 use NyonCode\WireCore\Foundation\View\PageChrome;
+use NyonCode\WireCore\Notifications\View\ToastContainer;
 use NyonCode\WireTable\Columns\TextColumn;
 
 class AppServiceProvider extends ServiceProvider
@@ -48,6 +49,9 @@ class AppServiceProvider extends ServiceProvider
         // Remembers DNS answers for one request (a form asks several times per render).
         $this->app->scoped(DnsPrerequisites::class);
         $this->app->scoped(ManageSiteMounts::class);
+        // The package's layouts draw the toasts without options: several at once
+        // make a pile that opens under the pointer instead of covering the page.
+        $this->app->when(ToastContainer::class)->needs('$stack')->give(true);
     }
 
     /**
