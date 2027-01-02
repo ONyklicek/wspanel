@@ -138,8 +138,41 @@ panelu. Odebraný telefon ztratí přístup hned. Bude to volitelný modul, ve
 výchozím stavu vypnutý, a připojení po místní síti a VPN zůstane beze změny.
 Nejdřív vznikne prototyp a bezpečnostní kontrola.
 
+## Mobilní aplikace – návrh
+
+Aplikace pro iOS se zkouší, verze pro Android se připravuje. Obě mají mít stejně
+přísná pravidla, proto nejdřív vznikne společný bezpečnostní návrh. Číslo verze
+zatím nemá.
+
+### Ověření pravé aplikace (iOS i Android)
+
+- [ ] panel při párování ověří, že jde o pravou, neupravenou aplikaci (Apple App
+      Attest, na Androidu potvrzení klíče z bezpečnostního čipu)
+- [ ] kontrola se časem zopakuje, telefon, který neprojde, ztratí přístup
+
+### Příprava na Android
+
+- [ ] bezpečnostní návrh: podporované verze Androidu, požadavky na telefon, párování
+- [ ] jen telefony se silnou biometrikou (nejvyšší třída Androidu); bez ní se
+      telefon nespáruje a panel to při párování ověří
+- [ ] citlivou akci potvrdí pokaždé biometrika, samotný PIN nestačí; po přidání
+      nového otisku se telefon páruje znovu
+- [ ] klíče jen v bezpečnostním čipu, neodemčený telefon s nedávnou bezpečnostní
+      opravou
+- [ ] zákaz snímků obrazovky a záloh dat aplikace
+- [ ] šifrované notifikace, stejně jako na iOS
+- [ ] nativní aplikace v Kotlinu, až po schválení návrhu a dokončení zkoušek iOS
+
 ## Později
 
+- **Historie vytížení podle webů.** Grafy za 30 dní jsou dnes za celý server, podle
+  webů jde vidět jen aktuální zátěž. Nově půjde u každého webu zpětně zjistit
+  procesor, paměť, počet procesů a místo na disku, a tedy i kdo server zatížil
+  včera v noci.
+- **Limit procesoru a paměti na web,** aby jeden web ve špičce nezpomalil ostatní.
+  Nastaví ho správce u webu nebo v balíčku klienta.
+- **Cache celých stránek** přímo ve webserveru, hlavně pro WordPress a obsahové
+  weby. Přihlášení návštěvníci a košík ji obejdou.
 - **Další hry** v katalogu herních balíčků.
 - **Další nástroje pro úlohy v Pythonu** vedle Celery (RQ, Dramatiq).
 
