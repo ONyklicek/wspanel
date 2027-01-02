@@ -169,6 +169,10 @@ zatím nemá.
   webů jde vidět jen aktuální zátěž. Nově půjde u každého webu zpětně zjistit
   procesor, paměť, počet procesů a místo na disku, a tedy i kdo server zatížil
   včera v noci.
+- **Limit procesoru a paměti na web,** aby jeden web ve špičce nezpomalil ostatní.
+  Nastaví ho správce u webu nebo v balíčku klienta.
+- **Cache celých stránek** přímo ve webserveru, hlavně pro WordPress a obsahové
+  weby. Přihlášení návštěvníci a košík ji obejdou.
 - **Další hry** v katalogu herních balíčků.
 - **Další nástroje pro úlohy v Pythonu** vedle Celery (RQ, Dramatiq).
 
