@@ -4,6 +4,7 @@ namespace App\Actions\Transfer;
 
 use App\Actions\Sites\ManageDeploys;
 use App\Actions\Sites\ManageEdge;
+use App\Actions\Sites\ManageEnvironment;
 use App\Actions\Sites\ManageWorkers;
 use App\Models\CronJob;
 use App\Models\Database;
@@ -79,6 +80,9 @@ class SiteBlueprint
                     ->map(fn (Database $d) => ['engine' => $d->engine->value, 'name' => $d->name, 'instance' => $d->instance, 'pgvector' => (bool) $d->pgvector])->values()->all(),
                 'cron' => $site->cronJobs()->orderBy('id')->get()
                     ->map(fn (CronJob $c) => ['kind' => $c->kind, 'command' => implode(' ', $c->args ?? []), 'schedule' => $c->schedule])->values()->all(),
+                // The values they are made of are the new server's: only the templates go.
+                'env_refs' => rescue(fn () => app(ManageEnvironment::class)->references($site), [], report: false),
+                'env_secrets' => $site->env_secrets ?? [],
                 // Queues, limits and the operator's own commands (custom_*).
                 'worker_options' => rescue(fn () => app(ManageWorkers::class)->list($site), [], report: false),
                 'workers' => $site->services()->whereNotNull('worker')->orderBy('id')->get()

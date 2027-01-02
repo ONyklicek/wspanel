@@ -338,18 +338,38 @@ func envFromRelease(in map[string]string, managed map[string]bool) (keys []strin
 // removed (right values before speed). Queue workers keep the configuration
 // they started with, so they are asked to restart. An app that never cached
 // its configuration is left that way.
+//
+// Where a reference got another value (envrefs.go), the site's workers are
+// told as well, whatever its framework: what they refer to (a password) may
+// not work any more.
 func refreshAppConfig(ctx context.Context, env *Env, l siteLayout) {
+	if f := appRefresh(ctx, env, l); f != nil {
+		runAppRefresh(f)
+	}
+}
+
+// appRefresh is what refreshAppConfig has to run; nil = nothing.
+func appRefresh(ctx context.Context, env *Env, l siteLayout) func() {
+	_, moved := envRefsMoved.LoadAndDelete(envRefsKey(env, l))
+	workers := func(ctx context.Context) {
+		if moved && !l.Disabled {
+			nudgeWorkers(ctx, env, l, siteWorkerTypes(env, l.User))
+		}
+	}
 	dir := filepath.Join(l.Home, "current")
 	cached := filepath.Join(dir, "bootstrap", "cache", "config.php")
 	if l.Framework != "laravel" || !fsx.Exists(cached) {
-		return
+		if !moved {
+			return nil
+		}
+		return func() { workers(context.WithoutCancel(ctx)) }
 	}
 	// The site's own code runs here (artisan boots the app), so not inside
 	// the operation: it holds the agent's lock for mutating operations, and
 	// an app that took its time (or meant to) would freeze every other
 	// client's panel. The operation returns; this follows on its own, with
 	// a deadline of its own.
-	runAppRefresh(func() {
+	return func() {
 		bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), appRefreshTimeout)
 		defer cancel()
 		php := filepath.Join(env.Cfg.ToolsDir, l.User, "php")
@@ -369,7 +389,8 @@ func refreshAppConfig(ctx context.Context, env *Env, l siteLayout) {
 			refreshFPM(bg, env, l, "", func(string, ...any) {})
 		}
 		_ = artisan("queue:restart")
-	})
+		workers(bg)
+	}
 }
 
 // appRefreshTimeout bounds refreshAppConfig's run of the app's own code.

@@ -19,7 +19,7 @@ class ManageEnvironment
     public function __construct(private readonly AgentClient $agent) {}
 
     /**
-     * @return array{vars: array<string, string>, secrets: array<string, bool>, managed: list<string>, panel_set: list<string>}
+     * @return array{vars: array<string, string>, secrets: array<string, bool>, managed: list<string>, panel_set: list<string>, refs: array<string, array{uses: list<string>, missing?: list<string>, drift?: bool, repo?: bool}>, available: list<string>}
      *
      * @throws AgentException
      */
@@ -39,7 +39,64 @@ class ManageEnvironment
         ksort($vars);
         ksort($secrets);
 
-        return ['vars' => $vars, 'secrets' => $secrets, 'managed' => $out['managed'] ?? [], 'panel_set' => $out['panel_set'] ?? []];
+        return ['vars' => $vars, 'secrets' => $secrets, 'managed' => $out['managed'] ?? [], 'panel_set' => $out['panel_set'] ?? [],
+            'refs' => $out['refs'] ?? [], 'available' => $out['available'] ?? []];
+    }
+
+    /** A reference to a value of the site's services, as it is written. */
+    public static function reference(string $name): string
+    {
+        return '${{ '.$name.' }}';
+    }
+
+    /**
+     * The variables that refer to a service (redis, db, meilisearch…), for
+     * the dialog that switches it off. Empty when the agent does not answer.
+     *
+     * @return list<string>
+     */
+    public function dependents(Site $site, string ...$services): array
+    {
+        $refs = rescue(fn () => $this->agent->call('env.vars', ['domain' => $site->domain, 'secrets' => $this->secretKeys($site)])['refs'] ?? [], [], report: false);
+
+        return array_keys(array_filter((array) $refs, fn ($r) => collect($r['uses'] ?? [])->contains(fn ($u) => in_array(strstr($u, '.', true), $services, true))));
+    }
+
+    /**
+     * Gives a copy of a site (staging, a move here) the references of the
+     * original, filled from the copy's own services.
+     *
+     * @param  array<string, string>  $refs  key => template
+     * @param  list<string>  $secretKeys
+     * @return list<string> those the copy has no value for
+     *
+     * @throws AgentException
+     */
+    public function takeReferences(Site $site, array $refs, array $secretKeys): array
+    {
+        if ($refs === []) {
+            return [];
+        }
+        // All as secrets: only so are the templates left out of the audit log.
+        $skipped = $this->agent->call('env.vars_set', ['domain' => $site->domain, 'secrets' => $refs, 'skip_unresolved' => true])['skipped'] ?? [];
+        $secret = array_intersect($secretKeys, array_diff(array_keys($refs), $skipped));
+        if ($secret !== []) {
+            $site->update(['env_secrets' => array_values(array_unique([...$this->secretKeys($site), ...$secret]))]);
+        }
+
+        return array_values($skipped);
+    }
+
+    /**
+     * The site's references whole, secret ones too: for a copy of the site only.
+     *
+     * @return array<string, string>
+     *
+     * @throws AgentException
+     */
+    public function references(Site $site): array
+    {
+        return (array) ($this->agent->call('env.refs', ['domain' => $site->domain])['refs'] ?? []);
     }
 
     /** @return list<string> */

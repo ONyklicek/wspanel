@@ -853,6 +853,9 @@ func siteDelete(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	if err := applySiteGuard(ctx, env); err != nil {
 		return nil, err
 	}
+	if err := forgetSharedEnv(env, p.Domain, ""); err != nil {
+		return nil, err
+	}
 	_ = os.Remove(historyPath(env, p.Domain))
 	removeDeployLogs(env, p.Domain)
 	_ = os.Remove(filepath.Join(env.Cfg.AuthorizedKeysDir, l.User))

@@ -3,6 +3,7 @@ package ops
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
@@ -40,8 +41,13 @@ func envVars(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 	}
 	current := parseDotenv(content)
 	infra := infraEnvKeys(env, l, st, current)
+	refs := activeEnvRefs(env, l, st, current)
+	sources := envSources(env, l, st, current, refs)
+	// A reference shows as it was written: its value may hold a password.
+	shown := maps.Clone(current)
+	maps.Copy(shown, refs)
 	vars := map[string]any{}
-	for k, v := range current {
+	for k, v := range shown {
 		if infra[k] {
 			continue // the panel's: named below, values not shown here
 		}
@@ -56,7 +62,8 @@ func envVars(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 		managed = append(managed, k)
 	}
 	sort.Strings(managed)
-	return map[string]any{"vars": vars, "managed": managed, "panel_set": nonNil(st.EnvVars)}, nil
+	return map[string]any{"vars": vars, "managed": managed, "panel_set": nonNil(st.EnvVars),
+		"refs": envRefViews(st, refs, sources, current), "available": slices.Sorted(maps.Keys(sources))}, nil
 }
 
 // infraEnvKeys: what the panel owns for the servers it runs (not what the
@@ -76,6 +83,9 @@ func envVarsSet(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 		Vars    map[string]string `json:"vars,omitempty"`
 		Secrets map[string]string `json:"secrets,omitempty"`
 		Unset   []string          `json:"unset,omitempty"`
+		// A copy of another site's references: those without a value here are
+		// left out and named, not refused.
+		SkipUnresolved bool `json:"skip_unresolved,omitempty"`
 	}
 	if err := decode(raw, &p); err != nil {
 		return nil, err
@@ -95,7 +105,8 @@ func envVarsSet(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	if err != nil {
 		return nil, err
 	}
-	infra := infraEnvKeys(env, l, st, parseDotenv(content))
+	current := parseDotenv(content)
+	infra := infraEnvKeys(env, l, st, current)
 	values := map[string]string{}
 	for _, m := range []map[string]string{p.Vars, p.Secrets} {
 		for k, v := range m {
@@ -121,6 +132,47 @@ func envVarsSet(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 		}
 		keys = append(keys, k)
 	}
+	// The references as they will be: none is a source of another.
+	refs := map[string]string{}
+	for k, v := range st.EnvRefs {
+		if _, replaced := values[k]; !replaced && !slices.Contains(p.Unset, k) {
+			refs[k] = v
+		}
+	}
+	repoRefs := map[string]string{}
+	for k, v := range st.EnvRepoRefs {
+		if !slices.Contains(p.Unset, k) {
+			repoRefs[k] = v
+		}
+	}
+	for k, v := range values {
+		if hasEnvRef(v) {
+			refs[k] = v
+		} else {
+			delete(repoRefs, k) // a plain value replaces the repository's reference
+		}
+	}
+	all := maps.Clone(repoRefs)
+	maps.Copy(all, refs)
+	sources := envSources(env, l, st, current, all)
+	skipped := []string{}
+	for _, k := range slices.Clone(keys) {
+		if !hasEnvRef(values[k]) {
+			continue
+		}
+		if err := checkEnvRef(k, values[k], sources); err != nil {
+			if p.SkipUnresolved && checkEnvTemplate(values[k]) == nil {
+				skipped = append(skipped, k)
+				delete(refs, k)
+				delete(values, k)
+				keys = slices.DeleteFunc(keys, func(other string) bool { return other == k })
+				continue
+			}
+			return nil, err
+		}
+		values[k], _ = resolveEnvTemplate(values[k], sources)
+	}
+	sort.Strings(skipped)
 	for _, k := range p.Unset {
 		if err := check(k); err != nil {
 			return nil, err
@@ -137,17 +189,20 @@ func envVarsSet(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	if len(out) > 64<<10 {
 		return nil, protocol.Invalid("vars: the env file would exceed 64 KiB")
 	}
-	if err := writeSiteFile(ctx, env, l, path, out); err != nil {
-		return nil, err
-	}
-	refreshAppConfig(ctx, env, l)
+	// The state first: writing the file fills in the references it has.
+	prev := st
 	set := slices.DeleteFunc(append(slices.Clone(st.EnvVars), keys...), func(k string) bool { return slices.Contains(p.Unset, k) })
 	slices.Sort(set)
-	st.EnvVars = slices.Compact(set)
+	st.EnvVars, st.EnvRefs, st.EnvRepoRefs = slices.Compact(set), refs, repoRefs
 	if err := saveSiteState(env, st); err != nil {
 		return nil, err
 	}
-	return map[string]any{"set": keys, "unset": nonNil(p.Unset)}, nil
+	if err := writeSiteFile(ctx, env, l, path, out); err != nil {
+		_ = saveSiteState(env, prev)
+		return nil, err
+	}
+	refreshAppConfig(ctx, env, l)
+	return map[string]any{"set": keys, "unset": nonNil(p.Unset), "skipped": skipped}, nil
 }
 
 // removeEnvKeys drops the assignments of keys (and a marker left alone).

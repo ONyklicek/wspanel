@@ -42,5 +42,6 @@ func panelPublicAddress(ctx context.Context, env *Env, raw json.RawMessage) (any
 	rep := &RestoreReport{}
 	artisan(ctx, env, rep, "config:cache")
 	artisan(ctx, env, rep, "queue:restart")
+	rep.Problems = append(rep.Problems, rewriteServerRefs(ctx, env)...)
 	return map[string]any{"ipv4": p.IPv4, "ipv6": p.IPv6, "problems": rep.Problems}, nil
 }

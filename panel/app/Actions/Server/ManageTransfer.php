@@ -9,6 +9,7 @@ use App\Actions\Sites\ControlSite;
 use App\Actions\Sites\CreateSite;
 use App\Actions\Sites\ManageDeploys;
 use App\Actions\Sites\ManageEdge;
+use App\Actions\Sites\ManageEnvironment;
 use App\Actions\Sites\ManagePhpProcesses;
 use App\Actions\Sites\ManagePhpSettings;
 use App\Actions\Sites\ManageSitePhp;
@@ -682,6 +683,13 @@ class ManageTransfer
 
     private function stepRestart(SiteTransfer $t): ?string
     {
+        // Now that the site has all its services here. What has nothing to refer
+        // to keeps the value that came with .env.
+        $skipped = app(ManageEnvironment::class)->takeReferences($t->site, (array) ($t->blueprint['env_refs'] ?? []), (array) ($t->blueprint['env_secrets'] ?? []));
+        if ($skipped !== []) {
+            $t->note(__('Proměnné :keys odkazují na službu nebo společnou hodnotu, kterou web na tomto serveru nemá: zůstala jim hodnota z původního serveru.', ['keys' => implode(', ', $skipped)]));
+            $t->save();
+        }
         app(ControlSite::class)->restart($t->site, workers: true);
 
         return null;

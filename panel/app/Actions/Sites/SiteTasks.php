@@ -31,6 +31,20 @@ class SiteTasks
     }
 
     /**
+     * @return array{message: string, body: string|null}
+     *
+     * @throws AgentException
+     */
+    public function createStaging(Site $production): array
+    {
+        $action = app(ManageStaging::class);
+        $staging = $action->create($production);
+
+        return ['message' => __('Staging běží na :domain', ['domain' => $staging->domain]), 'body' => $action->skippedReferences === [] ? null
+            : __('Tyto proměnné staging nemá, odkazují na službu nebo společnou hodnotu, kterou nemá: :keys', ['keys' => implode(', ', $action->skippedReferences)])];
+    }
+
+    /**
      * @param  array<string, mixed>  $options
      * @return array{message: string, body: string|null}
      *

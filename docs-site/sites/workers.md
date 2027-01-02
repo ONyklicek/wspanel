@@ -94,7 +94,8 @@ Libovolný trvale běžící příkaz, třeba `php artisan mqtt:listen` nebo
   vlastní příkazy v **Konzoli**.
 
 ::: warning Pozor
-Příkaz je v panelu vidět. Hesla a klíče do něj nepište, patří do
+Příkaz je vidět v panelu a jeho argumenty v seznamu procesů i ostatním
+uživatelům serveru. Hesla a klíče do něj nepište, patří do
 [Prostředí](/sites/environment).
 :::
 

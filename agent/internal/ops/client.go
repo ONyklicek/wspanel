@@ -92,6 +92,9 @@ func clientDelete(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 			return nil, protocol.Conflict("group " + p.Group + " still owns site " + st.Domain)
 		}
 	}
+	if err := forgetSharedEnv(env, "", p.Group); err != nil {
+		return nil, err
+	}
 	if _, err := user.LookupGroup(p.Group); err != nil && !env.Cfg.DryRun {
 		return map[string]any{"group": p.Group, "deleted": false}, nil
 	}

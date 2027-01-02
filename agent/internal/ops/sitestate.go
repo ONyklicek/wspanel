@@ -37,14 +37,19 @@ type siteState struct {
 	Port         int    `json:"port,omitempty"` // node: 127.0.0.1 port allocated by the agent (slot a)
 	// node: the second slot for zero-downtime deploys (its own port and
 	// unit); Slot "b" = it serves now.
-	PortB       int           `json:"port_b,omitempty"`
-	Slot        string        `json:"slot,omitempty"`
-	ReverbPort  int           `json:"reverb_port,omitempty"`  // laravel: Reverb WebSocket server port
-	SSRPort     int           `json:"ssr_port,omitempty"`     // laravel: the Inertia SSR server's port
-	SSHAccess   string        `json:"ssh_access,omitempty"`   // off | sftp | shell
-	SSHPassword bool          `json:"ssh_password,omitempty"` // password login allowed (besides keys)
-	EnvVars     []string      `json:"env_vars,omitempty"`     // keys set in Prostředí (a deploy keeps them)
-	Deploy      *deployConfig `json:"deploy,omitempty"`
+	PortB       int      `json:"port_b,omitempty"`
+	Slot        string   `json:"slot,omitempty"`
+	ReverbPort  int      `json:"reverb_port,omitempty"`  // laravel: Reverb WebSocket server port
+	SSRPort     int      `json:"ssr_port,omitempty"`     // laravel: the Inertia SSR server's port
+	SSHAccess   string   `json:"ssh_access,omitempty"`   // off | sftp | shell
+	SSHPassword bool     `json:"ssh_password,omitempty"` // password login allowed (besides keys)
+	EnvVars     []string `json:"env_vars,omitempty"`     // keys set in Prostředí (a deploy keeps them)
+	// EnvRefs: templates of the variables set in Prostředí that refer to
+	// other values (envrefs.go); EnvRepoRefs: those of the deployed release's
+	// .env.wspanel.
+	EnvRefs     map[string]string `json:"env_refs,omitempty"`
+	EnvRepoRefs map[string]string `json:"env_repo_refs,omitempty"`
+	Deploy      *deployConfig     `json:"deploy,omitempty"`
 	// classic: OPcache does not revalidate files (deploys reload FPM)
 	OpcacheProduction bool `json:"opcache_production,omitempty"`
 	// Disabled: the edge answers 503, app/workers/tasks are stopped.

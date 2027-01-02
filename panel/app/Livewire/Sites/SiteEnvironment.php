@@ -28,6 +28,12 @@ class SiteEnvironment extends ViewPage
     /** @var list<string> */
     public array $managed = [];
 
+    /** @var array<string, array<string, mixed>> what the references use, by variable */
+    public array $refs = [];
+
+    /** @var list<string> what a reference can say on this site */
+    public array $available = [];
+
     public ?string $error = null;
 
     /** The form: a new or edited entry. */
@@ -78,7 +84,7 @@ class SiteEnvironment extends ViewPage
     {
         try {
             $out = app(ManageEnvironment::class)->list($this->site());
-            [$this->vars, $this->secrets, $this->managed] = [$out['vars'], $out['secrets'], $out['managed']];
+            [$this->vars, $this->secrets, $this->managed, $this->refs, $this->available] = [$out['vars'], $out['secrets'], $out['managed'], $out['refs'], $out['available']];
             if ($this->usesComposer()) {
                 $this->composer = app(ManageEnvironment::class)->composerAuth($this->site());
             }
@@ -100,6 +106,14 @@ class SiteEnvironment extends ViewPage
         [$this->editing, $this->key, $this->secret, $this->formOpen] = [$key, $key, $secret, true];
         $this->value = $secret ? '' : ($this->vars[$key] ?? '');
         $this->resetErrorBag();
+    }
+
+    /** Appends a reference to the value being written. */
+    public function insertReference(string $name): void
+    {
+        if (in_array($name, $this->available, true)) {
+            $this->value .= ManageEnvironment::reference($name);
+        }
     }
 
     public function cancel(): void

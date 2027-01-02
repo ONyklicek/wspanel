@@ -101,8 +101,9 @@ included.
   as commands of their own in the **Console**.
 
 ::: warning
-The command is visible in the panel. Do not put passwords and keys in it; they
-belong in the [Environment](/en/sites/environment).
+The command is visible in the panel, and its arguments in the process list to
+the server's other users too. Do not put passwords and keys in it; they belong
+in the [Environment](/en/sites/environment).
 :::
 
 ## Controlling workers

@@ -44,7 +44,11 @@ func readSiteFile(ctx context.Context, env *Env, l siteLayout, path string) (str
 
 // writeSiteFile replaces a file inside the site home as the site user:
 // written to a temp file next to it, then renamed (atomic for readers).
+// The site's env file gets the values of its references (envrefs.go).
 func writeSiteFile(ctx context.Context, env *Env, l siteLayout, path, content string) error {
+	if path != "" && path == envFilePath(l) {
+		content = withEnvRefs(ctx, env, l, path, content)
+	}
 	tmp := filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+".wspanel-tmp")
 	user := userCreds(l.User)
 	// tee reads the inherited stdin descriptor; re-opening /dev/stdin by path

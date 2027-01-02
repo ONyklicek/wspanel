@@ -19,6 +19,7 @@ use App\Actions\Sites\DeleteSite;
 use App\Actions\Sites\ImportSite;
 use App\Actions\Sites\ManageCompression;
 use App\Actions\Sites\ManageEdge;
+use App\Actions\Sites\ManageEnvironment;
 use App\Actions\Sites\ManagePhpProcesses;
 use App\Actions\Sites\ManagePhpSettings;
 use App\Actions\Sites\ManageSiteMirror;
@@ -874,7 +875,8 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
             // The record from the form's closure: a field's own `fn (Site $record)`
             // is handed an empty model when the dialog opens from the Settings tab.
             ->form(fn (Site $record) => [
-                Toggle::make('enabled')->label(__('Zapnout Valkey / Redis pro tento web'))->live(),
+                Toggle::make('enabled')->label(__('Zapnout Valkey / Redis pro tento web'))->live()
+                    ->helperText(self::dependentsNote($record, 'redis')),
                 Radio::make('server')->label(__('Server'))
                     ->options(fn () => Lang::values(array_intersect_key(ManageValkey::SERVERS, app(ManageKeyValue::class)->available())))
                     ->rules(['in:valkey,redis'])
@@ -940,9 +942,17 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
                     AgentTasks::queue('staging.create', [
                         'title' => __('Staging pro :domain', ['domain' => $record->domain]),
                         'done' => __('Staging běží na :domain', ['domain' => ManageStaging::stagingDomain($record)]),
-                    ], ManageStaging::class, 'create', [$record], $record);
+                    ], SiteTasks::class, 'createStaging', [$record], $record);
                 }
             }));
+    }
+
+    /** Said before a service goes: which of the site's variables refer to it. */
+    public static function dependentsNote(?Site $site, string ...$services): ?string
+    {
+        $keys = $site === null ? [] : app(ManageEnvironment::class)->dependents($site, ...$services);
+
+        return $keys === [] ? null : __('Odkazují na něj proměnné: :keys. Po vypnutí jim zůstane poslední hodnota, která už nebude platit.', ['keys' => implode(', ', $keys)]);
     }
 
     private static function homeOf(Site $site): string
@@ -1117,7 +1127,8 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
             ->modalDescription(__('Web dostane vlastní Meilisearch pod svým uživatelem, jen na 127.0.0.1, s vlastním klíčem a daty v adresáři webu (počítají se do jeho místa na disku). Adresa a klíč se zapíšou do .env: MEILISEARCH_HOST a MEILISEARCH_KEY (Laravel Scout, u Laravelu i SCOUT_DRIVER), MEILISEARCH_URL a MEILISEARCH_API_KEY (Symfony).'))
             ->fillFormUsing(fn (Site $record) => ['enabled' => $record->meilisearch_mb !== null, 'memory' => (string) ($record->meilisearch_mb ?? 512), 'wipe' => false])
             ->form(fn (Site $record) => [
-                Toggle::make('enabled')->label(__('Zapnout Meilisearch pro web'))->live(),
+                Toggle::make('enabled')->label(__('Zapnout Meilisearch pro web'))->live()
+                    ->helperText(self::dependentsNote($record, 'meilisearch')),
                 Select::make('memory')->label(__('Paměť'))->visibleWhen('enabled', true)->requiredIf('enabled', true)->rules([Options::rule()])
                     ->options(collect(ManageMeilisearch::memoryOptions($record))->mapWithKeys(fn ($mb) => [(string) $mb => $mb.' MB'])->all())
                     ->helperText(__('Kolik paměti smí vyhledávání webu mít; indexování dostane dvě třetiny.')),
@@ -1148,7 +1159,8 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
             ->modalDescription(fn (Site $record) => __('Web dostane vlastního uživatele, který vidí a mění jen indexy začínající :prefix. Údaje se zapíšou do .env: OPENSEARCH_HOST, OPENSEARCH_USERNAME, OPENSEARCH_PASSWORD a OPENSEARCH_INDEX_PREFIX (u Laravelu i SCOUT_PREFIX).', ['prefix' => $record->system_user.'.']))
             ->fillFormUsing(fn (Site $record) => ['enabled' => (bool) $record->opensearch, 'wipe' => false])
             ->form(fn (Site $record) => [
-                Toggle::make('enabled')->label(__('Zapnout OpenSearch pro web'))->live(),
+                Toggle::make('enabled')->label(__('Zapnout OpenSearch pro web'))->live()
+                    ->helperText(self::dependentsNote($record, 'opensearch')),
                 Toggle::make('wipe')->label(__('Smazat i indexy'))->visible(fn ($get) => ! $get('enabled') && $record->opensearch),
             ])
             ->modalSubmitActionLabel(__('Uložit'))
@@ -1177,7 +1189,8 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
             ->modalDescription(__('Web dostane vlastní Typesense pod svým uživatelem, jen na 127.0.0.1, s vlastním klíčem a daty v adresáři webu (počítají se do jeho místa na disku). Adresa a klíč se zapíšou do .env: TYPESENSE_HOST, TYPESENSE_PORT, TYPESENSE_PROTOCOL a TYPESENSE_API_KEY (Laravel Scout, u Laravelu i SCOUT_DRIVER), TYPESENSE_URL (Symfony).'))
             ->fillFormUsing(fn (Site $record) => ['enabled' => $record->typesense_mb !== null, 'memory' => (string) ($record->typesense_mb ?? 512), 'wipe' => false])
             ->form(fn (Site $record) => [
-                Toggle::make('enabled')->label(__('Zapnout Typesense pro web'))->live(),
+                Toggle::make('enabled')->label(__('Zapnout Typesense pro web'))->live()
+                    ->helperText(self::dependentsNote($record, 'typesense')),
                 Select::make('memory')->label(__('Paměť'))->visibleWhen('enabled', true)->requiredIf('enabled', true)->rules([Options::rule()])
                     ->options(collect(ManageTypesense::memoryOptions($record))->mapWithKeys(fn ($mb) => [(string) $mb => $mb.' MB'])->all())
                     ->helperText(__('Typesense drží indexy v paměti: dejte mu víc, než zabírají data, která do něj web posílá.')),
@@ -1207,7 +1220,7 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
             ->modalHeading(fn (Site $record) => __('RabbitMQ pro :domain', ['domain' => $record->domain]))
             ->modalDescription(__('Web dostane vlastní virtuální host a uživatele, který smí jen do něj (nejvýš :c spojení a :q front). Údaje se zapíšou do .env: RABBITMQ_HOST, RABBITMQ_PORT, RABBITMQ_USER, RABBITMQ_PASSWORD, RABBITMQ_VHOST a RABBITMQ_DSN (pro Symfony Messenger: MESSENGER_TRANSPORT_DSN=%env(RABBITMQ_DSN)%). Vypnutí smaže virtuální host i se zprávami.', ['c' => ManageRabbitMQ::MAX_CONNECTIONS, 'q' => ManageRabbitMQ::MAX_QUEUES]))
             ->fillFormUsing(fn (Site $record) => ['enabled' => (bool) $record->rabbitmq])
-            ->form([Toggle::make('enabled')->label(__('Zapnout RabbitMQ pro web'))])
+            ->form(fn (Site $record) => [Toggle::make('enabled')->label(__('Zapnout RabbitMQ pro web'))->helperText(self::dependentsNote($record, 'rabbitmq'))])
             ->modalSubmitActionLabel(__('Uložit'))
             ->action(fn (Site $record, array $data) => self::attempt(__('RabbitMQ se nepodařilo nastavit'), function () use ($record, $data) {
                 app(ManageRabbitMQ::class)->set($record, (bool) $data['enabled']);
