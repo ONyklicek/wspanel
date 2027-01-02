@@ -46,7 +46,7 @@ func TestADiskStaysOnlyWhileBackupsAreCopiedToIt(t *testing.T) {
 		if err := os.MkdirAll(env.Cfg.StateDir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(offsitePath(env), b, 0o600); err != nil {
+		if err := os.WriteFile(offsitePath(env, storeMain), b, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -67,7 +67,7 @@ func TestADiskStaysOnlyWhileBackupsAreCopiedToIt(t *testing.T) {
 			t.Errorf("enabled %v: %v", enabled, err)
 		}
 	}
-	if c := loadOffsite(env); c.Enabled || c.Path != gone || c.Root != filepath.Dir(gone) {
+	if c := loadOffsite(env, storeMain); c.Enabled || c.Path != gone || c.Root != filepath.Dir(gone) {
 		t.Errorf("%+v", c)
 	}
 }

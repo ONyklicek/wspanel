@@ -532,7 +532,7 @@ func freeTarget(env *Env, disk, target string) error {
 
 // targetNotTaken: neither the copies of the backups nor a site has the folder.
 func targetNotTaken(env *Env, target string) error {
-	if c := loadOffsite(env); c.Type == "local" && c.Path != "" && overlaps(c.Path, target) {
+	if slices.ContainsFunc(backupFolders(env), func(p string) bool { return overlaps(p, target) }) {
 		return protocol.Conflict("folder " + target + " holds the copies of the backups")
 	}
 	for _, s := range knownSiteStates(env.Cfg) {

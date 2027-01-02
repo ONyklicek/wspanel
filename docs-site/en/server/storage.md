@@ -109,6 +109,22 @@ Nothing on the disk is deleted, and it stays connected after a restart (a line i
 
 You can connect ext4, ext3, ext2, XFS, btrfs, NTFS, exFAT and FAT. The server's data can be moved only to a disk with a Linux filesystem. A disk in a RAID, in LVM or an encrypted one is shown, but make it available on the server first. A disk that is already in `/etc/fstab` and partitions smaller than 1 GB are not offered.
 
+## Browsing the files
+
+**Browse files** at a data disk opens its folders. You can download files, and **Count the size** at a folder tells how much it takes.
+
+The disk is read only at first. After **Allow changes** you can upload, make folders, rename, move and delete on it. It is allowed for each disk separately, and every change is in the audit log.
+
+- The system disk is not shown.
+- Folders where WSPanel keeps databases, mail and backups are locked. They cannot be opened, moved or deleted.
+- A folder connected to a site can be opened, but moved or deleted only after it is disconnected from the site.
+- Links (symlinks) are only shown, not opened.
+- A file of up to 512 MB can be uploaded; transfer larger ones over SFTP.
+
+::: danger The panel cannot bring deleted files back
+There is no bin. Back up important data first.
+:::
+
 ## Enlarging a disk
 
 When a VPS provider or the administrator of the hypervisor makes a disk larger, the partition and the filesystem keep their original size. The panel notices, shows the unused room next to the disk and enlarges them while they are in use:

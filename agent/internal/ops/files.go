@@ -108,17 +108,9 @@ func runFiles(ctx context.Context, env *Env, raw json.RawMessage, game bool) (an
 	var dlName string
 	sink := &responseSplitter{}
 	if p.Action == "download" {
-		owner, err := lookupOwner(env, env.Cfg.PanelUser)
-		if err != nil {
+		var err error
+		if dl, dlName, err = newDownload(env); err != nil {
 			return nil, err
-		}
-		dlName = downloadPrefix + randomHex(16)
-		dl, err = os.OpenFile(filepath.Join(env.Cfg.ArtifactDir, dlName), os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
-		if err != nil {
-			return nil, err
-		}
-		if owner.UID >= 0 {
-			_ = dl.Chown(owner.UID, owner.GID)
 		}
 		defer dl.Close()
 		sink.rest = dl
@@ -135,8 +127,30 @@ func runFiles(ctx context.Context, env *Env, raw json.RawMessage, game bool) (an
 		cleanupDownload(env, dlName)
 		return nil, fmt.Errorf("file manager failed: %w", err)
 	}
+	return filesAnswer(env, sink.head, dlName)
+}
+
+// newDownload: a file in the artifact dir the panel may read and remove.
+func newDownload(env *Env) (*os.File, string, error) {
+	owner, err := lookupOwner(env, env.Cfg.PanelUser)
+	if err != nil {
+		return nil, "", err
+	}
+	name := downloadPrefix + randomHex(16)
+	f, err := os.OpenFile(filepath.Join(env.Cfg.ArtifactDir, name), os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
+	if err != nil {
+		return nil, "", err
+	}
+	if owner.UID >= 0 {
+		_ = f.Chown(owner.UID, owner.GID)
+	}
+	return f, name, nil
+}
+
+// filesAnswer turns the worker's answer into the operation's.
+func filesAnswer(env *Env, head []byte, dlName string) (map[string]any, error) {
 	var resp fileop.Response
-	if err := json.Unmarshal(bytes.TrimSpace(sink.head), &resp); err != nil {
+	if err := json.Unmarshal(bytes.TrimSpace(head), &resp); err != nil {
 		cleanupDownload(env, dlName)
 		return nil, fmt.Errorf("file manager gave no answer")
 	}

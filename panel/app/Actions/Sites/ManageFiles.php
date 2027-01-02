@@ -125,7 +125,16 @@ class ManageFiles
     /** @return string a local file with the content (delete it after sending) */
     public function download(Site|GameServer $site, string $path): string
     {
-        $out = $this->call($site, ['action' => 'download', 'path' => $path]);
+        return $this->fetched($this->call($site, ['action' => 'download', 'path' => $path]));
+    }
+
+    /**
+     * The file the agent put aside for the panel.
+     *
+     * @param  array<string, mixed>  $out  its answer to a download
+     */
+    public function fetched(array $out): string
+    {
         $name = (string) ($out['download'] ?? '');
         if (! preg_match('/^dl-[0-9a-f]{32}$/', $name)) {
             throw new RuntimeException(__('Agent nevrátil soubor ke stažení.'));

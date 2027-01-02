@@ -82,6 +82,10 @@ Site backups are on the same disk as the site. To protect against losing the who
 
 Backups taken right before a restore (*Before restore*) are not uploaded. Deleting a backup on the server does not remove its copy in the storage.
 
+## Restore test
+
+**Test the restore** restores the newest backup next to the site, checks it and deletes it. The site keeps running unchanged. The result of the last test is above the table of backups. The panel also runs the test by itself once a month, see [Restore tests](/en/server/offsite-backups#restore-tests).
+
 ## Backups when a site is deleted
 
 Backups stay on the server even after the site is deleted; only their schedule goes. So even a site deleted by mistake does not take its data with it.

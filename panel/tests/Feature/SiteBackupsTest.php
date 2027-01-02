@@ -2,14 +2,18 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Sites\TestRestores;
 use App\Livewire\Sites\BackupList;
 use App\Models\AgentTask;
 use App\Models\Database;
+use App\Models\Setting;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
 use App\Support\AgentTasks;
+use App\Support\Attention;
+use App\Support\BackupFailures;
 use App\Support\RunningTasks;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Features\SupportTesting\Testable;
@@ -160,5 +164,56 @@ class SiteBackupsTest extends TestCase
             ->andThrow(new AgentException('op_failed', 'AccessDenied: Access Denied (HTTP 403)', 'offsite.list'));
 
         $this->list()->assertSee('Kopie v úložišti se nepodařilo načíst')->assertSee('Přístup odepřen')->assertSee(self::FILE);
+    }
+
+    public function test_two_storages_say_where_a_copy_is_missing(): void
+    {
+        $this->agent->shouldReceive('call')->with('offsite.list', ['domain' => 'app.example.com'])->andReturn(['storages' => 2, 'error' => 'FTP 530: no', 'objects' => [
+            ['file' => self::FILE, 'size' => 2_500_000, 'modified' => '2026-11-07T02:31:00Z', 'stores' => ['local']],
+        ]]);
+
+        $this->list()->assertSee('jen místní disk')->assertSee('FTP server odmítl přihlášení');
+    }
+
+    public function test_a_restore_is_tried_and_its_result_kept(): void
+    {
+        $this->agent->shouldReceive('call')->once()->with('site.restore_test', ['domain' => 'app.example.com', 'databases' => [['engine' => 'mariadb', 'name' => 'app']]])->andReturn([
+            'backup' => self::FILE, 'files' => 5, 'size' => 2048, 'databases' => [['engine' => 'mariadb', 'name' => 'app', 'tables' => 12]], 'skipped_databases' => [],
+        ]);
+        $this->headerTableAction($this->list(), 'testRestore');
+
+        $this->assertTrue($this->site->refresh()->restore_test['ok']);
+        $this->list()->assertSee('Obnova vyzkoušena')->assertSee('5 souborů')->assertSee('12 tabulek');
+        $this->assertSame([], BackupFailures::current());
+    }
+
+    public function test_a_failed_restore_test_is_reported(): void
+    {
+        $task = AgentTask::create(['op' => TestRestores::OP, 'status' => AgentTask::FAILED, 'title' => 'x', 'done_title' => 'x', 'error' => 'Záloha je poškozená.', 'started_at' => now(),
+            'subject_type' => $this->site->getMorphClass(), 'subject_id' => $this->site->id]);
+        app(TestRestores::class)->ended($task);
+
+        $this->list()->assertSee('Zkouška obnovy')->assertSee('Záloha je poškozená.');
+        $failures = BackupFailures::current();
+        $this->assertSame(['restore:'.$this->site->id], array_keys($failures));
+        $this->assertSame('Zkouška obnovy webu app.example.com selhala', BackupFailures::title($failures['restore:'.$this->site->id]));
+        $this->agent->shouldReceive('call')->andReturn([])->byDefault();
+        $this->assertContains('Zkouška obnovy webu app.example.com selhala', array_column(Attention::items(), 'title'));
+    }
+
+    public function test_each_site_has_its_restore_tried_once_a_month(): void
+    {
+        $fresh = Site::create(['domain' => 'new.example.com', 'mode' => 'classic', 'framework' => 'laravel', 'php_version' => '8.4', 'status' => 'active', 'system_user' => 'web_new']);
+        $this->agent->shouldReceive('call')->with('mirror.status')->andReturn([])->byDefault();
+        $this->agent->shouldReceive('call')->with('site.backups', ['domain' => 'new.example.com'])->andReturn(['backups' => []]);
+        $this->agent->shouldReceive('call')->once()->with('site.restore_test', ['domain' => 'app.example.com', 'databases' => [['engine' => 'mariadb', 'name' => 'app']]])->andReturn(['backup' => self::FILE]);
+
+        $this->assertNotNull(app(TestRestores::class)->next());
+        $this->assertNull(app(TestRestores::class)->next(), 'not twice a month, and not without a backup');
+
+        $this->site->refresh()->update(['restore_test' => ['at' => now()->subDays(31)->getTimestamp()] + $this->site->restore_test]);
+        Setting::put(TestRestores::SETTING, false);
+        $this->assertNull(app(TestRestores::class)->next(), 'switched off');
+        $this->assertNull($fresh->refresh()->restore_test);
     }
 }

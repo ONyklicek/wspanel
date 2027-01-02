@@ -507,6 +507,9 @@ func dbList(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if restoreTestRunning(env) {
+		list = slices.DeleteFunc(list, func(d dbInfo) bool { return d.Name == restoreTestDB })
+	}
 	// The sites' dedicated servers: their databases too, marked (what the
 	// agent created there; sizes from the server while it runs).
 	for _, i := range allDBInstances(env) {

@@ -47,8 +47,8 @@ class ManageSiteBackups
         ]];
     }
 
-    /** @return list<array{engine: string, name: string}> */
-    private function databases(Site $site): array
+    /** @return list<array{engine: string, name: string}> the site's own, whatever an archive says */
+    public function databases(Site $site): array
     {
         return $site->databases()->orderBy('name')->get()
             ->map(fn (Database $db) => ['engine' => $db->engine->value, 'name' => $db->name])->values()->all();

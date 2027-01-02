@@ -13,6 +13,7 @@ use App\Models\MailDomain;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\Agent\AgentClient;
+use App\Services\Dns\DnsPrerequisites;
 use App\Services\Dns\Resolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -195,5 +196,32 @@ class SiteDnsTest extends TestCase
         app(ManageEdge::class)->set($site, ['aliases' => ['eshop.example.com']]);
 
         $this->assertSame(['eshop.example.com A'], $this->set);
+    }
+
+    public function test_a_site_can_have_its_own_address_or_none(): void
+    {
+        $this->zone();
+        $site = Site::create(['domain' => 'blog.example.com', 'mode' => 'classic', 'framework' => 'php', 'php_version' => '8.4', 'status' => 'active', 'system_user' => 'web_blog', 'edge_settings' => ['aliases' => ['shop.example.com']]]);
+        $address = fn () => collect(app(ManageSiteDns::class)->status($site->refresh())['records'])->where('type', 'A')->mapWithKeys(fn ($r) => [$r['name'] => $r['records'][0].' '.$r['public']])->all();
+        $this->assertSame(['blog.example.com' => '203.0.113.10 differs', 'shop.example.com' => '203.0.113.10 ok'], $address());
+
+        $page = fn () => Livewire::test(SiteDns::class, ['record' => $site->id]);
+        $this->pageAction($page(), 'address', ['mode' => 'own', 'ipv4' => 'x'])->assertHasErrors();
+        $this->pageAction($page(), 'address', ['mode' => 'own', 'ipv4' => ''])->assertHasErrors();
+        $this->pageAction($page(), 'address', ['mode' => 'own', 'ipv4' => '198.51.100.1'])->assertHasNoErrors();
+        // The server's own address is not where this one should point.
+        $this->assertSame(['blog.example.com' => '198.51.100.1 ok', 'shop.example.com' => '198.51.100.1 differs'], $address());
+        $this->assertTrue(app(DnsPrerequisites::class)->pointHere(['blog.example.com'], $site)[0]['ok']);
+        app(ManageSiteDns::class)->addHosts(['new.example.com'], $site);
+        $this->assertSame(['198.51.100.1'], collect($this->zones['example.com'])->firstWhere('name', 'new.example.com')['records']);
+
+        $this->pageAction($page(), 'address', ['mode' => 'off'])->assertHasNoErrors();
+        $this->assertSame([], $address());
+        $this->assertNull(app(DnsPrerequisites::class)->pointHere(['blog.example.com'], $site)[0]['ok']);
+        $this->assertSame([], app(ManageSiteDns::class)->addHosts(['other.example.com'], $site));
+        $page()->assertSee('Adresa webu se nehlídá');
+
+        $this->pageAction($page(), 'address', ['mode' => 'server'])->assertHasNoErrors();
+        $this->assertNull($site->refresh()->public_address);
     }
 }

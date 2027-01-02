@@ -39,7 +39,7 @@ func TestOffsiteSetupTestsTheStorageAndHidesTheSecret(t *testing.T) {
 	if _, err := setOffsite(t, env, url, map[string]any{"access_key": "WRONG"}); code(err) != protocol.CodeInvalidParams || !strings.Contains(err.Error(), "AccessDenied") {
 		t.Fatalf("wrong credentials accepted: %v", err)
 	}
-	if _, err := os.Stat(offsitePath(env)); !os.IsNotExist(err) {
+	if _, err := os.Stat(offsitePath(env, storeMain)); !os.IsNotExist(err) {
 		t.Fatal("saved although the test failed")
 	}
 	for _, bad := range []map[string]any{{"endpoint": "http://s3.example.com"}, {"bucket": "Bad Bucket"}, {"prefix": "../x"}, {"keep_days": 0}} {
@@ -61,10 +61,10 @@ func TestOffsiteSetupTestsTheStorageAndHidesTheSecret(t *testing.T) {
 	if _, err := setOffsite(t, env, url, map[string]any{"secret_key": "", "keep_days": 14}); err != nil {
 		t.Fatal(err)
 	}
-	if c := loadOffsite(env); c.SecretKey != "SK" || c.KeepDays != 14 {
+	if c := loadOffsite(env, storeMain); c.SecretKey != "SK" || c.KeepDays != 14 {
 		t.Fatalf("%+v", c)
 	}
-	if fi, _ := os.Stat(offsitePath(env)); fi.Mode().Perm() != 0o600 {
+	if fi, _ := os.Stat(offsitePath(env, storeMain)); fi.Mode().Perm() != 0o600 {
 		t.Fatal(fi.Mode())
 	}
 }
@@ -106,7 +106,7 @@ func TestBackupsAreCopiedOffsitePrunedAndFetchedBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if objs := list.(map[string]any)["objects"].([]map[string]any); len(objs) != 1 || objs[0]["file"] != b.File {
+	if objs := list.(map[string]any)["objects"].([]offsiteCopy); len(objs) != 1 || objs[0].File != b.File {
 		t.Fatalf("%v", objs)
 	}
 
@@ -312,7 +312,7 @@ func TestSMBStoreDrivesSmbclientWithoutThePasswordOnTheCommandLine(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if objs := list.(map[string]any)["objects"].([]map[string]any); len(objs) != 1 || objs[0]["file"] != b.File {
+	if objs := list.(map[string]any)["objects"].([]offsiteCopy); len(objs) != 1 || objs[0].File != b.File {
 		t.Fatalf("%v", objs)
 	}
 	_ = os.Remove(b.Path)

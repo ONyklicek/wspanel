@@ -20,6 +20,10 @@
         <x-wire::callout color="danger" :heading="__('Zónu se nepodařilo načíst')">{{ $zoneError }}</x-wire::callout>
     @endif
 
+    @unless ($watched)
+        <x-wire::callout color="info" :heading="__('Adresa webu se nehlídá')">{{ __('Panel nenavrhuje ani nekontroluje záznamy A a AAAA. Změníte to tlačítkem Veřejná adresa.') }}</x-wire::callout>
+    @endunless
+
     @unless ($zone)
         <x-wire::section :heading="__('Jak nastavit DNS u registrátora nebo DNS poskytovatele')">
             <ol class="list-decimal space-y-1.5 ps-5 text-sm text-gray-700 dark:text-gray-300">

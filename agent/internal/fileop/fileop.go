@@ -51,6 +51,9 @@ type Request struct {
 	IfMtime int64    `json:"if_mtime,omitempty"`
 	Size    int64    `json:"size,omitempty"` // write/upload: payload length
 	Replace bool     `json:"replace,omitempty"`
+	// Own gives what an upload or mkdir made to its owner, through the open
+	// handle: by name it could be another file by then. Only in the agent.
+	Own func(*os.File) error `json:"-"`
 }
 
 type Entry struct {
@@ -99,17 +102,21 @@ func Serve(home string, in io.Reader, out io.Writer) error {
 		return err
 	}
 	var req Request
-	resp := Response{}
 	if err := json.Unmarshal(line, &req); err != nil {
-		resp.Error, resp.Code = "bad request", "invalid"
-		return writeResponse(out, resp)
+		return writeResponse(out, Response{Error: "bad request", Code: "invalid"})
 	}
 	root, err := os.OpenRoot(home)
 	if err != nil {
 		return err
 	}
 	defer root.Close()
-	payload, err := handle(root, home, req, br, &resp)
+	return ServeRoot(root, home, req, br, out)
+}
+
+// ServeRoot handles a request in a folder that is open already.
+func ServeRoot(root *os.Root, home string, req Request, in io.Reader, out io.Writer) error {
+	resp := Response{}
+	payload, err := handle(root, home, req, in, &resp)
 	if err != nil {
 		var oe opError
 		switch {
@@ -188,7 +195,10 @@ func handle(root *os.Root, home string, req Request, in io.Reader, resp *Respons
 		if p == "." {
 			return nil, fail("invalid", "a folder name is required")
 		}
-		return nil, root.Mkdir(p, 0o750)
+		if err := root.Mkdir(p, 0o750); err != nil {
+			return nil, err
+		}
+		return nil, ownFolder(root, p, req.Own)
 	case "rename":
 		to := Clean(req.To)
 		if p == "." || to == "." {
@@ -308,6 +318,30 @@ func read(root *os.Root, p string, resp *Response) error {
 	return nil
 }
 
+// ownFolder: the folder just made, if it still is the one (ours and empty):
+// who may write around it could have put another in its place.
+func ownFolder(root *os.Root, p string, own func(*os.File) error) error {
+	if own == nil {
+		return nil
+	}
+	f, err := root.OpenFile(p, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if st, ok := fi.Sys().(*syscall.Stat_t); !ok || int(st.Uid) != os.Geteuid() {
+		return fail("conflict", "%s changed meanwhile", p)
+	}
+	if _, err := f.Readdirnames(1); !errors.Is(err, io.EOF) {
+		return fail("conflict", "%s changed meanwhile", p)
+	}
+	return own(f)
+}
+
 // writeInPlace: write() on a network disk, straight into the file.
 func writeInPlace(root *os.Root, p string, mode fs.FileMode, req Request, in io.Reader, resp *Response) error {
 	f, err := root.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
@@ -368,6 +402,9 @@ func write(root *os.Root, p string, req Request, in io.Reader, resp *Response) e
 		return err
 	}
 	n, err := io.Copy(f, io.LimitReader(in, req.Size))
+	if err == nil && req.Own != nil {
+		err = req.Own(f)
+	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}

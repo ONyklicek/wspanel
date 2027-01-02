@@ -81,13 +81,18 @@ func needsOf(sites []siteState, off offsiteConfig, mail mailState) standbyNeeds 
 func snapshotNeeds(env *Env) (standbyNeeds, error) {
 	sites := filepath.Join(env.Cfg.StateDir, "sites")
 	files, err := snapshotFiles(env, func(p string) bool {
-		return p == offsitePath(env) || p == printerCopiesPath(env) || filepath.Dir(p) == printerPPDDir(env) || p == mailStatePath(env) || (filepath.Dir(p) == sites && strings.HasSuffix(p, ".json"))
+		return p == offsitePath(env, storeMain) || p == offsitePath(env, storeSecond) || p == printerCopiesPath(env) || filepath.Dir(p) == printerPPDDir(env) || p == mailStatePath(env) || (filepath.Dir(p) == sites && strings.HasSuffix(p, ".json"))
 	})
 	if err != nil {
 		return standbyNeeds{}, err
 	}
 	var off offsiteConfig
-	_ = json.Unmarshal(files[offsitePath(env)], &off)
+	_ = json.Unmarshal(files[offsitePath(env, storeMain)], &off)
+	// Only what the storage needs installed matters here, and only SMB needs something.
+	var second offsiteConfig
+	if json.Unmarshal(files[offsitePath(env, storeSecond)], &second) == nil && second.Enabled && second.Type == "smb" {
+		off = second
+	}
 	var mail mailState
 	_ = json.Unmarshal(files[mailStatePath(env)], &mail)
 	var list []siteState

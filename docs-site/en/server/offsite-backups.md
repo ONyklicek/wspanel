@@ -89,6 +89,14 @@ The disk must be formatted (ext4, XFS or Btrfs) and mounted in the system, for e
 
 Only the server knows the storage passwords and keys: the panel never gets them back and they are not written to the audit log. When editing, leave the password field empty and the password stays, but only if you do not change the server, port, account, encryption, fingerprint or share. Otherwise enter the password again.
 
+## A second storage
+
+Backups can go to two storages at once: to another disk of the server, for a quick restore, and off the server, where they survive even its loss. **Add a second storage** appears once the first one is set up.
+
+- One storage is always a local disk, the other is off the server. Two remote storages at once are not possible.
+- Each has its own **Keep copies (days)**. You can keep a week on the local disk and three months off the server.
+- When one storage fails, the copy still goes to the other and the panel reports the error.
+
 ## How the copies work
 
 - Every new site and database backup, manual or scheduled, is uploaded to the storage right away.
@@ -98,6 +106,17 @@ Only the server knows the storage passwords and keys: the panel never gets them 
 - When an upload fails, the local backup stays and the scheduled backup ends with an error so it is visible.
 
 Upload older backups, or bring a backup back from the storage, on the site's **Backups** tab; see [Backups and restore](/en/sites/backups#off-site-backups).
+
+## Restore tests
+
+A backup nobody has tried to restore may not be restorable. So once a month the panel tries it for every site: at night it restores the newest backup next to the site, checks it and deletes it again.
+
+- Files are unpacked into a temporary folder and databases are loaded into temporary databases. The site keeps running and nothing in it changes.
+- It checks that everything was unpacked and counts the tables in the databases.
+- It tests the backup kept on the server. Copies in the storages are not tested this way, but their signature is verified when they are downloaded.
+- When a test fails, the Overview and the [notifications](/en/server/notifications) say so.
+
+Turn the tests on and off on the **Backup storage** page. To test one site at any time, use its [Backups](/en/sites/backups#restore-test) tab. For a while it takes as much disk space as the whole site.
 
 ## Signed backups and the recovery key
 

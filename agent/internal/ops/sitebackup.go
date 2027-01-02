@@ -256,6 +256,11 @@ func tarFile(tw *tar.Writer, name, src string, t time.Time) error {
 // siteFileOp runs one fileop request as the site user with a streamed
 // payload in (stdin, may be nil) and/or out (consume, may be nil).
 func siteFileOp(ctx context.Context, env *Env, l siteLayout, req fileop.Request, stdin io.Reader, consume func(io.Reader) error) error {
+	_, err := siteFileOpAnswer(ctx, env, l, req, stdin, consume)
+	return err
+}
+
+func siteFileOpAnswer(ctx context.Context, env *Env, l siteLayout, req fileop.Request, stdin io.Reader, consume func(io.Reader) error) (fileop.Response, error) {
 	line, _ := json.Marshal(req)
 	var in io.Reader = bytes.NewReader(append(line, '\n'))
 	if stdin != nil {
@@ -284,24 +289,25 @@ func siteFileOp(ctx context.Context, env *Env, l siteLayout, req fileop.Request,
 		pw.CloseWithError(runErr)
 		consumeErr = <-done
 	}
-	if err := fileOpAnswer(sink.head); err != nil {
-		return err
+	resp, err := fileOpAnswer(sink.head)
+	if err != nil {
+		return resp, err
 	}
 	if runErr != nil {
-		return runErr
+		return resp, runErr
 	}
-	return consumeErr
+	return resp, consumeErr
 }
 
-func fileOpAnswer(head []byte) error {
+func fileOpAnswer(head []byte) (fileop.Response, error) {
 	var resp fileop.Response
 	if err := json.Unmarshal(bytes.TrimSpace(head), &resp); err != nil {
-		return errors.New("file worker gave no answer")
+		return resp, errors.New("file worker gave no answer")
 	}
 	if !resp.OK {
-		return errors.New(resp.Error)
+		return resp, errors.New(resp.Error)
 	}
-	return nil
+	return resp, nil
 }
 
 func listSiteBackups(env *Env, domain string) []backupInfo {
@@ -556,7 +562,8 @@ func siteRestore(ctx context.Context, env *Env, raw json.RawMessage) (any, error
 				}
 			case strings.HasPrefix(hdr.Name, "files/") && p.Files:
 				unpacked = true
-				return streamToUnpacker(ctx, env, l, staging, tr, hdr)
+				_, err := streamToUnpacker(ctx, env, l, staging, tr, hdr)
+				return err
 			}
 		}
 	}()
@@ -643,10 +650,14 @@ func siteRestore(ctx context.Context, env *Env, raw json.RawMessage) (any, error
 	return result, nil
 }
 
-// streamToUnpacker feeds the files/ entries (from first on) to fileop untar.
-func streamToUnpacker(ctx context.Context, env *Env, l siteLayout, staging string, tr *tar.Reader, first *tar.Header) error {
+// streamToUnpacker feeds the files/ entries (from first on) to fileop untar
+// and answers how much it wrote.
+func streamToUnpacker(ctx context.Context, env *Env, l siteLayout, staging string, tr *tar.Reader, first *tar.Header) (unpacked, error) {
 	pr, pw := io.Pipe()
+	var sent int64
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		tw := tar.NewWriter(pw)
 		err := func() error {
 			for hdr := first; hdr != nil; {
@@ -655,9 +666,11 @@ func streamToUnpacker(ctx context.Context, env *Env, l siteLayout, staging strin
 					if err := tw.WriteHeader(hdr); err != nil {
 						return err
 					}
-					if _, err := io.Copy(tw, tr); err != nil {
+					n, err := io.Copy(tw, tr)
+					if err != nil {
 						return err
 					}
+					sent += n
 				}
 				next, err := tr.Next()
 				if errors.Is(err, io.EOF) {
@@ -672,9 +685,16 @@ func streamToUnpacker(ctx context.Context, env *Env, l siteLayout, staging strin
 		}()
 		pw.CloseWithError(err)
 	}()
-	err := siteFileOp(ctx, env, l, fileop.Request{Action: "untar", To: staging}, pr, nil)
+	resp, err := siteFileOpAnswer(ctx, env, l, fileop.Request{Action: "untar", To: staging}, pr, nil)
 	pr.CloseWithError(errors.New("unpacker finished")) // unblocks the writer if the worker stopped early
-	return err
+	<-done
+	return unpacked{files: resp.Count, size: resp.Size, sent: sent}, err
+}
+
+// unpacked: entries and bytes on the disk, and the bytes the archive holds.
+type unpacked struct {
+	files      int
+	size, sent int64
 }
 
 func restoreDump(ctx context.Context, env *Env, e dbEngine, name, src string) error {

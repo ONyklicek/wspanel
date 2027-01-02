@@ -24,7 +24,7 @@ final class BackupFailures
     /**
      * The person's own (the client scopes apply), the server's only for an administrator.
      *
-     * @return array<string, array{kind: 'site'|'database'|'game'|'server', subject: ?Model, copy: bool, error: string, at: Carbon}> copy: the backup is there, only its copy in the storage is not
+     * @return array<string, array{kind: 'site'|'database'|'game'|'server'|'restore', subject: ?Model, copy: bool, error: string, at: Carbon}> copy: the backup is there, only its copy in the storage is not
      */
     public static function current(): array
     {
@@ -40,6 +40,9 @@ final class BackupFailures
     public static function title(array $failure): string
     {
         $s = $failure['subject'];
+        if ($failure['kind'] === 'restore') {
+            return __('Zkouška obnovy webu :name selhala', ['name' => $s->domain]);
+        }
         $what = match ($failure['kind']) {
             'site' => __('webu :name', ['name' => $s->domain]),
             'database' => __('databáze :name', ['name' => $s->name]),
@@ -73,6 +76,12 @@ final class BackupFailures
             if ($subject !== null) {
                 $attempt($subject instanceof Site ? 'site' : 'database', $subject, (int) $r['at'], (bool) $r['ok'], (bool) ($r['made'] ?? false), (string) AgentMessages::cs($r['error'] ?? ''));
             }
+        }
+
+        // A backup that could not be put back is as bad as none.
+        foreach (Site::query()->whereNotNull('restore_test')->get() as $site) {
+            $t = $site->restore_test;
+            $attempt('restore', $site, (int) $t['at'], (bool) $t['ok'], false, (string) $t['error']);
         }
 
         $tasks = AgentTask::query()->whereIn('op', self::TASKS)->whereIn('status', [AgentTask::DONE, AgentTask::FAILED])

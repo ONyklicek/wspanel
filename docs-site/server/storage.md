@@ -109,6 +109,22 @@ Na disku se nic nesmaže a zůstane připojený i po restartu (řádek v `/etc/f
 
 Připojit jde ext4, ext3, ext2, XFS, btrfs, NTFS, exFAT a FAT. Data serveru se dají přesunout jen na disk se souborovým systémem Linuxu. Disk v RAIDu, LVM nebo zašifrovaný panel ukáže, ale nejdřív ho zpřístupněte ve správě serveru. Nenabídne disk, který už je v `/etc/fstab`, ani oddíly menší než 1 GB.
 
+## Procházení souborů
+
+Odkaz **Procházet soubory** u datového disku otevře jeho složky. Soubory můžete stahovat a u složky tlačítkem **Spočítat velikost** zjistit, kolik zabírá.
+
+Disk je nejdřív jen ke čtení. Po **Povolit změny** na něj půjde nahrávat, zakládat složky, přejmenovávat, přesouvat a mazat. Povoluje se pro každý disk zvlášť a každá změna je v auditu.
+
+- Systémový disk panel neukáže.
+- Složky, ve kterých má WSPanel databáze, poštu a zálohy, jsou zamčené. Nejdou otevřít, přesunout ani smazat.
+- Složku připojenou k webu otevřete, ale přesunout nebo smazat ji jde až po odpojení od webu.
+- Odkazy (symlinky) panel jen ukáže, neotevírá je.
+- Nahrát jde soubor do 512 MB, větší přeneste přes SFTP.
+
+::: danger Smazané soubory panel nevrátí
+Mazání na disku nemá koš. Důležitá data nejdřív zálohujte.
+:::
+
 ## Zvětšení disku
 
 Když poskytovatel VPS nebo správce virtualizace disk zvětší, oddíl a souborový systém zůstanou původně velké. Panel to pozná, ukáže u disku nevyužité místo a zvětší je za provozu:

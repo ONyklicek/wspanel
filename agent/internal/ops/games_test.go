@@ -561,7 +561,7 @@ func TestGameBackupsGoOffsiteAndComeBack(t *testing.T) {
 		t.Fatal("the copy is signed")
 	}
 	list, err := call(t, env, offsiteList, map[string]any{"game": 5})
-	if err != nil || len(list.(map[string]any)["objects"].([]map[string]any)) != 1 {
+	if err != nil || len(list.(map[string]any)["objects"].([]offsiteCopy)) != 1 {
 		t.Fatalf("list: %v %v", list, err)
 	}
 	os.Remove(filepath.Join(gameBackupDir(env, 5), file))

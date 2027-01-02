@@ -44,7 +44,7 @@ class Site extends Model
         'domain', 'mode', 'framework', 'php_version', 'node_version', 'python_version', 'python_app', 'port', 'ssh_access', 'ssh_keys', 'ssh_password', 'mail_mode', 'tls_mode',
         'system_user', 'home', 'doc_root', 'status', 'enabled', 'last_error',
         'health_ok', 'health_status', 'health_error', 'health_checked_at',
-        'webhook_id', 'webhook_secret', 'webhook_enabled', 'webhook_via_site', 'deploy_trigger', 'deploy_requested_at', 'deploy_requested_ref', 'deploy_polled_ref', 'deploy_polled_at', 'deploy_poll_error', 'php_settings', 'edge_settings', 'ci_id', 'ci_token_hash', 'valkey', 'web_rules', 'xhprof', 'xdebug_until', 'rollback_on_regression', 'profile_period', 'trace_ratio', 'trace_slow', 'php_extensions', 'php_isolated', 'fpm_children', 'rabbitmq', 'printers', 'meilisearch_mb', 'typesense_mb', 'opensearch', 'staging_of', 'mirror_node',
+        'webhook_id', 'webhook_secret', 'webhook_enabled', 'webhook_via_site', 'deploy_trigger', 'deploy_requested_at', 'deploy_requested_ref', 'deploy_polled_ref', 'deploy_polled_at', 'deploy_poll_error', 'php_settings', 'edge_settings', 'ci_id', 'ci_token_hash', 'valkey', 'web_rules', 'xhprof', 'xdebug_until', 'rollback_on_regression', 'profile_period', 'trace_ratio', 'trace_slow', 'php_extensions', 'php_isolated', 'fpm_children', 'restore_test', 'public_address', 'rabbitmq', 'printers', 'meilisearch_mb', 'typesense_mb', 'opensearch', 'staging_of', 'mirror_node',
         'github_connection_id', 'github_repo', 'github_hook_id', 'github_key_id', 'github_environment', 'github_linked_at', 'env_secrets',
     ];
 
@@ -129,6 +129,8 @@ class Site extends Model
             'fpm_children' => 'integer',
             'rabbitmq' => 'boolean',
             'printers' => 'array',
+            'restore_test' => 'array',
+            'public_address' => 'array',
             'meilisearch_mb' => 'integer',
             'typesense_mb' => 'integer',
             'opensearch' => 'boolean',

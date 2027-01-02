@@ -12,7 +12,9 @@ use App\Services\Dns\DnsAdvisor;
 use App\Services\Dns\DnsException;
 use App\Support\AgentTasks;
 use App\Support\Domains;
+use App\Support\Lang;
 use App\Support\ServerTime;
+use App\Support\SiteAddress;
 use App\Support\Toast;
 use App\Wire\Actions\Action;
 use App\Wire\Forms\Options;
@@ -66,6 +68,30 @@ class SiteDns extends ViewPage
                 ->color('gray')
                 ->visible(fn () => ManageSiteDns::zoneFor($this->site()->domain) !== null)
                 ->url(fn () => DnsZoneResource::url('view', ManageSiteDns::zoneFor($this->site()->domain))),
+            Action::make('address')
+                ->label(__('Veřejná adresa'))
+                ->icon('outline:map-pin')
+                ->color('gray')
+                ->modalHeading(__('Kam míří domény webu'))
+                ->modalDescription(__('Podle toho panel navrhuje a kontroluje záznamy A a AAAA a zapisuje je do zón, které spravuje. Záznamy, které už v zóně jsou, nemění. Na samotný web to nemá vliv.'))
+                ->fillFormUsing(fn () => ['mode' => SiteAddress::mode($this->site()), 'ipv4' => $this->site()->public_address['ipv4'] ?? '', 'ipv6' => $this->site()->public_address['ipv6'] ?? ''])
+                ->form([
+                    Radio::make('mode')->label(__('Adresa'))->required()->live()->options(Lang::values(SiteAddress::MODES))
+                        ->descriptions([
+                            SiteAddress::SERVER => __('Veřejná adresa z nastavení serveru: :ip.', ['ip' => implode(', ', array_filter(SiteAddress::of(null))) ?: __('není nastavená')]),
+                            SiteAddress::OWN => __('Když se na web chodí přes jinou adresu: druhé připojení, jiný router nebo load balancer.'),
+                            SiteAddress::OFF => __('Web je za CDN nebo jeho DNS spravuje někdo jiný. Panel adresu nenavrhuje ani nehlásí, že míří jinam.'),
+                        ])
+                        ->rules([Options::rule()]),
+                    TextInput::make('ipv4')->label('IPv4')->placeholder('203.0.113.10')->visibleWhen('mode', SiteAddress::OWN)
+                        ->rules(fn ($get) => $get('mode') === SiteAddress::OWN ? ['nullable', 'required_without:mountedActions.0.data.ipv6', 'ipv4'] : []),
+                    TextInput::make('ipv6')->label(__('IPv6 (nepovinné)'))->visibleWhen('mode', SiteAddress::OWN)
+                        ->rules(fn ($get) => $get('mode') === SiteAddress::OWN ? ['nullable', 'ipv6'] : []),
+                ])
+                ->action(function (array $data) {
+                    $this->site()->update(['public_address' => SiteAddress::from($data['mode'], trim((string) ($data['ipv4'] ?? '')), trim((string) ($data['ipv6'] ?? '')))]);
+                    Toast::success(__('Veřejná adresa webu uložena'));
+                }),
             Action::make('createZone')
                 ->label(__('Spravovat DNS v panelu'))
                 ->icon('outline:plus')
@@ -132,6 +158,7 @@ class SiteDns extends ViewPage
             'headerActions' => $this->renderedHeaderActions(),
             'subNavigation' => $this->subNavigation($this->site()),
             'site' => $this->site(),
+            'watched' => SiteAddress::mode($this->site()) !== SiteAddress::OFF,
             'zone' => $status['zone'],
             'domain' => $status['domain'],
             'records' => $status['records'],

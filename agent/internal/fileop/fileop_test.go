@@ -282,3 +282,33 @@ func TestASparseFileCannotBlowUpABackup(t *testing.T) {
 		t.Fatalf("%d bytes written before the cap", out.Len())
 	}
 }
+
+// What the agent makes for somebody else is handed over through its handle;
+// a folder that is not the one just made is left alone.
+func TestANewThingIsGivenToItsOwner(t *testing.T) {
+	dir := t.TempDir()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	var got []string
+	own := func(f *os.File) error { got = append(got, filepath.Base(f.Name())); return nil }
+	for _, r := range []Request{{Action: "mkdir", Path: "new", Own: own}, {Action: "upload", Path: "f.txt", Size: 1, Own: own}} {
+		var out bytes.Buffer
+		if err := ServeRoot(root, dir, r, strings.NewReader("x"), &out); err != nil || !strings.Contains(out.String(), `"ok":true`) {
+			t.Fatalf("%v %s", err, out.String())
+		}
+	}
+	if len(got) != 2 || got[0] != "new" || !strings.HasPrefix(got[1], ".f.txt.wspanel-") {
+		t.Errorf("given to the owner: %v", got)
+	}
+	// Somebody put a folder with something in it, or a link, there instead.
+	_ = os.WriteFile(filepath.Join(dir, "new", "theirs"), nil, 0o600)
+	_ = os.Symlink("new", filepath.Join(dir, "link"))
+	for _, p := range []string{"new", "link"} {
+		if err := ownFolder(root, p, own); err == nil || len(got) != 2 {
+			t.Errorf("%s was given away: %v", p, got)
+		}
+	}
+}

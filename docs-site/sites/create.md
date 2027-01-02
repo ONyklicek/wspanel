@@ -141,6 +141,17 @@ podle veřejného DNS. Každou položku jde zkopírovat. Domény vnitřní sít�
 
 Podrobně o zónách: [DNS](/network/dns).
 
+Kam mají domény webu mířit, určíte tlačítkem **Veřejná adresa**:
+
+- **Adresa serveru** (výchozí): veřejná adresa z nastavení serveru.
+- **Vlastní adresa**: web má jinou IP, třeba druhé připojení, jiný router nebo
+  load balancer.
+- **Nehlídat**: web je za CDN nebo jeho DNS spravuje někdo jiný. Panel záznamy
+  A a AAAA nenavrhuje ani nekontroluje.
+
+Volba mění jen to, co panel v DNS navrhuje a kontroluje. Záznamy, které už
+v zóně jsou, ani samotný web nemění.
+
 ## Co panel při založení připraví
 
 - systémového uživatele `web_<doména>` (bez přihlášení, dokud nezapnete SSH

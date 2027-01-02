@@ -77,7 +77,7 @@ final class Attention
         foreach (BackupFailures::current() as $b) {
             $s = $b['subject'];
             $target = match ($b['kind']) {
-                'site' => ['screen' => 'backups', 'site_id' => $s->id],
+                'site', 'restore' => ['screen' => 'backups', 'site_id' => $s->id],
                 'database' => ['screen' => 'databases', 'database_id' => $s->id],
                 'game' => ['screen' => 'game', 'game_id' => $s->id],
                 default => null,

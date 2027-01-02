@@ -67,7 +67,17 @@ type offsiteConfig struct {
 	// A disk of this server
 	Path string `json:"path,omitempty"`
 	Root string `json:"root,omitempty"` // where its disk is mounted, found when saved
+
+	store string // which of the two: storeMain or storeSecond
 }
+
+// There can be two storages at once: a quick copy on another disk of this
+// server and one outside it. Each has its own settings and keeps its copies
+// for its own time; every backup goes to both.
+const (
+	storeMain   = ""
+	storeSecond = "second"
+)
 
 var (
 	bucketRe        = regexp.MustCompile(`^[a-z0-9][a-z0-9.\-_]{1,62}$`)
@@ -79,11 +89,57 @@ var (
 	pinRe           = regexp.MustCompile(`^([0-9A-Fa-f]{2}:?){31}[0-9A-Fa-f]{2}$`)
 )
 
-func offsitePath(env *Env) string { return filepath.Join(env.Cfg.StateDir, "offsite.json") }
+func offsitePath(env *Env, store string) string {
+	if store == storeSecond {
+		return filepath.Join(env.Cfg.StateDir, "offsite-second.json")
+	}
+	return filepath.Join(env.Cfg.StateDir, "offsite.json")
+}
 
-func loadOffsite(env *Env) offsiteConfig {
-	var c offsiteConfig
-	if b, err := os.ReadFile(offsitePath(env)); err == nil {
+// offsites: both storages as they are set, the one on a local disk first
+// (reading from it is the quickest).
+func offsites(env *Env) []offsiteConfig {
+	all := []offsiteConfig{loadOffsite(env, storeMain), loadOffsite(env, storeSecond)}
+	slices.SortStableFunc(all, func(a, b offsiteConfig) int {
+		switch {
+		case a.Type == "local" && b.Type != "local":
+			return -1
+		case a.Type != "local" && b.Type == "local":
+			return 1
+		}
+		return 0
+	})
+	return all
+}
+
+func enabledOffsites(env *Env) []offsiteConfig {
+	return slices.DeleteFunc(offsites(env), func(c offsiteConfig) bool { return !c.Enabled })
+}
+
+// backupFolders: the folders of this server set for copies, switched on or not.
+func backupFolders(env *Env) []string {
+	var out []string
+	for _, c := range offsites(env) {
+		if c.Type == "local" && c.Path != "" {
+			out = append(out, c.Path)
+		}
+	}
+	return out
+}
+
+func (c offsiteConfig) configured() bool {
+	switch c.Type {
+	case "s3":
+		return c.Bucket != ""
+	case "local":
+		return c.Path != ""
+	}
+	return c.Host != ""
+}
+
+func loadOffsite(env *Env, store string) offsiteConfig {
+	c := offsiteConfig{store: store}
+	if b, err := os.ReadFile(offsitePath(env, store)); err == nil {
 		_ = json.Unmarshal(b, &c)
 	}
 	if c.Type == "" {
@@ -267,13 +323,25 @@ func targetFor(env *Env, domain, engine, name string) (offsiteTarget, error) {
 
 // ---------------------------------------------------------------- copying
 
-// copyOffsite uploads one local backup with its signature and prunes old
-// copies. Disabled storage is not an error: the answer is "" then.
+// copyOffsite copies one local backup to every storage that is on. None is
+// not an error: the answer is "" then. One that fails does not stop the
+// other: the answer then has both the copy made and the error.
 func copyOffsite(ctx context.Context, env *Env, t offsiteTarget, file string) (string, error) {
-	c := loadOffsite(env)
-	if !c.Enabled {
-		return "", nil
+	made := ""
+	var errs []error
+	for _, c := range enabledOffsites(env) {
+		key, err := copyTo(ctx, env, c, t, file)
+		if err != nil {
+			errs = append(errs, err)
+		} else if made == "" {
+			made = key
+		}
 	}
+	return made, errors.Join(errs...)
+}
+
+// copyTo uploads one local backup with its signature and prunes old copies.
+func copyTo(ctx context.Context, env *Env, c offsiteConfig, t offsiteTarget, file string) (string, error) {
 	f, err := os.OpenFile(filepath.Join(t.local, file), os.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return "", err
@@ -293,7 +361,7 @@ func copyOffsite(ctx context.Context, env *Env, t offsiteTarget, file string) (s
 	}
 	st, err := c.open(ctx, env)
 	if err != nil {
-		return "", fmt.Errorf("connecting to the storage failed: %w", err)
+		return "", fmt.Errorf("connecting to %s failed: %w", c.where(), err)
 	}
 	defer st.Close()
 	remote := c.key(t.dir, file)
@@ -362,20 +430,28 @@ func withOffsite(ctx context.Context, env *Env, t offsiteTarget, b backupInfo) b
 // ---------------------------------------------------------------- operations
 
 func offsiteGet(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
-	c := loadOffsite(env)
-	configured := (c.Type == "s3" && c.Bucket != "") || (c.Type != "s3" && c.Host != "") || (c.Type == "local" && c.Path != "")
-	return map[string]any{"config": c.withoutSecrets(), "has_secret": c.hasSecret(), "configured": configured}, nil
+	view := func(store string) map[string]any {
+		c := loadOffsite(env, store)
+		return map[string]any{"config": c.withoutSecrets(), "has_secret": c.hasSecret(), "configured": c.configured()}
+	}
+	out := view(storeMain)
+	out["second"] = view(storeSecond)
+	return out, nil
 }
 
 func offsiteSet(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 	var p struct {
 		offsiteConfig
+		Store      string `json:"store,omitempty"`
 		SigningKey string `json:"signing_key,omitempty"` // refused: see ImportRecoveryKey
 	}
 	if err := decode(raw, &p); err != nil {
 		return nil, err
 	}
 	c := p.offsiteConfig
+	if p.Store != storeMain && p.Store != storeSecond {
+		return nil, protocol.Invalid("store: empty or second")
+	}
 	if c.Type == "" {
 		c.Type = "s3"
 	}
@@ -389,12 +465,18 @@ func offsiteSet(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	if c.Type == "local" {
 		c.normalizeLocal()
 	}
-	c.keepSecrets(loadOffsite(env)) // after the defaults: compared as stored
+	c.store = p.Store
+	old := loadOffsite(env, p.Store)
+	c.keepSecrets(old) // after the defaults: compared as stored
 	if err := c.validate(); err != nil {
 		return nil, err
 	}
 	if p.SigningKey != "" {
 		return nil, protocol.Invalid("signing_key: imported on the server only (panel-agent -import-recovery-key)")
+	}
+	other := loadOffsite(env, map[string]string{storeMain: storeSecond, storeSecond: storeMain}[p.Store])
+	if c.Enabled && other.Enabled && (c.Type == "local") == (other.Type == "local") {
+		return nil, protocol.Conflict("two storages: one on a disk of this server and one outside it")
 	}
 	switch c.Type {
 	case "smb":
@@ -403,7 +485,7 @@ func offsiteSet(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 		}
 	case "local":
 		// Switching off the folder in use must work without its disk: it may be gone.
-		if old := loadOffsite(env); !c.Enabled && old.Type == "local" && old.Path == c.Path {
+		if !c.Enabled && old.Type == "local" && old.Path == c.Path {
 			c.Root = old.Root
 			break
 		}
@@ -420,7 +502,7 @@ func offsiteSet(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 		}
 	}
 	b, _ := json.MarshalIndent(c, "", "  ")
-	if err := env.FS.WriteFile(offsitePath(env), b, 0o600, fsx.Root); err != nil {
+	if err := env.FS.WriteFile(offsitePath(env, p.Store), b, 0o600, fsx.Root); err != nil {
 		return nil, err
 	}
 	return offsiteGet(ctx, env, nil)
@@ -513,23 +595,62 @@ func (p offsiteParams) resolve(env *Env) (offsiteTarget, error) {
 	return targetFor(env, p.Domain, p.Engine, p.Name)
 }
 
-func (p offsiteParams) target(ctx context.Context, env *Env) (offsiteTarget, offsiteConfig, offsiteStore, error) {
-	t, err := p.resolve(env)
-	if err != nil {
-		return t, offsiteConfig{}, nil, err
-	}
-	c := loadOffsite(env)
-	if !c.Enabled {
-		return t, c, nil, protocol.Conflict("off-site storage is not set up")
-	}
+// copiesIn lists the target's copies in one storage.
+func copiesIn(ctx context.Context, env *Env, c offsiteConfig, t offsiteTarget) ([]remoteObject, error) {
 	st, err := c.open(ctx, env)
 	if err != nil {
-		return t, c, nil, fmt.Errorf("connecting to the storage failed: %w", err)
+		return nil, fmt.Errorf("connecting to %s failed: %w", c.where(), err)
 	}
-	return t, c, st, nil
+	defer st.Close()
+	objs, err := st.List(ctx, c.key(t.dir))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", c.where(), err)
+	}
+	return slices.DeleteFunc(objs, func(o remoteObject) bool { return !t.match(o.Name) }), nil
 }
 
-// offsiteList lists the copies of one site's or database's backups.
+// storeWith opens the storage that has the file: the nearest one, or the
+// other when that is away or has already removed it.
+func storeWith(ctx context.Context, env *Env, t offsiteTarget, file string) (offsiteConfig, offsiteStore, error) {
+	on := enabledOffsites(env)
+	if len(on) == 0 {
+		return offsiteConfig{}, nil, protocol.Conflict("off-site storage is not set up")
+	}
+	var errs []error
+	for _, c := range on {
+		if len(on) > 1 {
+			objs, err := copiesIn(ctx, env, c, t)
+			if err != nil {
+				errs = append(errs, err)
+				continue
+			}
+			if !slices.ContainsFunc(objs, func(o remoteObject) bool { return o.Name == file }) {
+				continue
+			}
+		}
+		st, err := c.open(ctx, env)
+		if err == nil {
+			return c, st, nil
+		}
+		errs = append(errs, fmt.Errorf("connecting to %s failed: %w", c.where(), err))
+	}
+	if len(errs) == 0 {
+		return offsiteConfig{}, nil, protocol.NotFound(file + " is in no storage")
+	}
+	return offsiteConfig{}, nil, errors.Join(errs...)
+}
+
+// offsiteCopy is a backup in the storage, or in both.
+type offsiteCopy struct {
+	File     string    `json:"file"`
+	Size     int64     `json:"size"`
+	Modified time.Time `json:"modified"`
+	Stores   []string  `json:"stores"` // by type: local, s3…
+}
+
+// offsiteList lists the copies of one site's or database's backups, each once
+// with the storages that have it. A storage that is away is an error only
+// when there is no other.
 func offsiteList(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 	var p offsiteParams
 	if err := decode(raw, &p); err != nil {
@@ -537,22 +658,40 @@ func offsiteList(ctx context.Context, env *Env, raw json.RawMessage) (any, error
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	t, c, st, err := p.target(ctx, env)
+	t, err := p.resolve(env)
 	if err != nil {
 		return nil, err
 	}
-	defer st.Close()
-	objs, err := st.List(ctx, c.key(t.dir))
-	if err != nil {
-		return nil, err
+	on := enabledOffsites(env)
+	if len(on) == 0 {
+		return nil, protocol.Conflict("off-site storage is not set up")
 	}
-	out := []map[string]any{}
-	for _, o := range objs {
-		if t.match(o.Name) {
-			out = append(out, map[string]any{"file": o.Name, "size": o.Size, "modified": o.Modified})
+	out, at := []offsiteCopy{}, map[string]int{}
+	var errs []error
+	for _, c := range on {
+		objs, err := copiesIn(ctx, env, c, t)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		for _, o := range objs {
+			i, seen := at[o.Name]
+			if !seen {
+				i = len(out)
+				at[o.Name] = i
+				out = append(out, offsiteCopy{File: o.Name, Size: o.Size, Modified: o.Modified})
+			}
+			out[i].Stores = append(out[i].Stores, c.Type)
 		}
 	}
-	return map[string]any{"objects": out}, nil
+	if len(errs) == len(on) {
+		return nil, errors.Join(errs...)
+	}
+	answer := map[string]any{"objects": out, "storages": len(on)}
+	if len(errs) > 0 {
+		answer["error"] = errors.Join(errs...).Error()
+	}
+	return answer, nil
 }
 
 // offsiteUpload copies an existing local backup (e.g. one made before the
@@ -566,7 +705,7 @@ func offsiteUpload(ctx context.Context, env *Env, raw json.RawMessage) (any, err
 	if err != nil {
 		return nil, err
 	}
-	if !loadOffsite(env).Enabled {
+	if len(enabledOffsites(env)) == 0 {
 		return nil, protocol.Conflict("off-site storage is not set up")
 	}
 	if !t.match(p.File) {
@@ -587,14 +726,18 @@ func offsiteFetch(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 	if err := decode(raw, &p); err != nil {
 		return nil, err
 	}
-	t, c, st, err := p.target(ctx, env)
+	t, err := p.resolve(env)
+	if err != nil {
+		return nil, err
+	}
+	if !t.match(p.File) {
+		return nil, protocol.Invalid("file: not a backup of this site or database")
+	}
+	c, st, err := storeWith(ctx, env, t, p.File)
 	if err != nil {
 		return nil, err
 	}
 	defer st.Close()
-	if !t.match(p.File) {
-		return nil, protocol.Invalid("file: not a backup of this site or database")
-	}
 	dest := filepath.Join(t.local, p.File)
 	if fsx.Exists(dest) {
 		return nil, protocol.Conflict(p.File + " is already on the server")

@@ -6,12 +6,14 @@ use App\Models\AgentTask;
 use App\Models\Site;
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
+use App\Support\AgentMessages;
 use App\Support\AgentTasks;
 use App\Support\ServerTime;
 use Illuminate\Support\Carbon;
 
 /**
- * Copies of backups outside the system disk: S3-compatible storage, FTP, SMB
+ * Copies of backups outside the system disk, in one or two places at once (a
+ * disk of this server and one outside it, each with its own settings): S3-compatible storage, FTP, SMB
  * or another disk of the server. The agent keeps the
  * credentials (the secret never comes back to the panel) and uploads every
  * new backup of a site or a database.
@@ -45,23 +47,30 @@ class ManageOffsite
         private readonly AgentClient $agent,
     ) {}
 
+    public const MAIN = '';
+
+    public const SECOND = 'second';
+
     /**
-     * @return array{configured: bool, has_secret: bool, config: array<string, mixed>}
+     * Both storages, as they are set.
+     *
+     * @return array<string, array{configured: bool, has_secret: bool, config: array<string, mixed>}> keyed MAIN, SECOND
      *
      * @throws AgentException
      */
     public function status(): array
     {
         $out = $this->agent->call('offsite.get');
+        $one = fn (array $s): array => ['configured' => (bool) ($s['configured'] ?? false), 'has_secret' => (bool) ($s['has_secret'] ?? false), 'config' => (array) ($s['config'] ?? [])];
 
-        return ['configured' => (bool) ($out['configured'] ?? false), 'has_secret' => (bool) ($out['has_secret'] ?? false), 'config' => (array) ($out['config'] ?? [])];
+        return [self::MAIN => $one($out), self::SECOND => $one((array) ($out['second'] ?? []))];
     }
 
     /** Whether new backups are copied off-site (false when the agent cannot say). */
     public function enabled(): bool
     {
         try {
-            return (bool) ($this->status()['config']['enabled'] ?? false);
+            return collect($this->status())->contains(fn (array $s) => (bool) ($s['config']['enabled'] ?? false));
         } catch (AgentException) {
             return false;
         }
@@ -79,7 +88,7 @@ class ManageOffsite
      *
      * @throws AgentException
      */
-    public function save(array $data): void
+    public function save(array $data, string $store = self::MAIN): void
     {
         $type = (string) ($data['type'] ?? 's3');
         $params = [
@@ -111,7 +120,7 @@ class ManageOffsite
                 ? ['ftp_tls' => (string) ($data['ftp_tls'] ?? 'explicit'), 'tls_pin' => trim((string) ($data['tls_pin'] ?? ''))]
                 : ['share' => trim((string) ($data['share'] ?? '')), 'smb_domain' => trim((string) ($data['smb_domain'] ?? '')), 'smb_encrypt' => (bool) ($data['smb_encrypt'] ?? true)];
         }
-        $this->agent->call('offsite.set', $params);
+        $this->agent->call('offsite.set', $params + ($store === self::MAIN ? [] : ['store' => $store]));
     }
 
     /**
@@ -122,9 +131,10 @@ class ManageOffsite
      */
     public function stopLocal(): void
     {
-        $config = $this->status()['config'];
-        if (($config['type'] ?? '') === 'local') {
-            $this->save(['enabled' => false] + $config);
+        foreach ($this->status() as $store => ['config' => $config]) {
+            if (($config['type'] ?? '') === 'local' && ($config['enabled'] ?? false)) {
+                $this->save(['enabled' => false] + $config, $store);
+            }
         }
     }
 
@@ -156,7 +166,7 @@ class ManageOffsite
     /**
      * Copies of a site's backups.
      *
-     * @return array<string, array{size: int, modified: Carbon}> by file name
+     * @return array{copies: array<string, array{size: int, modified: Carbon, stores: list<string>}>, storages: int, error: ?string} copies by file name; stores: the types of the storages that have it; error: one of two storages did not answer
      *
      * @throws AgentException
      */
@@ -165,10 +175,10 @@ class ManageOffsite
         $out = $this->agent->call('offsite.list', ['domain' => $site->domain]);
         $copies = [];
         foreach ($out['objects'] ?? [] as $o) {
-            $copies[(string) $o['file']] = ['size' => (int) $o['size'], 'modified' => Carbon::parse($o['modified'])->timezone(ServerTime::zone())];
+            $copies[(string) $o['file']] = ['size' => (int) $o['size'], 'modified' => Carbon::parse($o['modified'])->timezone(ServerTime::zone()), 'stores' => array_values((array) ($o['stores'] ?? ['s3']))];
         }
 
-        return $copies;
+        return ['copies' => $copies, 'storages' => (int) ($out['storages'] ?? 1), 'error' => filled($out['error'] ?? null) ? (string) AgentMessages::cs((string) $out['error']) : null];
     }
 
     /** @throws AgentException */

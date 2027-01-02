@@ -17,6 +17,7 @@ use App\Services\Dns\DnsException;
 use App\Services\Dns\Resolver;
 use App\Support\Domains;
 use App\Support\PublicAddress;
+use App\Support\SiteAddress;
 
 /**
  * DNS of one site: what it needs (its names on this server, the mail of its
@@ -75,17 +76,9 @@ class ManageSiteDns
     {
         $domain = SiteMail::mailDomainName($site);
         $out = collect(DnsAdvisor::recommended($domain, $this->dkim($domain)));
-        $v4 = config('panel.public_ipv4');
-        $v6 = config('panel.public_ipv6');
         foreach (self::hosts($site) as $host) {
-            if ($host === $domain) {
-                continue; // in the recommended set already
-            }
-            if ($v4) {
-                $out->push(['name' => $host, 'type' => 'A', 'ttl' => 3600, 'records' => [$v4], 'note' => __('Web na tomto serveru (IPv4).')]);
-            }
-            if ($v6) {
-                $out->push(['name' => $host, 'type' => 'AAAA', 'ttl' => 3600, 'records' => [$v6], 'note' => __('Web na tomto serveru (IPv6).')]);
+            if ($host !== $domain) { // that one is in the recommended set already
+                $out->push(...DnsAdvisor::web($host, $site));
             }
         }
 
@@ -131,7 +124,7 @@ class ManageSiteDns
                     default => 'differs',
                 };
             }
-            $rows[] = $r + ['in_zone' => $inZone, 'public' => $this->publicState($r)];
+            $rows[] = $r + ['in_zone' => $inZone, 'public' => $this->publicState($r, $site)];
         }
         $domain = $zone?->domain ?? $this->registrarDomain($site->domain);
         foreach ($rows as &$row) {
@@ -164,7 +157,7 @@ class ManageSiteDns
      * differs (the name has other values), missing; null when it cannot be
      * asked (a name of a local network, no public address configured).
      */
-    private function publicState(array $r): ?string
+    private function publicState(array $r, Site $site): ?string
     {
         if (Domains::isInternal($r['name']) || (in_array($r['type'], ['A', 'AAAA'], true) && ! PublicAddress::host($r['name']))) {
             return null;
@@ -186,7 +179,7 @@ class ManageSiteDns
             return 'missing';
         }
         // Inside the network an internal DNS server answers with this server's LAN address.
-        if (in_array($r['type'], ['A', 'AAAA'], true) && app(ManagePublicAddress::class)->pointsHere($have, (string) ($r['records'][0] ?? ''))) {
+        if (in_array($r['type'], ['A', 'AAAA'], true) && SiteAddress::mode($site) === SiteAddress::SERVER && app(ManagePublicAddress::class)->pointsHere($have, (string) ($r['records'][0] ?? ''))) {
             return 'ok';
         }
         $want = array_map(fn (array $f) => $f['value'], array_map(fn (string $v) => self::fields($r['type'], $v), $r['records']));
@@ -310,10 +303,11 @@ class ManageSiteDns
      * @param  list<string>  $hosts
      * @return list<string> added "name TYPE"
      */
-    public function addHosts(array $hosts): array
+    public function addHosts(array $hosts, ?Site $site = null): array
     {
         $added = [];
-        $ips = array_filter(['A' => config('panel.public_ipv4'), 'AAAA' => config('panel.public_ipv6')]);
+        $address = SiteAddress::of($site);
+        $ips = array_filter(['A' => $address['ipv4'], 'AAAA' => $address['ipv6']]);
         foreach ($hosts as $host) {
             $zone = self::zoneFor($host);
             if ($zone === null || $ips === []) {

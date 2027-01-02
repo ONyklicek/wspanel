@@ -624,15 +624,20 @@ func OpenBackupSource(ctx context.Context, env *Env, dir string) (backupSource, 
 		}
 		return dirSource{env: env, root: dir}, nil
 	}
-	c := loadOffsite(env)
-	if !c.Enabled {
+	on := enabledOffsites(env)
+	if len(on) == 0 {
 		return nil, errors.New("the server had no off-site storage: give the folder with its backups (--backups=<dir>)")
 	}
-	st, err := c.open(ctx, env)
-	if err != nil {
-		return nil, fmt.Errorf("connecting to the off-site storage failed: %w", err)
+	// The disk of the old server first, when it is in this one.
+	var errs []error
+	for _, c := range on {
+		st, err := c.open(ctx, env)
+		if err == nil {
+			return offsiteSource{env: env, c: c, st: st}, nil
+		}
+		errs = append(errs, fmt.Errorf("connecting to %s failed: %w", c.where(), err))
 	}
-	return offsiteSource{env: env, c: c, st: st}, nil
+	return nil, errors.Join(errs...)
 }
 
 // RestoreServerData brings back the sites, the databases, the mail and the
@@ -842,7 +847,8 @@ func restoreSiteFresh(ctx context.Context, env *Env, domain, file string) ([]dbR
 			}
 			if strings.HasPrefix(hdr.Name, "files/") {
 				unpacked = true
-				return streamToUnpacker(ctx, env, l, staging, tr, hdr)
+				_, err := streamToUnpacker(ctx, env, l, staging, tr, hdr)
+				return err
 			}
 		}
 	}()
