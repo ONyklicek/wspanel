@@ -147,6 +147,18 @@ to public DNS. Every item can be copied. Internal network domains (`.test`,
 
 More on zones: [DNS](/en/network/dns).
 
+The **Public address** button says where the site's domains should point:
+
+- **The server's address** (the default): the public address from the server's
+  settings.
+- **Its own address**: the site has another IP, such as a second connection,
+  another router or a load balancer.
+- **Not watched**: the site is behind a CDN or someone else manages its DNS. The
+  panel neither suggests nor checks the A and AAAA records.
+
+The choice only changes what the panel suggests and checks in DNS. Records
+already in the zone and the site itself stay as they are.
+
 ## What the panel sets up
 
 - a system user `web_<domain>` (no sign-in until you switch on SSH or SFTP),

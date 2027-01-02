@@ -357,6 +357,8 @@ PHP
       says "$a.localhost" "$fw $a.localhost" || fail "$a.localhost does not answer after deploy $round"
     done
     two_domains "$a" "$fw"
+    out=$(tinker 'app(App\Actions\Sites\DeleteSite::class)->handle(App\Models\Site::where("domain", "'"$a"'.localhost")->first()); echo App\Models\Site::where("domain", "'"$a"'.localhost")->count();')
+    [[ $out == 0 ]] || fail "deleting $a.localhost: $out"
     echo "  $fw ($2)"
   }
   real_app sf classic symfony ', "php_version" => "8.4"'

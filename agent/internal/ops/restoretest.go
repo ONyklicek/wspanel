@@ -275,6 +275,11 @@ func countTables(ctx context.Context, env *Env, e dbEngine, name string) (int, e
 	if err != nil {
 		return 0, err
 	}
-	n, _ := strconv.Atoi(strings.TrimSpace(out))
+	// The last line: psql may say "SET" first.
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	n, err := strconv.Atoi(strings.TrimSpace(lines[len(lines)-1]))
+	if err != nil {
+		return 0, fmt.Errorf("counting the tables: %q", out)
+	}
 	return n, nil
 }

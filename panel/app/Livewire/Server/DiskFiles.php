@@ -6,6 +6,7 @@ use App\Actions\Server\ManageDiskFiles;
 use App\Actions\Sites\ManageFiles;
 use App\Services\Agent\AgentException;
 use App\Support\Lang;
+use App\Support\RowKey;
 use App\Support\RunningTasks;
 use App\Support\ServerTime;
 use App\Support\Toast;
@@ -79,7 +80,7 @@ class DiskFiles extends Component
         $this->writable = $out['writable'];
 
         return array_map(fn (array $e) => $e + [
-            'id' => $e['name'],
+            'id' => RowKey::of($e['name']),
             'locked' => in_array($e['name'], $out['locked'], true),
             'note' => match (true) {
                 in_array($e['name'], $out['locked'], true) => __('Data WSPanelu nebo jiný disk'),

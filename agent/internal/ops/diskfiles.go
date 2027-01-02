@@ -428,6 +428,14 @@ func (a *diskAccess) create(p diskFilesParams, rel string) (any, error) {
 		}
 		req.Size, payload = size, f
 	}
+	if fi, err := dir.Stat("."); err == nil {
+		if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+			req.Own = func(f *os.File) error {
+				_ = f.Chown(int(st.Uid), int(st.Gid)) // exFAT and NTFS have no owners
+				return nil
+			}
+		}
+	}
 	sink := &responseSplitter{}
 	if err := fileop.ServeRoot(dir, a.mount, req, payload, sink); err != nil {
 		return nil, err
@@ -435,11 +443,6 @@ func (a *diskAccess) create(p diskFilesParams, rel string) (any, error) {
 	out, err := filesAnswer(a.env, sink.head, "")
 	if err != nil {
 		return nil, err
-	}
-	if fi, err := dir.Stat("."); err == nil {
-		if st, ok := fi.Sys().(*syscall.Stat_t); ok {
-			_ = dir.Lchown(name, int(st.Uid), int(st.Gid)) // exFAT and NTFS have no owners
-		}
 	}
 	out["path"] = rel
 	return out, nil

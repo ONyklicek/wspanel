@@ -89,6 +89,14 @@ Disk musí být naformátovaný (ext4, XFS nebo Btrfs) a připojený k systému,
 
 Hesla a klíče k úložišti zná jen server, panel je zpět nedostane a do auditu se nezapisují. Při úpravě nechte pole hesla prázdné a heslo zůstane, ale jen pokud neměníte server, port, účet, šifrování, otisk ani sdílenou složku. Jinak heslo zadejte znovu.
 
+## Druhé úložiště
+
+Zálohy můžou jít do dvou úložišť najednou: na další disk serveru, odkud je obnova rychlá, a mimo server, kde přežijí i jeho ztrátu. Tlačítko **Přidat druhé úložiště** se objeví, když máte nastavené první.
+
+- Jedno úložiště je vždy místní disk a druhé mimo server. Dvě vzdálená úložiště najednou nastavit nejdou.
+- Každé má vlastní **Uchovávat kopie (dní)**. Na místním disku můžete nechávat kopie třeba týden a mimo server tři měsíce.
+- Když jedno úložiště selže, kopie do druhého se nahraje a panel chybu ohlásí.
+
 ## Jak kopie fungují
 
 - Každá nová záloha webu i databáze, ruční i plánovaná, se hned nahraje do úložiště.
@@ -98,6 +106,17 @@ Hesla a klíče k úložišti zná jen server, panel je zpět nedostane a do aud
 - Když nahrání selže, místní záloha zůstává a plánovaná záloha skončí chybou, aby to bylo vidět.
 
 Starší zálohu nahrajete nebo zálohu z úložiště stáhnete zpět na záložce **Zálohy** u webu, viz [Zálohy a obnova](/sites/backups#zalohy-mimo-server).
+
+## Zkoušky obnovy
+
+Záloha, kterou nikdo nezkusil obnovit, nemusí jít obnovit. Panel to proto jednou za měsíc zkusí u každého webu sám: v noci obnoví jeho nejnovější zálohu vedle webu, zkontroluje ji a zase smaže.
+
+- Soubory rozbalí do dočasné složky a databáze nahraje do dočasných databází. Web běží dál a nic se v něm nemění.
+- Ověří, že se rozbalilo všechno, a spočítá tabulky v databázích.
+- Zkouší zálohu uloženou na serveru. Kopie v úložištích panel takto nezkouší, při stahování ale ověřuje jejich podpis.
+- Když zkouška selže, objeví se to v Přehledu a v [notifikacích](/server/notifications).
+
+Zkoušky zapnete a vypnete tlačítkem na stránce **Úložiště záloh**. Jeden web vyzkoušíte kdykoli na jeho záložce [Zálohy](/sites/backups#zkouska-obnovy). Na chvíli to zabere na disku tolik místa jako celý web.
 
 ## Podepsané zálohy a klíč pro obnovu
 

@@ -122,6 +122,16 @@ class DiskFilesTest extends TestCase
         Livewire::test(StoragePage::class)->assertSeeHtml('storage-files?disk=%2Fmnt%2Fdata')->assertDontSeeHtml('storage-files?disk=%2F"');
     }
 
+    public function test_a_file_name_is_never_run_as_a_script(): void
+    {
+        $name = "x');alert(1);('";
+        $this->agent->shouldReceive('call')->with('disk.files', ['disk' => '/mnt/data', 'action' => 'list', 'path' => '.'])
+            ->andReturn(['writable' => true, 'entries' => [['name' => $name, 'type' => 'dir', 'size' => 0, 'mtime' => 1780000000, 'mode' => '0755']]]);
+
+        $b = Livewire::test(DiskFiles::class, ['disk' => '/mnt/data'])->assertSee($name);
+        $this->assertDoesNotMatchRegularExpression('/(wire:|x-|@)[\w:.\-]*="[^"]*alert\(1\)/', $b->html());
+    }
+
     public function test_a_refusal_of_the_agent_is_told(): void
     {
         $this->agent->shouldReceive('call')->with('disk.files', Mockery::any())->andThrow(new AgentException('forbidden', 'folder wspanel-data holds data of WSPanel: it cannot be opened or changed here', 'disk.files'));

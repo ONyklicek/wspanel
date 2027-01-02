@@ -82,6 +82,10 @@ Zálohy webu leží na stejném disku jako web. Proti ztrátě celého serveru n
 
 Zálohy pořízené před obnovou (*Před obnovou*) se mimo server nenahrávají. Smazání zálohy na serveru kopii v úložišti neodstraní.
 
+## Zkouška obnovy
+
+Tlačítko **Vyzkoušet obnovu** obnoví nejnovější zálohu vedle webu, zkontroluje ji a smaže. Web běží dál beze změny. Výsledek poslední zkoušky je nad tabulkou záloh. Jednou za měsíc zkoušku spouští i panel sám, viz [Zkoušky obnovy](/server/offsite-backups#zkousky-obnovy).
+
 ## Co se stane se zálohami při smazání webu
 
 Zálohy zůstanou na serveru i po smazání webu, smaže se jen jejich plán. O data tedy nepřijdete ani omylem smazaným webem.
