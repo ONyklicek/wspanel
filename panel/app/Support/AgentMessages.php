@@ -343,6 +343,17 @@ final class AgentMessages
             '/^directives: at most (\d+) KB$/' => 'Pravidla mohou mít nejvýš $1 KB.',
 
             // Backups of sites, off-site storage
+            '/^two storages: one on a disk of this server and one outside it$/' => 'Dvě úložiště najednou: jedno na disku tohoto serveru a jedno mimo něj.',
+            '/^another restore test is running$/' => 'Právě běží jiná zkouška obnovy, počkejte na její konec.',
+            '/^the site has no backup to test$/' => 'Web nemá zálohu, kterou by šlo vyzkoušet.',
+            '/^removing what the previous test left failed: (.+)$/s' => fn ($m) => 'Zbytky po předchozí zkoušce se nepodařilo smazat: '.$cs($m[1]),
+            '/^backup \S+-(\d{4})(\d\d)(\d\d)T\S+\.tar\.gz: (.+)$/s' => fn ($m) => 'Záloha z '.(int) $m[3].'. '.(int) $m[2].'. '.$m[1].': '.$cs($m[4]),
+            '/^broken backup: (.+)$/s' => 'Záloha je poškozená ($1).',
+            '/^restore of database (\S+) failed: (.+)$/s' => fn ($m) => 'Databázi '.$m[1].' se nepodařilo obnovit: '.$cs($m[2]),
+            '/^its list of databases is damaged$/' => 'Seznam databází v záloze je poškozený.',
+            '/^unpacking the files failed: (.+)$/s' => fn ($m) => 'Soubory se nepodařilo rozbalit: '.$cs($m[1]),
+            '/^the files unpacked to (\d+) bytes, the backup holds (\d+)$/' => 'Rozbalilo se $1 bajtů, v záloze jich je $2.',
+            '/^database (\S+) is missing in the backup$/' => 'V záloze chybí databáze $1.',
             '/^the copy\'s signature does not match.*$/s' => 'Podpis kopie nesedí: zálohu nevytvořil tento server, nebo ji někdo v úložišti změnil. Nic se nestáhlo.',
             '/^connecting to the storage failed: (.+)$/s' => fn ($m) => 'Připojení k úložišti selhalo: '.$cs($m[1]),
             '/^the server\'s certificate is not trusted \((.*)\); its SHA-256 fingerprint is ([0-9A-F:]+).*$/s' => 'Certifikát serveru není důvěryhodný. Jeho otisk SHA-256 je $2 – pokud je to opravdu certifikát vašeho serveru, vložte otisk do pole „Otisk certifikátu“.',

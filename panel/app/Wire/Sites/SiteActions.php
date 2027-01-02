@@ -386,7 +386,7 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
                     ->live(),
                 // Switching to a public certificate: it is issued only for names pointing here.
                 ...DnsGate::fields(fn (DnsPrerequisites $dns, callable $get) => $get('mode') === 'auto' && ($record->tls_mode ?? 'auto') !== 'auto'
-                    ? $dns->pointHere([$record->domain, ...($record->edge_settings['aliases'] ?? []), ...($record->edge_settings['redirect_hosts'] ?? [])])
+                    ? $dns->pointHere([$record->domain, ...($record->edge_settings['aliases'] ?? []), ...($record->edge_settings['redirect_hosts'] ?? [])], $record)
                     : []),
                 Textarea::make('cert')
                     ->label(__('Certifikát (PEM, včetně mezilehlých)'))
@@ -624,7 +624,7 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
                         ...DnsGate::fields(fn (DnsPrerequisites $dns, callable $get) => $dns->pointHere(array_values(array_diff(
                             [...(array) $get('aliases'), ...(array) $get('redirect_hosts')],
                             [...($record->edge_settings['aliases'] ?? []), ...($record->edge_settings['redirect_hosts'] ?? [])],
-                        )))),
+                        )), $record)),
                     ]),
                     Tab::make('redirects')->label(__('Přesměrování'))->icon('outline:arrow-uturn-right')->schema([
                         Repeater::make('redirects')->label(__('Pravidla přesměrování'))->table()->addButtonLabel(__('Přidat přesměrování'))->schema([

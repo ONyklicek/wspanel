@@ -4,6 +4,7 @@ namespace App\Livewire\Sites;
 
 use App\Actions\Server\ManageOffsite;
 use App\Actions\Sites\ManageSiteBackups;
+use App\Actions\Sites\TestRestores;
 use App\Livewire\Concerns\StaysCurrent;
 use App\Models\Site;
 use App\Services\Agent\AgentException;
@@ -43,6 +44,12 @@ class BackupList extends Component
     /** Why the off-site copies could not be listed, if they could not. */
     public ?string $offsiteError = null;
 
+    /** There is one to try (not only those made before a restore). */
+    public bool $hasBackup = false;
+
+    /** How many storages the copies go to (one or two). */
+    public int $storages = 1;
+
     /** @var array{frequency: string, keep: int, databases: bool} */
     public array $schedule = ['frequency' => 'off', 'keep' => 7, 'databases' => true];
 
@@ -72,6 +79,7 @@ class BackupList extends Component
             return [];
         }
         $this->schedule = $out['schedule'];
+        $this->hasBackup = collect($out['backups'])->contains('pre_restore', false);
         $copies = $this->copies();
 
         $rows = array_map(fn (array $b) => [
@@ -82,7 +90,8 @@ class BackupList extends Component
             'kind' => $b['pre_restore'] ? __('Před obnovou') : __('Záloha'),
             'size_label' => Number::fileSize($b['size'], 1),
             'local' => true,
-            'offsite_label' => $b['pre_restore'] ? '—' : (isset($copies[$b['file']]) ? 'ano' : 'ne'),
+            'offsite_label' => $b['pre_restore'] ? '—' : $this->copyLabel($copies[$b['file']]['stores'] ?? []),
+            'copied' => isset($copies[$b['file']]),
         ], $out['backups']);
 
         // Copies whose local backup is gone (pruned, or a new server).
@@ -102,7 +111,8 @@ class BackupList extends Component
                 'kind' => __('Jen v úložišti'),
                 'size_label' => Number::fileSize($copy['size'], 1),
                 'local' => false,
-                'offsite_label' => 'ano',
+                'offsite_label' => $this->copyLabel($copy['stores']),
+                'copied' => true,
             ];
         }
         usort($rows, fn ($a, $b) => $b['created'] <=> $a['created']);
@@ -110,16 +120,18 @@ class BackupList extends Component
         return $rows;
     }
 
-    /** @return array<string, array{size: int, modified: Carbon}> */
+    /** @return array<string, array{size: int, modified: Carbon, stores: list<string>}> */
     private function copies(): array
     {
         $this->offsite = false;
         $this->offsiteError = null;
         try {
-            $copies = app(ManageOffsite::class)->siteCopies($this->getSite());
+            $out = app(ManageOffsite::class)->siteCopies($this->getSite());
             $this->offsite = true;
+            $this->offsiteError = $out['error'];
+            $this->storages = $out['storages'];
 
-            return $copies;
+            return $out['copies'];
         } catch (AgentException $e) {
             if ($e->errorCode !== 'conflict') { // conflict = not set up
                 $this->offsite = true;
@@ -128,6 +140,27 @@ class BackupList extends Component
 
             return [];
         }
+    }
+
+    /**
+     * In all the storages, in none, or in which one of the two.
+     *
+     * @param  list<string>  $stores  types
+     */
+    private function copyLabel(array $stores): string
+    {
+        return match (true) {
+            $stores === [] => 'ne',
+            count($stores) >= $this->storages => 'ano',
+            $stores === ['local'] => __('jen místní disk'),
+            default => __('jen mimo server'),
+        };
+    }
+
+    /** @return array{ok: bool, text: string}|null */
+    public function restoreTest(): ?array
+    {
+        return TestRestores::last($this->getSite());
     }
 
     private function attempt(string $failure, callable $fn): void
@@ -167,7 +200,7 @@ class BackupList extends Component
                     ->description(fn ($record) => $record->file),
                 BadgeColumn::make('kind')->label(__('Druh'))->colors([__('Záloha') => 'success', __('Před obnovou') => 'warning', __('Jen v úložišti') => 'info']),
                 TextColumn::make('size_label')->label(__('Velikost')),
-                BadgeColumn::make('offsite_label')->label(__('V úložišti'))->colors(['ano' => 'success', 'ne' => 'gray', '—' => 'gray'])
+                BadgeColumn::make('offsite_label')->label(__('V úložišti'))->colors(['ano' => 'success', 'ne' => 'gray', '—' => 'gray', __('jen místní disk') => 'warning', __('jen mimo server') => 'warning'])
                     ->visible($this->offsite),
             ])
             ->actions([
@@ -187,7 +220,7 @@ class BackupList extends Component
                         app(ManageOffsite::class)->fetchSiteBackup($this->getSite(), $record->file, (bool) ($data['unverified'] ?? false));
                     })),
                 Action::make('upload')->busyWhile(fn () => RunningTasks::has('offsite.upload', $this->getSite()))->label(__('Nahrát do úložiště'))->icon('outline:cloud-arrow-up')->color('gray')->hiddenLabel()->tooltip(__('Nahrát do úložiště'))
-                    ->visible(fn ($record) => $this->offsite && $this->offsiteError === null && $record->local && $record->offsite_label === 'ne')
+                    ->visible(fn ($record) => $this->offsite && $this->offsiteError === null && $record->local && ! in_array($record->offsite_label, ['ano', '—'], true))
                     ->action(fn ($record) => $this->attempt(__('Nahrání do úložiště selhalo'), function () use ($record) {
                         app(ManageOffsite::class)->uploadSiteBackup($this->getSite(), $record->file);
                     })),
@@ -218,7 +251,7 @@ class BackupList extends Component
                     ->visible(fn ($record) => (bool) $record->local)
                     ->requiresConfirmation()
                     ->modalHeading(fn ($record) => __('Smazat zálohu z ').$record->created_label.'?')
-                    ->modalDescription(fn ($record) => $record->offsite_label === 'ano' ? __('Smaže se jen místní záloha; kopie v úložišti zůstane.') : __('Nejde to vrátit.'))
+                    ->modalDescription(fn ($record) => $record->copied ? __('Smaže se jen místní záloha; kopie v úložišti zůstane.') : __('Nejde to vrátit.'))
                     ->action(fn ($record) => $this->attempt(__('Smazání selhalo'), function () use ($record) {
                         $this->backups()->delete($this->getSite(), $record->file);
                         Toast::success(__('Záloha smazána'));
@@ -235,6 +268,15 @@ class BackupList extends Component
                     ->modalSubmitActionLabel(__('Zálohovat'))
                     ->action(fn (array $data) => $this->attempt(__('Záloha selhala'), function () use ($data) {
                         $this->backups()->backupNow($this->getSite(), (bool) ($data['databases'] ?? false));
+                    })),
+                HeaderAction::make('testRestore')->busyWhile(fn () => RunningTasks::has(TestRestores::OP, $this->getSite()))->label(__('Vyzkoušet obnovu'))->icon('outline:check-badge')->color('gray')
+                    ->visible(fn () => $this->hasBackup)
+                    ->requiresConfirmation()
+                    ->modalHeading(__('Vyzkoušet obnovu z nejnovější zálohy?'))
+                    ->modalDescription(__('Záloha se obnoví vedle webu: soubory do dočasné složky, databáze do dočasných databází. Po kontrole se vše smaže. Web běží dál beze změny. Na chvíli to zabere místo jako celý web.'))
+                    ->modalSubmitActionLabel(__('Vyzkoušet'))
+                    ->action(fn () => $this->attempt(__('Zkoušku obnovy se nepodařilo spustit'), function () {
+                        app(TestRestores::class)->start($this->getSite());
                     })),
                 HeaderAction::make('schedule')->label(__('Plán záloh'))->icon('outline:clock')->color('gray')
                     ->fillFormUsing(fn () => $this->schedule)

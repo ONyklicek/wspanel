@@ -5,6 +5,7 @@ use App\Actions\Security\ManageShield;
 use App\Actions\Security\SshLogins;
 use App\Actions\Sites\ManageXhprof;
 use App\Actions\Sites\SiteDiagnostics;
+use App\Actions\Sites\TestRestores;
 use App\Actions\System\ManageVulnerabilities;
 use App\Services\Agent\AgentException;
 use App\Services\Notify\Heartbeat;
@@ -44,6 +45,10 @@ Schedule::command('panel:traces')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('panel:server-backup')
     ->dailyAt(sprintf('%02d:%02d', 1 + crc32((string) config('app.key')) % 4, crc32((string) config('app.url')) % 60))
     ->withoutOverlapping();
+// Whether the sites could be restored: one after another through the night,
+// each once a month (after the scheduled backups).
+Schedule::call(fn () => rescue(fn () => app(TestRestores::class)->next(), report: fn (Throwable $e) => ! $e instanceof AgentException))->name('restore-tests')
+    ->everyFiveMinutes()->between('3:30', '6:30')->withoutOverlapping(10);
 // Game servers' data, nightly (between 04:00 and 04:59), off-site too when set up.
 Schedule::command('panel:game-backups')
     ->dailyAt(sprintf('04:%02d', crc32((string) config('app.key')) % 60))

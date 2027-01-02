@@ -4,8 +4,10 @@ namespace App\Services\Dns;
 
 use App\Actions\Mail\ManageMailHosting;
 use App\Models\MailDomain;
+use App\Models\Site;
 use App\Services\Mail\Deliverability;
 use App\Support\PublicAddress;
+use App\Support\SiteAddress;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -23,23 +25,24 @@ class DnsPrerequisites
 
     /**
      * Whether each name resolves to this server; null when it cannot tell
-     * (no public address configured, or a name only a local network knows).
+     * (no public address configured, a site whose address is not watched, or
+     * a name only a local network knows).
      *
      * @param  list<string>  $hosts
      * @return list<array{label: string, ok: bool|null, detail: string, bad?: string}>
      */
-    public function pointHere(array $hosts): array
+    public function pointHere(array $hosts, ?Site $site = null): array
     {
-        $v4 = (string) config('panel.public_ipv4');
-        $v6 = (string) config('panel.public_ipv6');
+        ['ipv4' => $v4, 'ipv6' => $v6] = SiteAddress::of($site);
+        $own = SiteAddress::mode($site) === SiteAddress::OWN;
         $checks = [];
         foreach (array_values(array_unique(array_map('strtolower', $hosts))) as $host) {
             $ips = [...$this->records($host, DNS_A, 'ip'), ...$this->records($host, DNS_AAAA, 'ipv6')];
             $known = ($v4 !== '' || $v6 !== '') && PublicAddress::host($host);
             $here = ($v4 !== '' && in_array($v4, $ips, true)) || ($v6 !== '' && in_array($v6, $ips, true));
             $checks[] = ['label' => $host, 'ok' => $known ? $here : null, 'bad' => __('nemíří sem'),
-                'detail' => $ips === [] ? __('nepřekládá se; přidejte A záznam na :ip', ['ip' => $v4 !== '' ? $v4 : $v6])
-                    : implode(', ', $ips).($known && ! $here ? __(' (server má :ip)', ['ip' => $v4 !== '' ? $v4 : $v6]) : '')];
+                'detail' => $ips === [] ? ($known ? __('nepřekládá se; přidejte A záznam na :ip', ['ip' => $v4 !== '' ? $v4 : $v6]) : __('nepřekládá se'))
+                    : implode(', ', $ips).($known && ! $here ? __($own ? ' (web má :ip)' : ' (server má :ip)', ['ip' => $v4 !== '' ? $v4 : $v6]) : '')];
         }
 
         return $checks;

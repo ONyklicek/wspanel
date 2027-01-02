@@ -847,7 +847,8 @@ func restoreSiteFresh(ctx context.Context, env *Env, domain, file string) ([]dbR
 			}
 			if strings.HasPrefix(hdr.Name, "files/") {
 				unpacked = true
-				return streamToUnpacker(ctx, env, l, staging, tr, hdr)
+				_, err := streamToUnpacker(ctx, env, l, staging, tr, hdr)
+				return err
 			}
 		}
 	}()

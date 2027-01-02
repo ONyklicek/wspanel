@@ -5,6 +5,8 @@ namespace App\Services\Dns;
 use App\Actions\Mail\ManageMail;
 use App\Actions\Mail\ManageMailHosting;
 use App\Models\MailDomain;
+use App\Models\Site;
+use App\Support\SiteAddress;
 
 /**
  * What a domain on this server should have in DNS, and whether public DNS
@@ -21,15 +23,7 @@ class DnsAdvisor
      */
     public static function recommended(string $domain, ?array $dkim = null): array
     {
-        $v4 = config('panel.public_ipv4');
-        $v6 = config('panel.public_ipv6');
-        $out = [];
-        if ($v4) {
-            $out[] = ['name' => $domain, 'type' => 'A', 'ttl' => 3600, 'records' => [$v4], 'note' => __('Web na tomto serveru (IPv4).')];
-        }
-        if ($v6) {
-            $out[] = ['name' => $domain, 'type' => 'AAAA', 'ttl' => 3600, 'records' => [$v6], 'note' => __('Web na tomto serveru (IPv6).')];
-        }
+        $out = self::web($domain, SiteAddress::siteOf($domain));
         $out[] = ['name' => $domain, 'type' => 'CAA', 'ttl' => 3600, 'records' => ['0 issue "letsencrypt.org"', '0 issue "zerossl.com"'], 'note' => __('Certifikáty smí vydat jen autority, které používá server.')];
         // Mail hosting: MX to this server, client autodiscovery by SRV (RFC 6186).
         if ($mailDomain = MailDomain::acrossClients()->where('domain', $domain)->first()) {
@@ -50,11 +44,27 @@ class DnsAdvisor
         if (str_ends_with($host, '.'.$domain) && MailDomain::acrossClients()->exists()) {
             $out[] = ['name' => $host, 'type' => 'TXT', 'ttl' => 3600, 'records' => ['v=spf1 a -all'], 'note' => __('SPF serveru pošty: přeposlaná pošta odchází z adresy na něm.')];
         }
-        foreach (ManageMail::dnsRecords($domain, $dkim, null, $v4) as $r) {
+        foreach (ManageMail::dnsRecords($domain, $dkim, null, config('panel.public_ipv4')) as $r) {
             $out[] = ['name' => $r['name'], 'type' => 'TXT', 'ttl' => 3600, 'records' => [$r['value']], 'note' => $r['note']];
         }
 
         return $out;
+    }
+
+    /**
+     * The address records of one name of a site (none when its address is not watched).
+     *
+     * @return list<array{name: string, type: string, ttl: int, records: list<string>, note: string}>
+     */
+    public static function web(string $host, ?Site $site): array
+    {
+        $own = SiteAddress::mode($site) === SiteAddress::OWN;
+        ['ipv4' => $v4, 'ipv6' => $v6] = SiteAddress::of($site);
+
+        return array_values(array_filter([
+            $v4 === '' ? null : ['name' => $host, 'type' => 'A', 'ttl' => 3600, 'records' => [$v4], 'note' => $own ? __('Vlastní adresa webu (IPv4).') : __('Web na tomto serveru (IPv4).')],
+            $v6 === '' ? null : ['name' => $host, 'type' => 'AAAA', 'ttl' => 3600, 'records' => [$v6], 'note' => $own ? __('Vlastní adresa webu (IPv6).') : __('Web na tomto serveru (IPv6).')],
+        ]));
     }
 
     /**
@@ -67,7 +77,7 @@ class DnsAdvisor
     {
         $checks = [];
         $a = self::lookup($domain, DNS_A, 'ip');
-        $v4 = config('panel.public_ipv4');
+        $v4 = SiteAddress::of(SiteAddress::siteOf($domain))['ipv4'];
         $checks[] = [
             'label' => __('A záznam :domain', ['domain' => $domain]),
             'ok' => $v4 ? in_array($v4, $a, true) : ($a !== [] ? null : false),

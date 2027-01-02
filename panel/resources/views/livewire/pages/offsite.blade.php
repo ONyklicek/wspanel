@@ -3,7 +3,6 @@
     @if ($error)
         <x-panel.agent-error :error="$error" />
     @else
-        @php($c = $status['config'])
         <div class="grid gap-6 lg:grid-cols-3">
             <div class="lg:col-span-2"><x-wire::section :heading="__('Jak to funguje')">
                 <div class="space-y-2 text-sm text-gray-600 dark:text-gray-300">
@@ -15,16 +14,23 @@
                 </div>
             </x-wire::section></div>
             <x-wire::section :heading="__('Stav')">
-                <dl class="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
-                    <dt class="text-gray-500 dark:text-gray-400">{{ __('Kopírování') }}</dt>
-                    <dd><x-wire::badge :color="$this->enabled() ? 'success' : 'gray'">{{ $this->enabled() ? __('zapnuto') : ($status['configured'] ? __('vypnuto') : __('nenastaveno')) }}</x-wire::badge></dd>
-                    @if ($status['configured'])
-                        <dt class="text-gray-500 dark:text-gray-400">{{ __('Typ') }}</dt><dd>{{ $this->typeLabel() }}</dd>
-                        <dt class="text-gray-500 dark:text-gray-400">{{ __('Kam') }}</dt><dd class="break-all font-mono text-xs">{{ $this->where() }}</dd>
-                        <dt class="text-gray-500 dark:text-gray-400">{{ __('Uchovávat') }}</dt><dd>{{ $c['keep_days'] ?? 30 }} {{ __('dní') }}</dd>
-                    @endif
+                @foreach ($status as $store => $s)
+                    @continue($store !== '' && ! $s['configured'])
+                    <dl @class(['grid grid-cols-2 gap-x-3 gap-y-2 text-sm', 'mt-4 border-t border-gray-100 pt-4 dark:border-white/5' => $store !== ''])>
+                        <dt class="text-gray-500 dark:text-gray-400">{{ $store === '' ? __('Kopírování') : __('Druhé úložiště') }}</dt>
+                        <dd><x-wire::badge :color="$this->enabled($store) ? 'success' : 'gray'">{{ $this->enabled($store) ? __('zapnuto') : ($s['configured'] ? __('vypnuto') : __('nenastaveno')) }}</x-wire::badge></dd>
+                        @if ($s['configured'])
+                            <dt class="text-gray-500 dark:text-gray-400">{{ __('Typ') }}</dt><dd>{{ $this->typeLabel($store) }}</dd>
+                            <dt class="text-gray-500 dark:text-gray-400">{{ __('Kam') }}</dt><dd class="break-all font-mono text-xs">{{ $this->where($store) }}</dd>
+                            <dt class="text-gray-500 dark:text-gray-400">{{ __('Uchovávat') }}</dt><dd>{{ $s['config']['keep_days'] ?? 30 }} {{ __('dní') }}</dd>
+                        @endif
+                    </dl>
+                @endforeach
+                <dl class="mt-4 grid grid-cols-2 gap-x-3 border-t border-gray-100 pt-4 text-sm dark:border-white/5">
+                    <dt class="text-gray-500 dark:text-gray-400">{{ __('Zkoušky obnovy') }}</dt>
+                    <dd><x-wire::badge :color="$this->restoreTests() ? 'success' : 'gray'">{{ $this->restoreTests() ? __('jednou za měsíc') : __('vypnuto') }}</x-wire::badge></dd>
                 </dl>
-                @if ($this->isLocal())
+                @if ($this->onlyLocal())
                     <p class="mt-3 text-sm text-amber-700 dark:text-amber-400">{{ __('Kopie jsou na disku tohoto serveru: při ztrátě, krádeži nebo napadení serveru přijdete i o ně.') }}</p>
                 @endif
             </x-wire::section>

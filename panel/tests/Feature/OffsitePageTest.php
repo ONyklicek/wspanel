@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Sites\TestRestores;
 use App\Livewire\Pages\OffsitePage;
 use App\Models\User;
 use App\Services\Agent\AgentClient;
@@ -125,6 +126,30 @@ class OffsitePageTest extends TestCase
         $this->agent->shouldNotReceive('call')->with('server.backup');
 
         $this->artisan('panel:server-backup')->assertSuccessful();
+    }
+
+    public function test_a_second_storage_is_offered_as_the_other_kind_and_saved_apart(): void
+    {
+        $this->agent->shouldReceive('call')->once()->with('offsite.set', ['enabled' => true, 'type' => 'local', 'prefix' => '', 'keep_days' => 7, 'path' => '/mnt/data/zalohy', 'store' => 'second'])->andReturn([]);
+        $page = Livewire::test(OffsitePage::class)->assertSee('Přidat druhé úložiště');
+        // The first is outside the server: the second can only be a disk of it.
+        $this->pageAction($page, 'configureSecond', ['type' => 'ftp', 'host' => 'nas', 'username' => 'u', 'password' => 'p'])->assertHasErrors();
+        $this->pageAction(Livewire::test(OffsitePage::class), 'configureSecond', ['path' => '/mnt/data/zalohy', 'keep_days' => 7])
+            ->assertHasNoErrors()->assertNotified('Úložiště funguje');
+
+        $this->agent->shouldReceive('call')->with('offsite.get')->andReturn([
+            'configured' => true, 'has_secret' => true, 'config' => ['enabled' => true, 'type' => 's3', 'bucket' => 'zalohy', 'endpoint' => 'https://s3.example.com', 'keep_days' => 30],
+            'second' => ['configured' => true, 'has_secret' => false, 'config' => ['enabled' => true, 'type' => 'local', 'path' => '/mnt/data/zalohy', 'keep_days' => 7]],
+        ]);
+        Livewire::test(OffsitePage::class)->assertSee('Druhé úložiště')->assertSee('/mnt/data/zalohy')->assertSee('Upravit druhé úložiště')
+            ->assertDontSee('při ztrátě, krádeži nebo napadení serveru');
+    }
+
+    public function test_restore_tests_can_be_switched_off(): void
+    {
+        $page = Livewire::test(OffsitePage::class)->assertSee('jednou za měsíc');
+        $this->pageAction($page, 'restoreTests')->assertNotified('Zkoušky obnovy jsou vypnuté');
+        $this->assertFalse(TestRestores::monthly());
     }
 
     public function test_choosing_an_s3_provider_fills_in_its_address(): void

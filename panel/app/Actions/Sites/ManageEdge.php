@@ -73,7 +73,7 @@ class ManageEdge
         // the site's DNS tab shows what is still missing).
         $new = array_values(array_diff(array_merge($payload['aliases'] ?? [], $payload['redirect_hosts'] ?? []), $before));
         if ($new !== []) {
-            rescue(fn () => app(ManageSiteDns::class)->addHosts($new), report: true);
+            rescue(fn () => app(ManageSiteDns::class)->addHosts($new, $site), report: true);
         }
 
         return $out['edge'] ?? [];
