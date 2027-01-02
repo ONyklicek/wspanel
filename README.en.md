@@ -25,7 +25,8 @@ first site with HTTPS takes about 15 minutes: [Quick start](https://onyklicek.gi
 ## Why WSPanel
 
 **A broken build does not take the site down.** A new version is built next to
-the running one and the site switches once it is done. Going back is one click.
+the running one and the site switches once it is done. Going back is
+immediate, with no new build.
 [How deployment works](https://onyklicek.github.io/wspanel/en/deploy/overview)
 
 **When a server fails, the other takes over.** A second server keeps a copy of
@@ -43,8 +44,8 @@ system user. [Security](https://onyklicek.github.io/wspanel/en/server/security)
 
 ## Why no Docker
 
-Sites run directly on Debian as systemd services. Isolation, limits and a
-separate version of PHP, Node and Python for each site stay; the extra layer goes.
+Sites run directly on Debian. Each one still has its own user and its own version
+of PHP, Node or Python; only the extra layer is gone.
 
 - **Disk space:** sites share the system and the runtimes, with no images of
   hundreds of megabytes for each application.
@@ -52,8 +53,8 @@ separate version of PHP, Node and Python for each site stay; the extra layer goe
   that uses it.
 - **Fewer rights:** control over Docker is in practice root access. The WSPanel
   agent knows only a fixed set of operations.
-- **Familiar tools:** logs in the journal, services in systemd, a site's files in
-  a folder.
+- **Familiar tools:** systemd runs the services, apt the packages, and a site's
+  files and logs are in its folder.
 
 ## What it does
 
@@ -65,11 +66,11 @@ separate version of PHP, Node and Python for each site stay; the extra layer goe
 | **[Databases](https://onyklicek.github.io/wspanel/en/databases/overview)** | MariaDB, PostgreSQL and MongoDB, scheduled backups, phpMyAdmin and Adminer |
 | **[Mail](https://onyklicek.github.io/wspanel/en/mail/overview)** | sending with DKIM, SPF and DMARC, optional mailboxes with webmail and spam filtering |
 | **[DNS and HTTPS](https://onyklicek.github.io/wspanel/en/network/dns)** | your own DNS server or Cloudflare, Let's Encrypt or your own authority for an internal network |
-| **[Backups](https://onyklicek.github.io/wspanel/en/server/offsite-backups)** | to S3, FTP or a NAS, an encrypted backup of the whole server every night |
+| **[Backups](https://onyklicek.github.io/wspanel/en/server/offsite-backups)** | to S3, FTP or a NAS: the server's settings and mail every night, sites and databases on schedule |
 | **[Clients](https://onyklicek.github.io/wspanel/en/clients/overview)** | packages with limits, each client sees only their own sites, databases and mailboxes |
-| **[Monitoring](https://onyklicek.github.io/wspanel/en/server/monitoring)** | load live and for 30 days, messages to e-mail, Slack, Discord, Telegram and ntfy |
+| **[Monitoring](https://onyklicek.github.io/wspanel/en/server/monitoring)** | load live and in charts for 30 days, messages to e-mail, Slack, Discord, Telegram and ntfy |
 | **[Moving in](https://onyklicek.github.io/wspanel/en/migration/overview)** | from another panel, a cPanel backup or a server with no panel |
-| **[Game servers](https://onyklicek.github.io/wspanel/en/games/overview)** | Minecraft and Factorio as an optional module |
+| **[Game servers](https://onyklicek.github.io/wspanel/en/games/overview)** | Minecraft, Factorio and Counter-Strike 2 as an optional module |
 
 ## When to choose something else
 

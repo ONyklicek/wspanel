@@ -154,7 +154,7 @@ const firstRuns = ref(true)
   --line: rgba(15, 23, 42, 0.1);
   --teal: #0e7490;
   --deep: #0e7490;
-  --link: #0e7490;
+  --link: #0b6580;
   --led: #8ff0b5;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   color: var(--ink);
@@ -252,7 +252,7 @@ code:focus-visible {
 .hero .lead {
   max-width: 36rem;
   margin: 24px 0 32px;
-  color: #d5ebf0;
+  color: #e6f4f7;
   font-size: 19px;
   line-height: 1.55;
 }

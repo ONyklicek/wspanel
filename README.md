@@ -25,7 +25,8 @@ web s HTTPS stačí asi 15 minut: [Rychlý start](https://onyklicek.github.io/ws
 ## Proč WSPanel
 
 **Chyba v buildu web neshodí.** Nová verze se staví vedle té běžící a web se na
-ni přepne, až když je hotová. Návrat k předchozí je jedno kliknutí.
+ni přepne, až když je hotová. Návrat k předchozí je okamžitý, bez nového
+buildu.
 [Jak deploy funguje](https://onyklicek.github.io/wspanel/deploy/overview)
 
 **Když server vypadne, druhý převezme práci.** Druhý server drží kopii webů,
@@ -43,8 +44,8 @@ a každý zapíše do auditu. Každý web běží pod vlastním systémovým už
 
 ## Proč bez Dockeru
 
-Weby běží přímo na Debianu jako služby systemd. Oddělení, limity i vlastní verze
-PHP, Node a Pythonu pro každý web zůstávají, vrstva navíc odpadá.
+Weby běží přímo na Debianu. Každý má dál vlastního uživatele i verzi PHP, Node
+nebo Pythonu, jen vrstva navíc odpadá.
 
 - **Místo na disku:** weby sdílejí systém i runtimy, neleží tu stovky megabajtů
   obrazů pro každou aplikaci.
@@ -52,7 +53,8 @@ PHP, Node a Pythonu pro každý web zůstávají, vrstva navíc odpadá.
   všechny weby, které ji používají.
 - **Méně práv:** kdo ovládá Docker, má v praxi práva roota. Agent WSPanelu umí
   jen předem dané úkony.
-- **Známé nástroje:** logy v journalu, služby v systemd, soubory webu ve složce.
+- **Známé nástroje:** služby řídí systemd, balíčky apt a soubory i logy webu leží
+  v jeho složce.
 
 ## Co umí
 
@@ -64,11 +66,11 @@ PHP, Node a Pythonu pro každý web zůstávají, vrstva navíc odpadá.
 | **[Databáze](https://onyklicek.github.io/wspanel/databases/overview)** | MariaDB, PostgreSQL a MongoDB, plánované zálohy, phpMyAdmin a Adminer |
 | **[Pošta](https://onyklicek.github.io/wspanel/mail/overview)** | odesílání s DKIM, SPF a DMARC, volitelně schránky s webmailem a antispamem |
 | **[DNS a HTTPS](https://onyklicek.github.io/wspanel/network/dns)** | vlastní DNS server nebo Cloudflare, Let's Encrypt i vlastní autorita pro vnitřní síť |
-| **[Zálohy](https://onyklicek.github.io/wspanel/server/offsite-backups)** | do S3, na FTP nebo NAS, každou noc šifrovaná záloha celého serveru |
+| **[Zálohy](https://onyklicek.github.io/wspanel/server/offsite-backups)** | do S3, na FTP nebo NAS: nastavení serveru a pošta každou noc, weby a databáze podle plánu |
 | **[Klienti](https://onyklicek.github.io/wspanel/clients/overview)** | balíčky s limity, každý vidí jen své weby, databáze a schránky |
-| **[Dohled](https://onyklicek.github.io/wspanel/server/monitoring)** | vytížení živě i za 30 dní, zprávy e-mailem, do Slacku, Discordu, Telegramu a ntfy |
+| **[Dohled](https://onyklicek.github.io/wspanel/server/monitoring)** | vytížení živě i v grafech za 30 dní, zprávy e-mailem, do Slacku, Discordu, Telegramu a ntfy |
 | **[Přechod odjinud](https://onyklicek.github.io/wspanel/migration/overview)** | z jiného panelu, ze zálohy cPanelu i ze serveru bez panelu |
-| **[Herní servery](https://onyklicek.github.io/wspanel/games/overview)** | Minecraft a Factorio jako volitelný modul |
+| **[Herní servery](https://onyklicek.github.io/wspanel/games/overview)** | Minecraft, Factorio a Counter-Strike 2 jako volitelný modul |
 
 ## Kdy sáhnout po něčem jiném
 
