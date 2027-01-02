@@ -1,0 +1,28 @@
+Architectures: amd64 arm64
+Codename: 1.6
+Components: main
+Date: Sat, 02 Jan 2027 10:35:48 +0000
+Description: WSPanel, channel 1.6
+Label: WSPanel
+Origin: WSPanel
+Suite: 1.6
+MD5Sum:
+ ebac227ad02523fa9375df5998759991             6620 main/binary-amd64/Packages
+ 5bc26ffe1a05d0836ed9c935056afa31             2177 main/binary-amd64/Packages.gz
+ b7f96620a861dbf803357a680b251973             6620 main/binary-arm64/Packages
+ bbf1b15f988e250452202a3dc0b9fcbb             2177 main/binary-arm64/Packages.gz
+SHA1:
+ 02189004d602bee4f7de83154dd4a8ebe1dc7455             6620 main/binary-amd64/Packages
+ ea189aa36aa65721136fa99db5bfedc1df323411             2177 main/binary-amd64/Packages.gz
+ a284d45a5e478cbb22985a9129ca00fddd8f9cd3             6620 main/binary-arm64/Packages
+ e227eb6643784346f519998e3a3a6b55b07ae95e             2177 main/binary-arm64/Packages.gz
+SHA256:
+ 082446e82f8f44644996098fe15b0bdc36551056eb36e1bd4518cdf5764bf229             6620 main/binary-amd64/Packages
+ 2b8918bfbb71074281c50d0b3034d16bc12fea954cdc6151e82cc6d4297ad8ef             2177 main/binary-amd64/Packages.gz
+ e89a78893b92d04364a67d9770cadb78a836c0f9d896a0850686bf4748e3e30c             6620 main/binary-arm64/Packages
+ 1efb32e4f4e80575f312743f943c51deb96fe6367f0782889861e98a82249214             2177 main/binary-arm64/Packages.gz
+SHA512:
+ 67ddf95f6417406418b93ac1fd8dd3c4e1fb1dbf4a881c82c56804c7a83f57fad6a5ac3799aacf87af9b2c08681a0618c47782f41a303de63c9bbf9b1bbd325c             6620 main/binary-amd64/Packages
+ 85254ce1493a547768c99e51af64b8f1e963d4131616c5e9e174b3644ec7b3372a49cdb15ad84b6416b0b1520c8a3f465d219a29387db6b6bb7d046304ea08d5             2177 main/binary-amd64/Packages.gz
+ 5d743a61b81aa728d28c5937a5c6bf9f460f91df29f99f99c1d4c95fdaba05e147099181c31578a5794e16481af57a0b124303b8a74101d9a72cb40ea293ed4d             6620 main/binary-arm64/Packages
+ 2e08ba60d463720df91a827b7e126245d890bff415800e849f8e1214c48fc1b01d234ae64740201baa1a41ee10b393c2b4b92683698d146ba01647ba8f18aa50             2177 main/binary-arm64/Packages.gz

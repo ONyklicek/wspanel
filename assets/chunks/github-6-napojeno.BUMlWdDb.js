@@ -1,0 +1,1 @@
+const p="/wspanel/img/github-1-propojit.png",o="/wspanel/img/github-3-propojeno.png",s="/wspanel/img/github-4-tlacitko.png",t="/wspanel/img/github-5-repozitar.png",i="/wspanel/img/github-6-napojeno.png";export{p as _,o as a,s as b,t as c,i as d};

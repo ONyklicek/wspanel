@@ -1,0 +1,28 @@
+Architectures: amd64 arm64
+Codename: 1.13-pre
+Components: main
+Date: Sat, 02 Jan 2027 10:35:47 +0000
+Description: WSPanel, channel 1.13-pre
+Label: WSPanel
+Origin: WSPanel
+Suite: 1.13-pre
+MD5Sum:
+ 4037dde460b8e5db9d0dd7b9a6874a96             6634 main/binary-amd64/Packages
+ d381c0a11250c4e7f61f8d485854ec77             2180 main/binary-amd64/Packages.gz
+ 930c3450f38e2aeeca1bc3149f9fc1fd             6634 main/binary-arm64/Packages
+ ed9a137ad345094a99bc1cfe183d759c             2178 main/binary-arm64/Packages.gz
+SHA1:
+ cae8177c20fcb35e91bc96f7433ea21a3a65ab31             6634 main/binary-amd64/Packages
+ 3e5388b3ab03ae5f5998ef51d3138feefed04d2f             2180 main/binary-amd64/Packages.gz
+ e9d628c96eaad263c6b8d3450564b2765e432082             6634 main/binary-arm64/Packages
+ 3fb80f16b62b519571d5c649e0847fa0ce2a2f31             2178 main/binary-arm64/Packages.gz
+SHA256:
+ 5efc606312e1dee2e4ca7e50f529769a9b2ad954fa654cfa8b43ea0314f0acb7             6634 main/binary-amd64/Packages
+ 9493e7ce6974d9a2ae48bf9ba5569fa91229601407fb9ebaeea3ed8ccf6599bd             2180 main/binary-amd64/Packages.gz
+ df2322158cc76a583a96c21a5aaa92bbc466b5ff2bfdc5b6e9a18352fa24506e             6634 main/binary-arm64/Packages
+ d439a0233ca16c9886ae1968fa3425435893680ceee5d1a4ab211f1b1c38e30d             2178 main/binary-arm64/Packages.gz
+SHA512:
+ 58141fddfc1062fae7d54dab5a82dd0028689001ba99b3877804024134ba63cc9c4b69f3c5baf2729366e45eb4808da96ad6351d83041901b8d557149db518cc             6634 main/binary-amd64/Packages
+ 164800f2849cdc4157922706f5832dfb6af1031dbe879135fcfb8adf1547eccf5d53fa73411f57fc5f4943cd46c8c7ea06ab232a82bca883578a4794cdf31b38             2180 main/binary-amd64/Packages.gz
+ 8064ed4a51d430311f12ac74518cf6f9584efce980f1a561cda42bcd416e9f56836d442882d6bc1485aaadb6eaf2d8aae8b865ca60efe28ec0fc6755759745e6             6634 main/binary-arm64/Packages
+ 9c4e88a5c1799fcb90d8b7478086055a84f04595757ee9cfff57aa789996467363ff653cad135c3804db76bbc504d8fccdeb43a250d2ef35689b9a634fe10825             2178 main/binary-arm64/Packages.gz

@@ -1,0 +1,38 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+Architectures: amd64 arm64
+Codename: 1.14-pre
+Components: main
+Date: Sat, 02 Jan 2027 10:35:47 +0000
+Description: WSPanel, channel 1.14-pre
+Label: WSPanel
+Origin: WSPanel
+Suite: 1.14-pre
+MD5Sum:
+ f9e3963878446ca17bc18e768d1df590             6634 main/binary-amd64/Packages
+ 957abc05ac2d38a50388e5d689d7a587             2179 main/binary-amd64/Packages.gz
+ b6d681553543e80dd4c5d50f2c40073a             6634 main/binary-arm64/Packages
+ 3b25643c586cb8960cfe4488560e2822             2178 main/binary-arm64/Packages.gz
+SHA1:
+ 31e917ec34e0988f2d231cd7dba234923db259d9             6634 main/binary-amd64/Packages
+ 2174d0a3adc6a698223027df090c5f027733fdf0             2179 main/binary-amd64/Packages.gz
+ c9de8d2ff5b120e3303d43b4cfe24d482c1f5bd8             6634 main/binary-arm64/Packages
+ a9376c16fc0c789c925fb1feaedf8905e1a5cd03             2178 main/binary-arm64/Packages.gz
+SHA256:
+ 8a227db71a7a363c19b8b11cab5d444d426621d80dac101ba449df5f1f8ff931             6634 main/binary-amd64/Packages
+ e48e0559736da9a33cdbd6e86b1eff5748e5ecebae6f756fb34a5e997abc9dac             2179 main/binary-amd64/Packages.gz
+ 9cd04b6262b9bee020b1c1cf8d5ee35a1d581c27d7304d31536c7362c82f0c59             6634 main/binary-arm64/Packages
+ 2b60cb90faa0d0170fbde9ab1056a6c02b169239774fd961ac6f673439040289             2178 main/binary-arm64/Packages.gz
+SHA512:
+ d07aeff81370fbaf05c1b695866cfc62abc4f1f50fa86134dbfb0e4f2dbeff6b78aea079300d927750ce5316ad5b14b52720d1d0733c410fe486431c61be140f             6634 main/binary-amd64/Packages
+ 45be98c98b0af490622f1853af259fa85d1072ee1ff671bbaeb2b439e7d4d5889ee33a2065aade95791ae00d4656016bb25634c6e6a7c0a4d66ae7496ed857a7             2179 main/binary-amd64/Packages.gz
+ 64f474a651435318c0464c06b750ea18eaf44338c5766b609b27e7f47f4b0b3ff3420a7705d6995b741899224d71b3f6fa16c06fc7aefea372916fbf6bf5dd9c             6634 main/binary-arm64/Packages
+ fedfac79c1414166dc8b670c0d1224999144d86251b8632368307e09097af69cab0204150233d704f60e501a1fca33fce384c57c0007a3a66753db4cb4a15a14             2178 main/binary-arm64/Packages.gz
+-----BEGIN PGP SIGNATURE-----
+
+iHUEARYKAB0WIQRRUlZS68RmaWxHnp3uztGaBhAfHwUCazjTAwAKCRDuztGaBhAf
+H5drAQD9qjDQiPwmkvzE4g9/323cMQ9aBIUWaqlgIYj8r0oV3AEAkANa0TowL73U
+eAsv/CwbeLdHun9pXNk6Nb+qCz3NigQ=
+=8mbm
+-----END PGP SIGNATURE-----

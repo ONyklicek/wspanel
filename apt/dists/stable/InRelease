@@ -1,0 +1,38 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+Architectures: amd64 arm64
+Codename: stable
+Components: main
+Date: Sat, 02 Jan 2027 10:35:48 +0000
+Description: WSPanel, channel stable
+Label: WSPanel
+Origin: WSPanel
+Suite: stable
+MD5Sum:
+ b6c7917a34523226f5ef7799a2f4e55a             3318 main/binary-amd64/Packages
+ 2b7db1897ac04f4d7a0451809326dc00             1577 main/binary-amd64/Packages.gz
+ 157a2c5a4b17e5682e2cec37ce7064ba             3318 main/binary-arm64/Packages
+ 4f73122f6511f4743376fc3131b95510             1579 main/binary-arm64/Packages.gz
+SHA1:
+ 3e9fadbbc3b1c46e638cbdf9332cce96bb6c41a0             3318 main/binary-amd64/Packages
+ 38a380fd040d329e340ee082bbf81628bc8235a7             1577 main/binary-amd64/Packages.gz
+ 14a5e26947d4d11ba634f03c920aa2a382199b9e             3318 main/binary-arm64/Packages
+ 07db04242b5aaf68515d6e766effe3bd5f5346d8             1579 main/binary-arm64/Packages.gz
+SHA256:
+ 5ba760a1e5c372dc1f1735f39383f3c14761b4d312b9ec5e83ea2a2094a8b39b             3318 main/binary-amd64/Packages
+ 98b4d400ba484313c85196f41fd0974567cfbd847c6a9af2d583b4b5f5862695             1577 main/binary-amd64/Packages.gz
+ 7f06a731d7c9d5772d9336a07c1fab079a29dab79c2198d4c7209be31fb35696             3318 main/binary-arm64/Packages
+ 58d880ed630176dd0945f83a8c1515401abd02c4d48c0346f37243076ada12fb             1579 main/binary-arm64/Packages.gz
+SHA512:
+ 503f76289d7cd431e6b9921f467d6a225426dcf4422fec1a8effdbadbea89a9ede629f94593f5f8259ded69bb8772271fe4ab4cd5bd88bf60bd157c3177788c5             3318 main/binary-amd64/Packages
+ 631a9d6144cb4358a68d56ffef0f763ae9e923f5a8a9018e3b59d5a059c64803e5ac7686043ff29e3420cf30e804a3b7c1ee80eb9ffbee855d4d9de9dff89d42             1577 main/binary-amd64/Packages.gz
+ 1e3464c36da19200abc1a5c89dff5e3fa48fd8c3485b11d13316a25bc32d5d523ed032546b6617b54b5f747eb1be5d1f1d18a28a7328deadcc39a03af71644ec             3318 main/binary-arm64/Packages
+ acce46fa49f4fa55c64971a12133447c4cbe57afceaa0216b53a6d27ae8d2260d54f2fff90877a725cf97873724315b0422a656032794bc49fb6e22e39aa6900             1579 main/binary-arm64/Packages.gz
+-----BEGIN PGP SIGNATURE-----
+
+iHUEARYKAB0WIQRRUlZS68RmaWxHnp3uztGaBhAfHwUCazjTBAAKCRDuztGaBhAf
+HwknAP4pdBsUt9jn5R05IZUi8Mx6i8BWqBAsSSbgj2d23RhSWAD/bUDlQGLzBf3a
+80xCmyZogej237Zt8Jsp2uHf/Zw7tgU=
+=vn2O
+-----END PGP SIGNATURE-----

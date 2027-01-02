@@ -1,0 +1,73 @@
+Package: wspanel-agent
+Architecture: amd64
+Version: 1.33.0
+Priority: optional
+Section: admin
+Maintainer: Ondřej Nyklíček <60318239+ONyklicek@users.noreply.github.com>
+Installed-Size: 22896
+Depends: init-system-helpers (>= 1.54~)
+Recommends: wspanel-archive-keyring
+Suggests: logrotate
+Filename: pool/main/w/wspanel-agent/wspanel-agent_1.33.0_amd64.deb
+Size: 6606380
+MD5sum: e8f262f9f8f9a8695c9a6fceb10a1809
+SHA1: 3d051a8500a8d93b93bb9015c0f3816694e60efb
+SHA256: 34e96a2b4822cca7e25062518136f2a137ada25955d68dbe8d854cb8725f0a84
+SHA512: ce32989ac84e489d6e1ab82df38a697651ba5c378c2e02aa53884246c29863860253d36285c75614b75496aa5fbee9f10b58172f2646c16639914d4c2f43a138
+Homepage: https://github.com/ONyklicek/wspanel
+Description: privileged agent and command line tool of the WSPanel hosting panel
+ The agent (panel-agent) is the only part of the WSPanel hosting panel that
+ runs as root: it performs a fixed list of operations the panel asks for
+ over a Unix socket, each one audited. The package also brings the wspanel
+ command line client of the panel's REST API.
+ .
+ The WSPanel installer (wspanel-install) configures the agent; updates of
+ this package bring fixes of the agent.
+
+Package: wspanel-archive-keyring
+Architecture: all
+Version: 1.33.0
+Priority: optional
+Section: admin
+Maintainer: Ondřej Nyklíček <60318239+ONyklicek@users.noreply.github.com>
+Installed-Size: 52
+Filename: pool/main/w/wspanel-archive-keyring/wspanel-archive-keyring_1.33.0_all.deb
+Size: 4912
+MD5sum: eda339d794fef4d8b6c520ea6f498f65
+SHA1: 2c282cc8be7bece53d97c3b60b8c9a552b0f38ec
+SHA256: 655ba569af5e1cce3522499a30c9ccbcba7e219cbbc04ff613b6bb16f8ca2b82
+SHA512: cf571c9ca9ff8f77a3b5e026267b215dc1ddf66aa2de1fb7e98ac808d4fa3123f4dd0ce8d884655b7a730bcec52acf956906393040cd9b66ba8396a518a5772d
+Homepage: https://github.com/ONyklicek/wspanel
+Description: apt repository of the WSPanel hosting panel and its key
+ Sets apt up for the WSPanel repository: the key its indexes are signed
+ with (in /usr/share/keyrings) and the source in
+ /etc/apt/sources.list.d/wspanel.sources (channel "stable" until the WSPanel
+ installer sets the channel of the installed line), at
+ https://onyklicek.github.io/wspanel/apt
+ .
+ A new key comes with an update of this package.
+
+Package: wspanel
+Architecture: all
+Version: 1.33.0
+Priority: optional
+Section: admin
+Maintainer: Ondřej Nyklíček <60318239+ONyklicek@users.noreply.github.com>
+Installed-Size: 10544
+Depends: wspanel-agent (= 1.33.0), wspanel-archive-keyring, ca-certificates, curl
+Filename: pool/main/w/wspanel/wspanel_1.33.0_all.deb
+Size: 1654148
+MD5sum: f72272614dd6be569eb39a1f1a8c1e6a
+SHA1: bebd94dc0823aa383ded7b8e6c077c72882f91f1
+SHA256: c13d975e4ae78ab27dd18460074d8604a4c9d17c02cdc4ef976eb3161ec6ab51
+SHA512: 4cbb5730590c8be77f73f2de2ec7c6a68b9eaffb7e6a6eabb7fab52b58e890636bdf2362b108af7febd077bba8fd7b5e855b65ee5a004c72c68be120aabe5f6e
+Homepage: https://github.com/ONyklicek/wspanel
+Description: hosting panel for one Debian server (installer and panel)
+ WSPanel manages sites (PHP, Laravel, Symfony, Node), databases, mail, DNS,
+ TLS certificates and backups of one Debian 13 server, with clients and
+ their packages.
+ .
+ This package brings the installer and the panel; run "wspanel-install" to
+ set the server up (or to apply an upgrade), and "wspanel-update" for a
+ newer release.
+
