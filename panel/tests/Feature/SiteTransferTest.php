@@ -69,6 +69,7 @@ class SiteTransferTest extends TestCase
             'job.status' => array_key_exists($params['id'], $this->jobOut) && $this->jobOut[$params['id']] === null
                 ? ['status' => 'running']
                 : ['status' => 'done', 'output' => $this->jobOut[$params['id']] ?? ($params['id'] === $this->lastJob('site.php_extensions') ? ['extensions' => ['intl']] : ['bytes' => 1234])],
+            'env.vars_set' => ['set' => ['CDN'], 'skipped' => ['QUEUE_URL']],
             'valkey.set' => ['host' => '127.0.0.1', 'port' => 301],
             'transfer.offer' => ['code' => 'WSPT1-AAAA-BBBB', 'port' => $params['port'], 'allow' => $params['allow'], 'expires' => now()->addDay()->toIso8601String()],
             'cron.add' => ['id' => 7],
@@ -109,7 +110,7 @@ class SiteTransferTest extends TestCase
             'package' => ['name' => 'Business', 'max_sites' => 10, 'max_databases' => 5],
             'databases' => [['engine' => 'mariadb', 'name' => 'c4_shop', 'instance' => null], ['engine' => 'mongodb', 'name' => 'c4_events', 'instance' => null]],
             'cron' => [['kind' => 'artisan', 'command' => 'backup:run', 'schedule' => '0 3 * * *']],
-            'env_refs' => ['QUEUE_URL' => '${{ redis.url }}'], 'env_secrets' => ['API_KEY', 'QUEUE_URL'],
+            'env_refs' => ['QUEUE_URL' => '${{ redis.url }}', 'CDN' => '${{ site.url }}'], 'env_secrets' => ['API_KEY'],
             // An older source lists the site's own Valkey and Typesense among the workers.
             'workers' => [['worker' => 'queue', 'instance' => 'default'], ['worker' => 'valkey', 'instance' => 'shop.example.com'], ['worker' => 'typesense', 'instance' => 'shop.example.com']],
         ];

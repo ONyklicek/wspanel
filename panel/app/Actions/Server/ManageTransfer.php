@@ -455,8 +455,9 @@ class ManageTransfer
                 'client_id' => $bp['client_id'] ?? null, 'tls' => 'internal',
             ], fn ($v) => $v !== null));
             $t->update(['site_id' => $site->id]);
-            // Before its .env comes: what was a secret there is one here.
-            $site->update(['env_secrets' => array_values(array_filter((array) ($bp['env_secrets'] ?? []), 'is_string'))]);
+            // Before its .env comes: what was a secret there is one here, and so
+            // is what references were filled with, until they are taken over.
+            $site->update(['env_secrets' => self::secretKeys($bp, array_keys((array) ($bp['env_refs'] ?? [])))]);
             $create->provision($site);
             $site->refresh();
         }
@@ -683,11 +684,22 @@ class ManageTransfer
         return null;
     }
 
+    /**
+     * @param  array<string, mixed>  $blueprint
+     * @param  list<string>  $also
+     * @return list<string>
+     */
+    private static function secretKeys(array $blueprint, array $also): array
+    {
+        return array_values(array_unique(array_filter([...(array) ($blueprint['env_secrets'] ?? []), ...$also], 'is_string')));
+    }
+
     private function stepRestart(SiteTransfer $t): ?string
     {
         // Now that the site has all its services here. What has nothing to refer
         // to keeps the value that came with .env.
         $skipped = app(ManageEnvironment::class)->takeReferences($t->site, (array) ($t->blueprint['env_refs'] ?? []), (array) ($t->blueprint['env_secrets'] ?? []));
+        $t->site->update(['env_secrets' => self::secretKeys($t->blueprint, $skipped)]);
         if ($skipped !== []) {
             $t->note(__('Proměnné :keys odkazují na službu nebo společnou hodnotu, kterou web na tomto serveru nemá: zůstala jim hodnota z původního serveru.', ['keys' => implode(', ', $skipped)]));
             $t->save();
