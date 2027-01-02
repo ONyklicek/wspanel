@@ -83,7 +83,7 @@ připojený disk. Jen pro správce.
 Systémový disk a nastavení serveru prohlížeč neukáže, ze stejného důvodu, proč
 se nechystá webový terminál s právy roota.
 
-## 1.37.0 – podpora MySQL, převod exportem MariaDB ↔ MySQL – návrh
+## 1.37.0 – podpora MySQL, převod exportem MariaDB ↔ MySQL, čtení ze zrcadla – návrh
 
 Při instalaci půjde zvolit MariaDB (výchozí), nebo MySQL z oficiálního
 repozitáře Oracle. PostgreSQL jde přidat k oběma. MySQL jen pro procesory amd64,
@@ -98,10 +98,29 @@ pro ARM ji repozitář pro Debian 13 nenabízí.
       začnou lišit až později, kopírování databází se zastaví, automatické
       převzetí se zablokuje a panel to ohlásí. Kopie na druhém serveru zůstane
 - [ ] převod serveru v zrcadle až po jeho zrušení, potom nové spárování
-- [ ] zrcadlo s MySQL, až jako poslední
+- [ ] zrcadlo s MySQL, až po převodu
 
 Databáze, které používají funkce jen jednoho ze serverů, převést nepůjdou. Panel
 to řekne dřív, než cokoli zastaví.
+
+### Čtení z databáze na zrcadle
+
+Druhý server má průběžnou kopii databází, ale do výpadku jen čeká. Web z ní půjde
+číst, třeba pro reporty, exporty a náročné výpisy. Zapisuje se dál jen na hlavním
+serveru.
+
+- [ ] zapnutí u jednotlivého webu, ve výchozím stavu vypnuté; MariaDB, MySQL
+      i PostgreSQL
+- [ ] druhé připojení k databázi v proměnných webu, s účtem jen pro čtení; která
+      data z něj číst, určuje aplikace (Laravel i Symfony to umí)
+- [ ] když je kopie pozadu víc, než web povolí, nebo druhý server není dostupný,
+      čtení se samo vrátí na hlavní server
+- [ ] totéž po převzetí provozu, bez zásahu do webu
+- [ ] panel ukáže zpoždění kopie a upozorní, když druhý server nestačí na to, aby
+      při výpadku zvládl provoz sám
+
+Kopie bývá o okamžik pozadu. Údaje, které musí být hned aktuální, patří dál na
+hlavní server.
 
 ## 1.38.0 – weby v Javě (Spring Boot) – návrh
 
