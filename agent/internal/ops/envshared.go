@@ -263,6 +263,10 @@ func leaveSharedEnv(env *Env, st siteState) error {
 	if st.Group == "" {
 		return nil
 	}
+	// What a reference that is gone left in the env file may be such a value too.
+	if len(st.EnvMasked) > 0 {
+		return protocol.Conflict("env: " + strings.Join(st.EnvMasked, ", ") + " of " + st.Domain + " hold values of former references; set or remove them first")
+	}
 	all, err := readSharedEnv(env)
 	if err != nil {
 		return err

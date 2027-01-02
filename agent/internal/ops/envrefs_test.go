@@ -304,6 +304,10 @@ func TestTheRepositoryBringsItsOwnEnvironment(t *testing.T) {
 	if v, ok := shown().(map[string]bool); !ok || !v["set"] {
 		t.Errorf("shown: %v", shown())
 	}
+	sp, _, _ := loadSite(env, "p.example.com")
+	if sp.Group = "wsc_1"; code(leaveSharedEnv(env, sp)) != "conflict" {
+		t.Error("goes to another client with what a reference left")
+	}
 	if _, err := call(t, env, envVarsSet, map[string]any{"domain": "p.example.com", "vars": map[string]string{"DSN": "plain"}}); err != nil || shown() != "plain" {
 		t.Errorf("set again: %v %v", shown(), err)
 	}

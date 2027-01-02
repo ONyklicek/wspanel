@@ -188,6 +188,7 @@ final class AgentMessages
             '/^vars: (\S+): (\S+) has no value on this site$/' => 'Proměnná $1 odkazuje na $2, to ale web nemá (překlep, nebo vypnutá služba).',
             '/^\.env\.wspanel: (\S+): (\S+) has no value on this site$/' => 'Soubor .env.wspanel: $1 odkazuje na $2, to ale web nemá.',
             '/^shared\.(\S+) is used by (.+)$/' => 'Společnou hodnotu $1 používají weby: $2. Nejdřív ji odeberte z jejich Prostředí.',
+            '/^env: (.+) of (\S+) hold values of former references; set or remove them first$/' => 'Web $2 má v .env hodnoty po zrušených odkazech: $1. Nejdřív je v Prostředí přepište nebo smažte.',
             '/^value: a shared value is not a reference itself$/' => 'Společná hodnota sama nemůže být odkaz.',
             '/^value: a secret is shown only after a new value is set$/' => 'Tajnou hodnotu lze změnit na zobrazovanou jen se zadáním nové hodnoty.',
             '/^vars: (\S+) must be one line.*$/' => 'Hodnota $1 musí být jeden řádek, nejvýš 8192 znaků.',

@@ -82,7 +82,8 @@ class SiteBlueprint
                     ->map(fn (CronJob $c) => ['kind' => $c->kind, 'command' => implode(' ', $c->args ?? []), 'schedule' => $c->schedule])->values()->all(),
                 // The values they are made of are the new server's: only the templates go.
                 'env_refs' => rescue(fn () => app(ManageEnvironment::class)->references($site), [], report: false),
-                'env_secrets' => $site->env_secrets ?? [],
+                // With those only the agent hides (what a former reference left there).
+                'env_secrets' => rescue(fn () => array_keys(app(ManageEnvironment::class)->list($site)['secrets']), $site->env_secrets ?? [], report: false),
                 // Queues, limits and the operator's own commands (custom_*).
                 'worker_options' => rescue(fn () => app(ManageWorkers::class)->list($site), [], report: false),
                 'workers' => $site->services()->whereNotNull('worker')->orderBy('id')->get()
