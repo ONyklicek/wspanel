@@ -696,6 +696,18 @@ class ManageTransfer
 
     private function stepRestart(SiteTransfer $t): ?string
     {
+        // The first copy only: later ones keep this server's .env, and what was
+        // set here since (references, secrets) stays as it is.
+        if (! in_array($t->phase, ['sync', 'switch'], true)) {
+            $this->takeEnvironment($t);
+        }
+        app(ControlSite::class)->restart($t->site, workers: true);
+
+        return null;
+    }
+
+    private function takeEnvironment(SiteTransfer $t): void
+    {
         // Now that the site has all its services here. What has nothing to refer
         // to keeps the value that came with .env.
         $skipped = app(ManageEnvironment::class)->takeReferences($t->site, (array) ($t->blueprint['env_refs'] ?? []), (array) ($t->blueprint['env_secrets'] ?? []));
@@ -704,9 +716,6 @@ class ManageTransfer
             $t->note(__('Proměnné :keys odkazují na službu nebo společnou hodnotu, kterou web na tomto serveru nemá: zůstala jim hodnota z původního serveru.', ['keys' => implode(', ', $skipped)]));
             $t->save();
         }
-        app(ControlSite::class)->restart($t->site, workers: true);
-
-        return null;
     }
 
     /** @param  list<string>  $phase */

@@ -235,11 +235,15 @@ class SiteTransferTest extends TestCase
     {
         [$t] = app(ManageTransfer::class)->begin(['shop.example.com']);
         $t = $this->drive($t);
+        // Set here between the copy and the switch.
+        $t->site->update(['env_secrets' => ['API_KEY', 'QUEUE_URL', 'NEW_TOKEN']]);
         $this->calls = [];
 
         app(ManageTransfer::class)->switchOver($t);
         $t = $this->drive($t);
         $this->assertSame('switched', $t->status);
+        $this->assertSame(['API_KEY', 'QUEUE_URL', 'NEW_TOKEN'], $t->site->fresh()->env_secrets, 'a secret set here stays one');
+        $this->assertSame([], $this->paramsOf('env.vars_set'), 'nor are the references set again');
         $ops = array_map(fn ($c) => $c[0] === 'transfer.source_control' ? 'source:'.$c[1]['action'] : $c[0], array_filter($this->calls, fn ($c) => str_starts_with($c[0], 'transfer.')));
         $this->assertSame(['source:maintenance_on', 'transfer.pull_files', 'transfer.pull_db', 'transfer.pull_kv', 'source:move'], array_values(array_filter($ops, fn ($o) => $o !== 'transfer.status')));
         $this->assertFalse($this->paramsOf('transfer.pull_files')[0]['env_file'], 'later copies keep this server\'s .env');
