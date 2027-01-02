@@ -49,8 +49,8 @@ class MonitoringDashboard extends Dashboard implements ProvidesNavigation, Provi
         return [
             StatsOverviewWidget::make()->key('live')->heading(__('Teď (obnova každých 5 s)'))->columnSpan(2)->columns(4)
                 ->poll('5s')->stats($this->liveStats($m)),
-            $this->chart('cpu', 'Procesor (%)', ['cpu' => ['CPU', '#f59e0b'], 'iowait' => ['iowait', '#ef4444']], $ranges),
-            $this->chart('memory', __('Paměť (GB)'), ['mem_used' => ['RAM', '#3b82f6'], 'swap_used' => ['swap', '#a855f7'], 'mem_total' => ['celkem', '#94a3b8']], $ranges, 1 << 30),
+            $this->chart('cpu', __('Procesor (%)'), ['cpu' => ['CPU', '#f59e0b'], 'iowait' => ['iowait', '#ef4444']], $ranges),
+            $this->chart('memory', __('Paměť (GB)'), ['mem_used' => ['RAM', '#3b82f6'], 'swap_used' => ['swap', '#a855f7'], 'mem_total' => [__('celkem'), '#94a3b8']], $ranges, 1 << 30),
             $this->chart('load', __('Zátěž (load 1 min)'), ['load1' => ['load', '#10b981']], $ranges),
             $this->chart('network', __('Síť (MB/s)'), ['net_rx' => [__('příchozí'), '#0ea5e9'], 'net_tx' => [__('odchozí'), '#f97316']], $ranges, 1 << 20),
             $this->chart('disk_io', __('Disk – čtení a zápis (MB/s)'), ['io_read' => [__('čtení'), '#14b8a6'], 'io_write' => [__('zápis'), '#e11d48']], $ranges, 1 << 20),
@@ -73,7 +73,7 @@ class MonitoringDashboard extends Dashboard implements ProvidesNavigation, Provi
                     ])->all(), 'empty' => __('Žádné oddíly.')]),
             CustomWidget::make()->key('processes')->poll('15s')
                 ->view('livewire.monitoring.table')
-                ->viewData(['heading' => __('Nejnáročnější procesy'), 'description' => __('Podle CPU a paměti, měřeno teď.'), 'columns' => ['name' => 'Proces', 'user' => __('Uživatel'), 'cpu' => 'CPU', 'rss' => __('Paměť')],
+                ->viewData(['heading' => __('Nejnáročnější procesy'), 'description' => __('Podle CPU a paměti, měřeno teď.'), 'columns' => ['name' => __('Proces'), 'user' => __('Uživatel'), 'cpu' => 'CPU', 'rss' => __('Paměť')],
                     'rows' => collect($m['top'] ?? [])->map(fn ($p) => [
                         'name' => $p['name'], 'hint' => mb_strimwidth((string) $p['cmd'], 0, 80, '…'), 'user' => $p['user'],
                         'cpu' => Number::format($p['cpu'], 1).' %', 'rss' => Number::fileSize($p['rss'], 1),
@@ -126,15 +126,15 @@ class MonitoringDashboard extends Dashboard implements ProvidesNavigation, Provi
 
         return [
             Stat::make('CPU', Number::format($m['cpu']['percent'] ?? 0, 1).' %')->icon('outline:cpu-chip')
-                ->description("{$cpus} jader · iowait ".Number::format($m['cpu']['iowait'] ?? 0, 1).' %')->color($level((float) ($m['cpu']['percent'] ?? 0), 70, 90)),
+                ->description(__(':cpus jader', ['cpus' => $cpus]).' · iowait '.Number::format($m['cpu']['iowait'] ?? 0, 1).' %')->color($level((float) ($m['cpu']['percent'] ?? 0), 70, 90)),
             Stat::make(__('Paměť'), Number::format($memPct, 0).' %')->icon('outline:circle-stack')
-                ->description(Number::fileSize($mem['used'] ?? 0, 1).' z '.Number::fileSize($mem['total'] ?? 0, 1).' · cache '.Number::fileSize($mem['cache'] ?? 0, 1))->color($level($memPct, 80, 92)),
+                ->description(__(':used z :total', ['used' => Number::fileSize($mem['used'] ?? 0, 1), 'total' => Number::fileSize($mem['total'] ?? 0, 1)]).' · cache '.Number::fileSize($mem['cache'] ?? 0, 1))->color($level($memPct, 80, 92)),
             Stat::make(__('Zátěž'), Number::format($load[0], 2))->icon('outline:chart-bar')
                 ->description('5 min '.Number::format($load[1], 2).' · 15 min '.Number::format($load[2], 2).' · '.($m['processes'] ?? 0).__(' procesů'))->color($level($load[0] / $cpus, 0.7, 1.0)),
             Stat::make('Disk', Number::format($disk, 0).' %')->icon('outline:server')
-                ->description($fullest ? $fullest['mount'].' · volno '.Number::fileSize($fullest['free'], 1) : '—')->color($level($disk, 80, 90)),
+                ->description($fullest ? $fullest['mount'].' · '.__('volno :size', ['size' => Number::fileSize($fullest['free'], 1)]) : '—')->color($level($disk, 80, 90)),
             Stat::make('Swap', ($mem['swap_total'] ?? 0) > 0 ? Number::format($swapPct, 0).' %' : __('není'))->icon('outline:arrows-right-left')
-                ->description(($mem['swap_total'] ?? 0) > 0 ? Number::fileSize($mem['swap_used'], 1).' z '.Number::fileSize($mem['swap_total'], 1) : __('server nemá swap'))->color($level($swapPct, 30, 70)),
+                ->description(($mem['swap_total'] ?? 0) > 0 ? __(':used z :total', ['used' => Number::fileSize($mem['swap_used'], 1), 'total' => Number::fileSize($mem['swap_total'], 1)]) : __('server nemá swap'))->color($level($swapPct, 30, 70)),
             Stat::make(__('Síť'), '↓ '.$rate($m['net']['rx_bps'] ?? 0))->icon('outline:arrows-up-down')->description('↑ '.$rate($m['net']['tx_bps'] ?? 0))->color('gray'),
             Stat::make('Disk I/O', __('čtení ').$rate($m['io']['read_bps'] ?? 0))->icon('outline:arrow-path')->description(__('zápis ').$rate($m['io']['write_bps'] ?? 0))->color('gray'),
             Stat::make(__('Běží'), intdiv($up, 86400).' d '.intdiv($up % 86400, 3600).' h')->icon('outline:clock')->description(__('od posledního restartu serveru'))->color('gray'),

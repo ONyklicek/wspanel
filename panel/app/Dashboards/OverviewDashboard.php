@@ -157,11 +157,11 @@ class OverviewDashboard extends Dashboard implements ConfiguresRoutes, ProvidesN
                 ->icon('outline:cpu-chip')->color($level((float) ($m['cpu']['percent'] ?? 0), 70, 90))
                 ->chart($history->pluck('cpu')->map(fn ($v) => (float) $v)->all()),
             Stat::make(__('Paměť'), Number::format($memPct, 0).' %')
-                ->description(Number::fileSize($mem['used'] ?? 0, 1).' z '.Number::fileSize($mem['total'] ?? 0, 1))
+                ->description(__(':used z :total', ['used' => Number::fileSize($mem['used'] ?? 0, 1), 'total' => Number::fileSize($mem['total'] ?? 0, 1)]))
                 ->icon('outline:circle-stack')->color($level($memPct, 80, 92))
                 ->chart($history->map(fn ($r) => $r->mem_total > 0 ? round(100 * $r->mem_used / $r->mem_total, 1) : 0)->all()),
             Stat::make('Disk', Number::format($disk, 0).' %')
-                ->description($fullest ? $fullest['mount'].' · volno '.Number::fileSize($fullest['free'], 1) : '—')
+                ->description($fullest ? $fullest['mount'].' · '.__('volno :size', ['size' => Number::fileSize($fullest['free'], 1)]) : '—')
                 ->icon('outline:server')->color($level($disk, 80, 90)),
             Stat::make(__('Síť'), '↓ '.Number::fileSize((int) ($m['net']['rx_bps'] ?? 0), 1).'/s')
                 ->description('↑ '.Number::fileSize((int) ($m['net']['tx_bps'] ?? 0), 1).'/s')
