@@ -2,6 +2,7 @@ package ops
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -128,13 +129,28 @@ func TestACustomWorkerRunsTheOperatorsCommandInTheSandbox(t *testing.T) {
 	}
 	u := unitText(t, env, "wspanel-web_c_example_com-custom_mqtt@.service")
 	for _, want := range []string{
-		`ExecStart=/bin/bash -c "php artisan mqtt:listen --topic=\"a/%%i\" --host=$$MQTT_HOST && echo \\done"`,
+		`ExecStart=/bin/bash -c "c=$$(echo \"$$WSPANEL_COMMAND\" | /usr/bin/base64 -d) && unset WSPANEL_COMMAND && exec /bin/bash -c \"$$c\""`,
+		"EnvironmentFile=" + workerCommandFile(env, l.User, "custom_mqtt") + "\n",
 		"User=web_c_example_com\n", "WorkingDirectory=" + l.Home + "/releases/%i\n", "TimeoutStopSec=45\n", "NoNewPrivileges=yes", "ProtectSystem=strict",
 		denyFixedPorts, "CapabilityBoundingSet=\n", "Environment=PATH=" + l.ToolsPath + "\n",
 	} {
 		if !strings.Contains(u, want) {
 			t.Errorf("missing %q in:\n%s", want, u)
 		}
+	}
+	// The command itself is in no file another user reads, and bash gets it whole.
+	if strings.Contains(u, "mqtt:listen") {
+		t.Errorf("the command is in the unit:\n%s", u)
+	}
+	file := workerCommandFile(env, l.User, "custom_mqtt")
+	if fi, err := os.Stat(file); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("the command's file: %v %v", fi, err)
+	}
+	b, _ := os.ReadFile(file)
+	run := exec.Command("/bin/bash", "-c", strings.Replace(runWorkerCommand, "exec /bin/bash -c", "printf %s", 1))
+	run.Env = []string{strings.TrimSpace(string(b)), "PATH=/usr/bin:/bin"}
+	if got, err := run.Output(); err != nil || string(got) != cmd {
+		t.Errorf("bash gets %q (%v)", got, err)
 	}
 	if got := siteWorkerTypes(env, l.User); !slices.Equal(got, []string{"custom_mqtt", "custom_mqtt_2"}) {
 		t.Errorf("processes: %v", got)
@@ -169,6 +185,9 @@ func TestACustomWorkerRunsTheOperatorsCommandInTheSandbox(t *testing.T) {
 	}
 	if got := siteWorkerTypes(env, l.User); len(got) != 0 {
 		t.Errorf("left: %v", got)
+	}
+	if fileIn(filepath.Dir(file), filepath.Base(file)) {
+		t.Error("the command stays behind")
 	}
 	if st, _, _ := loadSite(env, "c.example.com"); st.Workers != nil {
 		t.Errorf("left in the state: %v", st.Workers)

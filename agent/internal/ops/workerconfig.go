@@ -348,9 +348,9 @@ func customUnitData(env *Env, l siteLayout, typ string, spec workerSpec) unitDat
 		Description: fmt.Sprintf("WSPanel worker %s for %s", strings.TrimPrefix(worker, customWorkerPrefix), l.Domain),
 		User:        l.User,
 		Home:        l.Home,
-		ExecStart:   "/bin/bash -c " + unitQuote(spec.Shell),
+		ExecStart:   "/bin/bash -c " + unitQuote(runWorkerCommand),
 		Environment: append(vars, "PATH="+path),
-		Extra:       noBindExtra,
+		Extra:       append([]string{"EnvironmentFile=" + workerCommandFile(env, l.User, typ)}, noBindExtra...),
 		StopTimeout: spec.StopTimeout,
 	}
 }

@@ -20,6 +20,18 @@ func TestRedact(t *testing.T) {
 	}
 }
 
+func TestACustomWorkersCommandAndSharedValuesAreRedacted(t *testing.T) {
+	for _, op := range []string{"worker.create", "worker.set"} {
+		out := string(Redact(op, json.RawMessage(`{"domain":"a.cz","worker":"custom_x","command":"bin/run --topic=SECRET"}`)))
+		if strings.Contains(out, "SECRET") || !strings.Contains(out, `"worker":"custom_x"`) {
+			t.Fatalf("not redacted: %s", out)
+		}
+	}
+	if out := string(Redact("env.shared_set", json.RawMessage(`{"name":"API","value":"SECRET"}`))); strings.Contains(out, "SECRET") {
+		t.Fatalf("not redacted: %s", out)
+	}
+}
+
 func TestSiteTLSKeyIsRedacted(t *testing.T) {
 	out := string(Redact("site.tls", json.RawMessage(`{"domain":"a.cz","mode":"custom","cert":"-----BEGIN CERTIFICATE-----","key":"-----BEGIN PRIVATE KEY-----SECRET"}`)))
 	if strings.Contains(out, "SECRET") || strings.Contains(out, "BEGIN") || !strings.Contains(out, `"domain":"a.cz"`) {

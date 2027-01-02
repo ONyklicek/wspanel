@@ -129,6 +129,11 @@ func writeWorkerTemplate(ctx context.Context, env *Env, l siteLayout, typ string
 			return err
 		}
 	}
+	if spec.Shell != "" {
+		if err := writeWorkerCommand(env, l.User, typ, spec.Shell, rb); err != nil {
+			return err
+		}
+	}
 	unit, err := render("unit.service.tmpl", workerUnitDataFor(env, l, typ, spec))
 	if err != nil {
 		return err
@@ -287,6 +292,7 @@ func removeWorker(ctx context.Context, env *Env, l siteLayout, typ string) error
 	for _, u := range instances {
 		_, _ = env.Exec.Run(ctx, "systemctl", "reset-failed", u)
 	}
+	removeWorkerCommand(env, l.User, typ)
 	path := filepath.Join(env.Cfg.SystemdDir, workerTemplate(l.User, typ))
 	if !fileIn(env.Cfg.SystemdDir, workerTemplate(l.User, typ)) {
 		return nil
