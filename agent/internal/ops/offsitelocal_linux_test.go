@@ -48,7 +48,7 @@ func TestTheBackupDiskMustBeMounted(t *testing.T) {
 	if err := set(mnt + "/backups"); err != nil {
 		t.Fatal(err)
 	}
-	if c := loadOffsite(env); c.Root != mnt {
+	if c := loadOffsite(env, storeMain); c.Root != mnt {
 		t.Fatalf("%+v", c)
 	}
 	if fi, _ := os.Stat(mnt + "/backups"); fi.Mode().Perm() != 0o700 {

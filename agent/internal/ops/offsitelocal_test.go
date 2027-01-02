@@ -30,7 +30,7 @@ func TestTheBackupFolderIsNeitherTheSystemsNorASites(t *testing.T) {
 	if err := set("/mnt/data/backups/"); err != nil {
 		t.Fatal(err)
 	}
-	if c := loadOffsite(env); c.Type != "local" || c.Path != "/mnt/data/backups" {
+	if c := loadOffsite(env, storeMain); c.Type != "local" || c.Path != "/mnt/data/backups" {
 		t.Fatalf("%+v", c)
 	}
 	// And no site gets the folder afterwards.
@@ -44,7 +44,7 @@ func TestBackupsAreCopiedToALocalDiskAndBack(t *testing.T) {
 	env, _, _ := backupEnv(t)
 	disk := t.TempDir()
 	b, _ := json.Marshal(offsiteConfig{Enabled: true, Type: "local", Path: disk, KeepDays: 7})
-	if err := os.WriteFile(offsitePath(env), b, 0o600); err != nil {
+	if err := os.WriteFile(offsitePath(env, storeMain), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	out, err := call(t, env, siteBackup, map[string]any{"domain": "app.example.com"})
@@ -80,6 +80,67 @@ func TestBackupsAreCopiedToALocalDiskAndBack(t *testing.T) {
 	}
 	if _, err := call(t, env, offsiteFetch, fetch); code(err) != protocol.CodeInvalidParams {
 		t.Fatalf("a changed copy was accepted: %v", err)
+	}
+}
+
+func TestBackupsGoToBothStorages(t *testing.T) {
+	env, _, _ := backupEnv(t)
+	near, far := t.TempDir(), t.TempDir()
+	// Two folders stand for the two storages; the setting itself refuses that.
+	for store, path := range map[string]string{storeMain: far, storeSecond: near} {
+		b, _ := json.Marshal(offsiteConfig{Enabled: true, Type: "local", Path: path, KeepDays: 7})
+		if err := os.WriteFile(offsitePath(env, store), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := call(t, env, offsiteSet, map[string]any{"store": "second", "enabled": true, "type": "local", "path": "/mnt/data/b", "keep_days": 7}); code(err) != protocol.CodeConflict {
+		t.Fatalf("two of a kind: %v", err)
+	}
+	if _, err := call(t, env, offsiteSet, map[string]any{"store": "third", "type": "local", "path": "/mnt/data/b", "keep_days": 7}); code(err) != protocol.CodeInvalidParams {
+		t.Fatalf("a third one: %v", err)
+	}
+	out, err := call(t, env, siteBackup, map[string]any{"domain": "app.example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	info := out.(backupInfo)
+	key := "sites/app.example.com/" + info.File
+	for _, d := range []string{near, far} {
+		if _, err := os.Stat(filepath.Join(d, key+".sig")); err != nil || info.OffsiteError != "" {
+			t.Errorf("%v %+v", err, info)
+		}
+	}
+	list := func() map[string]any {
+		t.Helper()
+		out, err := call(t, env, offsiteList, map[string]any{"domain": "app.example.com"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.(map[string]any)
+	}
+	if l := list(); len(l["objects"].([]offsiteCopy)) != 1 || len(l["objects"].([]offsiteCopy)[0].Stores) != 2 || l["storages"] != 2 {
+		t.Errorf("%+v", l)
+	}
+
+	// One has removed it, so it comes from the other.
+	if err := os.Remove(filepath.Join(far, key)); err != nil {
+		t.Fatal(err)
+	}
+	local := filepath.Join(siteBackupsDir(env, "app.example.com"), info.File)
+	_ = os.Remove(local)
+	if _, err := call(t, env, offsiteFetch, map[string]any{"domain": "app.example.com", "file": info.File}); err != nil {
+		t.Fatal(err)
+	}
+
+	// One is away: the other gets the copy, and the failure is told.
+	if err := os.RemoveAll(far); err != nil {
+		t.Fatal(err)
+	}
+	if made, err := copyOffsite(t.Context(), env, siteTarget(env, "app.example.com"), info.File); made != key || err == nil {
+		t.Errorf("%q %v", made, err)
+	}
+	if l := list(); l["error"] == nil || len(l["objects"].([]offsiteCopy)) != 1 {
+		t.Errorf("%+v", l)
 	}
 }
 
@@ -177,7 +238,7 @@ func TestDisksAreBrowsedByFolderOnly(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(disk, "tajne.txt"), nil, 0o600)
 	_ = os.Symlink("/etc", filepath.Join(disk, "odkaz"))
 	b, _ := json.Marshal(offsiteConfig{Type: "local", Path: filepath.Join(disk, "backups")})
-	_ = os.WriteFile(offsitePath(env), b, 0o600)
+	_ = os.WriteFile(offsitePath(env, storeMain), b, 0o600)
 	disks := []fsInfo{{Mount: disk, Free: 5}}
 
 	out, err := browseDisks(env, disks, disk+"/")

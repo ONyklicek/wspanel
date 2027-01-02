@@ -73,8 +73,8 @@ func browseDisks(env *Env, disks []fsInfo, dir string) (any, error) {
 			}
 		}
 	}
-	if c := loadOffsite(env); c.Type == "local" && c.Path != "" {
-		used[c.Path] = ""
+	for _, p := range backupFolders(env) {
+		used[p] = ""
 	}
 	moved, err := movedFolders(env)
 	if err != nil {

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -85,7 +86,7 @@ func prepareLocalFolder(ctx context.Context, env *Env, st siteState, l siteLayou
 			return protocol.Invalid("folder " + m.Path + " is in use by the system or WSPanel")
 		}
 	}
-	if c := loadOffsite(env); c.Type == "local" && c.Path != "" && overlaps(m.Path, c.Path) {
+	if slices.ContainsFunc(backupFolders(env), func(p string) bool { return overlaps(m.Path, p) }) {
 		return protocol.Conflict("folder " + m.Path + " holds the backups of this server: choose another")
 	}
 	if err := notMovedBackups(env, m.Path); err != nil {
