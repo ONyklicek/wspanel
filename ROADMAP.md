@@ -7,17 +7,12 @@ je vyzkoušená. Pořadí i obsah se mohou změnit. Co už vyšlo, popisují
 Stav: **dokončuje se** · **schváleno** (návrh je hotový) · **návrh** (nejdřív se
 připraví podrobný návrh a teprve potom se rozhodne)
 
-## 1.33.0 – dokončuje se
-
-Práce s disky, zálohy herního serveru za běhu, starší verze runtimů s koncem
-podpory, historie upozornění, hlášení přihlášení přes SSH a bezpečnostní
-revize celého panelu. Teď se zkouší jako testovací verze.
-
 ## 1.33.x – opravy
 
-Jen opravy chyb a menší zpřísnění, která vzejdou z provozu 1.33.0.
+Verze 1.33.0 vyšla 2. 1. 2027. V této řadě už jen opravy chyb a menší
+zpřísnění, která vzejdou z provozu.
 
-## 1.34.0 – odkazy v proměnných, vlastní workery a PHP procesy webu – schváleno
+## 1.34.0 – odkazy v proměnných, vlastní workery a PHP procesy webu – dokončuje se
 
 ### Odkazy v proměnných webu
 
@@ -52,8 +47,8 @@ Vlastní worker nebude přijímat spojení zvenku.
 Počet souběžných PHP procesů (režim Classic, PHP-FPM) dnes určuje jen balíček
 klienta, ostatní weby mají nejvýš 10. Nově půjde nastavit u každého webu.
 
-- [ ] pole v nastavení webu; klient nejvýš tolik, kolik dovolí jeho balíček
-- [ ] varování, když by se procesy všech webů nevešly do paměti serveru
+- [x] pole v nastavení webu; klient nejvýš tolik, kolik dovolí jeho balíček
+- [x] varování, když by se procesy všech webů nevešly do paměti serveru
 
 ## 1.35.0 – ochrana webů proti útokům – návrh
 

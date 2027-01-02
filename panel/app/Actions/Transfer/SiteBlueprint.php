@@ -52,6 +52,7 @@ class SiteBlueprint
                     'web_rules' => $site->web_rules,
                     'php_extensions' => $site->php_extensions ?? [],
                     'php_isolated' => (bool) $site->php_isolated,
+                    'fpm_children' => $site->fpm_children,
                     'valkey' => $site->valkey,
                     'rabbitmq' => (bool) $site->rabbitmq,
                     'meilisearch_mb' => $site->meilisearch_mb,

@@ -19,6 +19,7 @@ use App\Actions\Sites\DeleteSite;
 use App\Actions\Sites\ImportSite;
 use App\Actions\Sites\ManageCompression;
 use App\Actions\Sites\ManageEdge;
+use App\Actions\Sites\ManagePhpProcesses;
 use App\Actions\Sites\ManagePhpSettings;
 use App\Actions\Sites\ManageSiteMirror;
 use App\Actions\Sites\ManageSiteMounts;
@@ -1198,6 +1199,35 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
             }));
     }
 
+    /** How many requests the site's PHP-FPM answers at once. */
+    public static function phpProcesses(): Action
+    {
+        return Action::make('phpProcesses')
+            ->label(__('Počet PHP procesů'))
+            ->icon('outline:queue-list')
+            ->visible(fn (Site $record) => $record->isOperational() && $record->mode === SiteMode::Classic)
+            ->modalHeading(fn (Site $record) => __('PHP procesy pro :domain', ['domain' => $record->domain]))
+            ->modalDescription(__('Kolik požadavků PHP web zpracuje najednou. Další čekají ve frontě. Procesy se spouštějí, až když jsou potřeba, a po dvou minutách bez práce skončí.'))
+            ->fillFormUsing(fn (Site $record) => ['processes' => $record->fpm_children])
+            ->form(fn (Site $record) => [
+                TextInput::make('processes')->label(__('Nejvíc procesů najednou'))->integer()
+                    ->placeholder(__('výchozí ').((int) ($record->client?->limit('fpm_children') ?? 0) ?: ManagePhpProcesses::DEFAULT))
+                    ->helperText(fn () => ManagePhpProcesses::cap($record->client) < ManagePhpProcesses::MAX
+                        ? __('Balíček klienta dovoluje nejvýš :max.', ['max' => ManagePhpProcesses::cap($record->client)])
+                        : __('1 až :max. Víc procesů pomůže, jen když na ně má server paměť a procesor.', ['max' => ManagePhpProcesses::MAX]))
+                    ->rules(['nullable', 'integer', 'between:1,'.ManagePhpProcesses::cap($record->client)]),
+            ])
+            ->modalSubmitActionLabel(__('Uložit'))
+            ->action(fn (Site $record, array $data) => self::attempt(__('Počet PHP procesů se nepodařilo nastavit'), function () use ($record, $data) {
+                app(ManagePhpProcesses::class)->set($record, filled($data['processes'] ?? null) ? (int) $data['processes'] : null);
+                Toast::success(__(':domain: nejvýš :n PHP procesů', ['domain' => $record->domain, 'n' => ManagePhpProcesses::effective($record)]));
+                // The server's memory is the administrator's to know.
+                if (Gate::allows('admin') && ($warning = ManagePhpProcesses::warning()) !== null) {
+                    Toast::warning(__('PHP procesy se nemusí vejít do paměti'), $warning);
+                }
+            }));
+    }
+
     /** XHProf profiling into the site's own XHGui (classic sites). */
     public static function xhprof(): Action
     {
@@ -1307,7 +1337,7 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
         return [
             self::edge(), self::compression(), self::precompress(), self::compressionProbe(), self::tls(), self::ssh(), self::credentials(),
             self::setVersion(), self::switchMode(), self::pythonApp(), self::phpSettings(), self::webRules(),
-            self::valkey(), self::xhprof(), self::phpExtensions(), self::isolation(), self::rabbitmq(), self::printing(), self::meilisearch(), self::typesense(), self::opensearch(), self::staging(), self::import(),
+            self::valkey(), self::xhprof(), self::phpExtensions(), self::isolation(), self::phpProcesses(), self::rabbitmq(), self::printing(), self::meilisearch(), self::typesense(), self::opensearch(), self::staging(), self::import(),
             self::disable(), self::enable(), self::delete(),
             // Hidden is not enough: which dialog is open is state the browser sends.
             ...(Gate::allows('admin') ? [self::mountAdd(), self::mountRemove(), self::mountRemount(), self::assignClient(), self::mirror()] : []),

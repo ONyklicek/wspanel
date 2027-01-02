@@ -6,6 +6,7 @@ use App\Actions\Mail\ManageMailHosting;
 use App\Actions\Sites\ControlSite;
 use App\Actions\Sites\ManageCiToken;
 use App\Actions\Sites\ManageGitHub;
+use App\Actions\Sites\ManagePhpProcesses;
 use App\Actions\Sites\ManageSitePhp;
 use App\Actions\Sites\ManageSsh;
 use App\Actions\Sites\ManageWebhook;
@@ -101,7 +102,7 @@ class ManageClients
         $quota = $this->agent->call('client.quota', ['group' => $client->linux_group, 'mb' => (int) ($client->limit('disk_quota_mb') ?? 0)]);
         $client->update(['disk_enforced' => (bool) ($quota['enforced'] ?? false)]);
         foreach ($client->sites()->where('status', 'active')->get() as $site) {
-            $this->agent->call('site.limits', ['domain' => $site->domain, 'fpm_children' => (int) ($client->limit('fpm_children') ?? 0)]);
+            app(ManagePhpProcesses::class)->apply($site, $client);
             app(ManageSitePhp::class)->reapplyLimits($site);
         }
     }
@@ -234,7 +235,7 @@ class ManageClients
         if (isset($job['job_id']) && $this->jobs->await($job['job_id'], 3000) === null) {
             throw new AgentException('timeout', __('Přesun souborů webu ještě běží, zkontrolujte ho za chvíli.'), 'site.set_group');
         }
-        $this->agent->call('site.limits', ['domain' => $site->domain, 'fpm_children' => (int) ($client?->limit('fpm_children') ?? 0)]);
+        app(ManagePhpProcesses::class)->apply($site, $client);
         $previous = $site->client_id;
         $hosts = array_merge([$site->domain], $site->edge_settings['aliases'] ?? []);
         DB::transaction(function () use ($site, $client, $previous, $hosts): void {

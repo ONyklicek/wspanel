@@ -9,6 +9,7 @@ use App\Actions\Sites\ControlSite;
 use App\Actions\Sites\CreateSite;
 use App\Actions\Sites\ManageDeploys;
 use App\Actions\Sites\ManageEdge;
+use App\Actions\Sites\ManagePhpProcesses;
 use App\Actions\Sites\ManagePhpSettings;
 use App\Actions\Sites\ManageSitePhp;
 use App\Actions\Sites\ManageSsh;
@@ -17,6 +18,7 @@ use App\Actions\Sites\ManageValkey;
 use App\Actions\Sites\ManageWebRules;
 use App\Actions\Sites\ManageWorkers;
 use App\Actions\System\ManagePublicAddress;
+use App\Enums\SiteMode;
 use App\Enums\SiteStatus;
 use App\Jobs\TransferSiteJob;
 use App\Models\Client;
@@ -552,6 +554,9 @@ class ManageTransfer
         }
         if (! empty($s['php_isolated']) && ! $site->php_isolated) {
             app(ManageSitePhp::class)->isolate($site, true);
+        }
+        if (! empty($s['fpm_children']) && $site->mode === SiteMode::Classic) {
+            app(ManagePhpProcesses::class)->set($site, min((int) $s['fpm_children'], ManagePhpProcesses::cap($site->client)));
         }
         $deploy = $t->blueprint['deploy'] ?? null;
         if (is_array($deploy) && filled($deploy['branch'] ?? null)) {

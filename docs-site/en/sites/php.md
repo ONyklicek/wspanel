@@ -70,9 +70,25 @@ When you edit a PHP file by hand over SFTP or in the file manager, the change
 takes effect after a **Restart**. Deploys restart the site themselves.
 :::
 
-For clients, the package limits the number of concurrent PHP processes per
-site ([Clients and packages](/en/clients/overview)). Without a package, a site
-gets up to 10 PHP-FPM processes, started on demand.
+## Number of PHP processes {#php-processes}
+
+One PHP-FPM process handles one request; further requests wait in the queue. A
+Classic site has at most 10 processes, or as many as the client's package
+gives. Set another number for the site under **Settings → Runtime and PHP →
+PHP processes → Number** (1 to 200, empty = the default).
+
+- A client can set at most what the package allows
+  ([Clients and packages](/en/clients/overview)). When the package's limit goes
+  down, so does the site; its own number comes back once the package allows it.
+- Processes start only when they are needed and end after two minutes without
+  work, so a higher limit takes no memory by itself.
+- The panel warns the administrator when the processes of all sites would not
+  fit in the server's memory at once. It counts 64 MB per process; what an
+  application really takes differs.
+
+[Diagnostics](/en/sites/tools) show whether a site reaches its limit. In Worker
+mode, concurrency is set by **Number of FrankenPHP workers** in **PHP
+settings**.
 
 ## A site's PHP version
 

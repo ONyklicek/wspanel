@@ -44,7 +44,7 @@ A package is a set of limits you give to one or more clients.
 | **Disk space (MB)** | the total size of all the client's sites |
 | **Database size (MB)** | the total size of the client's databases |
 | SSH / SFTP | off, SFTP only, or SSH and SFTP |
-| **Concurrent PHP processes per site** | how many PHP requests one site handles at once (default 10) |
+| **Concurrent PHP processes per site** | how many PHP requests one site handles at once (default 10); the client may set less for a site |
 | Valkey per site (MB, 0 = no) | how much memory a site's own Valkey may have; 0 = not allowed |
 | **Site modes (none = all)**, **PHP versions (none = all installed)** | what the client sees when creating a site and changing its version |
 | **Domain aliases** | how many extra domains (aliases and redirects) the client's sites have in total |

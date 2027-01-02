@@ -43,7 +43,7 @@ Balíček je sada limitů, kterou přidělíte jednomu nebo více klientům.
 | **Místo na disku (MB)** | součet velikostí všech webů klienta |
 | **Velikost databází (MB)** | součet velikostí databází klienta |
 | **SSH / SFTP** | vypnuto, jen SFTP, nebo SSH i SFTP |
-| **Souběžné PHP procesy na web** | kolik požadavků PHP jeden web zpracuje najednou (výchozí 10) |
+| **Souběžné PHP procesy na web** | kolik požadavků PHP jeden web zpracuje najednou (výchozí 10); klient si u webu může nastavit méně |
 | **Valkey na web (MB, 0 = ne)** | kolik paměti smí mít vlastní Valkey jednoho webu; 0 = nepovoleno |
 | **Režimy webu**, **Verze PHP** | co klient uvidí při zakládání webu a změně verze (nic = vše) |
 | **Aliasy domén** | kolik dalších domén (aliasů a přesměrování) mají weby klienta dohromady |
