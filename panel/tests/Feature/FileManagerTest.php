@@ -7,6 +7,7 @@ use App\Models\Site;
 use App\Models\User;
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
+use App\Support\RowKey;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Livewire\Features\SupportTesting\Testable;
@@ -63,6 +64,18 @@ class FileManagerTest extends TestCase
             ->assertSet('path', 'shared')
             ->assertSee('.env')
             ->call('up')->assertSet('path', '.');
+    }
+
+    public function test_a_file_name_is_never_run_as_a_script(): void
+    {
+        $name = "x');alert(1);('";
+        $this->agent->shouldReceive('call')->with('site.files', ['domain' => 'app.example.com', 'action' => 'list', 'path' => '.'])
+            ->andReturn(['entries' => [['name' => $name, 'type' => 'dir', 'size' => 0, 'mtime' => 1794000000, 'mode' => '0750']]]);
+
+        $b = $this->browser()->assertSee($name);
+        // Outside the name's own text it is nowhere, not even quoted for HTML.
+        $this->assertDoesNotMatchRegularExpression('/(wire:|x-|@)[\w:.\-]*="[^"]*alert\(1\)/', $b->html());
+        $b->call('executeTableAction', RowKey::of($name), 'open')->assertSet('path', $name);
     }
 
     public function test_editing_saves_with_the_version_it_opened(): void
