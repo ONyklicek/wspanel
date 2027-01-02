@@ -19,6 +19,8 @@ use App\Actions\Sites\DeleteSite;
 use App\Actions\Sites\ImportSite;
 use App\Actions\Sites\ManageCompression;
 use App\Actions\Sites\ManageEdge;
+use App\Actions\Sites\ManageEnvironment;
+use App\Actions\Sites\ManagePhpProcesses;
 use App\Actions\Sites\ManagePhpSettings;
 use App\Actions\Sites\ManageSiteMirror;
 use App\Actions\Sites\ManageSiteMounts;
@@ -31,12 +33,14 @@ use App\Actions\Sites\ManageWebRules;
 use App\Actions\Sites\ManageWorkers;
 use App\Actions\Sites\ManageXhprof;
 use App\Actions\Sites\OperateSite;
+use App\Actions\Sites\RunSiteCommands;
 use App\Actions\Sites\SiteTasks;
 use App\Enums\Framework;
 use App\Enums\SiteMode;
 use App\Enums\SshAccess;
 use App\Exceptions\LimitReachedException;
 use App\Models\Client;
+use App\Models\Service;
 use App\Models\Site;
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
@@ -67,6 +71,7 @@ use NyonCode\WireCore\Foundation\Schema\Tabs;
 use NyonCode\WireCore\Infolists\Components\TextEntry;
 use NyonCode\WireForms\Components\CheckboxList;
 use NyonCode\WireForms\Components\CodeEditor;
+use NyonCode\WireForms\Components\Field;
 use NyonCode\WireForms\Components\Radio;
 use NyonCode\WireForms\Components\Repeater;
 use NyonCode\WireForms\Components\Select;
@@ -401,19 +406,23 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
                 'tls', [$record, (string) $data['mode'], $data['cert'] ?? null, $data['key'] ?? null]));
     }
 
+    /** The choice of a command of one's own among the workers to add. */
+    private const CUSTOM_WORKER = 'custom';
+
     public static function addWorker(): Action
     {
+        $custom = fn (Site $record) => app(RunSiteCommands::class)->mayRunCustom($record);
+
         return Action::make('addWorker')->busyWhile('worker.create')
             ->label(__('Přidat worker'))
             ->icon('outline:cpu-chip')
             ->visible(fn (Site $record) => $record->isOperational()
-                && $record->mode !== SiteMode::Node
-                && app(SystemInfo::class)->workerTypes($record->framework->value) !== [])
+                && (self::siteWorkerOptions($record) !== [] || $custom($record)))
             ->modalDescription(__('Worker běží jako systemd služba pod uživatelem webu se sandboxem a po pádu se sám restartuje. Před prvním deployem se jen zaregistruje.'))
             ->form(fn (Site $record) => [
                 Select::make('worker')->rules([Options::rule()])
                     ->label(__('Typ'))
-                    ->options(self::workerOptions($record->framework->value))
+                    ->options(self::siteWorkerOptions($record) + ($custom($record) ? [self::CUSTOM_WORKER => __('Vlastní příkaz')] : []))
                     ->live()
                     ->required(),
                 TextInput::make('app')
@@ -423,10 +432,74 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
                     ->rules(['nullable', 'max:120', 'regex:/^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*){0,5}(:[A-Za-z_][A-Za-z0-9_]*)?$/'])
                     ->visible(fn ($get) => in_array($get('worker'), ManageWorkers::CELERY, true))
                     ->required($record->framework !== Framework::Django), // Django: its project package
+                TextInput::make('name')->label(__('Název'))->placeholder('mqtt')
+                    ->helperText(__('Malá písmena a číslice, začíná písmenem.'))
+                    ->visible(fn ($get) => $get('worker') === self::CUSTOM_WORKER)->requiredIf('worker', self::CUSTOM_WORKER)
+                    ->rules(['nullable', 'regex:'.ManageWorkers::NAME_RULE]),
+                ...self::workerFields(fn ($get) => (string) $get('worker')),
             ])
             // A unit started (and the edge reloaded): in the background.
-            ->action(fn (Site $record, array $data) => self::background($record, 'worker.create', __('Přidání workeru :worker', ['worker' => $data['worker']]),
-                'addWorker', [$record, (string) $data['worker'], $data['app'] ?? null]));
+            ->action(function (Site $record, array $data): void {
+                $worker = (string) $data['worker'];
+                if ($worker === self::CUSTOM_WORKER) {
+                    abort_unless(app(RunSiteCommands::class)->mayRunCustom($record), 403);
+                    $worker = ManageWorkers::CUSTOM.$data['name'];
+                }
+                self::background($record, 'worker.create', __('Přidání workeru :worker', ['worker' => Service::workerName($worker)]),
+                    'addWorker', [$record, $worker, $data['app'] ?? null, ManageWorkers::options($worker, $data)]);
+            });
+    }
+
+    /** @return array<string, string> the panel's own workers the site can run */
+    private static function siteWorkerOptions(Site $site): array
+    {
+        return $site->mode === SiteMode::Node ? [] : self::workerOptions($site->framework->value);
+    }
+
+    /**
+     * What a worker can be set to, each field where it means something.
+     *
+     * @param  Closure  $worker  the worker the form is for, from its $get
+     * @return list<Field>
+     */
+    public static function workerFields(Closure $worker): array
+    {
+        $custom = fn ($get) => str_starts_with($worker($get), self::CUSTOM_WORKER);
+        $tunable = fn ($get) => in_array($worker($get), ManageWorkers::TUNABLE, true);
+
+        return [
+            TextInput::make('command')->label(__('Příkaz'))->placeholder('php artisan mqtt:listen')
+                ->helperText(__('Běží v adresáři nasazené verze pod uživatelem webu, trvale: když skončí, spustí se znovu. Spojení zvenku nepřijímá.'))
+                ->visible($custom)->required()
+                ->rules(['max:1000', 'not_regex:/[\\x00-\\x1f\\x7f]/']),
+            TextInput::make('queues')->label(fn ($get) => $worker($get) === 'messenger' ? __('Transporty') : __('Fronty'))
+                ->placeholder(fn ($get) => $worker($get) === 'messenger' ? 'async' : 'high, default')
+                ->helperText(__('Oddělené čárkou, dřívější mají přednost. Prázdné = výchozí.'))
+                ->visible($tunable)
+                ->rules(['nullable', 'max:1000', function (string $a, mixed $v, Closure $fail): void {
+                    $queues = preg_split('/[\s,]+/', (string) $v, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                    if (count($queues) > 20 || array_filter($queues, fn (string $q) => ! preg_match(ManageWorkers::QUEUE_RULE, $q)) !== []) {
+                        $fail(__('Nejvýš 20 názvů z písmen, číslic a znaků . _ : -'));
+                    }
+                }]),
+            TextInput::make('processes')->label(__('Počet procesů'))->integer()
+                ->placeholder(fn ($get) => $worker($get) === 'celery' ? __('podle CPU') : '1')
+                ->helperText(fn ($get) => $worker($get) === 'celery' ? null : __('Každý proces se počítá do limitu workerů v balíčku.'))
+                ->visible(fn ($get) => $custom($get) || $tunable($get))
+                ->rules(['nullable', 'integer', 'between:1,'.ManageWorkers::MAX_PROCESSES]),
+            TextInput::make('memory_mb')->label(__('Paměť (MB)'))->integer()
+                ->placeholder(fn ($get) => $worker($get) === 'celery' ? __('bez limitu') : '256')
+                ->helperText(__('Po překročení se proces po dokončené úloze spustí znovu.'))
+                ->visible($tunable)->rules(['nullable', 'integer', 'between:32,8192']),
+            TextInput::make('timeout')->integer()
+                ->label(fn ($get) => $worker($get) === 'messenger' ? __('Obnovit proces po (s)') : __('Nejdelší běh úlohy (s)'))
+                ->placeholder(fn ($get) => ['queue' => '60', 'messenger' => '3600'][$worker($get)] ?? __('bez limitu'))
+                ->helperText(fn ($get) => $worker($get) === 'queue' ? __('Musí být kratší než retry_after v config/queue.php, jinak se úloha zpracuje dvakrát.') : null)
+                ->visible($tunable)->rules(['nullable', 'integer', 'between:5,86400']),
+            TextInput::make('stop_timeout')->label(__('Čas na dokončení (s)'))->integer()->placeholder('30')
+                ->helperText(__('Kolik má příkaz po signálu SIGTERM na dokončení práce. Při deployi skončí starý dřív, než začne nový.'))
+                ->visible($custom)->rules(['nullable', 'integer', 'between:1,'.ManageWorkers::MAX_STOP]),
+        ];
     }
 
     /** What the app still needs for Inertia SSR, in Czech. */
@@ -802,7 +875,8 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
             // The record from the form's closure: a field's own `fn (Site $record)`
             // is handed an empty model when the dialog opens from the Settings tab.
             ->form(fn (Site $record) => [
-                Toggle::make('enabled')->label(__('Zapnout Valkey / Redis pro tento web'))->live(),
+                Toggle::make('enabled')->label(__('Zapnout Valkey / Redis pro tento web'))->live()
+                    ->helperText(self::dependentsNote($record, 'redis')),
                 Radio::make('server')->label(__('Server'))
                     ->options(fn () => Lang::values(array_intersect_key(ManageValkey::SERVERS, app(ManageKeyValue::class)->available())))
                     ->rules(['in:valkey,redis'])
@@ -868,9 +942,17 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
                     AgentTasks::queue('staging.create', [
                         'title' => __('Staging pro :domain', ['domain' => $record->domain]),
                         'done' => __('Staging běží na :domain', ['domain' => ManageStaging::stagingDomain($record)]),
-                    ], ManageStaging::class, 'create', [$record], $record);
+                    ], SiteTasks::class, 'createStaging', [$record], $record);
                 }
             }));
+    }
+
+    /** Said before a service goes: which of the site's variables refer to it. */
+    public static function dependentsNote(?Site $site, string ...$services): ?string
+    {
+        $keys = $site === null ? [] : app(ManageEnvironment::class)->dependents($site, ...$services);
+
+        return $keys === [] ? null : __('Odkazují na něj proměnné: :keys. Po vypnutí jim zůstane poslední hodnota, která už nebude platit.', ['keys' => implode(', ', $keys)]);
     }
 
     private static function homeOf(Site $site): string
@@ -1045,7 +1127,8 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
             ->modalDescription(__('Web dostane vlastní Meilisearch pod svým uživatelem, jen na 127.0.0.1, s vlastním klíčem a daty v adresáři webu (počítají se do jeho místa na disku). Adresa a klíč se zapíšou do .env: MEILISEARCH_HOST a MEILISEARCH_KEY (Laravel Scout, u Laravelu i SCOUT_DRIVER), MEILISEARCH_URL a MEILISEARCH_API_KEY (Symfony).'))
             ->fillFormUsing(fn (Site $record) => ['enabled' => $record->meilisearch_mb !== null, 'memory' => (string) ($record->meilisearch_mb ?? 512), 'wipe' => false])
             ->form(fn (Site $record) => [
-                Toggle::make('enabled')->label(__('Zapnout Meilisearch pro web'))->live(),
+                Toggle::make('enabled')->label(__('Zapnout Meilisearch pro web'))->live()
+                    ->helperText(self::dependentsNote($record, 'meilisearch')),
                 Select::make('memory')->label(__('Paměť'))->visibleWhen('enabled', true)->requiredIf('enabled', true)->rules([Options::rule()])
                     ->options(collect(ManageMeilisearch::memoryOptions($record))->mapWithKeys(fn ($mb) => [(string) $mb => $mb.' MB'])->all())
                     ->helperText(__('Kolik paměti smí vyhledávání webu mít; indexování dostane dvě třetiny.')),
@@ -1076,7 +1159,8 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
             ->modalDescription(fn (Site $record) => __('Web dostane vlastního uživatele, který vidí a mění jen indexy začínající :prefix. Údaje se zapíšou do .env: OPENSEARCH_HOST, OPENSEARCH_USERNAME, OPENSEARCH_PASSWORD a OPENSEARCH_INDEX_PREFIX (u Laravelu i SCOUT_PREFIX).', ['prefix' => $record->system_user.'.']))
             ->fillFormUsing(fn (Site $record) => ['enabled' => (bool) $record->opensearch, 'wipe' => false])
             ->form(fn (Site $record) => [
-                Toggle::make('enabled')->label(__('Zapnout OpenSearch pro web'))->live(),
+                Toggle::make('enabled')->label(__('Zapnout OpenSearch pro web'))->live()
+                    ->helperText(self::dependentsNote($record, 'opensearch')),
                 Toggle::make('wipe')->label(__('Smazat i indexy'))->visible(fn ($get) => ! $get('enabled') && $record->opensearch),
             ])
             ->modalSubmitActionLabel(__('Uložit'))
@@ -1105,7 +1189,8 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
             ->modalDescription(__('Web dostane vlastní Typesense pod svým uživatelem, jen na 127.0.0.1, s vlastním klíčem a daty v adresáři webu (počítají se do jeho místa na disku). Adresa a klíč se zapíšou do .env: TYPESENSE_HOST, TYPESENSE_PORT, TYPESENSE_PROTOCOL a TYPESENSE_API_KEY (Laravel Scout, u Laravelu i SCOUT_DRIVER), TYPESENSE_URL (Symfony).'))
             ->fillFormUsing(fn (Site $record) => ['enabled' => $record->typesense_mb !== null, 'memory' => (string) ($record->typesense_mb ?? 512), 'wipe' => false])
             ->form(fn (Site $record) => [
-                Toggle::make('enabled')->label(__('Zapnout Typesense pro web'))->live(),
+                Toggle::make('enabled')->label(__('Zapnout Typesense pro web'))->live()
+                    ->helperText(self::dependentsNote($record, 'typesense')),
                 Select::make('memory')->label(__('Paměť'))->visibleWhen('enabled', true)->requiredIf('enabled', true)->rules([Options::rule()])
                     ->options(collect(ManageTypesense::memoryOptions($record))->mapWithKeys(fn ($mb) => [(string) $mb => $mb.' MB'])->all())
                     ->helperText(__('Typesense drží indexy v paměti: dejte mu víc, než zabírají data, která do něj web posílá.')),
@@ -1135,7 +1220,7 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
             ->modalHeading(fn (Site $record) => __('RabbitMQ pro :domain', ['domain' => $record->domain]))
             ->modalDescription(__('Web dostane vlastní virtuální host a uživatele, který smí jen do něj (nejvýš :c spojení a :q front). Údaje se zapíšou do .env: RABBITMQ_HOST, RABBITMQ_PORT, RABBITMQ_USER, RABBITMQ_PASSWORD, RABBITMQ_VHOST a RABBITMQ_DSN (pro Symfony Messenger: MESSENGER_TRANSPORT_DSN=%env(RABBITMQ_DSN)%). Vypnutí smaže virtuální host i se zprávami.', ['c' => ManageRabbitMQ::MAX_CONNECTIONS, 'q' => ManageRabbitMQ::MAX_QUEUES]))
             ->fillFormUsing(fn (Site $record) => ['enabled' => (bool) $record->rabbitmq])
-            ->form([Toggle::make('enabled')->label(__('Zapnout RabbitMQ pro web'))])
+            ->form(fn (Site $record) => [Toggle::make('enabled')->label(__('Zapnout RabbitMQ pro web'))->helperText(self::dependentsNote($record, 'rabbitmq'))])
             ->modalSubmitActionLabel(__('Uložit'))
             ->action(fn (Site $record, array $data) => self::attempt(__('RabbitMQ se nepodařilo nastavit'), function () use ($record, $data) {
                 app(ManageRabbitMQ::class)->set($record, (bool) $data['enabled']);
@@ -1195,6 +1280,35 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
             ->action(fn (Site $record, array $data) => self::attempt(__('Izolaci se nepodařilo nastavit'), function () use ($record, $data) {
                 app(ManageSitePhp::class)->isolate($record, (bool) $data['isolated']);
                 Toast::success($data['isolated'] ? __(':domain běží ve vlastním PHP-FPM', ['domain' => $record->domain]) : __(':domain běží ve sdíleném PHP-FPM', ['domain' => $record->domain]));
+            }));
+    }
+
+    /** How many requests the site's PHP-FPM answers at once. */
+    public static function phpProcesses(): Action
+    {
+        return Action::make('phpProcesses')
+            ->label(__('Počet PHP procesů'))
+            ->icon('outline:queue-list')
+            ->visible(fn (Site $record) => $record->isOperational() && $record->mode === SiteMode::Classic)
+            ->modalHeading(fn (Site $record) => __('PHP procesy pro :domain', ['domain' => $record->domain]))
+            ->modalDescription(__('Kolik požadavků PHP web zpracuje najednou. Další čekají ve frontě. Procesy se spouštějí, až když jsou potřeba, a po dvou minutách bez práce skončí.'))
+            ->fillFormUsing(fn (Site $record) => ['processes' => $record->fpm_children])
+            ->form(fn (Site $record) => [
+                TextInput::make('processes')->label(__('Nejvíc procesů najednou'))->integer()
+                    ->placeholder(__('výchozí ').((int) ($record->client?->limit('fpm_children') ?? 0) ?: ManagePhpProcesses::DEFAULT))
+                    ->helperText(fn () => ManagePhpProcesses::cap($record->client) < ManagePhpProcesses::MAX
+                        ? __('Balíček klienta dovoluje nejvýš :max.', ['max' => ManagePhpProcesses::cap($record->client)])
+                        : __('1 až :max. Víc procesů pomůže, jen když na ně má server paměť a procesor.', ['max' => ManagePhpProcesses::MAX]))
+                    ->rules(['nullable', 'integer', 'between:1,'.ManagePhpProcesses::cap($record->client)]),
+            ])
+            ->modalSubmitActionLabel(__('Uložit'))
+            ->action(fn (Site $record, array $data) => self::attempt(__('Počet PHP procesů se nepodařilo nastavit'), function () use ($record, $data) {
+                app(ManagePhpProcesses::class)->set($record, filled($data['processes'] ?? null) ? (int) $data['processes'] : null);
+                Toast::success(__(':domain: nejvýš :n PHP procesů', ['domain' => $record->domain, 'n' => ManagePhpProcesses::effective($record)]));
+                // The server's memory is the administrator's to know.
+                if (Gate::allows('admin') && ($warning = ManagePhpProcesses::warning()) !== null) {
+                    Toast::warning(__('PHP procesy se nemusí vejít do paměti'), $warning);
+                }
             }));
     }
 
@@ -1307,7 +1421,7 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
         return [
             self::edge(), self::compression(), self::precompress(), self::compressionProbe(), self::tls(), self::ssh(), self::credentials(),
             self::setVersion(), self::switchMode(), self::pythonApp(), self::phpSettings(), self::webRules(),
-            self::valkey(), self::xhprof(), self::phpExtensions(), self::isolation(), self::rabbitmq(), self::printing(), self::meilisearch(), self::typesense(), self::opensearch(), self::staging(), self::import(),
+            self::valkey(), self::xhprof(), self::phpExtensions(), self::isolation(), self::phpProcesses(), self::rabbitmq(), self::printing(), self::meilisearch(), self::typesense(), self::opensearch(), self::staging(), self::import(),
             self::disable(), self::enable(), self::delete(),
             // Hidden is not enough: which dialog is open is state the browser sends.
             ...(Gate::allows('admin') ? [self::mountAdd(), self::mountRemove(), self::mountRemount(), self::assignClient(), self::mirror()] : []),

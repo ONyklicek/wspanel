@@ -7,6 +7,7 @@
 
     <p class="text-sm text-gray-500 dark:text-gray-400">
         {{ __('Proměnné a tajné hodnoty aplikace, zapsané do sdíleného .env webu (jako u GitHubu: proměnné jsou vidět, tajné hodnoty jdou jen zapsat). Deploy je nepřepíše, ani když repozitář nebo CI přinese vlastní .env. Aplikace je uvidí po restartu nebo dalším deployi (u Laravelu s cache konfigurace po deployi nebo příkazu config:cache).') }}
+        {{ __('Hodnota může odkazovat na údaj ze serveru, třeba :ref: když se změní, panel ji přepíše a workery šetrně restartuje.', ['ref' => \App\Actions\Sites\ManageEnvironment::reference('redis.password')]) }}
     </p>
 
     <div class="rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
@@ -27,7 +28,7 @@
                         @foreach ($vars as $k => $v)
                             <tr wire:key="v-{{ $k }}">
                                 <td class="w-1/3 py-1.5 pe-3 font-mono text-xs font-medium">{{ $k }}</td>
-                                <td class="truncate py-1.5 pe-3 font-mono text-xs text-gray-600 dark:text-gray-300" title="{{ $v }}">{{ $v === '' ? '—' : $v }}</td>
+                                <td class="truncate py-1.5 pe-3 font-mono text-xs text-gray-600 dark:text-gray-300" title="{{ $v }}">{{ $v === '' ? '—' : $v }}@include('livewire.sites.partials.env-ref', ['ref' => $refs[$k] ?? null])</td>
                                 <td class="w-40 whitespace-nowrap py-1.5 text-right">
                                     <x-wire::button size="xs" color="gray" outlined wire:click="edit({{ \Illuminate\Support\Js::from($k) }}, false)">{{ __('Upravit') }}</x-wire::button>
                                     <x-wire::button size="xs" color="danger" outlined wire:click="remove({{ \Illuminate\Support\Js::from($k) }})" wire:confirm="{{ __('Smazat :key z .env?', ['key' => $k]) }}">{{ __('Smazat') }}</x-wire::button>
@@ -59,7 +60,7 @@
                         @foreach ($secrets as $k => $set)
                             <tr wire:key="s-{{ $k }}">
                                 <td class="w-1/3 py-1.5 pe-3 font-mono text-xs font-medium">{{ $k }}</td>
-                                <td class="py-1.5 pe-3 text-xs">@if ($set)<span class="font-mono text-gray-500 dark:text-gray-400">••••••••</span>@else<x-wire::badge color="warning">{{ __('v .env chybí') }}</x-wire::badge>@endif</td>
+                                <td class="py-1.5 pe-3 text-xs">@if ($set)<span class="font-mono text-gray-500 dark:text-gray-400">••••••••</span>@else<x-wire::badge color="warning">{{ __('v .env chybí') }}</x-wire::badge>@endif @include('livewire.sites.partials.env-ref', ['ref' => $refs[$k] ?? null, 'uses' => true])</td>
                                 <td class="w-40 whitespace-nowrap py-1.5 text-right">
                                     <x-wire::button size="xs" color="gray" outlined wire:click="edit({{ \Illuminate\Support\Js::from($k) }}, true)">{{ __('Změnit') }}</x-wire::button>
                                     <x-wire::button size="xs" color="danger" outlined wire:click="remove({{ \Illuminate\Support\Js::from($k) }})" wire:confirm="{{ __('Smazat :key z .env?', ['key' => $k]) }}">{{ __('Smazat') }}</x-wire::button>
@@ -121,6 +122,17 @@
                     placeholder="{{ $secret && $editing ? __('nová hodnota (současná se nezobrazí)') : '' }}" class="w-full rounded-lg border-gray-300 font-mono text-sm dark:border-white/10 dark:bg-white/5">
                 @error('value')<p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>@enderror
             </div>
+            @if ($available !== [])
+                <details class="rounded-lg border border-gray-200 px-3 py-2 text-sm dark:border-white/10">
+                    <summary class="cursor-pointer font-medium">{{ __('Vložit údaj ze serveru') }}</summary>
+                    <p class="mt-2 text-gray-500 dark:text-gray-400">{{ __('Odkaz se doplní skutečnou hodnotou a drží se aktuální. Do adresy (URL) přidejte k heslu filtr: :ref', ['ref' => \App\Actions\Sites\ManageEnvironment::reference('db.password | url')]) }}</p>
+                    <div class="mt-2 flex flex-wrap gap-1.5">
+                        @foreach ($available as $name)
+                            <button type="button" wire:key="ref-{{ $name }}" wire:click="insertReference({{ \Illuminate\Support\Js::from($name) }})" class="rounded-md border border-gray-200 px-2 py-1 font-mono text-xs hover:bg-gray-50 dark:border-white/10 dark:hover:bg-white/5">{{ $name }}</button>
+                        @endforeach
+                    </div>
+                </details>
+            @endif
         </form>
         <x-slot:footer>
             <div class="flex justify-end gap-2">

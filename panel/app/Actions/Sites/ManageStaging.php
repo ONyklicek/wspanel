@@ -23,6 +23,9 @@ use App\Services\Agent\AgentJobs;
  */
 class ManageStaging
 {
+    /** @var list<string> variables create() left out: nothing on the copy to refer to */
+    public array $skippedReferences = [];
+
     public function __construct(
         private readonly AgentClient $agent,
         private readonly AgentJobs $jobs,
@@ -59,6 +62,9 @@ class ManageStaging
         app(ManageMail::class)->setSiteMode($staging, 'capture');
         $this->copyDatabases($production, $staging, create: true);
         $this->copyShared($production, $staging);
+        // What refers to a service follows the copy's own one, not production's.
+        $environment = app(ManageEnvironment::class);
+        $this->skippedReferences = $environment->takeReferences($staging, $environment->references($production), $environment->secretKeys($production));
         $this->copyRelease($production, $staging);
         $edge = ManageEdge::formData($staging);
         $edge['headers'] = [...($edge['headers'] ?? []), ['name' => 'X-Robots-Tag', 'value' => 'noindex, nofollow']];

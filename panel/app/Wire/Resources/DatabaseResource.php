@@ -16,6 +16,7 @@ use App\Support\Toast;
 use App\Wire\Actions\Action;
 use App\Wire\Forms\Options;
 use App\Wire\RelationManagers\DatabaseBackups;
+use App\Wire\Sites\SiteActions;
 use Illuminate\Support\Number;
 use NyonCode\WireCore\Actions\ActionGroup;
 use NyonCode\WireCore\Core\Resources\Concerns\DescribesRecords;
@@ -230,6 +231,7 @@ final class DatabaseResource implements DescribesResource, GloballySearchable, P
             ->modalDescription(__('Nevratné: databáze i její uživatel zmizí. Existující zálohy zůstanou na serveru.'))
             ->form(fn (Database $record) => [
                 TextInput::make('confirm')->label(__('Pro potvrzení napište název'))->placeholder($record->name)->required()
+                    ->helperText(SiteActions::dependentsNote($record->site, 'db', 'mongodb'))
                     ->rules(['in:'.$record->name])->validationMessages(['in' => __('Název nesouhlasí.')]),
             ])
             ->action(function (Database $record) {

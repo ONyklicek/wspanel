@@ -92,6 +92,9 @@ func clientDelete(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 			return nil, protocol.Conflict("group " + p.Group + " still owns site " + st.Domain)
 		}
 	}
+	if err := forgetSharedEnv(env, "", p.Group); err != nil {
+		return nil, err
+	}
 	if _, err := user.LookupGroup(p.Group); err != nil && !env.Cfg.DryRun {
 		return map[string]any{"group": p.Group, "deleted": false}, nil
 	}
@@ -190,6 +193,10 @@ func siteSetGroup(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 	}
 	if from == to {
 		return map[string]any{"domain": p.Domain, "group": to, "changed": false}, nil
+	}
+	// What the old client shares is not the new one's to read.
+	if err := leaveSharedEnv(env, st); err != nil {
+		return nil, err
 	}
 	if _, err := env.Exec.Run(ctx, "usermod", "--gid", to, l.User); err != nil {
 		return nil, err

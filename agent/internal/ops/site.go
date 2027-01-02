@@ -36,8 +36,9 @@ type siteLayout struct {
 
 	OpcacheProduction bool
 	Disabled          bool
-	NoPackageCache    bool   // Composer, npm and uv keep no cache between runs
-	FPMChildren       int    // classic: pm.max_children
+	NoPackageCache    bool // Composer, npm and uv keep no cache between runs
+	FPMChildren       int  // classic: pm.max_children
+	Workers           map[string]workerOptions
 	TLS               string // effective: auto | internal | custom
 	TLSDirective      string // edge "tls …" line, empty for auto
 	MailMode          string // effective: send | capture
@@ -172,6 +173,7 @@ func layout(cfg config.Config, st siteState) (siteLayout, error) {
 		ProfileSpool:      filepath.Join(cfg.SitesRoot, st.Domain, "tmp", "wsp-profile.jsonl"),
 		TraceSpool:        filepath.Join(cfg.SitesRoot, st.Domain, "tmp", "wsp-trace.jsonl"),
 		FPMChildren:       defaultFPMChildren,
+		Workers:           st.Workers,
 		User:              user,
 		Home:              filepath.Join(cfg.SitesRoot, st.Domain),
 		AppDir:            filepath.Join(cfg.SitesRoot, st.Domain, "current"),
@@ -849,6 +851,9 @@ func siteDelete(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	}
 	_ = os.Remove(siteStatePath(env.Cfg, p.Domain))
 	if err := applySiteGuard(ctx, env); err != nil {
+		return nil, err
+	}
+	if err := forgetSharedEnv(env, p.Domain, ""); err != nil {
 		return nil, err
 	}
 	_ = os.Remove(historyPath(env, p.Domain))

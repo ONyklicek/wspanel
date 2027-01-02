@@ -105,7 +105,7 @@ final class ServiceResource implements DescribesResource, ProvidesNavigation, Pr
                     Action::make('removeWorker')->label(__('Odebrat worker'))->icon('outline:trash')->color('danger')
                         ->visible(fn (Service $record) => $record->type === ServiceType::Worker && $record->site !== null)
                         ->requiresConfirmation()
-                        ->modalDescription(__('Worker se zastaví a jeho systemd unita se odstraní.'))
+                        ->modalDescription(__('Worker se zastaví a odebere se se všemi svými procesy.'))
                         ->action(function (Service $record) {
                             try {
                                 app(ManageWorkers::class)->delete($record->site, (string) $record->worker);

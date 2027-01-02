@@ -4,6 +4,8 @@ namespace App\Actions\Transfer;
 
 use App\Actions\Sites\ManageDeploys;
 use App\Actions\Sites\ManageEdge;
+use App\Actions\Sites\ManageEnvironment;
+use App\Actions\Sites\ManageWorkers;
 use App\Models\CronJob;
 use App\Models\Database;
 use App\Models\Service;
@@ -52,6 +54,7 @@ class SiteBlueprint
                     'web_rules' => $site->web_rules,
                     'php_extensions' => $site->php_extensions ?? [],
                     'php_isolated' => (bool) $site->php_isolated,
+                    'fpm_children' => $site->fpm_children,
                     'valkey' => $site->valkey,
                     'rabbitmq' => (bool) $site->rabbitmq,
                     'meilisearch_mb' => $site->meilisearch_mb,
@@ -77,6 +80,12 @@ class SiteBlueprint
                     ->map(fn (Database $d) => ['engine' => $d->engine->value, 'name' => $d->name, 'instance' => $d->instance, 'pgvector' => (bool) $d->pgvector])->values()->all(),
                 'cron' => $site->cronJobs()->orderBy('id')->get()
                     ->map(fn (CronJob $c) => ['kind' => $c->kind, 'command' => implode(' ', $c->args ?? []), 'schedule' => $c->schedule])->values()->all(),
+                // The values they are made of are the new server's: only the templates go.
+                'env_refs' => rescue(fn () => app(ManageEnvironment::class)->references($site), [], report: false),
+                // With those only the agent hides (what a former reference left there).
+                'env_secrets' => rescue(fn () => array_keys(app(ManageEnvironment::class)->list($site)['secrets']), $site->env_secrets ?? [], report: false),
+                // Queues, limits and the operator's own commands (custom_*).
+                'worker_options' => rescue(fn () => app(ManageWorkers::class)->list($site), [], report: false),
                 'workers' => $site->services()->whereNotNull('worker')->orderBy('id')->get()
                     ->map(fn (Service $s) => ['worker' => $s->worker, 'instance' => $s->instance])->unique('worker')->values()->all(),
             ];

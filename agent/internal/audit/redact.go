@@ -13,9 +13,12 @@ import (
 // whole env file (passwords, keys) and anything named like a secret.
 var sensitive = map[string]map[string]bool{
 	"env.set":                    {"content": true},
-	"site.tls":                   {"key": true, "cert": true},                                 // private key; the chain is just bulky
-	"site.files":                 {"content": true},                                           // edited files (.env, configs) may hold secrets
-	"env.vars_set":               {"secrets": true},                                           // Prostředí's secrets
+	"site.tls":                   {"key": true, "cert": true}, // private key; the chain is just bulky
+	"site.files":                 {"content": true},           // edited files (.env, configs) may hold secrets
+	"env.vars_set":               {"secrets": true},           // Prostředí's secrets
+	"env.shared_set":             {"value": true},             // a value shared by more sites
+	"worker.create":              {"command": true},           // a custom worker's command line may carry a token
+	"worker.set":                 {"command": true},
 	"game.files":                 {"content": true},                                           // a game's configs (server.properties holds RCON's password)
 	"game.factorio_set_settings": {"secrets": true},                                           // the factorio.com token, the game password
 	"game.set_options":           {"secrets": true},                                           // a native game's secret settings (a server token, the game password)

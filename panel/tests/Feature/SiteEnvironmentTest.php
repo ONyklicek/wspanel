@@ -2,10 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Sites\ManageEnvironment;
 use App\Livewire\Sites\SiteEnvironment;
+use App\Livewire\Sites\SiteSettings;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\Agent\AgentClient;
+use App\Wire\Sites\SiteActions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Mockery;
@@ -84,5 +87,43 @@ class SiteEnvironmentTest extends TestCase
             ->set('cType', 'http-basic')->set('cHost', 'Repo.Packagist.com')->set('cSecret', 'pw123')->call('saveComposer')->assertHasErrors('cUser')
             ->set('cUser', 'token')->call('saveComposer')->assertHasNoErrors()->assertNotified()
             ->call('removeComposer', 'github-oauth', 'github.com');
+    }
+
+    private function withReferences(): void
+    {
+        $this->agent->shouldReceive('call')->with('env.vars', Mockery::any())->andReturn([
+            'vars' => ['CDN' => 'https://${{ site.domain }}/a', 'QUEUE' => '${{ redis.url }}', 'STRIPE_SECRET' => ['set' => true]], 'managed' => [], 'panel_set' => [],
+            'refs' => ['CDN' => ['uses' => ['site.domain'], 'drift' => true], 'QUEUE' => ['uses' => ['redis.url'], 'missing' => ['redis.url']], 'STRIPE_SECRET' => ['uses' => ['shared.STRIPE']]],
+            'available' => ['db.password', 'site.domain'],
+        ]);
+    }
+
+    public function test_references_show_as_written_with_what_is_wrong_and_are_inserted(): void
+    {
+        $this->withReferences();
+        $this->agent->shouldReceive('call')->once()->with('env.vars_set', ['domain' => 'shop.example.com', 'vars' => ['DSN' => 'x:${{ db.password }}']])->andReturn([]);
+
+        Livewire::test(SiteEnvironment::class, ['record' => $this->site->id])
+            ->assertSee('https://${{ site.domain }}/a')->assertSee('v .env je jiná hodnota')->assertSee('chybí redis.url')->assertSee('shared.STRIPE')
+            ->call('add', false)->set('key', 'DSN')->set('value', 'x:')->call('insertReference', 'nonsense.x')->call('insertReference', 'db.password')
+            ->assertSet('value', 'x:${{ db.password }}')->call('save')->assertHasNoErrors();
+    }
+
+    public function test_switching_a_service_off_names_the_variables_that_refer_to_it(): void
+    {
+        $this->withReferences();
+        $this->site->update(['valkey' => ['maxmemory_mb' => 64, 'policy' => 'allkeys-lru', 'persist' => false, 'use' => []]]);
+
+        $this->assertStringContainsString('QUEUE', (string) SiteActions::dependentsNote($this->site, 'redis'));
+        $this->assertNull(SiteActions::dependentsNote($this->site, 'rabbitmq'));
+        Livewire::test(SiteSettings::class, ['record' => $this->site->id])->call('mountAction', 'valkey')->assertSee('Odkazují na něj proměnné: QUEUE');
+    }
+
+    public function test_a_copy_takes_the_references_and_says_what_it_lacks(): void
+    {
+        $this->agent->shouldReceive('call')->once()->with('env.vars_set', ['domain' => 'shop.example.com', 'secrets' => ['A' => '${{ db.name }}', 'B' => '${{ rabbitmq.url }}'], 'skip_unresolved' => true])->andReturn(['skipped' => ['B']]);
+
+        $this->assertSame(['B'], app(ManageEnvironment::class)->takeReferences($this->site, ['A' => '${{ db.name }}', 'B' => '${{ rabbitmq.url }}'], ['A', 'B', 'OTHER']));
+        $this->assertSame(['STRIPE_SECRET', 'A'], $this->site->fresh()->env_secrets);
     }
 }

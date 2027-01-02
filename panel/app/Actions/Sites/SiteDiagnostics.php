@@ -134,7 +134,7 @@ class SiteDiagnostics
         $pool = $status['pool'] ?? null;
         if (is_array($pool)) {
             if (($pool['max_children_reached'] ?? 0) > 0) {
-                $tips[] = ['level' => 'warning', 'text' => __('Workerů bylo :times× všech :max najednou a další požadavky čekaly ve frontě. Zvyšte limit Souběžné PHP procesy na web v balíčku klienta, nebo zrychlete nejpomalejší stránky.', ['times' => $pool['max_children_reached'], 'max' => $pool['max_children']])];
+                $tips[] = ['level' => 'warning', 'text' => __('Workerů bylo :times× všech :max najednou a další požadavky čekaly ve frontě. Zvyšte počet PHP procesů v Nastavení webu (klientovi nejvýš podle balíčku), nebo zrychlete nejpomalejší stránky.', ['times' => $pool['max_children_reached'], 'max' => $pool['max_children']])];
             }
             if (($pool['max_queue'] ?? 0) > 0 && ($pool['max_children_reached'] ?? 0) === 0) {
                 $tips[] = ['level' => 'info', 'text' => __('Požadavky občas krátce čekaly na volný worker (nejvíc :n najednou).', ['n' => $pool['max_queue']])];

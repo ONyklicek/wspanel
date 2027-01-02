@@ -107,7 +107,7 @@ func (p serviceParams) unit(cfg config.Config) (string, error) {
 		if err := validate.Domain(p.Domain); err != nil {
 			return "", err
 		}
-		if err := validate.OneOf("worker", p.Worker, WorkerTypes); err != nil {
+		if err := checkWorkerProcess("worker", p.Worker); err != nil {
 			return "", err
 		}
 		user := validate.SiteUser(p.Domain)

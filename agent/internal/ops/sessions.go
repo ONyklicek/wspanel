@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -50,9 +51,15 @@ func managedCgroups(cfg config.Config, root, username string) map[string]bool {
 
 // managedCgroupPrefixes: worker instances live in a slice per worker
 // (system-wspanel\x2d<user>\x2d<type>.slice/<instance>), one per release.
-func managedCgroupPrefixes(root, username string) []string {
+func managedCgroupPrefixes(cfg config.Config, root, username string) []string {
 	var out []string
-	for _, t := range WorkerTypes {
+	types := slices.Clone(WorkerTypes)
+	for _, t := range installedWorkers(cfg, username) { // further processes, custom workers
+		if !slices.Contains(types, t) {
+			types = append(types, t)
+		}
+	}
+	for _, t := range types {
 		out = append(out, root+"/system.slice/system-"+strings.ReplaceAll("wspanel-"+username+"-"+t, "-", `\x2d`)+".slice/"+"wspanel-"+username+"-"+t+"@")
 	}
 	return out
@@ -172,7 +179,7 @@ func killSessionProcesses(ctx context.Context, env *Env, username string) error 
 		return err
 	}
 	managed := managedCgroups(env.Cfg, root, username)
-	prefixes := managedCgroupPrefixes(root, username)
+	prefixes := managedCgroupPrefixes(env.Cfg, root, username)
 	return killUntilGone(uid, func(pid string) bool {
 		path, ok := cgroupPath(pid)
 		return ok && isManagedCgroup(managed, prefixes, path)

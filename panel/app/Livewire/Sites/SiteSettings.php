@@ -9,6 +9,7 @@ use App\Actions\Server\ManageOpenSearch;
 use App\Actions\Server\ManageRabbitMQ;
 use App\Actions\Server\ManageTypesense;
 use App\Actions\Sites\ManageCompression;
+use App\Actions\Sites\ManagePhpProcesses;
 use App\Actions\Sites\ManagePhpSettings;
 use App\Actions\Sites\ManageSiteMirror;
 use App\Actions\Sites\ManageSiteMounts;
@@ -21,6 +22,7 @@ use App\Models\Site;
 use App\Wire\Actions\Action;
 use App\Wire\Resources\SiteResource;
 use App\Wire\Sites\SiteActions;
+use Illuminate\Support\Facades\Gate;
 use NyonCode\WireCore\Foundation\Schema\Section;
 use NyonCode\WireCore\Infolists\Components\TextEntry;
 use NyonCode\WireCore\Infolists\Infolist;
@@ -141,6 +143,13 @@ class SiteSettings extends ViewPage
                     TextEntry::make('php_isolated')->label(__('PHP-FPM'))->visible($site->mode === SiteMode::Classic)
                         ->state(fn () => $site->php_isolated ? __('vlastní (izolovaný)').' · '.ManageSitePhp::describeLimits($site) : __('sdílený pro PHP :v', ['v' => $site->php_version]))
                         ->actions(self::present([$this->open('isolation', __('Izolace'), $site, 'outline:shield-check')])),
+                    TextEntry::make('fpm_children')->label(__('PHP procesy'))->visible($site->mode === SiteMode::Classic)
+                        ->state(fn () => __('nejvýš :n najednou', ['n' => ManagePhpProcesses::effective($site)]).' · '
+                            .($site->fpm_children !== null ? __('nastaveno u webu') : ((int) ($site->client?->limit('fpm_children') ?? 0) > 0 ? __('podle balíčku') : __('výchozí'))))
+                        ->actions(self::present([$this->open('phpProcesses', __('Počet'), $site, 'outline:queue-list')])),
+                    TextEntry::make('fpm_memory')->label(__('Paměť pro PHP procesy'))->columnSpanFull()
+                        ->visible(fn () => $site->mode === SiteMode::Classic && Gate::allows('admin') && ManagePhpProcesses::warning() !== null)
+                        ->state(fn () => ManagePhpProcesses::warning()),
                 ]),
             Section::make('webserver')->label(__('Pravidla webserveru'))->icon('outline:code-bracket')
                 ->headerActions(self::present([$this->open('webRules', __('Upravit pravidla'), $site)]))

@@ -36,6 +36,14 @@ export default defineConfig({
 
   markdown: {
     lineNumbers: false,
+    // `${{ db.password }}` in a sentence is text, not a Vue expression.
+    config: (md) => {
+      const inline = md.renderer.rules.code_inline
+      md.renderer.rules.code_inline = (tokens, idx, options, env, self) => {
+        tokens[idx].attrSet('v-pre', '')
+        return inline(tokens, idx, options, env, self)
+      }
+    },
   },
 
   themeConfig: {

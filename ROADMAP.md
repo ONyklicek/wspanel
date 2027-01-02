@@ -7,17 +7,12 @@ je vyzkoušená. Pořadí i obsah se mohou změnit. Co už vyšlo, popisují
 Stav: **dokončuje se** · **schváleno** (návrh je hotový) · **návrh** (nejdřív se
 připraví podrobný návrh a teprve potom se rozhodne)
 
-## 1.33.0 – dokončuje se
-
-Práce s disky, zálohy herního serveru za běhu, starší verze runtimů s koncem
-podpory, historie upozornění, hlášení přihlášení přes SSH a bezpečnostní
-revize celého panelu. Teď se zkouší jako testovací verze.
-
 ## 1.33.x – opravy
 
-Jen opravy chyb a menší zpřísnění, která vzejdou z provozu 1.33.0.
+Verze 1.33.0 vyšla 2. 1. 2027. V této řadě už jen opravy chyb a menší
+zpřísnění, která vzejdou z provozu.
 
-## 1.34.0 – odkazy v proměnných, vlastní workery a PHP procesy webu – schváleno
+## 1.34.0 – odkazy v proměnných, vlastní workery a PHP procesy webu – dokončuje se
 
 ### Odkazy v proměnných webu
 
@@ -28,11 +23,11 @@ QUEUE_URL=redis://:${{ redis.password | url }}@${{ redis.host }}:${{ redis.port 
 CDN_URL=https://${{ site.domain }}/assets
 ```
 
-- [ ] odkazy na vlastní web, jeho databázi, Redis, poštu, vyhledávání a RabbitMQ
-- [ ] po změně hodnoty se přepíše `.env`, obnoví cache konfigurace a šetrně restartují workery
-- [ ] staging doplní do odkazů vlastní služby, zrcadlo po převzetí hodnoty svého serveru
-- [ ] společné hodnoty pro víc webů jednoho klienta, s výběrem, které weby je smějí číst
-- [ ] soubor `.env.wspanel` v repozitáři, použije se při deployi
+- [x] odkazy na vlastní web, jeho databázi, Redis, poštu, vyhledávání a RabbitMQ
+- [x] po změně hodnoty se přepíše `.env`, obnoví cache konfigurace a šetrně restartují workery
+- [x] staging doplní do odkazů vlastní služby, zrcadlo po převzetí hodnoty svého serveru
+- [x] společné hodnoty pro víc webů jednoho klienta, s výběrem, které weby je smějí číst
+- [x] soubor `.env.wspanel` v repozitáři, použije se při deployi
 
 ### Vlastní workery
 
@@ -40,10 +35,10 @@ Dnes jde přidat jen worker z pevného seznamu. Nově půjde nastavit i ten a p�
 vlastní trvale běžící příkaz, třeba `php artisan mqtt:listen` nebo
 `node worker.js`, u všech typů webů včetně Node a čistého PHP.
 
-- [ ] nastavení hotových workerů: názvy front (u Symfony transportů), počet procesů, paměť a časový limit
-- [ ] vlastní worker: název, příkaz, počet procesů a čas na dokončení práce
-- [ ] stejná omezení, log a restart po pádu i po deployi jako u ostatních workerů, i na zrcadle
-- [ ] počítá se do limitu workerů v balíčku; klient ho přidá, jen když smí spouštět vlastní příkazy
+- [x] nastavení hotových workerů: názvy front (u Symfony transportů), počet procesů, paměť a časový limit
+- [x] vlastní worker: název, příkaz, počet procesů a čas na dokončení práce
+- [x] stejná omezení, log a restart po pádu i po deployi jako u ostatních workerů, i na zrcadle
+- [x] počítá se do limitu workerů v balíčku; klient ho přidá, jen když smí spouštět vlastní příkazy
 
 Vlastní worker nebude přijímat spojení zvenku.
 
@@ -52,8 +47,8 @@ Vlastní worker nebude přijímat spojení zvenku.
 Počet souběžných PHP procesů (režim Classic, PHP-FPM) dnes určuje jen balíček
 klienta, ostatní weby mají nejvýš 10. Nově půjde nastavit u každého webu.
 
-- [ ] pole v nastavení webu; klient nejvýš tolik, kolik dovolí jeho balíček
-- [ ] varování, když by se procesy všech webů nevešly do paměti serveru
+- [x] pole v nastavení webu; klient nejvýš tolik, kolik dovolí jeho balíček
+- [x] varování, když by se procesy všech webů nevešly do paměti serveru
 
 ## 1.35.0 – ochrana webů proti útokům – návrh
 

@@ -305,7 +305,7 @@ func sysHostname(ctx context.Context, env *Env, raw json.RawMessage) (any, error
 			return nil, err
 		}
 	}
-	return map[string]any{"hostname": p.Hostname}, nil
+	return map[string]any{"hostname": p.Hostname, "problems": nonNil(rewriteServerRefs(ctx, env))}, nil
 }
 
 // setHostsLine points 127.0.1.1 at the new name (Debian's convention), so the

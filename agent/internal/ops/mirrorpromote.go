@@ -340,7 +340,13 @@ func promoteLocal(ctx context.Context, env *Env, reason string, auto, outage boo
 	if len(ownDomains) > 0 {
 		rep.ok("%d sites of this server left out of the mirror serve again", len(ownDomains))
 	}
+	// What the sites say of the server is this one's (envrefs.go).
+	_, refProblems, refreshRefs := rewriteAllEnvRefs(ctx, env, refersTo("server."))
+	for _, p := range refProblems {
+		rep.problem("references in the environment: %s", p)
+	}
 	startServing(ctx, env, append(man.Enabled, ownUnits...), keep, rep)
+	refreshRefs()
 	_ = os.Remove(ownUnitsFile(env))
 	// The floating IP right when the sites serve: the LAN follows in a second.
 	takingOver.Store(false)

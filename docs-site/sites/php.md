@@ -67,9 +67,23 @@ upravíte ručně přes SFTP nebo ve Správci souborů, změna se projeví po
 **Restartovat**. Deploy restartuje sám.
 :::
 
-U klientů omezuje balíček počet souběžných PHP procesů na web
-([Klienti a balíčky](/clients/overview)). Bez balíčku má web až 10 procesů
-PHP-FPM, které vznikají podle potřeby.
+## Počet PHP procesů {#pocet-php-procesu}
+
+Jeden proces PHP-FPM zpracovává jeden požadavek, další čekají ve frontě. Web
+v režimu Classic má nejvýš 10 procesů, nebo tolik, kolik dává balíček klienta.
+Jiný počet nastavíte u webu v **Nastavení → Běh a PHP → PHP procesy → Počet**
+(1 až 200, prázdné pole = výchozí).
+
+- Klient může nastavit nejvýš tolik, kolik dovolí jeho balíček
+  ([Klienti a balíčky](/clients/overview)). Když se limit balíčku sníží, sníží
+  se i web; vlastní číslo webu se vrátí, až ho balíček zase dovolí.
+- Procesy vznikají, až když jsou potřeba, a po dvou minutách bez práce končí.
+  Vyšší limit proto sám o sobě paměť nezabere.
+- Správce panel upozorní, když by se procesy všech webů najednou nevešly do
+  paměti serveru. Počítá 64 MB na proces, skutečná spotřeba závisí na aplikaci.
+
+Jestli web na limit naráží, ukazuje [Diagnostika](/sites/tools). V režimu
+Worker určuje souběh **Počet workerů FrankenPHP** v **PHP nastavení**.
 
 ## Verze PHP webu
 
