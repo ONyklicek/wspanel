@@ -156,7 +156,7 @@ Volitelná část panelu (**Zabezpečení → Ochrana webů**). Každých pár s
 
 | Co | Výchozí limit za minutu |
 | --- | --- |
-| příliš mnoho požadavků z jedné adresy | 1200, síť /24 pětkrát tolik |
+| příliš mnoho požadavků z jedné adresy | 1200, síť (/24, u IPv6 /48) pětkrát tolik |
 | skenování: různé adresy, které na webu nejsou | 40; typické cíle jako `/.env` se počítají pětkrát |
 | zkoušení hesel: odeslání na `/login`, `/wp-login.php` a podobné | 15 |
 | útok z mnoha adres na celý web | 3000 a pětkrát víc, než je běžné, aspoň z 50 adres |

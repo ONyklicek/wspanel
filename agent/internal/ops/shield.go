@@ -414,8 +414,8 @@ func (s *shield) ruleset(now time.Time) string {
 	if !s.state.Enabled {
 		return b.String()
 	}
-	// Single addresses apart from networks: an interval set refuses an
-	// address that one of its networks covers.
+	// Each size apart: an interval set refuses an address or a network that
+	// another one of its networks covers.
 	elems := map[string][]string{}
 	for _, p := range s.allow {
 		set := "allow6"
@@ -434,6 +434,9 @@ func (s *shield) ruleset(now time.Time) string {
 		set, what := "net4", p.String()
 		if p.Addr().Is6() {
 			set = "net6"
+			if p.Bits() < 64 {
+				set = "wide6"
+			}
 		} else if p.IsSingleIP() {
 			set, what = "addr4", p.Addr().String()
 		}
@@ -442,7 +445,7 @@ func (s *shield) ruleset(now time.Time) string {
 	b.WriteString("table inet wspanel_shield {\n")
 	for _, set := range []struct{ name, typ, flags string }{
 		{"allow4", "ipv4_addr", "flags interval\n    auto-merge"}, {"allow6", "ipv6_addr", "flags interval\n    auto-merge"},
-		{"addr4", "ipv4_addr", "flags timeout"}, {"net4", "ipv4_addr", "flags interval, timeout"}, {"net6", "ipv6_addr", "flags interval, timeout"},
+		{"addr4", "ipv4_addr", "flags timeout"}, {"net4", "ipv4_addr", "flags interval, timeout"}, {"net6", "ipv6_addr", "flags interval, timeout"}, {"wide6", "ipv6_addr", "flags interval, timeout"},
 	} {
 		fmt.Fprintf(&b, "  set %s {\n    type %s\n    %s\n", set.name, set.typ, set.flags)
 		if e := elems[set.name]; len(e) > 0 {
@@ -452,7 +455,7 @@ func (s *shield) ruleset(now time.Time) string {
 	}
 	b.WriteString("  chain input {\n    type filter hook input priority -4; policy accept;\n    iif \"lo\" accept\n" +
 		"    ip saddr @allow4 accept\n    ip6 saddr @allow6 accept\n")
-	for _, m := range []string{"ip saddr @addr4", "ip saddr @net4", "ip6 saddr @net6"} {
+	for _, m := range []string{"ip saddr @addr4", "ip saddr @net4", "ip6 saddr @net6", "ip6 saddr @wide6"} {
 		// Open connections too: an attack goes on over the ones it has.
 		fmt.Fprintf(&b, "    %s meta l4proto { tcp, udp } th dport { 80, 443 } drop\n", m)
 	}
