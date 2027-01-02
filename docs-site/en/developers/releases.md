@@ -70,7 +70,7 @@ builds and tests the packages but does not release them. Locally the same:
 | Channel (suite) | Contents |
 |---|---|
 | `1.19`, `1.20`… | a version line; the newest 2 versions (`APT_KEEP`) |
-| `1.20-pre` | the line's pre-releases |
+| `1.20-pre` | the line's pre-releases; once the release is out, only that |
 | `stable`, `pre` | the newest release and the newest pre-release |
 
 A server gets the fixes of its line through apt; it moves to a new line with
