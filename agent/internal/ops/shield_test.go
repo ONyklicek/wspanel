@@ -187,6 +187,59 @@ func TestSomeAreNeverBlocked(t *testing.T) {
 	}
 }
 
+func TestTheProtectionIsNotGoneRound(t *testing.T) {
+	env, _ := testEnv(t)
+	s := shieldOn(t, env, map[string]string{"a.example.com": shieldBlock})
+	now := time.Now().Truncate(time.Minute)
+	tick := watch(t, env, s, "a.example.com", now)
+	// A report of what came through Cloudflare does not hide the same address coming directly.
+	tick(now, many(1300, now, func(int) logLine {
+		return logLine{ip: "104.16.0.1", visitor: "203.0.113.1", method: "GET", uri: "/", status: 200}
+	})...)
+	if got := activeBlocks(s, now); len(got) != 0 {
+		t.Fatalf("blocked: %v", got)
+	}
+	lines := many(1300, now, page("203.0.113.1"))
+	// The same page written another way.
+	for i, uri := range []string{"/%6Cogin", "//login", "/x/../login", "/login/", "/wp-login.php/a.css", "/login?a=1"} {
+		lines = append(lines, many(3, now, func(int) logLine {
+			return logLine{ip: "203.0.113.2", method: "POST", uri: uri, status: 200 + i}
+		})...)
+	}
+	// Files that are not there are answered by the application.
+	lines = append(lines, many(1300, now, func(i int) logLine {
+		return logLine{ip: "203.0.113.3", method: "GET", uri: fmt.Sprintf("/%d.css", i), status: 404}
+	})...)
+	// Each request from another /64 of one network.
+	lines = append(lines, many(6500, now, func(i int) logLine {
+		return logLine{ip: fmt.Sprintf("2001:db8:7:%x::1", i), method: "GET", uri: "/", status: 200}
+	})...)
+	tick(now, lines...)
+	got := activeBlocks(s, now)
+	if len(got) != 4 || got["203.0.113.1/32"] != "requests" || got["203.0.113.2/32"] != "logins" || got["203.0.113.3/32"] != "requests" || got["2001:db8:7::/48"] != "requests" {
+		t.Errorf("blocked: %v", got)
+	}
+}
+
+func TestAFullTableForgetsTheLeastBusy(t *testing.T) {
+	w := newSiteWatch()
+	now := time.Now().Truncate(time.Minute)
+	none := func(netip.Addr) bool { return false }
+	hit := func(a netip.Addr) shieldHit {
+		return shieldHit{at: now, client: a, method: "GET", path: "/", status: 200}
+	}
+	busy := netip.MustParseAddr("203.0.113.9")
+	w.count([]shieldHit{hit(busy), hit(busy), hit(busy)}, shieldDefaults, none)
+	var crowd []shieldHit
+	for i := range shieldMaxClients + 10 {
+		crowd = append(crowd, hit(netip.AddrFrom4([4]byte{100, byte(i >> 16), byte(i >> 8), byte(i)})))
+	}
+	w.count(crowd, shieldDefaults, none)
+	if len(w.clients) > shieldMaxClients || w.clients[clientKey{prefix: clientPrefix(busy)}] == nil {
+		t.Errorf("%d clients, the busy one kept: %v", len(w.clients), w.clients[clientKey{prefix: clientPrefix(busy)}] != nil)
+	}
+}
+
 func TestAnAttackFromManyAddressesIsToldOnce(t *testing.T) {
 	env, _ := testEnv(t)
 	s := shieldOn(t, env, map[string]string{"a.example.com": shieldReport})
@@ -283,7 +336,7 @@ func TestTheFirewallTakesTheRules(t *testing.T) {
 	env, _ := testEnv(t)
 	s := shieldOn(t, env, map[string]string{"a.example.com": shieldBlock}, "198.51.100.0/24", "198.51.100.7", "2001:db8:5::/48")
 	now := time.Now()
-	for _, p := range []string{"203.0.113.7/32", "203.0.113.0/24", "2001:db8:1:2::/64"} {
+	for _, p := range []string{"203.0.113.7/32", "203.0.113.0/24", "2001:db8:1:2::/64", "2001:db8:1::/48"} {
 		pfx := netip.MustParsePrefix(p)
 		s.block("a.example.com", offence{prefix: pfx, addr: pfx.Addr(), reason: "requests", count: 9}, now)
 	}

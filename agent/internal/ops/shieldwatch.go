@@ -2,13 +2,16 @@ package ops
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"hash/maphash"
 	"io"
 	"net"
 	"net/netip"
+	"net/url"
 	"os"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -24,10 +27,10 @@ import (
 const (
 	shieldTick       = 5 * time.Second
 	shieldMaxRead    = 32 << 20 // of one log at once; what is older is skipped
-	shieldMaxClients = 50000
-	shieldNetFactor  = 5 // a network may ask this many times what one address may
-	shieldNetClients = 5 // and is blocked as one only when so many of it ask
-	shieldStrictBy   = 4 // "under attack": the limits divided by this
+	shieldMaxClients = 50000    // the least busy are forgotten then
+	shieldNetFactor  = 5        // a network may ask this many times what one address may
+	shieldNetClients = 5        // and is blocked as one only when so many of it ask
+	shieldStrictBy   = 4        // "under attack": the limits divided by this
 
 	attackClients = 50              // fewer addresses are blocked one by one
 	attackOver    = 5               // times what is usual for the site
@@ -36,7 +39,7 @@ const (
 )
 
 var (
-	shieldLoginRe = regexp.MustCompile(`(?i)/(wp-login\.php|xmlrpc\.php|login|log-in|signin|sign-in|prihlaseni|prihlasit)/?$`)
+	shieldLoginRe = regexp.MustCompile(`(?i)/((wp-login|xmlrpc)\.php(/|$)|(login|log-in|signin|sign-in|prihlaseni|prihlasit)/?$)`)
 	// What only a scanner asks for; one that is not there counts as five.
 	shieldProbeRe = regexp.MustCompile(`(?i)(^|/)(\.env|\.git/|\.aws/|\.ssh/|\.svn/|wp-config\.php|phpinfo\.php|phpunit/|cgi-bin/|boaform|HNAP1|actuator/|vendor/.+\.php$)`)
 
@@ -88,11 +91,7 @@ func parseShieldHit(line []byte) (shieldHit, bool) {
 	if err != nil {
 		return shieldHit{}, false
 	}
-	path, _, _ := strings.Cut(e.Request.URI, "?")
-	if len(path) > 200 {
-		path = path[:200]
-	}
-	h := shieldHit{at: time.UnixMilli(int64(e.Ts * 1000)), client: addr.Unmap().WithZone(""), method: e.Request.Method, path: path, status: e.Status, agent: first(e.Request.Headers["User-Agent"])}
+	h := shieldHit{at: time.UnixMilli(int64(e.Ts * 1000)), client: addr.Unmap().WithZone(""), method: e.Request.Method, path: plainPath(e.Request.URI), status: e.Status, agent: first(e.Request.Headers["User-Agent"])}
 	if slices.ContainsFunc(cloudflare, func(p netip.Prefix) bool { return p.Contains(h.client) }) {
 		h.cdn = true
 		if a, err := netip.ParseAddr(first(e.Request.Headers["Cf-Connecting-Ip"])); err == nil {
@@ -100,6 +99,16 @@ func parseShieldHit(line []byte) (shieldHit, bool) {
 		}
 	}
 	return h, true
+}
+
+// plainPath is the path as the application understands it: /%6Cogin and
+// //login are /login.
+func plainPath(uri string) string {
+	p, _, _ := strings.Cut(uri, "?")
+	if d, err := url.PathUnescape(p); err == nil {
+		p = d
+	}
+	return path.Clean("/" + p)
 }
 
 // rate counts by minutes; its value is that of the last sixty seconds.
@@ -136,7 +145,34 @@ type clientStat struct {
 
 type netStat struct {
 	pages   rate
-	clients map[netip.Prefix]bool
+	clients map[netip.Prefix]bool // the first few: whether it is more than one
+}
+
+// clientKey: what came through Cloudflare is counted apart. It is only
+// reported, and its header can name anybody.
+type clientKey struct {
+	prefix netip.Prefix
+	cdn    bool
+}
+
+// activity is what the least busy are forgotten by.
+func (c *clientStat) activity() float64 { return c.pages.cur + c.pages.prev }
+func (n *netStat) activity() float64    { return n.pages.cur + n.pages.prev }
+
+// makeRoom keeps a full table going: the least busy quarter goes, so those
+// who ask a lot stay counted however many others come.
+func makeRoom[K comparable, V interface{ activity() float64 }](m map[K]V) {
+	if len(m) < shieldMaxClients {
+		return
+	}
+	keys := make([]K, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	slices.SortFunc(keys, func(a, b K) int { return cmp.Compare(m[a].activity(), m[b].activity()) })
+	for _, k := range keys[:len(keys)/4] {
+		delete(m, k)
+	}
 }
 
 type shieldAttack struct {
@@ -150,7 +186,7 @@ type shieldAttack struct {
 type siteWatch struct {
 	f       *os.File
 	rest    []byte // a line still being written
-	clients map[netip.Prefix]*clientStat
+	clients map[clientKey]*clientStat
 	nets    map[netip.Prefix]*netStat
 	told    map[string]time.Time
 	total   rate
@@ -160,13 +196,13 @@ type siteWatch struct {
 }
 
 func newSiteWatch() *siteWatch {
-	return &siteWatch{clients: map[netip.Prefix]*clientStat{}, nets: map[netip.Prefix]*netStat{}, told: map[string]time.Time{}}
+	return &siteWatch{clients: map[clientKey]*clientStat{}, nets: map[netip.Prefix]*netStat{}, told: map[string]time.Time{}}
 }
 
 // forget drops what was counted for an address or a network.
 func (w *siteWatch) forget(p netip.Prefix) {
 	for c := range w.clients {
-		if p.Overlaps(c) {
+		if p.Overlaps(c.prefix) {
 			delete(w.clients, c)
 		}
 	}
@@ -192,6 +228,17 @@ func clientPrefix(a netip.Addr) netip.Prefix {
 	return p
 }
 
+// networkOf: the network an address is counted with as a whole. One who has
+// an IPv6 /48 has 65 536 networks of the size of clientPrefix.
+func networkOf(a netip.Addr) netip.Prefix {
+	bits := 24
+	if a.Is6() {
+		bits = 48
+	}
+	p, _ := a.Prefix(bits)
+	return p
+}
+
 type offence struct {
 	prefix netip.Prefix
 	addr   netip.Addr
@@ -206,6 +253,9 @@ func (w *siteWatch) count(hits []shieldHit, lim shieldLimits, spare func(netip.A
 	var out []offence
 	over := func(p netip.Prefix, h shieldHit, reason string, n float64) {
 		key := p.String() + " " + reason
+		if h.cdn {
+			key += " cdn"
+		}
 		if t, ok := w.told[key]; ok && h.at.Sub(t) < shieldRepeat {
 			return
 		}
@@ -214,7 +264,8 @@ func (w *siteWatch) count(hits []shieldHit, lim shieldLimits, spare func(netip.A
 	}
 	for _, h := range hits {
 		weight := 1.0
-		static := staticRe.MatchString(h.path)
+		// Only a file that is there: the rest is answered by the application.
+		static := h.status < 400 && !strings.Contains(h.path, ".php/") && staticRe.MatchString(h.path)
 		if static {
 			weight = 0.1
 		}
@@ -223,13 +274,11 @@ func (w *siteWatch) count(hits []shieldHit, lim shieldLimits, spare func(netip.A
 			continue
 		}
 		p := clientPrefix(h.client)
-		c := w.clients[p]
+		c := w.clients[clientKey{p, h.cdn}]
 		if c == nil {
-			if len(w.clients) >= shieldMaxClients {
-				continue
-			}
+			makeRoom(w.clients)
 			c = &clientStat{}
-			w.clients[p] = c
+			w.clients[clientKey{p, h.cdn}] = c
 		}
 		c.pages.add(h.at, weight)
 		if v := c.pages.value(h.at); v > float64(lim.Requests) {
@@ -241,7 +290,7 @@ func (w *siteWatch) count(hits []shieldHit, lim shieldLimits, spare func(netip.A
 			}
 			probe := shieldProbeRe.MatchString(h.path)
 			id := maphash.String(pathSeed, h.path)
-			if (!static || probe) && len(c.missing) <= lim.Scans && !c.missing[id] {
+			if (probe || !staticRe.MatchString(h.path)) && len(c.missing) <= lim.Scans && !c.missing[id] {
 				c.missing[id] = true
 				c.scans.add(h.at, map[bool]float64{true: 5, false: 1}[probe])
 				if v := c.scans.value(h.at); v > float64(lim.Scans) {
@@ -255,15 +304,18 @@ func (w *siteWatch) count(hits []shieldHit, lim shieldLimits, spare func(netip.A
 				over(p, h, "logins", v)
 			}
 		}
-		if h.client.Is4() && !h.cdn {
-			np, _ := h.client.Prefix(24)
+		if !h.cdn {
+			np := networkOf(h.client)
 			n := w.nets[np]
 			if n == nil {
+				makeRoom(w.nets)
 				n = &netStat{clients: map[netip.Prefix]bool{}}
 				w.nets[np] = n
 			}
 			n.pages.add(h.at, weight)
-			n.clients[p] = true
+			if len(n.clients) < shieldNetClients {
+				n.clients[p] = true
+			}
 			if v := n.pages.value(h.at); v > float64(lim.Requests*shieldNetFactor) && len(n.clients) >= shieldNetClients {
 				over(np, h, "requests", v)
 			}

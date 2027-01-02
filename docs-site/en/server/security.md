@@ -164,7 +164,7 @@ seconds it reads the records of requests to sites and recognizes:
 
 | What | Default limit a minute |
 | --- | --- |
-| too many requests from one address | 1200, five times as many for a /24 network |
+| too many requests from one address | 1200, five times as many for a network (/24, /48 of IPv6) |
 | scanning: different addresses the site does not have | 40; usual targets such as `/.env` count five times |
 | password guessing: forms sent to `/login`, `/wp-login.php` and the like | 15 |
 | an attack from many addresses on the whole site | 3000 and five times the usual, from at least 50 addresses |
