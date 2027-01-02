@@ -158,6 +158,7 @@ when you turn it on.
 | **DNS server (PowerDNS)** | DNS zones on the server itself; see [DNS](/en/network/dns) |
 | **Valkey / Redis (cache, queues, sessions)** | the sites' own Valkey or Redis 8 instances; see [Valkey and Redis](/en/sites/valkey) |
 | **Python (Django, Flask, FastAPI)** | Python sites; see [Node.js and Python](/en/sites/node-python) |
+| **Site protection** | recognizes attacks, scanning and password guessing and can block them; see [Site protection](/en/server/security#site-protection) |
 | **PHP profiling (XHProf + XHGui)** | measuring how much time and memory the app's functions took |
 | **Game servers** | Minecraft and Factorio servers; see [Game servers](/en/games/overview) |
 | **Printing (CUPS)** | printing from sites and an office print server; see [Printing (CUPS)](/en/server/printing) |

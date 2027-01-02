@@ -50,19 +50,19 @@ klienta, ostatní weby mají nejvýš 10. Nově půjde nastavit u každého webu
 - [x] pole v nastavení webu; klient nejvýš tolik, kolik dovolí jeho balíček
 - [x] varování, když by se procesy všech webů nevešly do paměti serveru
 
-## 1.35.0 – ochrana webů proti útokům – návrh
+## 1.35.0 – ochrana webů proti útokům – dokončuje se
 
 Volitelný modul. Nejdřív jen hlásí, blokovat začne až po zapnutí.
 
-- [ ] limit požadavků na adresu i síť, blokování skenování webů
-- [ ] rozpoznání útoku rozloženého na mnoho adres, jedno souhrnné upozornění
-- [ ] režim „Pod útokem“: přísnější limity na omezenou dobu
-- [ ] upozornění na zranitelné balíčky serveru (Debian Security Tracker, CISA KEV)
+- [x] limit požadavků na adresu i síť, blokování skenování webů
+- [x] rozpoznání útoku rozloženého na mnoho adres, jedno souhrnné upozornění
+- [x] režim „Pod útokem“: přísnější limity na omezenou dobu
+- [x] upozornění na zranitelné balíčky serveru (Debian Security Tracker, CISA KEV)
 
 Velký útok, který zahltí linku, server sám nezastaví. To zůstane na
 poskytovateli nebo na službě před serverem.
 
-## 1.36.0 – zálohy, soubory na discích a adresy webů – návrh
+## 1.36.0 – zálohy, soubory na discích a adresy webů – schváleno
 
 - [ ] dvě úložiště záloh najednou: rychlá kopie na místním disku a druhá mimo server
 - [ ] pravidelná zkouška, že se záloha dá obnovit

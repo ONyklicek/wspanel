@@ -157,6 +157,57 @@ Databases are not reachable from the internet by default. How to open them
 to chosen addresses only, with encryption, is described in
 [Servers and remote access](/en/databases/remote-access).
 
+## Site protection {#site-protection}
+
+An optional part of the panel (**Security → Site protection**). Every few
+seconds it reads the records of requests to sites and recognizes:
+
+| What | Default limit a minute |
+| --- | --- |
+| too many requests from one address | 1200, five times as many for a network (/24, /48 of IPv6) |
+| scanning: different addresses the site does not have | 40; usual targets such as `/.env` count five times |
+| password guessing: forms sent to `/login`, `/wp-login.php` and the like | 15 |
+| an attack from many addresses on the whole site | 3000 and five times the usual, from at least 50 addresses |
+
+Images, styles and scripts count as a tenth.
+
+### Turning it on
+
+1. Press **Turn on**. The protection **only reports** for now and blocks nobody.
+2. After a few days go through **Latest events**. If somebody is there who
+   should not be (a large office behind one address, monitoring), add them to
+   **Limits and exceptions → Never block**, or raise the limit.
+3. Choose **Blocks** at the site.
+
+A blocked address reaches no site of the server for a time: the firewall
+closes ports 80 and 443 to it, SSH stays open. For 15 minutes the first time,
+four times as long at each return within a day, a day at most. You can unblock
+it at once.
+
+The local network, addresses allowed to the panel and real search engines
+(Google, Bing, Seznam and others, verified by the name of the address) are
+never blocked.
+
+### Under attack mode
+
+Cuts the limits to a quarter for an hour and blocks even at a site that
+otherwise only reports. Then it turns itself off. An attack from many
+addresses is announced once, and once more when it ends.
+
+### What it cannot do
+
+- A large attack that fills the line cannot be stopped by the server itself.
+  Your provider or a service in front of the server helps.
+- A site behind Cloudflare: requests come from its addresses, so they are only
+  reported and have to be blocked there. Add your own proxy in front of the
+  server to the exceptions, otherwise all of it would be blocked.
+- Sign-ins an application sends to another address (through Livewire, for
+  example) are not recognized. Limit them in the application.
+
+If you block your own address, wait, or run
+`sudo nft delete table inet wspanel_shield` on the server over SSH. The rules
+come back with the next block, so add the address to the exceptions right away.
+
 ## Fail2ban
 
 Fail2ban blocks an address that keeps failing to sign in to SSH, mail or
@@ -247,6 +298,20 @@ at their current version are managed in
 A server restart briefly takes down every site, mail and the databases.
 Schedule it for the time with the least traffic.
 :::
+
+### Vulnerable packages {#vulnerable-packages}
+
+Once a day the panel compares the installed packages with Debian's list of
+security holes and with CISA's catalogue of those used in attacks. It downloads
+both lists whole and sends nothing about the server anywhere. The result is in
+**Security → Updates → Vulnerable packages**.
+
+You are told at once when a package has a hole attackers already use, and
+otherwise only when a fix has waited to be installed for more than a day and
+a half. The panel installs nothing by itself; automatic security updates or you
+do. Only Debian can be checked. Versions from other repositories (PHP, MariaDB)
+are judged by their number, so a hole that is already fixed may rarely be
+reported.
 
 ## Audit {#audit}
 

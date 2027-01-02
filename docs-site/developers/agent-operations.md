@@ -27,12 +27,12 @@ i panel. Veřejné rozhraní pro integrace je [REST API](/reference/api).
 | `dns.*` | 9 | zóny a záznamy PowerDNS, sekundární servery, DNSSEC | `dns.go`, `dnsextra.go` |
 | `game.*`, `games.*` | 41 | herní servery a katalog balíčků | `games.go`, `gamenative.go`, `gamepkgs.go`, `gamecatalog.go`… |
 | `mirror.*` | 18 | zrcadlo a vysoká dostupnost | `mirror*.go`, `windns.go` |
-| `sys.*` | 31 | prostředky, metriky, aktualizace, restart, hostname, čas, swap, disky, síť, procesy, spojení SSH, logy | `system.go`, `sys.go`, `updates.go`, `syslog.go`, `procs*.go`, `sshsessions.go`, `updating.go` |
+| `sys.*` | 32 | prostředky, metriky, aktualizace, restart, hostname, čas, swap, disky, síť, procesy, spojení SSH, logy | `system.go`, `sys.go`, `updates.go`, `syslog.go`, `procs*.go`, `sshsessions.go`, `updating.go`, `vulns.go` |
 | `php.*`, `node.*`, `python.*` | – | instalace a odebrání verzí runtimů, nastavení PHP | `phpversions.go`, `phpsettings.go`, `node.go`, `python.go` |
 | `worker.*`, `cron.*`, `service.*` | – | workery, naplánované úlohy, systémové služby | `worker*.go`, `cron.go`, `service.go` |
-| `fw.*`, `fail2ban.*`, `ssl.*`, `ssh.set` | – | firewall, geoblokace, fail2ban, certifikáty, SSH | `firewall.go`, `geoblock.go`, `ssl.go`, `tls.go`, `ssh.go` |
+| `fw.*`, `shield.*`, `fail2ban.*`, `ssl.*`, `ssh.set` | – | firewall, geoblokace, ochrana webů, fail2ban, certifikáty, SSH | `firewall.go`, `geoblock.go`, `shield*.go`, `ssl.go`, `tls.go`, `ssh.go` |
 | `offsite.*`, `server.backup*` | – | zálohy mimo server (S3, FTP) a záloha celého serveru | `offsite*.go`, `serverbackup.go`, `serverrestore.go` |
-| `env.*`, `client.*`, `panel.*`, `xhprof.*`, `pkg.*` | – | proměnné prostředí, skupiny klientů, adresa a upgrade panelu, profilování, balíčky | `envfile.go`, `client.go`, `access.go`, `upgrade.go`, `xhprof.go`, `packages.go` |
+| `env.*`, `client.*`, `panel.*`, `xhprof.*`, `pkg.*` | – | proměnné prostředí, skupiny klientů, adresa a upgrade panelu, profilování, balíčky | `envfile.go`, `envvars.go`, `envrefs.go`, `envshared.go`, `client.go`, `access.go`, `upgrade.go`, `xhprof.go`, `packages.go` |
 
 Operace `job.status` obsluhuje přímo server a v registru není.
 
