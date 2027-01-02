@@ -35,10 +35,10 @@ Dnes jde přidat jen worker z pevného seznamu. Nově půjde nastavit i ten a p�
 vlastní trvale běžící příkaz, třeba `php artisan mqtt:listen` nebo
 `node worker.js`, u všech typů webů včetně Node a čistého PHP.
 
-- [ ] nastavení hotových workerů: názvy front (u Symfony transportů), počet procesů, paměť a časový limit
-- [ ] vlastní worker: název, příkaz, počet procesů a čas na dokončení práce
-- [ ] stejná omezení, log a restart po pádu i po deployi jako u ostatních workerů, i na zrcadle
-- [ ] počítá se do limitu workerů v balíčku; klient ho přidá, jen když smí spouštět vlastní příkazy
+- [x] nastavení hotových workerů: názvy front (u Symfony transportů), počet procesů, paměť a časový limit
+- [x] vlastní worker: název, příkaz, počet procesů a čas na dokončení práce
+- [x] stejná omezení, log a restart po pádu i po deployi jako u ostatních workerů, i na zrcadle
+- [x] počítá se do limitu workerů v balíčku; klient ho přidá, jen když smí spouštět vlastní příkazy
 
 Vlastní worker nebude přijímat spojení zvenku.
 

@@ -25,9 +25,9 @@ prostředím, a po pádu ho sám znovu spustí.
 | Django, Flask, FastAPI, Python | **Celery** | Celery worker z `.venv` releasu |
 | Django, Flask, FastAPI, Python | **Celery beat** | plánovač úloh Celery ([Node.js a Python](/sites/node-python#python-weby)) |
 
-Spustit jde jen tyto příkazy. Libovolný vlastní proces jako worker přidat
-nejde; jednorázové a pravidelné příkazy patří do naplánovaných úloh
-([Další nástroje webu](/sites/tools)).
+Trvale běžící příkaz, který v tabulce není, přidáte jako
+[vlastní worker](#vlastni-worker). Jednorázové a pravidelné příkazy patří do
+naplánovaných úloh ([Další nástroje webu](/sites/tools)).
 
 ::: info Poznámka
 **Laravel Octane** není worker: je to režim webu **Worker (FrankenPHP)**, viz
@@ -47,6 +47,57 @@ nejde; jednorázové a pravidelné příkazy patří do naplánovaných úloh
   a cestu `/app` na doméně webu, Inertia SSR port a `INERTIA_SSR_URL`
   ([co panel zapíše do `.env`](/sites/frameworks#co-panel-nastavi-sam)).
 
+## Nastavení fronty, Messengeru a Celery {#nastaveni}
+
+Nastavíte je už při přidání workeru, nebo později v tabulce **Procesy
+a workery** akcí **Nastavit**. Prázdné pole = výchozí hodnota.
+
+| Pole | Fronta (Laravel) | Messenger (Symfony) | Celery |
+|---|---|---|---|
+| **Fronty / Transporty** | `default` | `async` | fronta aplikace |
+| **Počet procesů** | 1 | 1 | podle CPU |
+| **Paměť (MB)** | 256 | 256 | bez limitu |
+| **Nejdelší běh úlohy (s)** | 60 | – | bez limitu |
+| **Obnovit proces po (s)** | – | 3600 | – |
+
+- Názvy front oddělte čárkou. Dřívější mají přednost: `high, default`.
+- Po uložení procesy dokončí rozdělanou úlohu a naběhnou s novým nastavením.
+  Když počet procesů snížíte, má přebývající proces na dokončení 30 sekund.
+- Fronta, Messenger a vlastní worker mohou mít až 20 procesů. Každý je v tabulce
+  zvlášť (**Fronta**, **Fronta #2**…), má vlastní log a restartuje se sám.
+- U Laravelu musí být nejdelší běh úlohy kratší než `retry_after`
+  v `config/queue.php`, jinak se dlouhá úloha zpracuje dvakrát.
+
+Počet procesů Horizonu a jeho fronty určuje aplikace v `config/horizon.php`.
+
+## Vlastní worker {#vlastni-worker}
+
+Libovolný trvale běžící příkaz, třeba `php artisan mqtt:listen` nebo
+`node worker.js`. Jde přidat u všech typů webů včetně Node a čistého PHP.
+
+1. **Další → Přidat worker**, typ **Vlastní příkaz**.
+2. Vyplňte **Název** (malá písmena a číslice) a **Příkaz**.
+3. Podle potřeby **Počet procesů** a **Čas na dokončení** (1 až 110 s,
+   výchozí 30).
+
+- Příkaz běží v adresáři nasazené verze pod uživatelem webu. `php`, `node`,
+  `npm` a `composer` jsou ve verzích webu, u Pythonu platí `.venv` releasu.
+- Musí běžet trvale a na popředí. Když skončí, spustí se znovu.
+- Na signál SIGTERM má práci dokončit a skončit. Po uplynutí času na dokončení
+  se ukončí natvrdo.
+- Po deployi se starý proces nejdřív ukončí a pak se spustí nový, nikdy neběží
+  oba najednou.
+- Spojení zvenku nepřijímá a na pevném portu poslouchat nesmí.
+- Hodnoty z `.env` si musí načíst aplikace. Node to udělá s přepínačem:
+  `node --env-file=.env worker.js`.
+- Klient ho přidá, jen když jeho balíček povoluje SSH s shellem, stejně jako
+  vlastní příkazy v **Konzoli**.
+
+::: warning Pozor
+Příkaz je v panelu vidět. Hesla a klíče do něj nepište, patří do
+[Prostředí](/sites/environment).
+:::
+
 ## Ovládání
 
 Tabulka **Procesy a workery** na **Přehledu** webu ukazuje živě proces
@@ -60,10 +111,11 @@ a počet restartů. U každého workeru jsou akce:
 | **Zastavit** | zastaví worker, dokud ho znovu nespustíte |
 | **Reset po chybě** | vymaže chybový stav (i limit pokusů o start) a službu znovu spustí |
 | **Log** | výstup workeru |
+| **Nastavit** | fronty, počet procesů a limity ([Nastavení](#nastaveni)), u vlastního workeru příkaz |
+| **Odebrat worker** | zastaví worker a odebere ho se všemi procesy |
 
-Přehled workerů všech webů je v menu **Služby**. Tam worker i odeberete:
-**Služby** → worker → **Odebrat worker**. Worker se zastaví a jeho služba se
-odstraní.
+Přehled workerů všech webů je v menu **Služby**. Odebrat worker
+jde i tam.
 
 Všechny workery webu restartujete najednou volbou **Restartovat i workery
 (fronty, Horizon, Reverb…)** v **Další → Restartovat**. Hodí se po změně
@@ -85,7 +137,8 @@ Všechny workery webu restartujete najednou volbou **Restartovat i workery
 ## Limity
 
 **Balíček klienta** určuje, kolik workerů smí mít všechny weby klienta
-dohromady (**Workery**). Viz [Klienti a balíčky](/clients/overview).
+dohromady (**Workery**). Každý proces fronty, Messengeru a vlastního workeru
+se počítá zvlášť. Viz [Klienti a balíčky](/clients/overview).
 
 Každý worker navíc běží s pojistkami, které chrání ostatní weby na serveru:
 
@@ -96,7 +149,7 @@ Každý worker navíc běží s pojistkami, které chrání ostatní weby na ser
 - nejvýš 2048 procesů a vláken na službu,
 - po pádu se restartuje vždy znovu, s pauzou, která roste od 2 do 30 sekund.
 
-Pravidelné recyklování, aby se paměť neztrácela:
+Pravidelné recyklování, aby se paměť neztrácela (výchozí hodnoty):
 
 | Worker | Kdy se sám ukončí a znovu spustí |
 |---|---|

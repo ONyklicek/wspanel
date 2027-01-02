@@ -32,12 +32,14 @@ use App\Actions\Sites\ManageWebRules;
 use App\Actions\Sites\ManageWorkers;
 use App\Actions\Sites\ManageXhprof;
 use App\Actions\Sites\OperateSite;
+use App\Actions\Sites\RunSiteCommands;
 use App\Actions\Sites\SiteTasks;
 use App\Enums\Framework;
 use App\Enums\SiteMode;
 use App\Enums\SshAccess;
 use App\Exceptions\LimitReachedException;
 use App\Models\Client;
+use App\Models\Service;
 use App\Models\Site;
 use App\Services\Agent\AgentClient;
 use App\Services\Agent\AgentException;
@@ -68,6 +70,7 @@ use NyonCode\WireCore\Foundation\Schema\Tabs;
 use NyonCode\WireCore\Infolists\Components\TextEntry;
 use NyonCode\WireForms\Components\CheckboxList;
 use NyonCode\WireForms\Components\CodeEditor;
+use NyonCode\WireForms\Components\Field;
 use NyonCode\WireForms\Components\Radio;
 use NyonCode\WireForms\Components\Repeater;
 use NyonCode\WireForms\Components\Select;
@@ -402,19 +405,23 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
                 'tls', [$record, (string) $data['mode'], $data['cert'] ?? null, $data['key'] ?? null]));
     }
 
+    /** The choice of a command of one's own among the workers to add. */
+    private const CUSTOM_WORKER = 'custom';
+
     public static function addWorker(): Action
     {
+        $custom = fn (Site $record) => app(RunSiteCommands::class)->mayRunCustom($record);
+
         return Action::make('addWorker')->busyWhile('worker.create')
             ->label(__('Přidat worker'))
             ->icon('outline:cpu-chip')
             ->visible(fn (Site $record) => $record->isOperational()
-                && $record->mode !== SiteMode::Node
-                && app(SystemInfo::class)->workerTypes($record->framework->value) !== [])
+                && (self::siteWorkerOptions($record) !== [] || $custom($record)))
             ->modalDescription(__('Worker běží jako systemd služba pod uživatelem webu se sandboxem a po pádu se sám restartuje. Před prvním deployem se jen zaregistruje.'))
             ->form(fn (Site $record) => [
                 Select::make('worker')->rules([Options::rule()])
                     ->label(__('Typ'))
-                    ->options(self::workerOptions($record->framework->value))
+                    ->options(self::siteWorkerOptions($record) + ($custom($record) ? [self::CUSTOM_WORKER => __('Vlastní příkaz')] : []))
                     ->live()
                     ->required(),
                 TextInput::make('app')
@@ -424,10 +431,74 @@ Heslo (zobrazí se jen teď): :generated', ['login' => $login, 'generated' => $g
                     ->rules(['nullable', 'max:120', 'regex:/^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*){0,5}(:[A-Za-z_][A-Za-z0-9_]*)?$/'])
                     ->visible(fn ($get) => in_array($get('worker'), ManageWorkers::CELERY, true))
                     ->required($record->framework !== Framework::Django), // Django: its project package
+                TextInput::make('name')->label(__('Název'))->placeholder('mqtt')
+                    ->helperText(__('Malá písmena a číslice, začíná písmenem.'))
+                    ->visible(fn ($get) => $get('worker') === self::CUSTOM_WORKER)->requiredIf('worker', self::CUSTOM_WORKER)
+                    ->rules(['nullable', 'regex:'.ManageWorkers::NAME_RULE]),
+                ...self::workerFields(fn ($get) => (string) $get('worker')),
             ])
             // A unit started (and the edge reloaded): in the background.
-            ->action(fn (Site $record, array $data) => self::background($record, 'worker.create', __('Přidání workeru :worker', ['worker' => $data['worker']]),
-                'addWorker', [$record, (string) $data['worker'], $data['app'] ?? null]));
+            ->action(function (Site $record, array $data): void {
+                $worker = (string) $data['worker'];
+                if ($worker === self::CUSTOM_WORKER) {
+                    abort_unless(app(RunSiteCommands::class)->mayRunCustom($record), 403);
+                    $worker = ManageWorkers::CUSTOM.$data['name'];
+                }
+                self::background($record, 'worker.create', __('Přidání workeru :worker', ['worker' => Service::workerName($worker)]),
+                    'addWorker', [$record, $worker, $data['app'] ?? null, ManageWorkers::options($worker, $data)]);
+            });
+    }
+
+    /** @return array<string, string> the panel's own workers the site can run */
+    private static function siteWorkerOptions(Site $site): array
+    {
+        return $site->mode === SiteMode::Node ? [] : self::workerOptions($site->framework->value);
+    }
+
+    /**
+     * What a worker can be set to, each field where it means something.
+     *
+     * @param  Closure  $worker  the worker the form is for, from its $get
+     * @return list<Field>
+     */
+    public static function workerFields(Closure $worker): array
+    {
+        $custom = fn ($get) => str_starts_with($worker($get), self::CUSTOM_WORKER);
+        $tunable = fn ($get) => in_array($worker($get), ManageWorkers::TUNABLE, true);
+
+        return [
+            TextInput::make('command')->label(__('Příkaz'))->placeholder('php artisan mqtt:listen')
+                ->helperText(__('Běží v adresáři nasazené verze pod uživatelem webu, trvale: když skončí, spustí se znovu. Spojení zvenku nepřijímá.'))
+                ->visible($custom)->required()
+                ->rules(['max:1000', 'not_regex:/[\\x00-\\x1f\\x7f]/']),
+            TextInput::make('queues')->label(fn ($get) => $worker($get) === 'messenger' ? __('Transporty') : __('Fronty'))
+                ->placeholder(fn ($get) => $worker($get) === 'messenger' ? 'async' : 'high, default')
+                ->helperText(__('Oddělené čárkou, dřívější mají přednost. Prázdné = výchozí.'))
+                ->visible($tunable)
+                ->rules(['nullable', 'max:1000', function (string $a, mixed $v, Closure $fail): void {
+                    $queues = preg_split('/[\s,]+/', (string) $v, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                    if (count($queues) > 20 || array_filter($queues, fn (string $q) => ! preg_match(ManageWorkers::QUEUE_RULE, $q)) !== []) {
+                        $fail(__('Nejvýš 20 názvů z písmen, číslic a znaků . _ : -'));
+                    }
+                }]),
+            TextInput::make('processes')->label(__('Počet procesů'))->integer()
+                ->placeholder(fn ($get) => $worker($get) === 'celery' ? __('podle CPU') : '1')
+                ->helperText(fn ($get) => $worker($get) === 'celery' ? null : __('Každý proces se počítá do limitu workerů v balíčku.'))
+                ->visible(fn ($get) => $custom($get) || $tunable($get))
+                ->rules(['nullable', 'integer', 'between:1,'.ManageWorkers::MAX_PROCESSES]),
+            TextInput::make('memory_mb')->label(__('Paměť (MB)'))->integer()
+                ->placeholder(fn ($get) => $worker($get) === 'celery' ? __('bez limitu') : '256')
+                ->helperText(__('Po překročení se proces po dokončené úloze spustí znovu.'))
+                ->visible($tunable)->rules(['nullable', 'integer', 'between:32,8192']),
+            TextInput::make('timeout')->integer()
+                ->label(fn ($get) => $worker($get) === 'messenger' ? __('Obnovit proces po (s)') : __('Nejdelší běh úlohy (s)'))
+                ->placeholder(fn ($get) => ['queue' => '60', 'messenger' => '3600'][$worker($get)] ?? __('bez limitu'))
+                ->helperText(fn ($get) => $worker($get) === 'queue' ? __('Musí být kratší než retry_after v config/queue.php, jinak se úloha zpracuje dvakrát.') : null)
+                ->visible($tunable)->rules(['nullable', 'integer', 'between:5,86400']),
+            TextInput::make('stop_timeout')->label(__('Čas na dokončení (s)'))->integer()->placeholder('30')
+                ->helperText(__('Kolik má příkaz po signálu SIGTERM na dokončení práce. Při deployi skončí starý dřív, než začne nový.'))
+                ->visible($custom)->rules(['nullable', 'integer', 'between:1,'.ManageWorkers::MAX_STOP]),
+        ];
     }
 
     /** What the app still needs for Inertia SSR, in Czech. */

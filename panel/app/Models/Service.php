@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Actions\Databases\ManageDatabaseInstances;
+use App\Actions\Sites\ManageWorkers;
 use App\Enums\ServiceType;
 use App\Models\Concerns\FollowsParentOwner;
 use App\Services\Agent\SystemInfo;
@@ -71,7 +72,11 @@ class Service extends Model
 
     public static function workerName(string $worker): string
     {
-        return __(self::WORKER_NAMES[$worker] ?? ucfirst($worker));
+        // A further process of a worker (queue_2), a command of the operator's own (custom_mqtt).
+        $base = ManageWorkers::workerOf($worker);
+        $name = ManageWorkers::isCustom($base) ? substr($base, strlen(ManageWorkers::CUSTOM)) : __(self::WORKER_NAMES[$base] ?? ucfirst($base));
+
+        return $base === $worker ? $name : $name.' #'.substr($worker, strlen($base) + 1);
     }
 
     public function label(): string

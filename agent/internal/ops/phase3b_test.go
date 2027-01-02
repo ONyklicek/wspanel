@@ -212,7 +212,7 @@ func TestManagedCgroupsAreExactSystemPaths(t *testing.T) {
 	if c := managedCgroups(env.Cfg, "/docker/abc", "web_a_com"); !c["/docker/abc/system.slice/php8.3-fpm.service"] || c["/system.slice/php8.3-fpm.service"] {
 		t.Error("container root prefix not applied")
 	}
-	prefixes := managedCgroupPrefixes("", "web_a_com")
+	prefixes := managedCgroupPrefixes(env.Cfg, "", "web_a_com")
 	for _, ok := range []string{"/system.slice/php8.3-fpm.service", "/system.slice/wspanel-web_a_com-app.service", `/system.slice/system-wspanel\x2dweb_a_com\x2dhorizon.slice/wspanel-web_a_com-horizon@20261108T100000Z.service`} {
 		if !isManagedCgroup(m, prefixes, ok) {
 			t.Errorf("%s should be managed", ok)

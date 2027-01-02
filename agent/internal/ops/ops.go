@@ -426,6 +426,8 @@ func Registry() map[string]Op {
 		{"service.restart", true, serviceRestart},
 		{"service.reset", true, serviceReset},
 		{"worker.create", true, workerCreate},
+		{"worker.set", true, workerSet},
+		{"worker.list", false, workerList},
 		{"worker.delete", true, workerDelete},
 		{"fw.list", false, fwList},
 		{"fw.port", false, fwPort},

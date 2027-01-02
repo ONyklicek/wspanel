@@ -68,6 +68,9 @@ type siteState struct {
 	Mounts []siteMount `json:"mounts,omitempty"`
 	// FPMChildren: classic mode, pm.max_children (0 = default).
 	FPMChildren int `json:"fpm_children,omitempty"`
+	// Workers: what the site's workers are set to, by name (workerconfig.go);
+	// one with the defaults is not here.
+	Workers map[string]workerOptions `json:"workers,omitempty"`
 	// Maintenance: while set (a bypass secret), the edge shows a maintenance
 	// page (a deploy's migrations); the secret's cookie lets the operator in.
 	Maintenance string `json:"maintenance,omitempty"`

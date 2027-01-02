@@ -2,6 +2,7 @@
 
 namespace App\Actions\Sites;
 
+use App\Models\Service;
 use App\Models\Site;
 use App\Services\Agent\AgentException;
 use App\Wire\Sites\SiteActions;
@@ -30,13 +31,28 @@ class SiteTasks
     }
 
     /**
+     * @param  array<string, mixed>  $options
      * @return array{message: string, body: string|null}
      *
      * @throws AgentException
      */
-    public function addWorker(Site $site, string $worker, ?string $app = null): array
+    public function setWorker(Site $site, string $worker, array $options): array
     {
-        $out = app(ManageWorkers::class)->create($site, $worker, $app);
+        app(ManageWorkers::class)->set($site, $worker, $options);
+
+        return ['message' => __(':worker: nastavení uloženo', ['worker' => Service::workerName($worker)]), 'body' => in_array($worker, ManageWorkers::TUNABLE, true)
+            ? __('Rozdělané úlohy se dokončí, pak worker naběhne s novým nastavením.') : __('Worker se restartuje s novým nastavením.')];
+    }
+
+    /**
+     * @param  array<string, mixed>  $options
+     * @return array{message: string, body: string|null}
+     *
+     * @throws AgentException
+     */
+    public function addWorker(Site $site, string $worker, ?string $app = null, array $options = []): array
+    {
+        $out = app(ManageWorkers::class)->create($site, $worker, $app, $options);
         $body = ($out['started'] ?? false) ? __('Běží.') : __('Zaregistrován, spustí se po prvním deployi.');
         $body .= match ($worker) {
             'reverb' => __(' Panel nastavil .env: klíče aplikace, publikování přímo na serveru a VITE_REVERB_* pro prohlížeč (po deployi je sestaví npm run build).'),

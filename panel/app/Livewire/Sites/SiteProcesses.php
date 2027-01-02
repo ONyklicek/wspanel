@@ -3,13 +3,18 @@
 namespace App\Livewire\Sites;
 
 use App\Actions\Sites\ControlSite;
+use App\Actions\Sites\ManageWorkers;
+use App\Actions\Sites\RunSiteCommands;
+use App\Actions\Sites\SiteTasks;
 use App\Enums\SiteMode;
 use App\Models\Service;
 use App\Models\Site;
 use App\Services\Agent\AgentException;
 use App\Support\AgentTasks;
 use App\Support\RunningTasks;
+use App\Support\Toast;
 use App\Wire\Actions\Action;
+use App\Wire\Sites\SiteActions;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Number;
@@ -100,6 +105,8 @@ class SiteProcesses extends Component
                         ? __('Úloha se nebude spouštět, dokud plánování neobnovíte (nebo do restartu serveru).')
                         : __('Proces se zastaví do příštího restartu webu nebo serveru. Natrvalo ho vypnete odebráním workeru nebo vypnutím webu.')),
                 $this->logAction(),
+                $this->workerSettings(),
+                $this->removeWorker(),
             ])
             ->emptyState(
                 $this->agentError ? __('Stav se nepodařilo načíst') : __('Žádné samostatné procesy'),
@@ -125,6 +132,52 @@ class SiteProcesses extends Component
                 // A Node or Python app may take long to stop and start: in the background.
                 AgentTasks::queue('site.'.$verb, ['title' => "{$record->label}: {$label}", 'done' => "{$record->label}: {$label} – hotovo"],
                     ControlSite::class, 'control', [$this->getSite(), (string) $record->kind, (string) $record->name, $verb], $this->getSite());
+            });
+    }
+
+    /** Queues, processes and limits of a worker, or the operator's own command. */
+    private function workerSettings(): Action
+    {
+        $worker = fn ($record) => ManageWorkers::workerOf((string) $record->name);
+
+        return Action::make('workerSettings')->busyWhile('worker.set')
+            ->label(__('Nastavit'))
+            ->icon('outline:adjustments-horizontal')
+            ->color('gray')
+            ->visible(fn ($record) => $record->kind === 'worker' && (ManageWorkers::isCustom($worker($record))
+                ? app(RunSiteCommands::class)->mayRunCustom($this->getSite())
+                : in_array($worker($record), ManageWorkers::TUNABLE, true)))
+            ->modalHeading(fn ($record) => __('Nastavení: :worker', ['worker' => Service::workerName($worker($record))]))
+            ->fillFormUsing(function ($record) use ($worker): array {
+                $o = rescue(fn () => app(ManageWorkers::class)->list($this->getSite())[$worker($record)] ?? [], [], report: false);
+
+                return ['queues' => implode(', ', $o['queues'] ?? [])] + collect($o)->only(['processes', 'memory_mb', 'timeout', 'command', 'stop_timeout'])->all();
+            })
+            ->form(fn ($record) => SiteActions::workerFields(fn () => $worker($record)))
+            ->modalSubmitActionLabel(__('Uložit'))
+            ->action(function ($record, array $data) use ($worker): void {
+                $title = __('Nastavení workeru :worker', ['worker' => Service::workerName($worker($record))]);
+                AgentTasks::queue('worker.set', ['title' => $title, 'done' => $title.' – '.__('hotovo')],
+                    SiteTasks::class, 'setWorker', [$this->getSite(), $worker($record), ManageWorkers::options($worker($record), $data)], $this->getSite());
+            });
+    }
+
+    private function removeWorker(): Action
+    {
+        return Action::make('removeWorker')
+            ->label(__('Odebrat worker'))
+            ->icon('outline:trash')
+            ->color('danger')
+            ->visible(fn ($record) => $record->kind === 'worker')
+            ->requiresConfirmation()
+            ->modalDescription(__('Worker se zastaví a odebere se se všemi svými procesy.'))
+            ->action(function ($record): void {
+                try {
+                    app(ManageWorkers::class)->delete($this->getSite(), (string) $record->name);
+                    Toast::success(__('Worker odebrán'));
+                } catch (AgentException $e) {
+                    Toast::error(__('Odebrání selhalo'), $e->getMessage());
+                }
             });
     }
 

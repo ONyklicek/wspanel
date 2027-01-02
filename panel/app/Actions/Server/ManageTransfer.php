@@ -654,11 +654,13 @@ class ManageTransfer
         $have = $site->services()->whereNotNull('worker')->pluck('worker')->all();
         foreach ($t->blueprint['workers'] ?? [] as $w) {
             // An older source counts the site's own Valkey and search engine among its workers: those come with their own steps.
-            if (! array_key_exists((string) $w['worker'], Service::WORKER_NAMES)) {
+            // (A further process of a worker comes with its worker.)
+            $worker = (string) $w['worker'];
+            if (! array_key_exists($worker, Service::WORKER_NAMES) && ! (ManageWorkers::isCustom($worker) && ManageWorkers::workerOf($worker) === $worker)) {
                 continue;
             }
-            if (! in_array($w['worker'], $have, true)) {
-                app(ManageWorkers::class)->create($site, (string) $w['worker']);
+            if (! in_array($worker, $have, true)) {
+                app(ManageWorkers::class)->create($site, $worker, options: ManageWorkers::options($worker, (array) ($t->blueprint['worker_options'][$worker] ?? [])));
             }
         }
 

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -69,15 +68,9 @@ func fileIn(dir, name string) bool {
 	return err == nil
 }
 
-// siteWorkerTypes lists the worker types a site has.
+// siteWorkerTypes lists the worker processes a site has (queue, queue_2…).
 func siteWorkerTypes(env *Env, user string) []string {
-	var out []string
-	for _, typ := range WorkerTypes {
-		if hasWorker(env, user, typ) {
-			out = append(out, typ)
-		}
-	}
-	return out
+	return installedWorkers(env.Cfg, user)
 }
 
 // currentWorkerUnit is the unit that is the worker now: the instance of the
@@ -122,7 +115,7 @@ func loadedInstances(ctx context.Context, env *Env, user, typ string) []string {
 func workerUnitDataFor(env *Env, l siteLayout, typ string, spec workerSpec) unitData {
 	d := workerUnitData(env, l, typ, spec)
 	d.WorkDir = filepath.Join(l.Home, "releases", "%i")
-	if slices.Contains(drainingWorkers, typ) {
+	if isDraining(typ) {
 		d.StopTimeout = workerStopTimeout
 	}
 	return d
@@ -227,7 +220,7 @@ func startWorkerRelease(ctx context.Context, env *Env, l siteLayout, typ string,
 		stopNow(ctx, env, olds)
 		return false, nil
 	}
-	draining := slices.Contains(drainingWorkers, typ)
+	draining := isDraining(typ)
 	if !draining {
 		stopOld(true) // never two schedulers / two Reverbs
 	}
@@ -263,7 +256,7 @@ func dropGoneReleases(ctx context.Context, env *Env, l siteLayout, typ, keep str
 // rotateWorkers brings every worker of the site to the current release.
 func rotateWorkers(ctx context.Context, env *Env, l siteLayout, logf func(string, ...any)) {
 	for _, typ := range siteWorkerTypes(env, l.User) {
-		spec, ok := workerSpecs[l.Framework][typ]
+		spec, ok := workerSpecOf(l, typ)
 		if !ok {
 			continue
 		}
@@ -339,7 +332,7 @@ func MigrateLegacyWorkers(ctx context.Context, env *Env, logf func(string, ...an
 			if !fileIn(env.Cfg.SystemdDir, legacyWorkerUnit(l.User, typ)) {
 				continue
 			}
-			spec, ok := workerSpecs[l.Framework][typ]
+			spec, ok := workerSpecOf(l, typ)
 			if !ok {
 				continue
 			}

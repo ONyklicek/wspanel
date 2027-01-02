@@ -98,7 +98,7 @@ func renderWorkerStop(env *Env) int {
 	files, _ := filepath.Glob(filepath.Join(env.Cfg.SystemdDir, "wspanel-*-*@.service"))
 	for _, f := range files {
 		typ := strings.TrimSuffix(f[strings.LastIndex(f, "-")+1:], "@.service")
-		if !slices.Contains(drainingWorkers, typ) {
+		if !isDraining(typ) {
 			continue
 		}
 		b, err := os.ReadFile(f)

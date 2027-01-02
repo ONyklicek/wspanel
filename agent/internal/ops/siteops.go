@@ -47,8 +47,9 @@ func unitEntry(env *Env, l siteLayout, unit string) string {
 		_, entry, _ := appUnitData(env, l)
 		return entry
 	}
-	for typ, spec := range workerSpecs[l.Framework] {
+	for _, typ := range installedWorkers(env.Cfg, l.User) {
 		if unit == currentWorkerUnit(env, l, typ) {
+			spec, _ := workerSpecOf(l, typ)
 			return spec.Entry
 		}
 	}
@@ -353,7 +354,7 @@ func siteLogs(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 	case "valkey": // the site's own server, Valkey or Redis
 		return journal(valkeyPaths(env, l).Unit)
 	case "worker":
-		if err := validate.OneOf("name", p.Name, WorkerTypes); err != nil {
+		if err := checkWorkerProcess("name", p.Name); err != nil {
 			return nil, err
 		}
 		// Every instance: an old one finishing its job writes there too.

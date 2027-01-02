@@ -38,6 +38,14 @@ func mirroredSitesOf(sites []siteState, hasUnit func(name string) bool) []mirror
 				s.Workers = append(s.Workers, typ)
 			}
 		}
+		custom := []string{}
+		for w := range st.Workers {
+			if isCustomWorker(w) && hasUnit(workerTemplate(user, w)) {
+				custom = append(custom, w)
+			}
+		}
+		slices.Sort(custom)
+		s.Workers = append(s.Workers, custom...)
 		for _, m := range st.Mounts {
 			if m.Type == "local" {
 				s.LocalDisks = append(s.LocalDisks, m.Name)

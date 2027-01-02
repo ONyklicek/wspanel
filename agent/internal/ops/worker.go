@@ -21,25 +21,27 @@ type workerSpec struct {
 	Entry       string   // file relative to the release that must exist to start
 	Args        []string // arguments after the PHP binary (Python: after the release's .venv python)
 	StopTimeout int      // seconds to finish the current job on stop
+	Shell       string   // a custom worker's command line, instead of Args
 }
 
-// workerSpecs: framework -> worker type -> command. Nothing else can run.
+// workerSpecs: framework -> worker type -> command. What else may run for
+// good is the operator's own command (workerconfig.go).
 var workerSpecs = map[string]map[string]workerSpec{
 	"laravel": {
-		"horizon":   {"artisan", []string{"artisan", "horizon"}, 60},
-		"queue":     {"artisan", []string{"artisan", "queue:work", "--sleep=3", "--tries=3", "--max-time=3600", "--memory=256"}, 60},
-		"scheduler": {"artisan", []string{"artisan", "schedule:work"}, 30},
+		"horizon":   {Entry: "artisan", Args: []string{"artisan", "horizon"}, StopTimeout: 60},
+		"queue":     {Entry: "artisan", Args: []string{"artisan", "queue:work", "--sleep=3", "--tries=3", "--max-time=3600", "--memory=256"}, StopTimeout: 60},
+		"scheduler": {Entry: "artisan", Args: []string{"artisan", "schedule:work"}, StopTimeout: 30},
 		// Reverb listens on an agent-allocated privileged port; the edge routes /app and /apps to it.
-		"reverb":    {"artisan", []string{"artisan", "reverb:start", "--host=127.0.0.1", "--port={port}"}, 30},
-		"pulse":     {"artisan", []string{"artisan", "pulse:check"}, 30},
-		"pulsework": {"artisan", []string{"artisan", "pulse:work"}, 30}, // only with Redis ingest
+		"reverb":    {Entry: "artisan", Args: []string{"artisan", "reverb:start", "--host=127.0.0.1", "--port={port}"}, StopTimeout: 30},
+		"pulse":     {Entry: "artisan", Args: []string{"artisan", "pulse:check"}, StopTimeout: 30},
+		"pulsework": {Entry: "artisan", Args: []string{"artisan", "pulse:work"}, StopTimeout: 30}, // only with Redis ingest
 		// Inertia SSR: the release's server bundle on Node, on an agent-allocated
 		// privileged port (no other site can take it and answer with its own HTML).
-		"ssr": {ssrBundle, []string{ssrBundle}, 10},
+		"ssr": {Entry: ssrBundle, Args: []string{ssrBundle}, StopTimeout: 10},
 	},
 	"symfony": {
-		"messenger": {"bin/console", []string{"bin/console", "messenger:consume", "async", "--time-limit=3600", "--memory-limit=256M"}, 60},
-		"scheduler": {"bin/console", []string{"bin/console", "messenger:consume", "scheduler_default", "--time-limit=3600"}, 30},
+		"messenger": {Entry: "bin/console", Args: []string{"bin/console", "messenger:consume", "async", "--time-limit=3600", "--memory-limit=256M"}, StopTimeout: 60},
+		"scheduler": {Entry: "bin/console", Args: []string{"bin/console", "messenger:consume", "scheduler_default", "--time-limit=3600"}, StopTimeout: 30},
 	},
 	"django":  celerySpecs,
 	"flask":   celerySpecs,
@@ -52,8 +54,8 @@ var workerSpecs = map[string]map[string]workerSpec{
 // stopped with SIGTERM finishes the tasks it holds (warm shutdown). Beat keeps
 // its schedule state outside the release, so a deploy does not reset it.
 var celerySpecs = map[string]workerSpec{
-	"celery":     {".venv/bin/celery", []string{"-m", "celery", "-A", "{celery}", "worker", "--loglevel=INFO", "--concurrency={concurrency}"}, 60},
-	"celerybeat": {".venv/bin/celery", []string{"-m", "celery", "-A", "{celery}", "beat", "--loglevel=INFO", "--schedule={home}/tmp/celerybeat-schedule"}, 30},
+	"celery":     {Entry: ".venv/bin/celery", Args: []string{"-m", "celery", "-A", "{celery}", "worker", "--loglevel=INFO", "--concurrency={concurrency}"}, StopTimeout: 60},
+	"celerybeat": {Entry: ".venv/bin/celery", Args: []string{"-m", "celery", "-A", "{celery}", "beat", "--loglevel=INFO", "--schedule={home}/tmp/celerybeat-schedule"}, StopTimeout: 30},
 }
 
 // celeryWorkers need the site's Celery app.
@@ -101,10 +103,14 @@ type workerParams struct {
 	// Celery workers: the Celery app (-A), stored for the site; empty = the
 	// one it has (Django: its project package).
 	App string `json:"app,omitempty"`
+	workerOptions
 }
 
 // workerUnitData builds the unit for a worker, run by workerPHP.
 func workerUnitData(env *Env, l siteLayout, typ string, spec workerSpec) unitData {
+	if spec.Shell != "" {
+		return customUnitData(env, l, typ, spec)
+	}
 	if l.Mode == "python" {
 		return pythonWorkerUnitData(env, l, typ, spec)
 	}
@@ -137,24 +143,27 @@ func workerUnitData(env *Env, l siteLayout, typ string, spec workerSpec) unitDat
 	}
 }
 
-func resolveWorker(env *Env, p workerParams) (siteLayout, workerSpec, string, error) {
-	if err := validate.OneOf("worker", p.Worker, WorkerTypes); err != nil {
-		return siteLayout{}, workerSpec{}, "", err
+// resolveWorker loads the site and checks that it may have the worker.
+func resolveWorker(env *Env, p workerParams) (siteState, siteLayout, error) {
+	if !validWorker(p.Worker) {
+		return siteState{}, siteLayout{}, protocol.Invalid(fmt.Sprintf("worker: one of %v, or custom_<name> (small letters and digits, at most 24)", WorkerTypes))
 	}
 	st, l, err := loadSite(env, p.Domain)
 	if err != nil {
-		return l, workerSpec{}, "", err
+		return st, l, err
 	}
-	spec, ok := workerSpecs[st.Framework][p.Worker]
-	if !ok {
+	if isCustomWorker(p.Worker) {
+		return st, l, nil
+	}
+	if _, ok := workerSpecs[st.Framework][p.Worker]; !ok {
 		allowed := make([]string, 0)
 		for t := range workerSpecs[st.Framework] {
 			allowed = append(allowed, t)
 		}
 		slices.Sort(allowed)
-		return l, spec, "", protocol.Invalid(fmt.Sprintf("worker: %q is not available for framework %s (allowed: %v)", p.Worker, st.Framework, allowed))
+		return st, l, protocol.Invalid(fmt.Sprintf("worker: %q is not available for framework %s (allowed: %v)", p.Worker, st.Framework, allowed))
 	}
-	return l, spec, filepath.Join(env.Cfg.SystemdDir, workerTemplate(l.User, p.Worker)), nil
+	return st, l, nil
 }
 
 func workerCreate(ctx context.Context, env *Env, raw json.RawMessage) (_ any, err error) {
@@ -162,8 +171,11 @@ func workerCreate(ctx context.Context, env *Env, raw json.RawMessage) (_ any, er
 	if err := decode(raw, &p); err != nil {
 		return nil, err
 	}
-	l, spec, _, err := resolveWorker(env, p)
+	st0, l, err := resolveWorker(env, p)
 	if err != nil {
+		return nil, err
+	}
+	if err := p.check(p.Worker); err != nil {
 		return nil, err
 	}
 	if hasWorker(env, l.User, p.Worker) {
@@ -175,9 +187,16 @@ func workerCreate(ctx context.Context, env *Env, raw json.RawMessage) (_ any, er
 	if p.PublicPort < 1 || p.PublicPort > 65535 {
 		return nil, protocol.Invalid("public_port: 1-65535")
 	}
-	st0, _, err := loadSite(env, p.Domain)
-	if err != nil {
-		return nil, err
+	if isCustomWorker(p.Worker) {
+		n := 0
+		for w := range st0.Workers {
+			if isCustomWorker(w) {
+				n++
+			}
+		}
+		if n >= maxCustomWorkers {
+			return nil, protocol.Invalid(fmt.Sprintf("worker: at most %d custom workers per site", maxCustomWorkers))
+		}
 	}
 	if err := checkValkeyWorker(st0, p.Worker); err != nil {
 		return nil, err
@@ -235,11 +254,22 @@ func workerCreate(ctx context.Context, env *Env, raw json.RawMessage) (_ any, er
 	if err = workerAppEnv(ctx, env, l, st1, p.Worker, p.PublicPort); err != nil {
 		return nil, err
 	}
-	if err = writeWorkerTemplate(ctx, env, l, p.Worker, spec, &rollback); err != nil {
+	// What it is set to (also nothing: a worker of this name may have been here before).
+	prev := st1
+	st1.Workers = withWorker(st1.Workers, p.Worker, &p.workerOptions)
+	if err = saveSiteState(env, st1); err != nil {
 		return nil, err
 	}
-	rollback.add(func() { _ = removeWorker(context.WithoutCancel(ctx), env, l, p.Worker) })
-	started, err := startWorkerRelease(ctx, env, l, p.Worker, spec, func(string, ...any) {})
+	rollback.add(func() { _ = saveSiteState(env, prev) })
+	if l, err = layout(env.Cfg, st1); err != nil {
+		return nil, err
+	}
+	rollback.add(func() {
+		for _, typ := range workerProcesses(p.Worker, p.workerOptions) {
+			_ = removeWorker(context.WithoutCancel(ctx), env, l, typ)
+		}
+	})
+	started, err := applyWorker(ctx, env, l, p.Worker, &rollback)
 	if err != nil {
 		return nil, err
 	}
@@ -258,10 +288,10 @@ func workerDelete(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 	if err := validate.Domain(p.Domain); err != nil {
 		return nil, err
 	}
-	if err := validate.OneOf("worker", p.Worker, WorkerTypes); err != nil {
-		return nil, err
+	if !validWorker(p.Worker) {
+		return nil, protocol.Invalid("worker: a worker of the site")
 	}
-	_, wl, err := loadSite(env, p.Domain)
+	wst, wl, err := loadSite(env, p.Domain)
 	if err != nil {
 		return nil, err
 	}
@@ -269,8 +299,18 @@ func workerDelete(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 		return nil, protocol.NotFound("worker " + p.Worker + " does not exist for " + p.Domain)
 	}
 	unitName := currentWorkerUnit(env, wl, p.Worker)
-	if err := removeWorker(ctx, env, wl, p.Worker); err != nil {
-		return nil, err
+	for _, typ := range installedWorkers(env.Cfg, wl.User) {
+		if w, _, _ := workerOf(typ); w == p.Worker {
+			if err := removeWorker(ctx, env, wl, typ); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if _, ok := wst.Workers[p.Worker]; ok {
+		wst.Workers = withWorker(wst.Workers, p.Worker, nil)
+		if err := saveSiteState(env, wst); err != nil {
+			return nil, err
+		}
 	}
 	if p.Worker == "ssr" { // release the port
 		st, _, err := loadSite(env, p.Domain)
@@ -308,11 +348,8 @@ func workerDelete(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 // change (they embed the PHP binary). Workers the new framework does not
 // support are removed.
 func refreshWorkers(ctx context.Context, env *Env, l siteLayout) error {
-	for _, typ := range WorkerTypes {
-		if !hasWorker(env, l.User, typ) {
-			continue
-		}
-		spec, ok := workerSpecs[l.Framework][typ]
+	for _, typ := range installedWorkers(env.Cfg, l.User) {
+		spec, ok := workerSpecOf(l, typ)
 		if !ok {
 			if err := removeWorker(ctx, env, l, typ); err != nil {
 				return err
@@ -352,7 +389,7 @@ func removeUnit(ctx context.Context, env *Env, unitPath string) error {
 // this one (web_a_com vs web_a_com-x_com).
 func siteWorkerUnits(cfg config.Config, user string) []string {
 	var out []string
-	for _, typ := range WorkerTypes {
+	for _, typ := range installedWorkers(cfg, user) {
 		for _, name := range []string{workerTemplate(user, typ), legacyWorkerUnit(user, typ)} {
 			if path := filepath.Join(cfg.SystemdDir, name); fsx.Exists(path) {
 				out = append(out, path)
