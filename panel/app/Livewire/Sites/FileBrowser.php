@@ -7,6 +7,7 @@ use App\Forms\Components\CodeIde;
 use App\Models\GameServer;
 use App\Models\Site;
 use App\Services\Agent\AgentException;
+use App\Support\RowKey;
 use App\Support\ServerTime;
 use App\Support\Toast;
 use App\Wire\Actions\Action;
@@ -72,7 +73,7 @@ class FileBrowser extends Component
         }
 
         return collect($entries)->map(fn (array $e) => $e + [
-            'id' => $e['name'],
+            'id' => RowKey::of($e['name']),
             'size_label' => $e['type'] === 'dir' ? '—' : Number::fileSize((int) $e['size'], 1),
             'mtime_label' => $e['mtime'] ? Carbon::createFromTimestamp($e['mtime'])->timezone(ServerTime::zone())->format('j. n. Y H:i') : '',
         ])->values()->all();
