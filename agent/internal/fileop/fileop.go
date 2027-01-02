@@ -99,17 +99,21 @@ func Serve(home string, in io.Reader, out io.Writer) error {
 		return err
 	}
 	var req Request
-	resp := Response{}
 	if err := json.Unmarshal(line, &req); err != nil {
-		resp.Error, resp.Code = "bad request", "invalid"
-		return writeResponse(out, resp)
+		return writeResponse(out, Response{Error: "bad request", Code: "invalid"})
 	}
 	root, err := os.OpenRoot(home)
 	if err != nil {
 		return err
 	}
 	defer root.Close()
-	payload, err := handle(root, home, req, br, &resp)
+	return ServeRoot(root, home, req, br, out)
+}
+
+// ServeRoot handles a request in a folder that is open already.
+func ServeRoot(root *os.Root, home string, req Request, in io.Reader, out io.Writer) error {
+	resp := Response{}
+	payload, err := handle(root, home, req, in, &resp)
 	if err != nil {
 		var oe opError
 		switch {

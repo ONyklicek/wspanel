@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Pages;
 
+use App\Actions\Server\BrowseDisks;
 use App\Actions\Server\ManageOffsite;
 use App\Actions\Server\ManageStorage;
 use App\Livewire\Concerns\StaysCurrent;
@@ -430,6 +431,17 @@ class StoragePage extends Page
                     Toast::error(__('Disk se nepodařilo odpojit'), $e->getMessage());
                 }
             });
+    }
+
+    /** @var list<string>|null */
+    private ?array $browsable = null;
+
+    /** A data disk whose files can be looked at (the agent knows which). */
+    public function canBrowse(string $mount): bool
+    {
+        $this->browsable ??= rescue(fn () => array_column(app(BrowseDisks::class)->disks(), 'mount'), [], report: false);
+
+        return in_array($mount, $this->browsable, true);
     }
 
     /** The copies of the backups keep one of the disks connected. */

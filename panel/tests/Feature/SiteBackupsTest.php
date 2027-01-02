@@ -177,7 +177,7 @@ class SiteBackupsTest extends TestCase
 
     public function test_a_restore_is_tried_and_its_result_kept(): void
     {
-        $this->agent->shouldReceive('call')->once()->with('site.restore_test', ['domain' => 'app.example.com'])->andReturn([
+        $this->agent->shouldReceive('call')->once()->with('site.restore_test', ['domain' => 'app.example.com', 'databases' => [['engine' => 'mariadb', 'name' => 'app']]])->andReturn([
             'backup' => self::FILE, 'files' => 5, 'size' => 2048, 'databases' => [['engine' => 'mariadb', 'name' => 'app', 'tables' => 12]], 'skipped_databases' => [],
         ]);
         $this->headerTableAction($this->list(), 'testRestore');
@@ -206,7 +206,7 @@ class SiteBackupsTest extends TestCase
         $fresh = Site::create(['domain' => 'new.example.com', 'mode' => 'classic', 'framework' => 'laravel', 'php_version' => '8.4', 'status' => 'active', 'system_user' => 'web_new']);
         $this->agent->shouldReceive('call')->with('mirror.status')->andReturn([])->byDefault();
         $this->agent->shouldReceive('call')->with('site.backups', ['domain' => 'new.example.com'])->andReturn(['backups' => []]);
-        $this->agent->shouldReceive('call')->once()->with('site.restore_test', ['domain' => 'app.example.com'])->andReturn(['backup' => self::FILE]);
+        $this->agent->shouldReceive('call')->once()->with('site.restore_test', ['domain' => 'app.example.com', 'databases' => [['engine' => 'mariadb', 'name' => 'app']]])->andReturn(['backup' => self::FILE]);
 
         $this->assertNotNull(app(TestRestores::class)->next());
         $this->assertNull(app(TestRestores::class)->next(), 'not twice a month, and not without a backup');

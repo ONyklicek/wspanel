@@ -39,7 +39,7 @@ class TestRestores
     /** @throws AgentException */
     public function start(Site $site): AgentTask
     {
-        $job = $this->agent->call(self::OP, ['domain' => $site->domain]);
+        $job = $this->agent->call(self::OP, ['domain' => $site->domain, 'databases' => app(ManageSiteBackups::class)->databases($site)]);
 
         return AgentTasks::start($job, self::OP, [
             'title' => __('Zkouška obnovy webu :domain', ['domain' => $site->domain]),
@@ -83,7 +83,7 @@ class TestRestores
             $parts[] = __('databáze :name', ['name' => $d['name']]).' ('.Lang::count((int) $d['tables'], ':count tabulka', ':count tabulky', ':count tabulek').')';
         }
         if ($test['skipped'] !== []) {
-            $parts[] = __('vynecháno, server databáze tu není: :list', ['list' => implode(', ', $test['skipped'])]);
+            $parts[] = __('vynecháno, web tu tuto databázi už nemá: :list', ['list' => implode(', ', $test['skipped'])]);
         }
 
         return implode(', ', $parts);

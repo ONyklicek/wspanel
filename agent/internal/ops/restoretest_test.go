@@ -12,7 +12,7 @@ import (
 
 func TestTheNewestBackupIsTriedBesideTheSite(t *testing.T) {
 	env, dr, home := backupEnv(t)
-	if _, err := call(t, env, siteRestoreTest, map[string]any{"domain": "app.example.com"}); code(err) != protocol.CodeNotFound {
+	if _, err := call(t, env, siteRestoreTest, map[string]any{"domain": "app.example.com", "databases": []dbRef{{Engine: "mariadb", Name: "app"}}}); code(err) != protocol.CodeNotFound {
 		t.Fatalf("without a backup: %v", err)
 	}
 	out, err := call(t, env, siteBackup, map[string]any{"domain": "app.example.com", "databases": []dbRef{{Engine: "mariadb", Name: "app"}}})
@@ -36,7 +36,7 @@ func TestTheNewestBackupIsTriedBesideTheSite(t *testing.T) {
 		}
 		return inner(c)
 	}
-	out, err = call(t, env, siteRestoreTest, map[string]any{"domain": "app.example.com"})
+	out, err = call(t, env, siteRestoreTest, map[string]any{"domain": "app.example.com", "databases": []dbRef{{Engine: "mariadb", Name: "app"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,9 +62,16 @@ func TestTheNewestBackupIsTriedBesideTheSite(t *testing.T) {
 	}
 	gone()
 
+	// The archive names a database that is not the site's: its server is not asked.
+	sql = nil
+	out, err = call(t, env, siteRestoreTest, map[string]any{"domain": "app.example.com", "databases": []dbRef{{Engine: "mariadb", Name: "other"}}})
+	if err != nil || len(sql) != 0 || len(out.(restoreTestResult).Databases) != 0 || len(out.(restoreTestResult).Skipped) != 1 {
+		t.Errorf("%v %+v %v", err, out, sql)
+	}
+
 	// A dump the server refuses.
 	fail = "CREATE TABLE posts"
-	if _, err := call(t, env, siteRestoreTest, map[string]any{"domain": "app.example.com"}); err == nil || !strings.Contains(err.Error(), "restore of database app failed") {
+	if _, err := call(t, env, siteRestoreTest, map[string]any{"domain": "app.example.com", "databases": []dbRef{{Engine: "mariadb", Name: "app"}}}); err == nil || !strings.Contains(err.Error(), "restore of database app failed") {
 		t.Errorf("a broken dump: %v", err)
 	}
 	gone()
@@ -75,7 +82,7 @@ func TestTheNewestBackupIsTriedBesideTheSite(t *testing.T) {
 	if err := os.WriteFile(info.Path, b[:len(b)-6], 0o640); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := call(t, env, siteRestoreTest, map[string]any{"domain": "app.example.com"}); err == nil {
+	if _, err := call(t, env, siteRestoreTest, map[string]any{"domain": "app.example.com", "databases": []dbRef{{Engine: "mariadb", Name: "app"}}}); err == nil {
 		t.Error("a backup cut short passed")
 	}
 	gone()
@@ -96,7 +103,7 @@ func TestADatabaseThatIsNotOfATestIsNeverDropped(t *testing.T) {
 		}
 		return inner(c)
 	}
-	if _, err := call(t, env, siteRestoreTest, map[string]any{"domain": "app.example.com"}); code(err) != protocol.CodeConflict {
+	if _, err := call(t, env, siteRestoreTest, map[string]any{"domain": "app.example.com", "databases": []dbRef{{Engine: "mariadb", Name: "app"}}}); code(err) != protocol.CodeConflict {
 		t.Errorf("%v", err)
 	}
 }

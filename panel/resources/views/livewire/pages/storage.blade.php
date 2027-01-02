@@ -56,6 +56,9 @@
                         @if ($this->whyNot($d) !== null)
                             <p class="text-xs text-gray-500 dark:text-gray-400">{{ __('Data sem přesunout nejde: :why.', ['why' => $this->whyNot($d)]) }}</p>
                         @endif
+                        @if ($this->canBrowse($d['mount']))
+                            <p><a href="{{ \App\Livewire\Pages\DiskFilesPage::url() }}?disk={{ urlencode($d['mount']) }}" class="text-xs text-primary-600 hover:underline dark:text-primary-400">{{ __('Procházet soubory') }}</a></p>
+                        @endif
                         @if ($this->canDetach($d))
                             <div class="flex justify-end">
                                 <x-wire::button size="xs" color="gray" outlined wire:click="detachDisk({{ \Illuminate\Support\Js::from($d['mount']) }})">{{ __('Odpojit…') }}</x-wire::button>

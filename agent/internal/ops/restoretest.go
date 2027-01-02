@@ -53,15 +53,21 @@ type restoreTestResult struct {
 	Files     int                   `json:"files"`
 	Size      int64                 `json:"size"`
 	Databases []restoreTestDBResult `json:"databases"`
-	Skipped   []string              `json:"skipped_databases"` // their engine is not on this server
+	Skipped   []string              `json:"skipped_databases"` // no longer the site's, or their engine is not on this server
 	Seconds   int                   `json:"seconds"`
 }
 
 func siteRestoreTest(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 	var p struct {
 		Domain string `json:"domain"`
+		// The site's own databases, as the panel knows them: as in a restore,
+		// what the archive says does not reach another one's server.
+		Databases []dbRef `json:"databases"`
 	}
 	if err := decode(raw, &p); err != nil {
+		return nil, err
+	}
+	if err := validDBRefs(env, p.Databases); err != nil {
 		return nil, err
 	}
 	_, l, err := loadSite(env, p.Domain)
@@ -92,7 +98,7 @@ func siteRestoreTest(ctx context.Context, env *Env, raw json.RawMessage) (any, e
 	start := time.Now()
 	// Unpacked it takes more than the archive; how much is not known.
 	res, err := inBackupRoom(ctx, env, l.Home, 3*b.Size, func(ctx context.Context) (restoreTestResult, error) {
-		return tryRestore(ctx, env, l, b, man)
+		return tryRestore(ctx, env, l, b, man, p.Databases)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("backup %s: %w", b.File, err)
@@ -101,12 +107,12 @@ func siteRestoreTest(ctx context.Context, env *Env, raw json.RawMessage) (any, e
 	return res, nil
 }
 
-func tryRestore(ctx context.Context, env *Env, l siteLayout, b backupInfo, man siteManifest) (restoreTestResult, error) {
+func tryRestore(ctx context.Context, env *Env, l siteLayout, b backupInfo, man siteManifest, own []dbRef) (restoreTestResult, error) {
 	res := restoreTestResult{Databases: []restoreTestDBResult{}, Skipped: []string{}}
 	want := map[string]manifestDB{}
 	for _, d := range man.Databases {
 		e, err := engineFor(env, d.Engine)
-		if err != nil {
+		if err != nil || !slices.Contains(own, dbRef{Engine: d.Engine, Name: d.Name}) {
 			res.Skipped = append(res.Skipped, d.Name)
 			continue
 		}
@@ -258,7 +264,11 @@ func countTables(ctx context.Context, env *Env, e dbEngine, name string) (int, e
 	case mariadb:
 		out, err = e.sql(ctx, env, "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '"+name+"'")
 	case postgres:
-		out, err = e.psql(ctx, env, name, "SELECT COUNT(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')")
+		// As the superuser in a database made from the site's dump: nothing in
+		// it may stand in for what is called here (its own search_path, a
+		// function or an operator of the same name).
+		out, err = e.psql(ctx, env, name, "SET search_path = pg_catalog, pg_temp; SELECT pg_catalog.count(*) FROM pg_catalog.pg_tables "+
+			"WHERE schemaname OPERATOR(pg_catalog.<>) 'pg_catalog'::pg_catalog.name AND schemaname OPERATOR(pg_catalog.<>) 'information_schema'::pg_catalog.name")
 	case mongo:
 		out, err = e.eval(ctx, env, fmt.Sprintf("print(admin.getSiblingDB(%q).getCollectionNames().length);", name))
 	}
