@@ -228,7 +228,12 @@ func envSharedSet(ctx context.Context, env *Env, raw json.RawMessage) (any, erro
 	if err := saveSharedEnv(env, changed); err != nil {
 		return nil, err
 	}
-	sites, problems, refresh := rewriteAllEnvRefs(ctx, env, func(st siteState) bool { _, ok := sharedFor(changed, st)[p.Name]; return ok })
+	// Only where this very value applies: the answer names the sites, and
+	// another owner's value of the same name is not this one's to know of.
+	sites, problems, refresh := rewriteAllEnvRefs(ctx, env, func(st siteState) bool {
+		v, ok := sharedFor(changed, st)[p.Name]
+		return ok && v.Owner == p.Owner
+	})
 	refresh()
 	return map[string]any{"name": p.Name, "sites": nonNil(sites), "problems": nonNil(problems)}, nil
 }

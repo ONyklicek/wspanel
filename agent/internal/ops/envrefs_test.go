@@ -222,6 +222,18 @@ func TestSharedValuesReachOnlyTheSitesTheyAreFor(t *testing.T) {
 	if err := set(map[string]any{"owner": "wsc_1", "name": "API", "all": true}); code(err) != "invalid_params" {
 		t.Errorf("a secret made public without a new value: %v", err)
 	}
+	// A client's value of the administrator's name says nothing of the
+	// sites that use the administrator's, even one that is out of date.
+	if err := use("c.example.com", "${{ shared.SMTP }}"); err != nil {
+		t.Fatal(err)
+	}
+	files[sharedEnvOf(env, "c.example.com")] = "KEY=old\n"
+	if out, err := call(t, env, envSharedSet, map[string]any{"owner": "wsc_1", "name": "SMTP", "value": "own", "all": true}); err != nil || len(out.(map[string]any)["sites"].([]string)) != 0 {
+		t.Errorf("names another client's site: %v %v", out, err)
+	}
+	if _, err := call(t, env, envSharedRemove, map[string]any{"owner": "wsc_1", "name": "SMTP"}); err != nil {
+		t.Fatal(err)
+	}
 	// Nor does it go along to another client.
 	sa, _, _ := loadSite(env, "a.example.com")
 	if err := leaveSharedEnv(env, sa); code(err) != "conflict" {
