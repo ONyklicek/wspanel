@@ -185,6 +185,8 @@
         @endif
     </div>
 
+    @include('partials.vulnerabilities')
+
     <x-wire::section :heading="__('Automaticky')">
         <dl class="grid gap-4 text-sm sm:grid-cols-3">
             <div>

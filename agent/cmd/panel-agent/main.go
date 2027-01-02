@@ -321,6 +321,7 @@ func run(cfgPath string, log *slog.Logger) error {
 	go ops.RenderCupsOnStart(ctx, env, func(format string, args ...any) { log.Info(fmt.Sprintf(format, args...)) })
 	go ops.NetTrialOnStart(ctx, env, func(format string, args ...any) { log.Info(fmt.Sprintf(format, args...)) })
 	go ops.MirrorRun(ctx, env, func(format string, args ...any) { log.Info(fmt.Sprintf(format, args...)) })
+	go ops.ShieldRun(ctx, env, func(format string, args ...any) { log.Info(fmt.Sprintf(format, args...)) })
 	go ops.TransferRun(ctx, env, func(format string, args ...any) { log.Info(fmt.Sprintf(format, args...)) })
 	// At once, not after Serve: that waits for the running jobs, and systemd
 	// may end the agent before they do.

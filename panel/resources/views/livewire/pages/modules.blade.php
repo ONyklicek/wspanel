@@ -149,6 +149,12 @@
         @endif
     </x-panel.card>
 
+    @php($shieldOn = app(\App\Actions\Security\ManageShield::class)->settings()['enabled'])
+    <x-panel.card :heading="__('Ochrana webů')" :description="__('Pozná útoky na weby, skenování a zkoušení hesel, nejdřív jen hlásí a na přání blokuje ve firewallu. Nic se neinstaluje.')">
+        <x-slot:status><x-wire::badge :color="$shieldOn ? 'success' : 'gray'">{{ $shieldOn ? __('zapnuto') : __('vypnuto') }}</x-wire::badge></x-slot:status>
+        <x-slot:buttons><x-wire::button size="sm" color="gray" outlined icon="outline:arrow-right" :href="\App\Livewire\Pages\ShieldPage::url()">{{ $shieldOn ? __('Otevřít') : __('Zapnout') }}</x-wire::button></x-slot:buttons>
+    </x-panel.card>
+
     <x-panel.card :actions="[$this->moduleAction('installXhprof'), $this->moduleAction('uninstallXhprof')]" :heading="__('Profilování PHP (XHProf + XHGui)')" :description="__('Kolik času a paměti zabraly jednotlivé funkce aplikace, s přehledem v XHGui. Zapíná se u každého webu zvlášť (PHP-FPM); profily vidí jen ten, kdo vidí web.')">
         <x-slot:status><x-wire::badge :color="($this->xhprof()) ? 'success' : 'gray'">{{ ($this->xhprof()) ? __('nainstalováno') : __('nenainstalováno') }}</x-wire::badge></x-slot:status>
         <x-slot:footer>{{ __('Při instalaci:') }} <span class="font-mono">install.sh --xhprof=yes</span></x-slot:footer>

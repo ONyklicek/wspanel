@@ -4,6 +4,7 @@ namespace App\Livewire\Pages;
 
 use App\Actions\System\ManageSystem;
 use App\Actions\System\ManageUpdates;
+use App\Actions\System\ManageVulnerabilities;
 use App\Livewire\Concerns\StaysCurrent;
 use App\Livewire\Concerns\TranslatesPageText;
 use App\Livewire\Concerns\WatchesBackgroundJobs;
@@ -135,7 +136,7 @@ class UpdatesPage extends Page
 
     protected function backgroundJobKeys(): array
     {
-        return ['sys-upgrade', 'updates-refresh', 'updates-auto'];
+        return ['sys-upgrade', 'updates-refresh', 'updates-auto', 'vulnerabilities'];
     }
 
     protected function backgroundJobFinished(string $key, bool $ok): void
@@ -146,10 +147,27 @@ class UpdatesPage extends Page
             $this->upgradingNames = [];
             // The list anew after an upgrade (apt-get update): in the background too.
             $this->refresh();
+            $this->checkVulnerabilities();
 
             return;
         }
         $this->load();
+    }
+
+    /** @return array<string, mixed>|null */
+    public function vulnerabilities(): ?array
+    {
+        return app(ManageVulnerabilities::class)->report();
+    }
+
+    public function checkVulnerabilities(): void
+    {
+        try {
+            app(ManageVulnerabilities::class)->check();
+            $this->loadBackgroundJobs();
+        } catch (AgentException $e) {
+            Toast::error(__('Kontrola zranitelných balíčků selhala'), $e->getMessage());
+        }
     }
 
     /** Whether an upgrade runs now (the buttons wait for it). */

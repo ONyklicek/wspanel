@@ -202,6 +202,8 @@ sends them. Several items may be of the same kind.
 | `backup_failed`, `backup_copy_failed` | the last backup failed, was made without its copy in the storage | `backups`, `site_id`; `databases`, `database_id`; `game`, `game_id`; the server's `null` |
 | `game_crashed` | a game server keeps crashing, or crashed in the last 24 hours and started again by itself | `game`, `game_id` |
 | `panel_update` | a new version of the panel | `updates` |
+| `packages_exploited`, `packages_vulnerable` | a package with a hole attackers use, vulnerable packages wait for their updates | `updates` |
+| `site_attack` | an attack on a site from many addresses | `null` |
 | `disk_full`, `disk_filling` | a disk is full, will be full soon | `system` |
 | `memory_low`, `server_overloaded` | memory runs out, the server is overloaded | `system` |
 | `database_public` | a database is reachable from the whole internet | `firewall` |

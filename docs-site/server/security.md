@@ -149,6 +149,55 @@ Databáze ve výchozím stavu z internetu dostupné nejsou. Jak je otevřít
 jen pro vybrané adresy a s šifrováním, popisuje
 [Servery a vzdálený přístup](/databases/remote-access).
 
+## Ochrana webů {#site-protection}
+
+Volitelná část panelu (**Zabezpečení → Ochrana webů**). Každých pár sekund
+čte záznamy o požadavcích na weby a pozná:
+
+| Co | Výchozí limit za minutu |
+| --- | --- |
+| příliš mnoho požadavků z jedné adresy | 1200, síť /24 pětkrát tolik |
+| skenování: různé adresy, které na webu nejsou | 40; typické cíle jako `/.env` se počítají pětkrát |
+| zkoušení hesel: odeslání na `/login`, `/wp-login.php` a podobné | 15 |
+| útok z mnoha adres na celý web | 3000 a pětkrát víc, než je běžné, aspoň z 50 adres |
+
+Obrázky, styly a skripty se počítají desetinou.
+
+### Zapnutí
+
+1. Stiskněte **Zapnout**. Ochrana zatím **jen hlásí** a nikoho neblokuje.
+2. Po několika dnech si projděte **Poslední události**. Když v nich je
+   někdo, kdo tam nepatří (velká kancelář za jednou adresou, monitoring),
+   přidejte ho do **Limity a výjimky → Nikdy neblokovat**, nebo limit zvyšte.
+3. U webu zvolte **Blokuje**.
+
+Zablokovaná adresa se na čas nedostane na žádný web serveru: firewall jí
+zavře porty 80 a 443, SSH zůstává. Poprvé na 15 minut, při každém návratu
+do jednoho dne na čtyřnásobek, nejvýš na den. Odblokovat ji jde hned.
+
+Nikdy se neblokuje místní síť, adresy s přístupem do panelu a skutečné
+vyhledávače (Google, Bing, Seznam a další, ověřené podle jména adresy).
+
+### Režim Pod útokem
+
+Na hodinu zpřísní limity na čtvrtinu a blokuje i na webu, který jinak jen
+hlásí. Pak se sám vypne. O útoku z mnoha adres přijde jedno upozornění
+a druhé, až skončí.
+
+### Co ochrana neumí
+
+- Velký útok, který zahltí linku, server sám nezastaví. Pomůže poskytovatel
+  nebo služba před serverem.
+- Web za Cloudflare: požadavky přicházejí z jejích adres, proto se jen hlásí
+  a blokovat je potřeba tam. Vlastní proxy před serverem přidejte mezi výjimky,
+  jinak by se zablokovala celá.
+- Přihlášení, které aplikace odesílá na jinou adresu (třeba přes Livewire),
+  nepozná. Omezte ho v aplikaci.
+
+Kdybyste si zablokovali vlastní adresu, počkejte, nebo na serveru přes SSH
+spusťte `sudo nft delete table inet wspanel_shield`. Pravidla se vrátí
+s dalším zablokováním, adresu proto hned přidejte mezi výjimky.
+
 ## Fail2ban
 
 Fail2ban zablokuje adresu, ze které se někdo opakovaně neúspěšně přihlašuje
@@ -234,6 +283,19 @@ podržet ve stávající verzi, spravujete v
 Restart serveru na chvíli vypne všechny weby, poštu i databáze. Plánujte ho
 na dobu s nejmenší návštěvností.
 :::
+
+### Zranitelné balíčky {#vulnerable-packages}
+
+Jednou denně panel porovná nainstalované balíčky se seznamem bezpečnostních
+chyb Debianu a s katalogem CISA, který vede chyby zneužívané při útocích. Oba
+seznamy stáhne celé, o serveru nikam nic neposílá. Výsledek je
+v **Zabezpečení → Aktualizace → Zranitelné balíčky**.
+
+Upozornění přijde hned, když balíček má chybu, kterou už útočníci používají,
+a jinak až když oprava čeká na instalaci déle než den a půl. Panel sám nic
+neinstaluje, o to se starají automatické bezpečnostní aktualizace nebo vy.
+Kontrola umí jen Debian. Verze z jiných repozitářů (PHP, MariaDB) posuzuje
+podle čísla verze, u nich může výjimečně hlásit i chybu, která je opravená.
 
 ## Audit {#audit}
 

@@ -1,9 +1,11 @@
 <?php
 
 use App\Actions\Firewall\ManageGeoblock;
+use App\Actions\Security\ManageShield;
 use App\Actions\Security\SshLogins;
 use App\Actions\Sites\ManageXhprof;
 use App\Actions\Sites\SiteDiagnostics;
+use App\Actions\System\ManageVulnerabilities;
 use App\Services\Agent\AgentException;
 use App\Services\Notify\Heartbeat;
 use App\Services\Notify\MonitoringExport;
@@ -54,6 +56,13 @@ Schedule::call(fn () => app(ManageXhprof::class)->expire())->name('xhprof-expire
 Schedule::call(fn () => app(SiteDiagnostics::class)->expire())->name('xdebug-expire')->everyMinute()->withoutOverlapping();
 // Blocking by country: the address ranges change, download them again weekly.
 Schedule::call(fn () => app(ManageGeoblock::class)->refresh())->name('geoblock-refresh')->weekly()->withoutOverlapping();
+// Protection of the sites: the agent has the setting of this panel (a new
+// site, another domain, a server that took over).
+Schedule::call(fn () => rescue(fn () => app(ManageShield::class)->sync(), report: fn (Throwable $e) => ! $e instanceof AgentException))
+    ->name('shield-sync')->everyMinute()->withoutOverlapping(10);
+// Packages with known holes: daily, at a time of this server's own.
+Schedule::call(fn () => rescue(fn () => app(ManageVulnerabilities::class)->check(), report: fn (Throwable $e) => ! $e instanceof AgentException))->name('vulnerabilities-check')
+    ->dailyAt(sprintf('%02d:%02d', (crc32((string) config('app.key')) + 6) % 24, intdiv(crc32((string) config('app.url')), 11) % 60))->withoutOverlapping();
 // A newer WSPanel: asked every six hours, an hour after a check that failed,
 // at a minute of this server's own so that not every installation asks GitHub
 // in the same one.

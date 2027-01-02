@@ -199,6 +199,8 @@ stejného druhu může být víc.
 | `backup_failed`, `backup_copy_failed` | poslední záloha selhala, vznikla bez kopie v úložišti | `backups`, `site_id`; `databases`, `database_id`; `game`, `game_id`; záloha serveru `null` |
 | `game_crashed` | herní server padá, nebo za posledních 24 hodin spadl a sám se znovu spustil | `game`, `game_id` |
 | `panel_update` | nová verze panelu | `updates` |
+| `packages_exploited`, `packages_vulnerable` | balíček s chybou, kterou útočníci používají, zranitelné balíčky čekají na aktualizaci | `updates` |
+| `site_attack` | útok na web z mnoha adres | `null` |
 | `disk_full`, `disk_filling` | disk je zaplněný, brzy se zaplní | `system` |
 | `memory_low`, `server_overloaded` | dochází paměť, server je přetížený | `system` |
 | `database_public` | databáze je přístupná z celého internetu | `firewall` |

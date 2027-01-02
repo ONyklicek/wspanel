@@ -28,12 +28,12 @@ panel changes in the same commit. The public interface for integrations is the
 | `dns.*` | 9 | PowerDNS zones and records, secondary servers, DNSSEC | `dns.go`, `dnsextra.go` |
 | `game.*`, `games.*` | 41 | game servers and the package catalogue | `games.go`, `gamenative.go`, `gamepkgs.go`, `gamecatalog.go`… |
 | `mirror.*` | 18 | the mirror and high availability | `mirror*.go`, `windns.go` |
-| `sys.*` | 31 | resources, metrics, updates, reboot, hostname, time, swap, disks, network, processes, SSH connections, logs | `system.go`, `sys.go`, `updates.go`, `syslog.go`, `procs*.go`, `sshsessions.go`, `updating.go` |
+| `sys.*` | 32 | resources, metrics, updates, reboot, hostname, time, swap, disks, network, processes, SSH connections, logs | `system.go`, `sys.go`, `updates.go`, `syslog.go`, `procs*.go`, `sshsessions.go`, `updating.go`, `vulns.go` |
 | `php.*`, `node.*`, `python.*` | – | installing and removing runtime versions, PHP settings | `phpversions.go`, `phpsettings.go`, `node.go`, `python.go` |
 | `worker.*`, `cron.*`, `service.*` | – | workers, scheduled tasks, system services | `worker*.go`, `cron.go`, `service.go` |
-| `fw.*`, `fail2ban.*`, `ssl.*`, `ssh.set` | – | firewall, geoblocking, fail2ban, certificates, SSH | `firewall.go`, `geoblock.go`, `ssl.go`, `tls.go`, `ssh.go` |
+| `fw.*`, `shield.*`, `fail2ban.*`, `ssl.*`, `ssh.set` | – | firewall, geoblocking, site protection, fail2ban, certificates, SSH | `firewall.go`, `geoblock.go`, `shield*.go`, `ssl.go`, `tls.go`, `ssh.go` |
 | `offsite.*`, `server.backup*` | – | off-site backups (S3, FTP) and whole-server backup | `offsite*.go`, `serverbackup.go`, `serverrestore.go` |
-| `env.*`, `client.*`, `panel.*`, `xhprof.*`, `pkg.*` | – | environment variables, client groups, the panel's address and upgrade, profiling, packages | `envfile.go`, `client.go`, `access.go`, `upgrade.go`, `xhprof.go`, `packages.go` |
+| `env.*`, `client.*`, `panel.*`, `xhprof.*`, `pkg.*` | – | environment variables, client groups, the panel's address and upgrade, profiling, packages | `envfile.go`, `envvars.go`, `envrefs.go`, `envshared.go`, `client.go`, `access.go`, `upgrade.go`, `xhprof.go`, `packages.go` |
 
 The `job.status` operation is handled by the server itself and is not in the
 registry.

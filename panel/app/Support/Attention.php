@@ -6,6 +6,7 @@ use App\Actions\Databases\ManageDatabaseServers;
 use App\Actions\Dns\ManageSiteDns;
 use App\Actions\Games\ManageGameServers;
 use App\Actions\Monitoring\ServerMetrics;
+use App\Actions\System\ManageVulnerabilities;
 use App\Enums\SiteStatus;
 use App\Livewire\Pages\DatabaseServersPage;
 use App\Models\Certificate;
@@ -104,6 +105,15 @@ final class Attention
         foreach ($admin ? RuntimeLifecycle::notices() : [] as $n) {
             // Runtimes are changed in the panel only: no screen of the app.
             $add(['eol' => 'runtime_eol', 'eol-soon' => 'runtime_expiring', 'new' => 'runtime_available'][strtok($n['key'], ':')], $n['level'], $n['title'], $n['detail'], $n['url']);
+        }
+        foreach ($admin ? app(ManageVulnerabilities::class)->notices() : [] as $n) {
+            $n['key'] === 'packages_exploited'
+                ? $add('packages_exploited', $n['level'], $n['title'], $n['detail'], url('/updates'), ['screen' => 'updates'])
+                : $add('packages_vulnerable', $n['level'], $n['title'], $n['detail'], url('/updates'), ['screen' => 'updates']);
+        }
+        foreach ($admin ? app(Alerts::class)->attacks() : [] as $a) {
+            // The protection is set in the panel only: no screen of the app.
+            $add('site_attack', 'danger', __('Útok na :domain', ['domain' => $a['domain']]), Alerts::attackDetail($a), url('/shield'));
         }
         foreach ($admin ? rescue(fn () => app(ServerDns::class)->failing(), [], report: false) : [] as $r) {
             // Only a record that lies in a zone of the panel can be fixed there.

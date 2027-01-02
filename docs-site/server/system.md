@@ -150,6 +150,7 @@ kdy ho zapnete.
 | **DNS server (PowerDNS)** | DNS zóny přímo na serveru, viz [DNS](/network/dns) |
 | **Valkey / Redis (cache, fronty, session)** | vlastní instance Valkey nebo Redis 8 pro weby, viz [Valkey a Redis](/sites/valkey) |
 | **Python (Django, Flask, FastAPI)** | weby v Pythonu, viz [Node.js a Python](/sites/node-python) |
+| **Ochrana webů** | pozná útoky, skenování a zkoušení hesel a umí je blokovat, viz [Ochrana webů](/server/security#site-protection) |
 | **Profilování PHP (XHProf + XHGui)** | měření, kolik času a paměti zabraly funkce aplikace |
 | **Herní servery** | servery Minecraftu a Factoria, viz [Herní servery](/games/overview) |
 | **Tisk (CUPS)** | tisk z webů a tiskový server kanceláře, viz [Tisk (CUPS)](/server/printing) |

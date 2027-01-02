@@ -5,8 +5,10 @@ namespace App\Services\Notify;
 use App\Actions\Games\ManageGameServers;
 use App\Actions\Mail\ManageMail;
 use App\Actions\Monitoring\ServerMetrics;
+use App\Actions\Security\ManageShield;
 use App\Actions\Server\ManageMirror;
 use App\Actions\Server\ManageTakeover;
+use App\Actions\System\ManageVulnerabilities;
 use App\Enums\SiteStatus;
 use App\Models\Certificate;
 use App\Models\CronJob;
@@ -91,6 +93,12 @@ class Alerts
             foreach ($this->takeover() as $m) {
                 $add(...$m);
             }
+            foreach (app(ManageVulnerabilities::class)->notices() as $n) {
+                $add($n['key'], null, $n['level'], $n['title'], $n['detail']);
+            }
+            foreach ($this->attacks() as $a) {
+                $add('attack:'.$a['domain'], null, 'danger', __('Útok na :domain', ['domain' => $a['domain']]), self::attackDetail($a));
+            }
             // The server's own DNS (its name, the mail server, PTR, nameservers).
             foreach (rescue(fn () => app(ServerDns::class)->failing(), [], report: false) as $r) {
                 $add('dns:'.$r['key'], null, 'warning', ServerDns::problem($r), ServerDns::fix($r));
@@ -132,6 +140,20 @@ class Alerts
     {
         return $days < 1 ? __('Disk :mount se zaplní do jednoho dne', ['mount' => $mount])
             : __('Disk :mount se zaplní asi za :days', ['mount' => $mount, 'days' => Lang::count($days, ':count den', ':count dny', ':count dní')]);
+    }
+
+    /** @return list<array{domain: string, since: int, peak: int, clients: int}> */
+    public function attacks(): array
+    {
+        $shield = app(ManageShield::class);
+
+        return $shield->settings()['enabled'] ? rescue(fn () => $shield->status()['attacks'], [], report: false) : [];
+    }
+
+    /** @param  array{peak: int, clients: int}  $attack */
+    public static function attackDetail(array $attack): string
+    {
+        return __('Nejvíc :n požadavků za minutu z :c adres. Přísnější limity zapnete v Zabezpečení → Ochrana webů.', ['n' => $attack['peak'], 'c' => $attack['clients']]);
     }
 
     /** Replication lag worth a warning (seconds). */
