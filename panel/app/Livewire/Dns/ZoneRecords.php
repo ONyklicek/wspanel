@@ -4,6 +4,7 @@ namespace App\Livewire\Dns;
 
 use App\Models\DnsZone;
 use App\Services\Dns\DnsException;
+use App\Support\RowKey;
 use App\Support\Toast;
 use App\Wire\Actions\Action;
 use App\Wire\Dns\RecordForm;
@@ -44,7 +45,7 @@ class ZoneRecords extends Component
         }
 
         return collect($sets)->map(fn (array $s) => [
-            'id' => $s['name'].'|'.$s['type'],
+            'id' => RowKey::of($s['name'].'|'.$s['type']),
             'name' => $s['name'],
             'short' => $s['name'] === $zone->domain ? '@' : str_replace('.'.$zone->domain, '', $s['name']),
             'type' => $s['type'],
