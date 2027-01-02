@@ -19,7 +19,20 @@ export default defineConfig({
     ['meta', { name: 'theme-color', content: '#0e7490' }],
     ['meta', { property: 'og:type', content: 'website' }],
     ['meta', { property: 'og:site_name', content: 'WSPanel' }],
+    ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
   ],
+
+  // What a shared link shows: the page's own title and description.
+  transformPageData(page, { siteConfig }) {
+    const en = page.relativePath.startsWith('en/')
+    const locale = siteConfig.userConfig.locales?.[en ? 'en' : 'root']
+    page.frontmatter.head ??= []
+    page.frontmatter.head.push(
+      ['meta', { property: 'og:title', content: page.title || 'WSPanel' }],
+      ['meta', { property: 'og:description', content: page.description || locale?.description || '' }],
+      ['meta', { property: 'og:image', content: `https://onyklicek.github.io/wspanel/social-preview${en ? '-en' : ''}.png` }],
+    )
+  },
 
   markdown: {
     lineNumbers: false,
@@ -76,7 +89,7 @@ export default defineConfig({
           linkText: 'Zpět na úvod',
         },
         footer: {
-          message: 'Vydáno pod licencí uvedenou v repozitáři.',
+          message: 'Svobodný software pod licencí MIT.',
           copyright: `© ${new Date().getFullYear()} WSPanel`,
         },
       },
@@ -92,7 +105,7 @@ export default defineConfig({
         editLink: { pattern: `${repo}/edit/main/docs-site/:path`, text: 'Edit this page on GitHub' },
         outline: { level: [2, 3], label: 'On this page' },
         footer: {
-          message: 'Released under the licence in the repository.',
+          message: 'Free software under the MIT licence.',
           copyright: `© ${new Date().getFullYear()} WSPanel`,
         },
       },
