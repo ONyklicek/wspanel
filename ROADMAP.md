@@ -17,7 +17,7 @@ revize celého panelu. Teď se zkouší jako testovací verze.
 
 Jen opravy chyb a menší zpřísnění, která vzejdou z provozu 1.33.0.
 
-## 1.34.0 – odkazy v proměnných a vlastní workery – schváleno
+## 1.34.0 – odkazy v proměnných, vlastní workery a PHP procesy webu – schváleno
 
 ### Odkazy v proměnných webu
 
@@ -46,6 +46,14 @@ vlastní trvale běžící příkaz, třeba `php artisan mqtt:listen` nebo
 - [ ] počítá se do limitu workerů v balíčku; klient ho přidá, jen když smí spouštět vlastní příkazy
 
 Vlastní worker nebude přijímat spojení zvenku.
+
+### PHP procesy webu
+
+Počet souběžných PHP procesů (režim Classic, PHP-FPM) dnes určuje jen balíček
+klienta, ostatní weby mají nejvýš 10. Nově půjde nastavit u každého webu.
+
+- [ ] pole v nastavení webu; klient nejvýš tolik, kolik dovolí jeho balíček
+- [ ] varování, když by se procesy všech webů nevešly do paměti serveru
 
 ## 1.35.0 – ochrana webů proti útokům – návrh
 
@@ -188,16 +196,9 @@ zatím nemá.
   webů jde vidět jen aktuální zátěž. Nově půjde u každého webu zpětně zjistit
   procesor, paměť, počet procesů a místo na disku, a tedy i kdo server zatížil
   včera v noci.
-- **Výkon PHP u každého webu** (režim Classic, PHP-FPM). Počet souběžných procesů
-  dnes určuje jen balíček klienta, ostatní weby mají nejvýš 10. Nově půjde u webu
-  nastavit:
-  - počet souběžných PHP procesů; klient nejvýš tolik, kolik dovolí jeho balíček
-  - spouštění podle potřeby (výchozí, šetří paměť), nebo procesy připravené předem
-    pro vytížené weby
-  - po kolika požadavcích se proces obnoví
-  - doporučený počet podle paměti serveru a skutečné spotřeby webu, s varováním,
-    když by se procesy všech webů do paměti nevešly
-  - upozornění, když web na svůj limit opakovaně naráží
+- **Ladění PHP procesů webu.** Procesy připravené předem pro vytížené weby, obnova
+  po zvoleném počtu požadavků, doporučený počet podle skutečné spotřeby webu
+  a upozornění, když web na svůj limit opakovaně naráží.
 - **Limit procesoru a paměti na web,** aby jeden web ve špičce nezpomalil ostatní.
   Nastaví ho správce u webu nebo v balíčku klienta.
 - **Cache celých stránek** přímo ve webserveru, hlavně pro WordPress a obsahové
