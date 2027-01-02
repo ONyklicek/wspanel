@@ -5158,5 +5158,11 @@
     "poprvé :when": "first :when",
     "klíč se nepodařilo načíst: :error": "the key could not be read: :error",
     "Detail chyby": "Error detail",
-    "Detail notifikace": "Notification detail"
+    "Detail notifikace": "Notification detail",
+    "Procesor (%)": "Processor (%)",
+    "celkem": "total",
+    ":cpus jader": ":cpus cores",
+    ":used z :total": ":used of :total",
+    "migrace": "migrations",
+    "assety": "assets"
 }

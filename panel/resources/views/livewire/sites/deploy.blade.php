@@ -41,7 +41,7 @@
                     <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ __('Běží') }}</p>
                     @if ($live)
                         <p class="mt-1 font-mono text-sm font-semibold">{{ $live->versionLabel() }}</p>
-                        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400" title="{{ $live->release }}">nasazeno {{ $live->startedLabel() }}@if ($live->source === 'artifact') · build z CI @endif</p>
+                        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400" title="{{ $live->release }}">{{ __('nasazeno') }} {{ $live->startedLabel() }}@if ($live->source === 'artifact') · {{ __('build z CI') }} @endif</p>
                     @else
                         <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ $current !== '' && $current !== 'initial' ? $current : __('úvodní stránka (zatím bez deploye)') }}</p>
                     @endif
@@ -64,7 +64,7 @@
                     <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ __('Zdroj') }}</p>
                     <p class="mt-1 truncate font-mono text-sm" title="{{ $config['repo'] ?? '' }}">{{ preg_replace('~^(https://|git@|ssh://git@)~', '', $config['repo'] ?? '') }}</p>
                     <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ __('větev') }} <span class="font-mono">{{ $config['branch'] ?? '' }}</span>
-                        · {{ collect(['migrace' => $config['migrate'] ?? false, 'assety' => $config['assets'] ?? false, 'auto-rollback' => $config['auto_rollback'] ?? false])->filter()->keys()->join(', ') ?: __('jen kód') }}</p>
+                        · {{ collect([__('migrace') => $config['migrate'] ?? false, __('assety') => $config['assets'] ?? false, 'auto-rollback' => $config['auto_rollback'] ?? false])->filter()->keys()->join(', ') ?: __('jen kód') }}</p>
                 </div>
                 <div class="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800">
                     <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ __('Automaticky') }}</p>
@@ -101,7 +101,7 @@
                                         </span>
                                         <span class="mt-0.5 block truncate text-xs text-gray-500 dark:text-gray-400">
                                             <span class="font-mono">{{ $d->versionLabel() }}</span>
-                                            @if ($d->source === 'artifact') · build z CI @endif
+                                            @if ($d->source === 'artifact') · {{ __('build z CI') }} @endif
                                             @if ($d->durationLabel()) · {{ $d->durationLabel() }} @endif
                                         </span>
                                     </span>
