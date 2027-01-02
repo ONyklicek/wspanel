@@ -250,7 +250,7 @@ on 'rm -rf /root/dj && mkdir -p /root/dj/shop && cd /root/dj
     touch shop/__init__.py
     printf "import os\nfrom celery import Celery\nos.environ.setdefault(\"DJANGO_SETTINGS_MODULE\", \"shop.settings\")\napp = Celery(\"shop\", broker=\"memory://\")\napp.config_from_object(\"django.conf:settings\", namespace=\"CELERY\")\n" > shop/celery.py
     printf "from pathlib import Path\nBASE_DIR = Path(__file__).resolve().parent.parent\nSECRET_KEY = \"smoke\"\nDEBUG = False\nALLOWED_HOSTS = [\"*\"]\nINSTALLED_APPS = [\"django.contrib.contenttypes\", \"django.contrib.auth\", \"django.contrib.staticfiles\"]\nROOT_URLCONF = \"shop.urls\"\nDATABASES = {\"default\": {\"ENGINE\": \"django.db.backends.sqlite3\", \"NAME\": BASE_DIR / \"db.sqlite3\"}}\nSTATIC_URL = \"static/\"\nSTATIC_ROOT = BASE_DIR / \"staticfiles\"\n" > shop/settings.py
-    printf "from django.http import HttpResponse\nfrom django.urls import path\nurlpatterns = [path(\"\", lambda r: HttpResponse(\"django ok\"))]\n" > shop/urls.py
+    printf "from django.http import HttpResponse\nfrom django.urls import path\nurlpatterns = [path(\"\", lambda r: HttpResponse(\"django ok\")), path(\"host\", lambda r: HttpResponse(\"django \" + r.get_host()))]\n" > shop/urls.py
     printf "import os\nfrom django.core.wsgi import get_wsgi_application\nos.environ.setdefault(\"DJANGO_SETTINGS_MODULE\", \"shop.settings\")\napplication = get_wsgi_application()\n" > shop/wsgi.py' || fail "the Django project"
 slots=()
 for round in 1 2; do
@@ -287,6 +287,86 @@ out=$(tinker '$t = App\Support\AgentTasks::wait(app(App\Actions\Server\ManagePyt
 [[ $out == *'"changed":false'* ]] || fail "python.upgrade: $out"
 [[ ${slots[0]} != "${slots[1]}" && ${slots[1]} =~ ^wspanel-web_dj_localhost-appb?\.service$ ]] || fail "the deploys did not alternate the slots: ${slots[*]}"
 on "grep -q 'shop.wsgi:application' /etc/systemd/system/${slots[1]}" || fail "the Django project was not found in manage.py"
+
+if [[ $MODE == bundle && -z "$FROM" ]]; then
+  log "Real applications, two domains each: Symfony (PHP-FPM and worker), Laravel Octane, Nuxt, Next.js, Django"
+  # Built as CI would build them, then deployed as an artifact. Each answers
+  # /host with its name and the domain it was asked on.
+  appsdir=$(mktemp -d); mkdir -p "$appsdir/nuxt/app" "$appsdir/nuxt/server/routes" "$appsdir/next/app/host"
+  cat > "$appsdir/HostController.php" <<'PHP'
+<?php
+
+namespace App\Controller;
+
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+
+class HostController
+{
+    #[Route('/host')]
+    public function __invoke(Request $request): Response
+    {
+        return new Response('symfony '.$request->getHost());
+    }
+}
+PHP
+  echo '{"name":"nuxt-smoke","private":true,"type":"module","scripts":{"build":"nuxt build"},"dependencies":{"nuxt":"latest"}}' > "$appsdir/nuxt/package.json"
+  echo '<template><div>nuxt page</div></template>' > "$appsdir/nuxt/app/app.vue"
+  echo "export default defineEventHandler((e) => 'nuxt ' + getRequestHost(e))" > "$appsdir/nuxt/server/routes/host.get.js"
+  echo '{"name":"next-smoke","private":true,"scripts":{"build":"next build"},"dependencies":{"next":"latest","react":"latest","react-dom":"latest"}}' > "$appsdir/next/package.json"
+  echo 'export default function Layout({ children }) { return <html><body>{children}</body></html> }' > "$appsdir/next/app/layout.js"
+  echo 'export default function Page() { return <p>next page</p> }' > "$appsdir/next/app/page.js"
+  printf '%s\n' "export const dynamic = 'force-dynamic'" "export async function GET(r) { return new Response('next ' + r.headers.get('host')) }" > "$appsdir/next/app/host/route.js"
+  docker cp "$appsdir" "$NAME:/root/apps"; rm -rf "$appsdir"
+  node=$(tinker 'echo array_key_first(app(App\Services\Agent\SystemInfo::class)->nodeVersionOptions());')
+  [[ $node =~ ^[0-9]+$ ]] || fail "no Node installed: $node"
+  composer='env COMPOSER_ALLOW_SUPERUSER=1 php8.4 "$(command -v composer)" --no-interaction --no-progress -q'
+  on "cd /root/apps && $composer create-project symfony/skeleton symfony && cp HostController.php symfony/src/Controller/" || fail "building the Symfony application"
+  on "cd /root/apps && $composer create-project laravel/laravel laravel && cd laravel && $composer require laravel/octane \
+      && cp vendor/laravel/octane/src/Commands/stubs/frankenphp-worker.php public/ && rm -f .env \
+      && echo \"Route::get('/host', fn () => 'laravel '.request()->getHost());\" >> routes/web.php" || fail "building the Laravel Octane application"
+  for a in nuxt next; do
+    on "export PATH=\$(ls -d /opt/fnm/node-versions/v$node.*/installation/bin | tail -1):\$PATH NUXT_TELEMETRY_DISABLED=1 NEXT_TELEMETRY_DISABLED=1
+        cd /root/apps/$a && { npm install --no-audit --no-fund && npm run build; } > /root/apps/$a.log 2>&1" \
+      || { on "tail -30 /root/apps/$a.log" >&2 || true; fail "building the $a application"; }
+  done
+
+  says() { # says HOST TEXT: waits for the site's answer on that domain
+    for _ in $(seq 30); do [[ "$(on "curl -sk -m 10 --resolve $1:443:127.0.0.1 https://$1/host")" == "$2" ]] && return; sleep 1; done
+    return 1
+  }
+  two_domains() { # two_domains NAME APP: its own domain, an alias, and a redirecting domain
+    out=$(tinker 'app(App\Actions\Sites\ManageEdge::class)->set(App\Models\Site::where("domain", "'"$1"'.localhost")->first(), ["aliases" => "'"$1"'-alias.localhost", "redirect_hosts" => "www.'"$1"'.localhost"]); echo "set";')
+    [[ $out == set ]] || fail "the other domains of $1.localhost: $out"
+    for h in "$1.localhost" "$1-alias.localhost"; do
+      says "$h" "$2 $h" || { on "curl -sk -m 10 -i --resolve $h:443:127.0.0.1 https://$h/host | head -20; journalctl -u 'wspanel-web_$1_localhost-app*' -n 30 --no-pager" >&2 || true; fail "$2 does not answer on $h with that domain"; }
+    done
+    out=$(on "curl -sk -m 10 -o /dev/null -w '%{http_code} %{redirect_url}' --resolve www.$1.localhost:443:127.0.0.1 https://www.$1.localhost/host")
+    [[ $out == "308 https://$1.localhost/host" ]] || fail "www.$1.localhost does not redirect to the site: $out"
+  }
+  real_app() { # real_app NAME MODE FRAMEWORK EXTRA: a site, two deploys of /root/apps/FRAMEWORK, its domains
+    local a=$1 fw=$3 round
+    [[ $fw != laravel && $fw != symfony ]] || on "rm -rf /root/apps/$fw/var/cache"
+    out=$(tinker '$s = app(App\Actions\Sites\CreateSite::class)->handle(["domain" => "'"$a"'.localhost", "mode" => "'"$2"'", "framework" => "'"$fw"'", "tls" => "internal"'"$4"']); echo $s->status->value;')
+    [[ $out == active ]] || fail "the site $a.localhost: $out"
+    for round in 1 2; do
+      on "tar -C /root/apps/$fw -czf /var/lib/wspanel-artifacts/$a$round.tar.gz . && chown panel: /var/lib/wspanel-artifacts/$a$round.tar.gz" || fail "the artifact of $a"
+      out=$(tinker '$j = app(App\Services\Agent\AgentClient::class)->call("deploy.run", ["domain" => "'"$a"'.localhost", "artifact" => "'"$a$round"'.tar.gz"]); echo json_encode(app(App\Services\Agent\AgentJobs::class)->await($j["job_id"], 900));')
+      [[ $out == *'"status":"success"'* ]] || { on "tail -40 \"\$(ls -t /var/log/panel-agent/deploys/$a.localhost-*.log 2>/dev/null | head -1)\"" >&2 || true; fail "$a deploy $round: $out"; }
+      says "$a.localhost" "$fw $a.localhost" || fail "$a.localhost does not answer after deploy $round"
+    done
+    two_domains "$a" "$fw"
+    echo "  $fw ($2)"
+  }
+  real_app sf classic symfony ', "php_version" => "8.4"'
+  real_app sfw worker symfony ''
+  real_app octane worker laravel ''
+  real_app nx node nuxt ', "node_version" => "'"$node"'"'
+  real_app nt node next ', "node_version" => "'"$node"'"'
+  two_domains dj django
+  on 'rm -rf /root/apps'
+fi
 
 log "Inertia SSR: the site's PHP renders through its SSR server, no other site reaches it"
 # Inertia's own server (@inertiajs/core/server) as the SSR worker runs it, and
