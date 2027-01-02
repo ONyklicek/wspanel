@@ -98,6 +98,19 @@ const firstRuns = ref(true)
       </dl>
     </section>
 
+    <section class="wrap native">
+      <div>
+        <h2>{{ t.native.title }}</h2>
+        <p>{{ t.native.text }}</p>
+      </div>
+      <dl>
+        <div v-for="i in t.native.items" :key="i.name">
+          <dt>{{ i.name }}</dt>
+          <dd>{{ i.text }}</dd>
+        </div>
+      </dl>
+    </section>
+
     <section class="wrap split flip">
       <figure class="shot">
         <img class="on-light" :src="shot('load', 'light')" :alt="t.watch.alt" width="1600" height="1139" loading="lazy" />
@@ -438,6 +451,26 @@ p .button {
   color: var(--soft);
 }
 
+.native {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+  gap: 64px;
+}
+.native dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 32px 48px;
+  margin: 0;
+}
+.native dt {
+  font-weight: 600;
+  font-size: 18px;
+}
+.native dd {
+  margin: 4px 0 0;
+  color: var(--soft);
+}
+
 .fit {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -475,6 +508,7 @@ section.end {
   .split,
   .split.flip,
   .mirror .wrap,
+  .native,
   .fit {
     grid-template-columns: minmax(0, 1fr);
     gap: 32px;
@@ -489,6 +523,10 @@ section.end {
   .parts div {
     grid-template-columns: minmax(0, 1fr);
     gap: 4px;
+  }
+  .native dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
   }
   .server {
     flex-wrap: wrap;

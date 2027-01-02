@@ -36,13 +36,23 @@ i se společnou IP adresou. [Jak zrcadlo funguje](https://onyklicek.github.io/ws
 a každý zapíše do auditu. Každý web běží pod vlastním systémovým uživatelem.
 [Bezpečnost](https://onyklicek.github.io/wspanel/server/security)
 
-**Je to obyčejný Debian.** Všechno běží přímo na systému jako služby systemd, bez
-Dockeru, a aktualizuje se přes apt.
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs-site/public/screens/deploy-cs-dark.webp">
   <img src="docs-site/public/screens/deploy-cs-light.webp" alt="Stránka Deploy: běžící verze, historie nasazení a log posledního z nich" width="100%">
 </picture>
+
+## Proč bez Dockeru
+
+Weby běží přímo na Debianu jako služby systemd. Oddělení, limity i vlastní verze
+PHP, Node a Pythonu pro každý web zůstávají, vrstva navíc odpadá.
+
+- **Místo na disku:** weby sdílejí systém i runtimy, neleží tu stovky megabajtů
+  obrazů pro každou aplikaci.
+- **Jedna aktualizace:** opravu systémové knihovny nainstaluje Debian jednou pro
+  všechny weby, které ji používají.
+- **Méně práv:** kdo ovládá Docker, má v praxi práva roota. Agent WSPanelu umí
+  jen předem dané úkony.
+- **Známé nástroje:** logy v journalu, služby v systemd, soubory webu ve složce.
 
 ## Co umí
 

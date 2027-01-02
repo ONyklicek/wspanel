@@ -56,6 +56,16 @@ export const cs = tied({
       { name: 'Herní servery', to: '/games/overview', text: 'Minecraft a Factorio s konzolí, zálohami a aktualizacemi. Modul, který zapnete, jen když ho chcete.' },
     ],
   },
+  native: {
+    title: 'Proč bez Dockeru',
+    text: 'Weby běží přímo na Debianu jako služby systému. Oddělení, limity i vlastní verze PHP, Node a Pythonu pro každý web zůstávají, vrstva navíc odpadá.',
+    items: [
+      { name: 'Místo na disku', text: 'Weby sdílejí systém i runtimy. Na disku neleží stovky megabajtů obrazů pro každou aplikaci.' },
+      { name: 'Jedna aktualizace', text: 'Opravu systémové knihovny nainstaluje Debian jednou pro všechny weby, které ji používají. Žádné obrazy se znovu nesestavují.' },
+      { name: 'Méně práv', text: 'Kdo ovládá Docker, má v praxi práva roota. Agent WSPanelu umí jen předem dané úkony a každý web má vlastního systémového uživatele.' },
+      { name: 'Známé nástroje', text: 'Logy jsou v journalu, služby v systemd, soubory webu ve složce. Kdo zná Debian, vyzná se i tady.' },
+    ],
+  },
   watch: {
     title: 'Když něco selže, panel napíše',
     text: [
@@ -135,6 +145,16 @@ export const en: typeof cs = {
       { name: 'Security', to: '/server/security', text: 'The panel itself has no root rights. Only a small agent does; it knows a fixed set of operations and writes each one to the audit log. Plus a firewall, fail2ban and two-factor sign-in.' },
       { name: 'Moving from elsewhere', to: '/migration/overview', text: 'Bring sites from another panel, from a cPanel backup or from a server with no panel at all.' },
       { name: 'Game servers', to: '/games/overview', text: 'Minecraft and Factorio with a console, backups and updates. A module you turn on only if you want it.' },
+    ],
+  },
+  native: {
+    title: 'Why no Docker',
+    text: 'Sites run directly on Debian as system services. Isolation, limits and a separate version of PHP, Node and Python for each site stay; the extra layer goes.',
+    items: [
+      { name: 'Disk space', text: 'Sites share the system and the runtimes. There are no images of hundreds of megabytes for each application.' },
+      { name: 'One update', text: 'Debian installs a fix for a system library once, for every site that uses it. No images to rebuild.' },
+      { name: 'Fewer rights', text: 'Control over Docker is in practice root access. The WSPanel agent knows only a fixed set of operations, and every site has its own system user.' },
+      { name: 'Familiar tools', text: 'Logs are in the journal, services in systemd, a site’s files in a folder. If you know Debian, you know your way around.' },
     ],
   },
   watch: {

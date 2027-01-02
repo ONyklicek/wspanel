@@ -36,13 +36,24 @@ itself, shared IP address included. [How the mirror works](https://onyklicek.git
 operations and writes each one to the audit log. Every site runs as its own
 system user. [Security](https://onyklicek.github.io/wspanel/en/server/security)
 
-**It is plain Debian.** Everything runs directly on the system as systemd
-services, without Docker, and is updated through apt.
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs-site/public/screens/deploy-en-dark.webp">
   <img src="docs-site/public/screens/deploy-en-light.webp" alt="The Deploy page: the running version, the history of deployments and the log of the latest one" width="100%">
 </picture>
+
+## Why no Docker
+
+Sites run directly on Debian as systemd services. Isolation, limits and a
+separate version of PHP, Node and Python for each site stay; the extra layer goes.
+
+- **Disk space:** sites share the system and the runtimes, with no images of
+  hundreds of megabytes for each application.
+- **One update:** Debian installs a fix for a system library once, for every site
+  that uses it.
+- **Fewer rights:** control over Docker is in practice root access. The WSPanel
+  agent knows only a fixed set of operations.
+- **Familiar tools:** logs in the journal, services in systemd, a site's files in
+  a folder.
 
 ## What it does
 
