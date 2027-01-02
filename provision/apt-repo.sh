@@ -10,8 +10,9 @@
 #   1.2            a line: its releases 1.2.x (newest $APT_KEEP). An installed
 #                  server follows its line, so apt brings fixes of that line only.
 #   1.2-pre        the line with its release candidates: the newest $APT_KEEP of
-#                  1.2.x and 1.2.x~rcN alike, so a candidate leaves once releases
-#                  follow it, while a server installed from one keeps its channel.
+#                  1.2.x and 1.2.x~rcN alike. A candidate leaves with the first
+#                  release that follows it, while a server installed from one
+#                  keeps its channel.
 #   stable, pre    the newest release (pre: or candidate, whichever is newer) of
 #                  any line: where an apt installation starts, and where
 #                  wspanel-update looks; the installer then sets the server to
@@ -63,6 +64,8 @@ take() { # suite limit file
   echo "$3" >> "$tmp/suite-$1"; echo "$3" >> "$tmp/keep"
 }
 while read -r pkg v arch line pre deb; do
+  # Newest first: a release of the line already taken is newer than this candidate.
+  if (( pre && ${count[$line/$pkg/$arch]:-0} )); then continue; fi
   if (( ! pre )); then take "$line" "$KEEP" "$deb"; take stable 1 "$deb"; fi
   take "$line-pre" "$KEEP" "$deb"
   take pre 1 "$deb"

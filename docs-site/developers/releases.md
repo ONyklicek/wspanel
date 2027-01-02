@@ -64,7 +64,7 @@ sestaví a otestuje, ale nevydá. Lokálně totéž: `make release-smoke VERSION
 | Kanál (suite) | Obsah |
 |---|---|
 | `1.19`, `1.20`… | řada verzí; nejnovější 2 verze (`APT_KEEP`) |
-| `1.20-pre` | předběžné verze řady |
+| `1.20-pre` | předběžné verze řady, po ostré verzi už jen ta |
 | `stable`, `pre` | nejnovější vydání a nejnovější předběžná verze |
 
 Server dostává přes apt opravy své řady; na novou řadu přejde příkazem
