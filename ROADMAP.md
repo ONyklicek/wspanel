@@ -165,6 +165,10 @@ zatím nemá.
 
 ## Později
 
+- **Historie vytížení podle webů.** Grafy za 30 dní jsou dnes za celý server, podle
+  webů jde vidět jen aktuální zátěž. Nově půjde u každého webu zpětně zjistit
+  procesor, paměť, počet procesů a místo na disku, a tedy i kdo server zatížil
+  včera v noci.
 - **Další hry** v katalogu herních balíčků.
 - **Další nástroje pro úlohy v Pythonu** vedle Celery (RQ, Dramatiq).
 
