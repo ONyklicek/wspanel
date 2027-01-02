@@ -188,6 +188,16 @@ zatím nemá.
   webů jde vidět jen aktuální zátěž. Nově půjde u každého webu zpětně zjistit
   procesor, paměť, počet procesů a místo na disku, a tedy i kdo server zatížil
   včera v noci.
+- **Výkon PHP u každého webu** (režim Classic, PHP-FPM). Počet souběžných procesů
+  dnes určuje jen balíček klienta, ostatní weby mají nejvýš 10. Nově půjde u webu
+  nastavit:
+  - počet souběžných PHP procesů; klient nejvýš tolik, kolik dovolí jeho balíček
+  - spouštění podle potřeby (výchozí, šetří paměť), nebo procesy připravené předem
+    pro vytížené weby
+  - po kolika požadavcích se proces obnoví
+  - doporučený počet podle paměti serveru a skutečné spotřeby webu, s varováním,
+    když by se procesy všech webů do paměti nevešly
+  - upozornění, když web na svůj limit opakovaně naráží
 - **Limit procesoru a paměti na web,** aby jeden web ve špičce nezpomalil ostatní.
   Nastaví ho správce u webu nebo v balíčku klienta.
 - **Cache celých stránek** přímo ve webserveru, hlavně pro WordPress a obsahové
