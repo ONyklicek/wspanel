@@ -1,4 +1,4 @@
-# WSPanel
+<h1><img src="brand/github/header.svg" alt="WSPanel: hosting na vlastním serveru" width="100%"></h1>
 
 Vlastní hostingový panel pro jeden server (Debian 13). Produkce běží nativně
 přes systemd, bez Dockeru. Na Windows jako virtuální stroj Hyper-V
