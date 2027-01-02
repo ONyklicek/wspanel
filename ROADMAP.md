@@ -23,11 +23,11 @@ QUEUE_URL=redis://:${{ redis.password | url }}@${{ redis.host }}:${{ redis.port 
 CDN_URL=https://${{ site.domain }}/assets
 ```
 
-- [ ] odkazy na vlastní web, jeho databázi, Redis, poštu, vyhledávání a RabbitMQ
-- [ ] po změně hodnoty se přepíše `.env`, obnoví cache konfigurace a šetrně restartují workery
-- [ ] staging doplní do odkazů vlastní služby, zrcadlo po převzetí hodnoty svého serveru
-- [ ] společné hodnoty pro víc webů jednoho klienta, s výběrem, které weby je smějí číst
-- [ ] soubor `.env.wspanel` v repozitáři, použije se při deployi
+- [x] odkazy na vlastní web, jeho databázi, Redis, poštu, vyhledávání a RabbitMQ
+- [x] po změně hodnoty se přepíše `.env`, obnoví cache konfigurace a šetrně restartují workery
+- [x] staging doplní do odkazů vlastní služby, zrcadlo po převzetí hodnoty svého serveru
+- [x] společné hodnoty pro víc webů jednoho klienta, s výběrem, které weby je smějí číst
+- [x] soubor `.env.wspanel` v repozitáři, použije se při deployi
 
 ### Vlastní workery
 

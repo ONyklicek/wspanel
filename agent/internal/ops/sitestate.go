@@ -49,7 +49,10 @@ type siteState struct {
 	// .env.wspanel.
 	EnvRefs     map[string]string `json:"env_refs,omitempty"`
 	EnvRepoRefs map[string]string `json:"env_repo_refs,omitempty"`
-	Deploy      *deployConfig     `json:"deploy,omitempty"`
+	// EnvMasked: variables holding what a reference that is gone left there;
+	// env.vars does not show their values until they are set again.
+	EnvMasked []string      `json:"env_masked,omitempty"`
+	Deploy    *deployConfig `json:"deploy,omitempty"`
 	// classic: OPcache does not revalidate files (deploys reload FPM)
 	OpcacheProduction bool `json:"opcache_production,omitempty"`
 	// Disabled: the edge answers 503, app/workers/tasks are stopped.

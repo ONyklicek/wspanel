@@ -222,6 +222,11 @@ func TestSharedValuesReachOnlyTheSitesTheyAreFor(t *testing.T) {
 	if err := set(map[string]any{"owner": "wsc_1", "name": "API", "all": true}); code(err) != "invalid_params" {
 		t.Errorf("a secret made public without a new value: %v", err)
 	}
+	// Nor does it go along to another client.
+	sa, _, _ := loadSite(env, "a.example.com")
+	if err := leaveSharedEnv(env, sa); code(err) != "conflict" {
+		t.Errorf("moved to another client with a value of this one: %v", err)
+	}
 	// In use: neither taken away nor removed.
 	if err := set(map[string]any{"owner": "wsc_1", "name": "API", "secret": true, "sites": []string{"b.example.com"}}); code(err) != "conflict" {
 		t.Errorf("withdrawn from its user: %v", err)
@@ -288,6 +293,20 @@ func TestTheRepositoryBringsItsOwnEnvironment(t *testing.T) {
 	if st, _, _ := loadSite(env, "p.example.com"); len(st.EnvRepoRefs) != 0 || parseDotenv(files[file])["DSN"] == "" {
 		t.Errorf("left: %v", st.EnvRepoRefs)
 	}
+	// What it left behind holds a password: not shown, until set again.
+	shown := func() any {
+		out, err := call(t, env, envVars, map[string]any{"domain": "p.example.com"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.(map[string]any)["vars"].(map[string]any)["DSN"]
+	}
+	if v, ok := shown().(map[string]bool); !ok || !v["set"] {
+		t.Errorf("shown: %v", shown())
+	}
+	if _, err := call(t, env, envVarsSet, map[string]any{"domain": "p.example.com", "vars": map[string]string{"DSN": "plain"}}); err != nil || shown() != "plain" {
+		t.Errorf("set again: %v %v", shown(), err)
+	}
 }
 
 func TestTheServersAddressIsFollowed(t *testing.T) {
@@ -311,5 +330,15 @@ func TestTheServersAddressIsFollowed(t *testing.T) {
 	}
 	if p := rewriteServerRefs(t.Context(), env); len(p) > 0 || parseDotenv(files[file])["IP"] != "192.0.2.9" {
 		t.Errorf("not followed: %v %s", p, files[file])
+	}
+}
+
+func TestAFilledValueHasALimit(t *testing.T) {
+	big := map[string]string{"db.name": strings.Repeat("x", maxEnvSource), "db.user": strings.Repeat("x", maxEnvSource+1)}
+	if _, missing := resolveEnvTemplate("${{ db.user }}", big); len(missing) != 1 {
+		t.Error("a source over the limit is none")
+	}
+	if out, missing := resolveEnvTemplate(strings.Repeat("${{db.name}}", 400), big); len(missing) != 1 || len(out) > maxEnvFilled {
+		t.Errorf("filled %d bytes, missing %v", len(out), missing)
 	}
 }

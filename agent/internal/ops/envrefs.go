@@ -55,11 +55,24 @@ func envRefNames(v string) []string {
 	return out
 }
 
-// resolveEnvTemplate fills a template; missing names what has no value.
+// A source longer than maxEnvSource is none, and a filled value ends at
+// maxEnvFilled: the env file is the site user's, a short template must not
+// make the agent build gigabytes of it.
+const (
+	maxEnvSource = 8 << 10
+	maxEnvFilled = 32 << 10
+)
+
+// resolveEnvTemplate fills a template; missing names what has no value (or
+// does not fit).
 func resolveEnvTemplate(v string, sources map[string]string) (out string, missing []string) {
+	total := len(v)
 	out = envRefRe.ReplaceAllStringFunc(v, func(ref string) string {
 		m := envRefRe.FindStringSubmatch(ref)
 		value, ok := sources[m[1]]
+		if total += len(value); len(value) > maxEnvSource || total > maxEnvFilled {
+			value, ok = "", false
+		}
 		if !ok && !slices.Contains(missing, m[1]) {
 			missing = append(missing, m[1])
 		}
@@ -475,7 +488,16 @@ func (d *deployment) applyRepoEnv(ctx context.Context, path string, wanted map[s
 			values[k], keys = v, append(keys, k)
 		}
 	}
-	prev := st.EnvRepoRefs
+	prev := st
+	// A reference gone from the file leaves its last value behind, which may
+	// be a password: it is not shown as an ordinary variable.
+	masked := slices.Clone(st.EnvMasked)
+	for k := range st.EnvRepoRefs {
+		masked = append(masked, k)
+	}
+	masked = slices.DeleteFunc(masked, func(k string) bool { _, again := wanted[k]; return again && !managed[k] })
+	slices.Sort(masked)
+	st.EnvMasked = slices.Compact(masked)
 	st.EnvRepoRefs = refs
 	sources := envSources(d.env, l, st, have, st.envRefs())
 	for k, v := range refs {
@@ -503,8 +525,7 @@ func (d *deployment) applyRepoEnv(ctx context.Context, path string, wanted map[s
 		current = mergeEnvSection(current, keys, values, "From "+repoEnvFile+" (written by WSPanel)")
 	}
 	if err := writeSiteFile(ctx, d.env, l, path, current); err != nil {
-		st.EnvRepoRefs = prev
-		_ = saveSiteState(d.env, st)
+		_ = saveSiteState(d.env, prev)
 		return err
 	}
 	return nil

@@ -51,7 +51,8 @@ func envVars(ctx context.Context, env *Env, raw json.RawMessage) (any, error) {
 		if infra[k] {
 			continue // the panel's: named below, values not shown here
 		}
-		if slices.Contains(p.Secrets, k) {
+		_, isRef := refs[k]
+		if slices.Contains(p.Secrets, k) || (!isRef && slices.Contains(st.EnvMasked, k)) {
 			vars[k] = map[string]bool{"set": v != ""}
 			continue
 		}
@@ -189,8 +190,12 @@ func envVarsSet(ctx context.Context, env *Env, raw json.RawMessage) (any, error)
 	if len(out) > 64<<10 {
 		return nil, protocol.Invalid("vars: the env file would exceed 64 KiB")
 	}
-	// The state first: writing the file fills in the references it has.
 	prev := st
+	st.EnvMasked = slices.DeleteFunc(slices.Clone(st.EnvMasked), func(k string) bool {
+		_, again := values[k]
+		return again || slices.Contains(p.Unset, k)
+	})
+	// The state first: writing the file fills in the references it has.
 	set := slices.DeleteFunc(append(slices.Clone(st.EnvVars), keys...), func(k string) bool { return slices.Contains(p.Unset, k) })
 	slices.Sort(set)
 	st.EnvVars, st.EnvRefs, st.EnvRepoRefs = slices.Compact(set), refs, repoRefs

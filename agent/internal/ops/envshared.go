@@ -256,6 +256,38 @@ func envSharedRemove(_ context.Context, env *Env, raw json.RawMessage) (any, err
 	return map[string]any{"name": p.Name, "removed": true}, saveSharedEnv(env, slices.Delete(slices.Clone(all), i, i+1))
 }
 
+// leaveSharedEnv: a site goes to another client. Refused while it refers to
+// a value of the present one (its env file holds it); then the site leaves
+// the lists of sites of that client's values.
+func leaveSharedEnv(env *Env, st siteState) error {
+	if st.Group == "" {
+		return nil
+	}
+	all, err := readSharedEnv(env)
+	if err != nil {
+		return err
+	}
+	for _, template := range st.envRefs() {
+		for _, n := range envRefNames(template) {
+			name, shared := strings.CutPrefix(n, "shared.")
+			if v, ok := sharedFor(all, st)[name]; shared && ok && v.Owner == st.Group {
+				return protocol.Conflict("shared." + name + " is used by " + st.Domain)
+			}
+		}
+	}
+	changed := false
+	for i := range all {
+		if all[i].Owner == st.Group && slices.Contains(all[i].Sites, st.Domain) {
+			all[i].Sites = slices.DeleteFunc(all[i].Sites, func(d string) bool { return d == st.Domain })
+			changed = true
+		}
+	}
+	if !changed {
+		return nil
+	}
+	return saveSharedEnv(env, all)
+}
+
 // forgetSharedEnv drops what a deleted site or client had: another one of
 // the same name must not find it.
 func forgetSharedEnv(env *Env, domain, owner string) error {

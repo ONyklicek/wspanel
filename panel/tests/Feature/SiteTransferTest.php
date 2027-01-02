@@ -109,6 +109,7 @@ class SiteTransferTest extends TestCase
             'package' => ['name' => 'Business', 'max_sites' => 10, 'max_databases' => 5],
             'databases' => [['engine' => 'mariadb', 'name' => 'c4_shop', 'instance' => null], ['engine' => 'mongodb', 'name' => 'c4_events', 'instance' => null]],
             'cron' => [['kind' => 'artisan', 'command' => 'backup:run', 'schedule' => '0 3 * * *']],
+            'env_refs' => ['QUEUE_URL' => '${{ redis.url }}'], 'env_secrets' => ['API_KEY', 'QUEUE_URL'],
             // An older source lists the site's own Valkey and Typesense among the workers.
             'workers' => [['worker' => 'queue', 'instance' => 'default'], ['worker' => 'valkey', 'instance' => 'shop.example.com'], ['worker' => 'typesense', 'instance' => 'shop.example.com']],
         ];
@@ -182,6 +183,7 @@ class SiteTransferTest extends TestCase
         $login = User::query()->where('email', 'jana@shop.example.com')->firstOrFail();
         $this->assertTrue(Hash::check('jana-secret', $login->password));
         $site = Site::acrossClients()->where('domain', 'shop.example.com')->firstOrFail();
+        $this->assertSame(['API_KEY', 'QUEUE_URL'], $site->env_secrets, 'a secret stays one');
         $this->assertSame($client->id, $site->client_id);
 
         // An internal certificate while the source still serves; the source's mode is kept for later.

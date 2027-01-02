@@ -455,6 +455,8 @@ class ManageTransfer
                 'client_id' => $bp['client_id'] ?? null, 'tls' => 'internal',
             ], fn ($v) => $v !== null));
             $t->update(['site_id' => $site->id]);
+            // Before its .env comes: what was a secret there is one here.
+            $site->update(['env_secrets' => array_values(array_filter((array) ($bp['env_secrets'] ?? []), 'is_string'))]);
             $create->provision($site);
             $site->refresh();
         }

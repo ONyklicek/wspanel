@@ -70,6 +70,84 @@ each app type is described in
   [How deployment works](/en/deploy/overview) and
   [Releases and GitHub Actions](/en/deploy/ci).
 
+## References to data of the server {#references}
+
+A value can take data of the server by itself. Write it in `${{ … }}`:
+
+```
+QUEUE_URL=redis://:${{ redis.password | url }}@${{ redis.host }}:${{ redis.port }}/1
+CDN_URL=https://${{ site.domain }}/assets
+```
+
+The `.env` has the real value, the panel shows the reference. When the data
+changes (a password, say), the panel rewrites the `.env`, renews the
+configuration cache and restarts the workers once they finish the job in
+progress. Restart the app itself in the Worker, Node and Python modes yourself.
+
+In the variable's form, open **Insert data of the server**: it offers only what
+the site really has.
+
+| Group | Data |
+|---|---|
+| `site` | `domain`, `url`, `user`, `home` |
+| `server` | `hostname`, `address` (the public IPv4 from the panel's settings) |
+| `db` | `host`, `port`, `name`, `user`, `password`, `socket`, `url` (only where the app has `DATABASE_URL`) |
+| `mongodb` | `url`, `name` |
+| `redis` | `host`, `port`, `password`, `url` |
+| `mail` | `host`, `port`, `user`, `password`, `from` (Laravel and PHP), `url` (Symfony) |
+| `meilisearch` | `url`, `key` |
+| `typesense` | `url`, `host`, `port`, `key` |
+| `opensearch` | `url`, `user`, `password`, `prefix` |
+| `rabbitmq` | `host`, `port`, `user`, `password`, `vhost`, `url` |
+| `shared` | [shared values](#shared-values) |
+
+- Write a password inside an address (URL) with the `| url` filter, which
+  encodes special characters.
+- The panel does not save a reference with a typo or to a service that is off.
+- When you switch a service off later, the dialog names the variables that refer
+  to it. They keep their last value and are marked as **missing** in the list.
+- When you rewrite the line by hand over SFTP, the reference still applies: the
+  panel points out the difference and puts the value back at the next write or
+  deploy. For a value of your own, change the variable under **Environment**.
+- Staging takes over the references of production and fills them from its own
+  services. It lists what it does not have once it is created.
+
+WordPress reads its settings from `wp-config.php`; references do not concern it.
+
+## Shared values {#shared-values}
+
+Enter one token for more sites once, under **Shared values** in the menu, and
+refer to it in the sites' Environment, for example `${{ shared.SMTP_TOKEN }}`.
+After a change it is rewritten for every site that uses it.
+
+- For each value you choose the sites that may read it.
+- A client manages their own values for their own sites, the administrator theirs
+  for any site. If both have the same name, the client's applies.
+- A value in use cannot be deleted, nor taken from a site that refers to it.
+
+::: warning
+Whoever manages a site you allow can read the value in its `.env`, even when it
+is marked as secret.
+:::
+
+## The `.env.wspanel` file in the repository {#env-wspanel}
+
+Variables and references can also live in the repository, in the `.env.wspanel`
+file in the project's root. Every deploy applies it:
+
+```
+FEATURE_SEARCH=on
+SEARCH_URL=${{ meilisearch.url }}
+```
+
+- It does not overwrite variables the panel manages or those set under
+  **Environment**.
+- An invalid line, or a reference without a value, stops the deploy before the
+  new version goes live.
+- When you remove a reference from the file, its last value stays in the `.env`,
+  it just stops being updated. The panel keeps it hidden.
+- Passwords do not belong in it; it is in the repository.
+
 ## When a change takes effect {#when-a-change-takes-effect}
 
 | Site | When the app sees the new value |
